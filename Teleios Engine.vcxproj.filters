@@ -55,6 +55,11 @@
     <ClCompile Include="Src\Scene\Scene.cpp" />
     <ClCompile Include="Src\Scene\SceneObject.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\Shader.cpp" />
+    <ClCompile Include="Src\Scene\Objects\Primitive.cpp" />
+    <ClCompile Include="Src\Scene\Objects\Pyramid.cpp" />
+    <ClCompile Include="Src\Scene\Objects\Quad.cpp" />
+    <ClCompile Include="Src\Scene\Objects\Capsule.cpp" />
+    <ClCompile Include="Src\Scene\Objects\LightSphere.cpp" />
     <ClCompile Include="Src\Scene\PhysicsComponent.cpp" />
     <ClCompile Include="Src\Scene\Objects\Sphere.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\ShaderResourceView.cpp" />
@@ -158,6 +163,11 @@
     <ClInclude Include="Src\Scene\Scene.h" />
     <ClInclude Include="Src\Scene\SceneObject.h" />
     <ClInclude Include="Src\Graphics\Bindables\Shader.h" />
+    <ClInclude Include="Src\Scene\Objects\Primitive.h" />
+    <ClInclude Include="Src\Scene\Objects\Pyramid.h" />
+    <ClInclude Include="Src\Scene\Objects\Quad.h" />
+    <ClInclude Include="Src\Scene\Objects\Capsule.h" />
+    <ClInclude Include="Src\Scene\Objects\LightSphere.h" />
     <ClInclude Include="Src\Scene\PhysicsComponent.h" />
     <ClInclude Include="Src\Scene\Objects\Sphere.h" />
     <ClInclude Include="Src\Graphics\Bindables\ShaderResourceView.h" />

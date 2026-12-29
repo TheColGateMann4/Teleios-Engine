@@ -1,15 +1,8 @@
 #pragma once
-#include "Scene/SceneObject.h"
-#include "Scene/Mesh.h"
+#include "Scene/Objects/Primitive.h"
 
-class Graphics;
-class Pipeline;
-
-class Cube : public SceneObject
+class Cube : public Primitive
 {
 public:
-	Cube(Graphics& graphics, DirectX::XMFLOAT3 position = {-2.0f, 0.0f, 0.0f}, DirectX::XMFLOAT3 rotation = { 0.0f, 0.0f, 0.0f });
-
-private:
-	CachedConstantBuffer* m_constantBuffer;
+	Cube(Graphics& graphics, std::shared_ptr<Material> material, DirectX::XMFLOAT3 size, DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation = noRotation, std::string name = "Cube");
 };

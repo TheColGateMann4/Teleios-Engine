@@ -3,7 +3,7 @@
 
 #include "Includes/CppIncludes.h"
 #include "Graphics/Bindables/ConstantBuffer.h"
-#include "Sphere.h"
+#include "LightSphere.h"
 #include "Camera.h"
 
 class Graphics;
@@ -36,7 +36,7 @@ private:
 	DirectX::XMFLOAT3 m_color;
 	
 	bool m_transformChanged;
-	Sphere* m_pSphereModel;
+	LightSphere* m_pSphereModel;
 	ShadowCamera m_shadowCamera;
 
 	CachedConstantBuffer* m_pLightBuffer = nullptr;

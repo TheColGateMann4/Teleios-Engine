@@ -1,7 +1,7 @@
 #include "PointLight.h"
 #include "Graphics/Core/Pipeline.h"
 #include "Camera.h"
-#include "Sphere.h"
+#include "LightSphere.h"
 #include "Scene/Scene.h"
 
 #include <imgui.h>
@@ -19,7 +19,7 @@ PointLight::PointLight(Graphics& graphics, Scene& scene, DirectX::XMFLOAT3 posit
 
 	// creating Sphere model
 	{
-		std::shared_ptr<Sphere> sphereModel = std::make_shared<Sphere>(graphics, DirectX::XMFLOAT3{}, 0.5f, 21);
+		std::shared_ptr<LightSphere> sphereModel = std::make_shared<LightSphere>(graphics, DirectX::XMFLOAT3{}, 0.5f, 21);
 
 		m_pSphereModel = sphereModel.get();
 		AddChild(m_pSphereModel);
