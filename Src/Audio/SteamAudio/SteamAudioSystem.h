@@ -1,0 +1,116 @@
+#pragma once
+#include "Includes/CppIncludes.h"
+#include "Audio/AudioSystem.h"
+#include "Audio/SteamAudio/SteamAudioBus.h"
+#include "Audio/SteamAudio/SteamAudioSimulation.h"
+#include "Audio/SteamAudio/SteamAudioSource.h"
+
+class SteamAudioGeometry;
+
+// internal to the Steam Audio backend
+class SteamAudioSystem : public AudioSystem
+{
+public:
+	SteamAudioSystem(const AudioSystemOptions& options);
+	virtual ~SteamAudioSystem() override;
+
+public:
+	virtual void Update(float deltaTime) override;
+	virtual void SetListener(const AudioPose& pose) override;
+	virtual void SetOutputMode(AudioOutputMode mode) override;
+	virtual AudioOutputMode GetOutputMode() const override;
+
+	virtual std::shared_ptr<AudioClip> LoadClip(const std::string& path, AudioLoadMode mode) override;
+	virtual std::shared_ptr<AudioClip> CreateClip(std::span<const float> samples, unsigned int channelCount, unsigned int sampleRate) override;
+
+	virtual AudioBus& GetMasterBus() override;
+	virtual std::unique_ptr<AudioBus> CreateBus(const std::string& name, AudioBus* parent) override;
+	virtual std::unique_ptr<AudioSource> CreateSource(std::shared_ptr<AudioClip> clip, const AudioSourceDescription& description, const AudioPose& pose) override;
+	virtual std::unique_ptr<AudioGeometry> CreateGeometry(const AudioMeshDescription& description) override;
+
+	virtual void PlayOneShot(std::shared_ptr<AudioClip> clip, const AudioSourceDescription& description, const AudioPose& pose) override;
+
+	virtual bool HasDevice() const override;
+	virtual unsigned int GetPlayingSourceCount() const override;
+	virtual void Render(std::span<float> stereoSamples) override;
+
+public: // used by sources, buses and geometry
+	const SteamAudioVoiceContext& GetVoiceContext() const;
+	SteamAudioSimulation& GetSimulation();
+	bool HasReflections() const;
+
+	std::unique_ptr<SteamAudioBusNode> CreateBusNode(bool isMaster);
+	void RemoveBus(SteamAudioBus& bus) noexcept;
+
+	void RegisterSource(SteamAudioSource& source);
+	void UnregisterSource(SteamAudioSource& source) noexcept;
+	void RegisterGeometry(SteamAudioGeometry& geometry);
+	void UnregisterGeometry(SteamAudioGeometry& geometry) noexcept;
+
+private: // library objects, each releases itself so a failing constructor leaves nothing behind
+	struct Context
+	{
+		~Context();
+
+		IPLContext context = nullptr;
+		IPLHRTF hrtf = nullptr;
+	};
+
+	struct Mixer
+	{
+		~Mixer();
+
+		ma_resource_manager resourceManager = {};
+		ma_engine engine = {};
+		bool hasResourceManager = false;
+		bool hasEngine = false;
+	};
+
+	struct Device
+	{
+		~Device();
+
+		ma_context context = {};
+		ma_device device = {};
+		bool hasContext = false;
+		bool hasDevice = false;
+	};
+
+private:
+	void CreateContext();
+	void CreateMixer();
+	void CreateDevice();
+	bool OpenDevice(bool isSilent);
+
+	std::shared_ptr<SteamAudioClip> CheckClip(const std::shared_ptr<AudioClip>& clip) const;
+	SteamAudioBus& GetBus(AudioBus* bus) const;
+	SteamAudioSource::Listener GetListener() const;
+
+	static void OnDeviceData(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount);
+
+private:
+	const AudioSystemOptions m_options;
+	std::atomic<AudioOutputMode> m_outputMode;
+
+	// order of declaration is order of creation, members are destroyed in reverse
+	SteamAudioRenderClock m_clock;
+	Context m_context;
+	Mixer m_mixer;
+	std::unique_ptr<SteamAudioSimulation> m_simulation;
+	std::unique_ptr<SteamAudioBus> m_masterBus;
+	std::unique_ptr<Device> m_device;
+
+	SteamAudioVoiceContext m_voiceContext;
+	bool m_hasSoundDevice = false;
+
+	AudioPose m_listenerPose;
+	DirectX::XMFLOAT3 m_previousListenerPosition{};
+	bool m_hasPreviousListenerPosition = false;
+	DirectX::XMFLOAT3 m_listenerVelocity{};
+
+	// kept in order of creation
+	std::vector<SteamAudioSource*> m_sources;
+	std::vector<SteamAudioBus*> m_buses;
+	std::vector<SteamAudioGeometry*> m_geometry;
+	std::vector<std::unique_ptr<AudioSource>> m_oneShots;
+};

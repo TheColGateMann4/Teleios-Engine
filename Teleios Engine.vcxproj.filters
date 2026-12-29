@@ -2,6 +2,20 @@
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <ClCompile Include="Src\Application.cpp" />
+    <ClCompile Include="Src\Audio\AudioEffect.cpp" />
+    <ClCompile Include="Src\Audio\AudioSystem.cpp" />
+    <ClCompile Include="Src\Audio\AudioTypes.cpp" />
+    <ClCompile Include="Src\Audio\SteamAudio\MiniaudioImplementation.cpp" />
+    <ClCompile Include="Src\Audio\SteamAudio\SteamAudioBus.cpp" />
+    <ClCompile Include="Src\Audio\SteamAudio\SteamAudioClip.cpp" />
+    <ClCompile Include="Src\Audio\SteamAudio\SteamAudioConversions.cpp" />
+    <ClCompile Include="Src\Audio\SteamAudio\SteamAudioDsp.cpp" />
+    <ClCompile Include="Src\Audio\SteamAudio\SteamAudioGeometry.cpp" />
+    <ClCompile Include="Src\Audio\SteamAudio\SteamAudioNode.cpp" />
+    <ClCompile Include="Src\Audio\SteamAudio\SteamAudioSimulation.cpp" />
+    <ClCompile Include="Src\Audio\SteamAudio\SteamAudioSource.cpp" />
+    <ClCompile Include="Src\Audio\SteamAudio\SteamAudioSystem.cpp" />
+    <ClCompile Include="Src\Audio\SteamAudio\SteamAudioVoice.cpp" />
     <ClCompile Include="Src\Physics\PhysicsShape.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXBody.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXConversions.cpp" />
@@ -108,6 +122,24 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\Application.h" />
+    <ClInclude Include="Src\Audio\AudioBus.h" />
+    <ClInclude Include="Src\Audio\AudioClip.h" />
+    <ClInclude Include="Src\Audio\AudioEffect.h" />
+    <ClInclude Include="Src\Audio\AudioGeometry.h" />
+    <ClInclude Include="Src\Audio\AudioSource.h" />
+    <ClInclude Include="Src\Audio\AudioSystem.h" />
+    <ClInclude Include="Src\Audio\AudioTypes.h" />
+    <ClInclude Include="Src\Audio\SteamAudio\MiniaudioInclude.h" />
+    <ClInclude Include="Src\Audio\SteamAudio\SteamAudioBus.h" />
+    <ClInclude Include="Src\Audio\SteamAudio\SteamAudioClip.h" />
+    <ClInclude Include="Src\Audio\SteamAudio\SteamAudioConversions.h" />
+    <ClInclude Include="Src\Audio\SteamAudio\SteamAudioDsp.h" />
+    <ClInclude Include="Src\Audio\SteamAudio\SteamAudioGeometry.h" />
+    <ClInclude Include="Src\Audio\SteamAudio\SteamAudioNode.h" />
+    <ClInclude Include="Src\Audio\SteamAudio\SteamAudioSimulation.h" />
+    <ClInclude Include="Src\Audio\SteamAudio\SteamAudioSource.h" />
+    <ClInclude Include="Src\Audio\SteamAudio\SteamAudioSystem.h" />
+    <ClInclude Include="Src\Audio\SteamAudio\SteamAudioVoice.h" />
     <ClInclude Include="Src\Physics\PhysicsBody.h" />
     <ClInclude Include="Src\Physics\PhysicsShape.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXBody.h" />

@@ -1,0 +1,97 @@
+#include "AudioSystem.h"
+#include "Audio/SteamAudio/SteamAudioSystem.h"
+
+std::unique_ptr<AudioSystem> AudioSystem::Create(const AudioSystemOptions& options)
+{
+	return std::make_unique<SteamAudioSystem>(options);
+}
+
+unsigned int AudioSystemOptions::GetSampleRate() const
+{
+	return m_sampleRate;
+}
+
+unsigned int AudioSystemOptions::GetFrameSize() const
+{
+	return m_frameSize;
+}
+
+AudioOutputMode AudioSystemOptions::GetOutputMode() const
+{
+	return m_outputMode;
+}
+
+bool AudioSystemOptions::IsOffline() const
+{
+	return m_isOffline;
+}
+
+unsigned int AudioSystemOptions::GetReflectionRayCount() const
+{
+	return m_reflectionRayCount;
+}
+
+unsigned int AudioSystemOptions::GetReflectionBounceCount() const
+{
+	return m_reflectionBounceCount;
+}
+
+float AudioSystemOptions::GetReflectionDuration() const
+{
+	return m_reflectionDuration;
+}
+
+unsigned int AudioSystemOptions::GetMaxReflectingSources() const
+{
+	return m_maxReflectingSources;
+}
+
+unsigned int AudioSystemOptions::GetSimulationThreadCount() const
+{
+	return m_simulationThreadCount;
+}
+
+void AudioSystemOptions::SetSampleRate(unsigned int sampleRate)
+{
+	m_sampleRate = sampleRate;
+}
+
+void AudioSystemOptions::SetFrameSize(unsigned int frameSize)
+{
+	m_frameSize = frameSize;
+}
+
+void AudioSystemOptions::SetOutputMode(AudioOutputMode outputMode)
+{
+	m_outputMode = outputMode;
+}
+
+void AudioSystemOptions::SetOffline(bool isOffline)
+{
+	m_isOffline = isOffline;
+}
+
+void AudioSystemOptions::SetReflectionRayCount(unsigned int rayCount)
+{
+	m_reflectionRayCount = rayCount;
+}
+
+void AudioSystemOptions::SetReflectionBounceCount(unsigned int bounceCount)
+{
+	m_reflectionBounceCount = bounceCount;
+}
+
+void AudioSystemOptions::SetReflectionDuration(float duration)
+{
+	m_reflectionDuration = duration;
+}
+
+void AudioSystemOptions::SetMaxReflectingSources(unsigned int maxReflectingSources)
+{
+	m_maxReflectingSources = maxReflectingSources;
+}
+
+void AudioSystemOptions::SetSimulationThreadCount(unsigned int threadCount)
+{
+	m_simulationThreadCount = threadCount;
+}

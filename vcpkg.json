@@ -14,6 +14,8 @@
 		},
 		"directx-dxc",
 		"winpixevent",
-		"physx"
+		"physx",
+		"steam-audio",
+		"miniaudio"
 	]
 }

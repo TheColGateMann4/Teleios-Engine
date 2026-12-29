@@ -1,0 +1,86 @@
+#pragma once
+#include "Includes/CppIncludes.h"
+#include "Audio/AudioBus.h"
+#include "Audio/AudioClip.h"
+#include "Audio/AudioGeometry.h"
+#include "Audio/AudioSource.h"
+#include "Audio/AudioTypes.h"
+
+class AudioSystemOptions
+{
+public:
+	unsigned int GetSampleRate() const;
+	unsigned int GetFrameSize() const;
+	AudioOutputMode GetOutputMode() const;
+	bool IsOffline() const;
+
+	unsigned int GetReflectionRayCount() const;
+	unsigned int GetReflectionBounceCount() const;
+	float GetReflectionDuration() const;
+	unsigned int GetMaxReflectingSources() const;
+	unsigned int GetSimulationThreadCount() const;
+
+public:
+	void SetSampleRate(unsigned int sampleRate);
+	void SetFrameSize(unsigned int frameSize); // samples processed at once
+	void SetOutputMode(AudioOutputMode outputMode);
+	void SetOffline(bool isOffline); // no device, samples are pulled with AudioSystem::Render
+	void SetReflectionRayCount(unsigned int rayCount);
+	void SetReflectionBounceCount(unsigned int bounceCount);
+	void SetReflectionDuration(float duration); // in seconds
+	void SetMaxReflectingSources(unsigned int maxReflectingSources); // 0 turns reflections off
+	void SetSimulationThreadCount(unsigned int threadCount);
+
+private:
+	unsigned int m_sampleRate = 48000;
+	unsigned int m_frameSize = 512;
+	AudioOutputMode m_outputMode = AudioOutputMode::Headphones;
+	bool m_isOffline = false;
+	unsigned int m_reflectionRayCount = 4096;
+	unsigned int m_reflectionBounceCount = 16;
+	float m_reflectionDuration = 1.5f;
+	unsigned int m_maxReflectingSources = 16;
+	unsigned int m_simulationThreadCount = 2;
+};
+
+// every method has to be called from one thread
+// sources, buses and geometry which outlive the system are detached: their methods throw and destroying them is safe
+class AudioSystem
+{
+public:
+	static std::unique_ptr<AudioSystem> Create(const AudioSystemOptions& options = {});
+
+	AudioSystem() = default;
+	AudioSystem(const AudioSystem&) = delete;
+	AudioSystem& operator=(const AudioSystem&) = delete;
+	virtual ~AudioSystem() = default;
+
+public: // once per frame, after objects moved
+	virtual void Update(float deltaTime) = 0;
+	virtual void SetListener(const AudioPose& pose) = 0;
+	virtual void SetOutputMode(AudioOutputMode mode) = 0;
+	virtual AudioOutputMode GetOutputMode() const = 0;
+
+public: // clips
+	// throws if the file is missing or can't be decoded
+	virtual std::shared_ptr<AudioClip> LoadClip(const std::string& path, AudioLoadMode mode = AudioLoadMode::Decode) = 0;
+
+	// samples are interleaved
+	virtual std::shared_ptr<AudioClip> CreateClip(std::span<const float> samples, unsigned int channelCount, unsigned int sampleRate) = 0;
+
+public: // objects
+	virtual AudioBus& GetMasterBus() = 0;
+	virtual std::unique_ptr<AudioBus> CreateBus(const std::string& name, AudioBus* parent = nullptr) = 0;
+	virtual std::unique_ptr<AudioSource> CreateSource(std::shared_ptr<AudioClip> clip, const AudioSourceDescription& description = {}, const AudioPose& pose = {}) = 0;
+	virtual std::unique_ptr<AudioGeometry> CreateGeometry(const AudioMeshDescription& description) = 0;
+
+	// the system owns the source until it ends
+	virtual void PlayOneShot(std::shared_ptr<AudioClip> clip, const AudioSourceDescription& description = {}, const AudioPose& pose = {}) = 0;
+
+public:
+	virtual bool HasDevice() const = 0;
+	virtual unsigned int GetPlayingSourceCount() const = 0;
+
+	// offline mode only, writes interleaved stereo
+	virtual void Render(std::span<float> stereoSamples) = 0;
+};
