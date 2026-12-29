@@ -1,0 +1,35 @@
+---
+name: orchestrate
+description: How work is delegated in Teleios Engine - research goes to the researcher agent, all code changes go to the implementer agent, and the main session plans and reviews. Use at the start of any task in this repo that needs facts about the code, D3D12 or a library, or that adds, changes, fixes or refactors C++, HLSL or project files.
+---
+
+# Orchestrate
+
+**If you are `researcher` or `implementer`, stop here.** Follow your own file in `.ai/agents/` and do not delegate.
+
+The user has asked for this delegation on this project, so using these two agents needs no further approval.
+
+## Who does what
+
+| Work | Goes to |
+| --- | --- |
+| Finding out how something works, where it is used, what an API requires | `researcher` |
+| Any edit to C++, HLSL, `.vcxproj` or `.filters` files, however small | `implementer` |
+| Planning, decisions, reviewing, talking to the user | You |
+| Edits to `.ai/`, `CLAUDE.md`, `ARCHITECTURE.md` and other docs | You |
+
+Answer directly, without the researcher, when `ARCHITECTURE.md` or a current report in `.ai/research/` already has the answer.
+
+## Steps
+
+1. Read `.ai/workflow.md`. It has the full process and the templates for both requests.
+2. Check `ARCHITECTURE.md` and `.ai/research/INDEX.md` for what is already known.
+3. Send the open questions to `researcher` with the Agent tool (`subagent_type: "researcher"`).
+4. Confirm the key source lines yourself, then decide on the approach.
+5. Send a complete brief to `implementer` (`subagent_type: "implementer"`). It cannot see this conversation.
+6. Review the real `git diff`. Send corrections back to the same implementer.
+7. Update the docs and the research index if needed, then tell the user what changed and what was not checked.
+
+If the user only asked a question, stop after step 4 and answer it. Do not change code.
+
+If an agent type is missing, the session was probably not started in the project root. Tell the user, and do the work directly under the same rules.

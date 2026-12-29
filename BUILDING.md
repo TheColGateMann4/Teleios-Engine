@@ -1,0 +1,88 @@
+# Building Teleios Engine
+
+The solution has two projects:
+
+| Project | Output | What it is |
+| --- | --- | --- |
+| `Teleios Engine` | `Build\<Configuration>\TeleiosEngine.lib` | The engine, as a static library |
+| `Sandbox` | `Build\<Configuration>\Sandbox.exe` | A small application that links the engine and shows a test scene |
+
+## What you need
+
+- Windows x64 with Visual Studio 2022 Community and the **Desktop development with C++** workload
+- vcpkg, integrated with MSBuild (`vcpkg integrate install`)
+- Git LFS, for the files in `Assets/`
+- Windows Developer Mode turned on
+- An internet connection for the first build
+
+vcpkg installs the libraries listed in `vcpkg.json`. The first build after a clean checkout compiles all of them, including PhysX, so it takes much longer than later builds.
+
+## Check that the code builds
+
+Run this full command in **Command Prompt (cmd)**. It rebuilds everything from scratch in Debug:
+
+```bat
+"%ProgramFiles%\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe" "C:\Projects\Teleios Engine\Teleios Engine.sln" /t:Rebuild /p:Configuration=Debug /p:Platform=x64
+```
+
+The same command in **PowerShell**:
+
+```powershell
+& "$env:ProgramFiles\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe" "C:\Projects\Teleios Engine\Teleios Engine.sln" /t:Rebuild /p:Configuration=Debug /p:Platform=x64
+```
+
+And in **Git Bash**, where switches need `-` because `/t:` can be converted to a path:
+
+```bash
+"/c/Program Files/Microsoft Visual Studio/2022/Community/MSBuild/Current/Bin/MSBuild.exe" "C:\Projects\Teleios Engine\Teleios Engine.sln" -t:Rebuild -p:Configuration=Debug -p:Platform=x64
+```
+
+The code is built correctly when:
+
+1. MSBuild reports **0 errors** and its exit code is 0 (`echo %ERRORLEVEL%` in cmd, `$LASTEXITCODE` in PowerShell).
+2. `Build\Debug\TeleiosEngine.lib` and `Build\Debug\Sandbox.exe` both have a new timestamp.
+
+Thousands of warnings are normal, because all warnings are enabled and most come from system headers. What matters is that your change adds none in `Src/` or `Sandbox/`.
+
+A successful build does **not** check the shaders. They compile when the program runs, so run Sandbox after changing any `.hlsl` file.
+
+## Other builds
+
+- **Faster everyday build:** replace `/t:Rebuild` with `/t:Build` to compile only what changed.
+- **Release:** use `/p:Configuration=Release`. This also copies `Assets/` and the shaders beside the executable.
+
+Always build the solution, not a single `.vcxproj`, because include paths depend on the solution folder.
+
+## Run
+
+The working directory must be `Build\<Configuration>\`, because Debug finds shaders and assets through `..\..\`. Visual Studio is already set up for this. From cmd:
+
+```bat
+cd /d "C:\Projects\Teleios Engine\Build\Debug"
+Sandbox.exe
+```
+
+This starts the physics sample: **F** shoots a ball, **G** pushes the object in the centre of the view, **R** resets the scene. Its panel shows PASS or FAIL for each physics check a few seconds after start or reset. Shooting at objects before then can make a check fail.
+
+`Sandbox.exe -models` starts the model scene instead. In Visual Studio, set it under Sandbox > Properties > Debugging > Command Arguments.
+
+## Use the engine in your own application
+
+`Sandbox/` is the template. An application project in this solution needs:
+
+1. a project reference to `Teleios Engine`
+2. `Src` on its include path, and the same C++ standard and runtime library settings as Sandbox
+3. the same linker inputs as Sandbox, and vcpkg manifest mode on
+4. its output in `Build\<Configuration>\`, beside the DLLs and the `D3D12\` folder
+
+Then derive from `Application`, override `InitializeScene`, `OnFixedUpdate` and `OnUpdate` as needed, and call `Run()`. A static library does not contain the third-party DLLs it uses, so those must be shipped beside the executable.
+
+## Common problems
+
+| Problem | Cause |
+| --- | --- |
+| `MSBuild.exe` is not recognized | It is not on `PATH`. Use the full command above. |
+| `LNK1168` or "file in use" | Sandbox is still running. Close it and build again. |
+| Assets are tiny text files, or models fail to load | Git LFS files are missing. Run `git lfs pull`. |
+| A shader or model is not found at startup | Wrong working directory. See **Run**. |
+| `LNK2038` runtime mismatch | The application and the engine use different configurations or runtime libraries. |
