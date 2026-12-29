@@ -134,8 +134,6 @@ PSOut PSMain(
         const float3 normalMapSample = SampleTexture(b_normalTextureID, textureCoords).rgb * 2.0f - 1.0f;
         
         normal = normalize(mul(tangentRotationMatrix, normalMapSample));
-    
-        normal = (normal + 1.0f) / 2.0f;
     }
 #endif
     
@@ -245,7 +243,8 @@ PSOut PSMain(
     psout.rt1 = float4(0.0f, 0.0f, 0.0f, 0.0f);
 #endif
     
-    psout.rt2 = float4(normal, GetFlagData(flags));
+    // lighting pass decodes this from 0..1
+    psout.rt2 = float4(normalize(normal) * 0.5f + 0.5f, GetFlagData(flags));
     
     return psout;
 }
