@@ -3,6 +3,8 @@
 #include "Graphics/Core/Pipeline.h"
 
 #include "Mesh.h"
+#include "PhysicsComponent.h"
+#include "Macros/ErrorMacros.h"
 
 #include <imgui.h>
 
@@ -12,6 +14,27 @@ SceneObject::SceneObject(SceneObject* pParent)
 {
 	if (pParent != nullptr)
 		pParent->AddChild(this);
+}
+
+SceneObject::~SceneObject() = default;
+
+PhysicsComponent& SceneObject::AddPhysicsComponent(PhysicsWorld& world, PhysicsBodyDescription description)
+{
+	THROW_OBJECT_STATE_ERROR_IF("Child objects can't have a physics component", m_isChild);
+	THROW_OBJECT_STATE_ERROR_IF("Object already has a physics component", m_physicsComponent != nullptr);
+
+	description.position = m_transform.GetPosition();
+	DirectX::XMStoreFloat4(&description.rotation, m_transform.GetQuaternionRotation());
+	description.userData = this;
+
+	m_physicsComponent = std::make_unique<PhysicsComponent>(world, *this, description);
+
+	return *m_physicsComponent;
+}
+
+PhysicsComponent* SceneObject::GetPhysicsComponent() const
+{
+	return m_physicsComponent.get();
 }
 
 void SceneObject::UpdateBoundingBox()
@@ -151,15 +174,17 @@ void SceneObject::DrawTransformPropeties(Scene& scene)
 		};
 
 	bool transformChanged = false;
+	bool positionChanged = false;
 
 	DirectX::XMFLOAT3& position = m_transform.GetPositionLVal();
 	//DirectX::XMFLOAT3& rotation = m_transform.GetRotationLVal();
 	DirectX::XMFLOAT3& scale = m_transform.GetScaleLVal();
 
 	ImGui::Text("Position");
-	checkChanged(transformChanged, ImGui::SliderFloat("x##position", &position.x, -100.0f, 100.0f));
-	checkChanged(transformChanged, ImGui::SliderFloat("y##position", &position.y, -100.0f, 100.0f));
-	checkChanged(transformChanged, ImGui::SliderFloat("z##position", &position.z, -100.0f, 100.0f));
+	checkChanged(positionChanged, ImGui::SliderFloat("x##position", &position.x, -100.0f, 100.0f));
+	checkChanged(positionChanged, ImGui::SliderFloat("y##position", &position.y, -100.0f, 100.0f));
+	checkChanged(positionChanged, ImGui::SliderFloat("z##position", &position.z, -100.0f, 100.0f));
+	checkChanged(transformChanged, positionChanged);
 
 //	ImGui::NewLine();
 //
@@ -176,6 +201,15 @@ void SceneObject::DrawTransformPropeties(Scene& scene)
 	checkChanged(transformChanged, ImGui::SliderFloat("z##scale", &scale.z, 0.01f, 10.0f));
 
 	m_transform.CheckIsTransformChanged(transformChanged);
+
+	// the body would otherwise move the object back
+	if (positionChanged && m_physicsComponent)
+	{
+		DirectX::XMFLOAT4 rotation;
+		DirectX::XMStoreFloat4(&rotation, m_transform.GetQuaternionRotation());
+
+		m_physicsComponent->Teleport(position, rotation);
+	}
 }
 
 void SceneObject::DrawAdditionalPropeties(Graphics& graphics, Pipeline& pipeline)
@@ -230,6 +264,8 @@ bool SceneObject::isChild() const
 
 void SceneObject::MakeChild()
 {
+	THROW_OBJECT_STATE_ERROR_IF("Object with a physics component can't become a child", m_physicsComponent != nullptr);
+
 	m_isChild = this;
 }
 

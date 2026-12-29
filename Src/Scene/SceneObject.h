@@ -2,12 +2,15 @@
 #include "Includes/CppIncludes.h"
 #include "Mesh.h"
 #include "ObjectTransform.h"
+#include "Physics/PhysicsTypes.h"
 
 class Graphics;
 class Pipeline;
 class Scene;
 class Camera;
 class Renderer;
+class PhysicsWorld;
+class PhysicsComponent;
 
 enum class SceneObjectType
 {
@@ -22,7 +25,7 @@ public:
 	SceneObject(SceneObject* pParent = nullptr);
 
 public:
-	virtual ~SceneObject() = default;
+	virtual ~SceneObject();
 
 public:
 	void InternalInitialize(Graphics& graphics, Pipeline& pipeline);
@@ -65,6 +68,12 @@ public:
 
 	bool IsVisibleInHierarchy();
 
+public: // physics
+	// position, rotation and user data of the description are taken from this object. Transform scale does not affect the collider
+	PhysicsComponent& AddPhysicsComponent(PhysicsWorld& world, PhysicsBodyDescription description);
+
+	PhysicsComponent* GetPhysicsComponent() const;
+
 private:
 	bool hasVisibleChildren();
 
@@ -101,6 +110,7 @@ protected:
 	BoundingBox m_boundingBox;
 	std::vector<Mesh> m_meshes;
 	std::vector<SceneObject*> m_children;
+	std::unique_ptr<PhysicsComponent> m_physicsComponent;
 	std::string m_name = "unnamed";
 	std::string m_originalName = "unnamed";
 	std::string m_decoratedName = "unnamed";

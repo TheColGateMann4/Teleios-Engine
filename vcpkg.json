@@ -13,6 +13,7 @@
 			"features": [ "dx12" ]
 		},
 		"directx-dxc",
-		"winpixevent"
+		"winpixevent",
+		"physx"
 	]
 }

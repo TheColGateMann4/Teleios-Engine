@@ -257,6 +257,12 @@ dxgi.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDepende
     <ClCompile Include="Src\Graphics\RenderGraph\RenderGraph.cpp" />
     <ClCompile Include="Src\Graphics\Core\DeviceResources.cpp" />
     <ClCompile Include="Src\Application.cpp" />
+    <ClCompile Include="Src\Physics\PhysicsShape.cpp" />
+    <ClCompile Include="Src\Physics\PhysX\PhysXBody.cpp" />
+    <ClCompile Include="Src\Physics\PhysX\PhysXConversions.cpp" />
+    <ClCompile Include="Src\Physics\PhysX\PhysXFoundation.cpp" />
+    <ClCompile Include="Src\Physics\PhysX\PhysXWorld.cpp" />
+    <ClCompile Include="Src\Physics\PhysicsWorld.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\Bindable.cpp" />
     <ClCompile Include="Src\Graphics\Core\BindableContainer.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\BlendState.cpp" />
@@ -304,6 +310,7 @@ dxgi.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDepende
     <ClCompile Include="Src\Scene\Scene.cpp" />
     <ClCompile Include="Src\Scene\SceneObject.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\Shader.cpp" />
+    <ClCompile Include="Src\Scene\PhysicsComponent.cpp" />
     <ClCompile Include="Src\Scene\Objects\Sphere.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\ShaderResourceView.cpp" />
     <ClCompile Include="Src\Graphics\Core\TempCommandList.cpp" />
@@ -358,6 +365,14 @@ dxgi.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDepende
     <ClInclude Include="Src\Graphics\RenderGraph\RenderGraph.h" />
     <ClInclude Include="Src\Graphics\Core\DeviceResources.h" />
     <ClInclude Include="Src\Application.h" />
+    <ClInclude Include="Src\Physics\PhysicsBody.h" />
+    <ClInclude Include="Src\Physics\PhysicsShape.h" />
+    <ClInclude Include="Src\Physics\PhysX\PhysXBody.h" />
+    <ClInclude Include="Src\Physics\PhysX\PhysXConversions.h" />
+    <ClInclude Include="Src\Physics\PhysX\PhysXFoundation.h" />
+    <ClInclude Include="Src\Physics\PhysX\PhysXWorld.h" />
+    <ClInclude Include="Src\Physics\PhysicsTypes.h" />
+    <ClInclude Include="Src\Physics\PhysicsWorld.h" />
     <ClInclude Include="Src\Graphics\Bindables\Bindable.h" />
     <ClInclude Include="Src\Graphics\Core\BindableContainer.h" />
     <ClInclude Include="Src\Graphics\Bindables\BlendState.h" />
@@ -404,6 +419,7 @@ dxgi.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDepende
     <ClInclude Include="Src\Scene\Scene.h" />
     <ClInclude Include="Src\Scene\SceneObject.h" />
     <ClInclude Include="Src\Graphics\Bindables\Shader.h" />
+    <ClInclude Include="Src\Scene\PhysicsComponent.h" />
     <ClInclude Include="Src\Scene\Objects\Sphere.h" />
     <ClInclude Include="Src\Graphics\Bindables\ShaderResourceView.h" />
     <ClInclude Include="Src\Shaders\TargetShaders.h" />

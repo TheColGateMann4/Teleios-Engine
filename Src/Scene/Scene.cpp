@@ -2,6 +2,7 @@
 #include "Graphics/Core/Graphics.h"
 #include "System/Window.h"
 #include "SceneObject.h"
+#include "PhysicsComponent.h"
 #include "Objects/Camera.h"
 #include "Objects/PointLight.h"
 #include "Objects/Model.h"
@@ -227,6 +228,20 @@ void Scene::UpdateGraphicResources(Graphics& graphics)
 	graphics.GetDescriptorHeap().Update(graphics);
 }
 
+void Scene::StorePhysicsPoses()
+{
+	for (auto& sceneObject : m_sceneObjects)
+		if (PhysicsComponent* pComponent = sceneObject->GetPhysicsComponent())
+			pComponent->StorePreviousPose();
+}
+
+void Scene::ApplyPhysicsPoses(float alpha)
+{
+	for (auto& sceneObject : m_sceneObjects)
+		if (PhysicsComponent* pComponent = sceneObject->GetPhysicsComponent())
+			pComponent->ApplyToTransform(alpha);
+}
+
 bool Scene::HaveShadowCastersChanged() const
 {
 	return m_shadowCastersChanged;
@@ -258,6 +273,21 @@ void Scene::DrawObjectInspector(Graphics& graphics)
 				if (m_objectSelectedInHierarchy != nullptr)
 				{
 					m_objectSelectedInHierarchy->DrawTransformPropeties(*this);
+
+					if (const PhysicsComponent* pComponent = m_objectSelectedInHierarchy->GetPhysicsComponent())
+					{
+						const PhysicsBody& body = pComponent->GetBody();
+
+						static constexpr const char* motionTypeNames[] = { "Static", "Kinematic", "Dynamic" };
+
+						const DirectX::XMFLOAT3 velocity = body.GetLinearVelocity();
+						const float speed = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z);
+
+						ImGui::NewLine();
+						ImGui::Text("Physics body: %s", motionTypeNames[static_cast<int>(body.GetMotionType())]);
+						ImGui::Text("Linear speed: %.2f m/s", speed);
+						ImGui::Text("Layer: %u", body.GetLayer());
+					}
 
 					ImGui::NewLine();
 

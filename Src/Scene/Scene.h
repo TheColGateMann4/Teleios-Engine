@@ -52,6 +52,12 @@ private:
 	// resources that need to be initialized using compute shaders, eg. mip maps for textures
 	void UpdateGraphicResources(Graphics& graphics);
 
+public: // physics
+	void StorePhysicsPoses();
+
+	// writes poses of bodies into transforms of their objects, alpha interpolates between the last two steps
+	void ApplyPhysicsPoses(float alpha);
+
 public:
 	// true when an object which can cast a shadow moved or was added during last update
 	bool HaveShadowCastersChanged() const;

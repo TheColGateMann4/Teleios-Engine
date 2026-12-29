@@ -1,0 +1,61 @@
+#pragma once
+#include "Includes/CppIncludes.h"
+#include "Physics/PhysicsBody.h"
+#include "Physics/PhysicsTypes.h"
+
+class PhysicsWorldOptions
+{
+public:
+	DirectX::XMFLOAT3 GetGravity() const;
+	float GetFixedTimestep() const;
+	unsigned int GetMaxStepsPerUpdate() const;
+	unsigned int GetWorkerThreadCount() const;
+
+public:
+	void SetGravity(DirectX::XMFLOAT3 gravity);
+	void SetFixedTimestep(float fixedTimestep);
+	void SetMaxStepsPerUpdate(unsigned int maxStepsPerUpdate);
+	void SetWorkerThreadCount(unsigned int workerThreadCount); // 0 simulates on the calling thread
+
+private:
+	DirectX::XMFLOAT3 m_gravity = { 0.0f, -9.81f, 0.0f };
+	float m_fixedTimestep = 0.02f;
+	unsigned int m_maxStepsPerUpdate = 16;
+	unsigned int m_workerThreadCount = 2;
+};
+
+class PhysicsWorld
+{
+public:
+	static std::unique_ptr<PhysicsWorld> Create(const PhysicsWorldOptions& options = {});
+
+	PhysicsWorld() = default;
+	PhysicsWorld(const PhysicsWorld&) = delete;
+	PhysicsWorld& operator=(const PhysicsWorld&) = delete;
+	virtual ~PhysicsWorld() = default;
+
+public: // simulation
+	// runs as many fixed steps as deltaTime allows, time above the step limit is dropped
+	virtual void Update(float deltaTime, const std::function<void(float)>& onFixedStep = {}) = 0; // callback runs before each step, with the fixed timestep
+
+	// part of a fixed step which is accumulated but not simulated yet, in range [0, 1)
+	virtual float GetInterpolationAlpha() const = 0;
+
+	virtual void SetLayerCollision(unsigned int layerA, unsigned int layerB, bool enabled) = 0;
+
+public: // bodies
+	virtual std::unique_ptr<PhysicsBody> CreateBody(const PhysicsBodyDescription& description) = 0;
+
+public: // queries
+	// a ray or sphere which starts inside of a shape hits it at distance 0
+	virtual std::optional<PhysicsRaycastHit> Raycast(const DirectX::XMFLOAT3& origin, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter = {}) const = 0;
+
+	// sorted by distance
+	virtual std::vector<PhysicsRaycastHit> RaycastAll(const DirectX::XMFLOAT3& origin, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter = {}) const = 0;
+
+	// point equals origin when the sphere starts inside of a shape
+	virtual std::optional<PhysicsRaycastHit> SphereCast(const DirectX::XMFLOAT3& origin, float radius, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter = {}) const = 0;
+
+	virtual std::vector<PhysicsBody*> OverlapSphere(const DirectX::XMFLOAT3& center, float radius, const PhysicsQueryFilter& filter = {}) const = 0;
+	virtual std::vector<PhysicsBody*> OverlapBox(const DirectX::XMFLOAT3& center, const DirectX::XMFLOAT3& halfExtents, const DirectX::XMFLOAT4& rotation, const PhysicsQueryFilter& filter = {}) const = 0;
+};
