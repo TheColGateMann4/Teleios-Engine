@@ -53,6 +53,9 @@ private:
 	void UpdateGraphicResources(Graphics& graphics);
 
 public:
+	// true when an object which can cast a shadow moved or was added during last update
+	bool HaveShadowCastersChanged() const;
+
 	void DrawObjectInspector(Graphics& graphics);
 
 	void Update(Graphics& graphics, const Input& input, bool isCursorLocked);
@@ -107,6 +110,7 @@ private:
 	std::shared_ptr<CachedConstantBuffer> m_lightBuffer;
 	std::shared_ptr<CachedConstantBuffer> m_cameraBuffer;
 	std::shared_ptr<Buffer> m_transformBuffer;
+	bool m_shadowCastersChanged = false;
 
 	std::unordered_map<std::string, std::shared_ptr<Material>> m_materials;
 };

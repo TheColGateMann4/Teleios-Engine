@@ -43,7 +43,7 @@ void ShadowPass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene
 	PointLight* pointLight = m_scene->GetPointLights().front();
 	ShadowCamera* shadowCamera = pointLight->GetShadowCamera();
 
-	bool needsUpdating = shadowCamera->ViewChanged() || shadowCamera->PerspectiveChanged();
+	bool needsUpdating = shadowCamera->ViewChanged() || shadowCamera->PerspectiveChanged() || m_scene->HaveShadowCastersChanged();
 	static unsigned int framesLeftToUpdate = graphics.GetBufferCount();
 
 	if (needsUpdating)

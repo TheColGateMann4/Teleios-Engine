@@ -172,12 +172,21 @@ void Scene::UpdateTransformBuffer(Graphics& graphics)
 	if (m_currentFrameMatrices.size() != m_sceneObjects.size())
 		m_currentFrameMatrices.resize(m_sceneObjects.size());
 
+	m_shadowCastersChanged = false;
+
 	for (size_t i = 0; i < m_sceneObjects.size(); i++)
 	{
 		auto& sceneObject = m_sceneObjects.at(i);
 
 		sceneObject->SetSceneIndex(i);
-		m_currentFrameMatrices.at(i) = m_sceneObjects.at(i)->GetTransform()->GetWorldTransform();
+
+		const DirectX::XMMATRIX worldTransform = sceneObject->GetTransform()->GetWorldTransform();
+
+		// cameras don't cast shadows. Entries of new objects are zeroed, so they count as changed
+		if (sceneObject->GetSceneObjectType() != SceneObjectType::camera && !IsEqual(m_currentFrameMatrices.at(i), worldTransform))
+			m_shadowCastersChanged = true;
+
+		m_currentFrameMatrices.at(i) = worldTransform;
 	}
 
 	m_transformBuffer->Update(graphics, m_currentFrameMatrices.data(), m_currentFrameMatrices.size() * sizeof(m_currentFrameMatrices.front()));
@@ -216,6 +225,11 @@ void Scene::UpdateGraphicResources(Graphics& graphics)
 	graphics.GetGraphicsBufferAllocatorManager()->Update(graphics);
 
 	graphics.GetDescriptorHeap().Update(graphics);
+}
+
+bool Scene::HaveShadowCastersChanged() const
+{
+	return m_shadowCastersChanged;
 }
 
 void Scene::DrawObjectInspector(Graphics& graphics)
