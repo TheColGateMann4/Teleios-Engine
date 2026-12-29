@@ -63,6 +63,10 @@ class Material
 public:
 	Material(Graphics& graphics, std::string filePath, MaterialProperties::MaterialProperties properties);
 
+	// metalness roughness materials for objects made in code. Register them with Scene::AddMaterial
+	static std::shared_ptr<Material> CreateColored(Graphics& graphics, DirectX::XMFLOAT3 albedo, float roughness, float metalness);
+	static std::shared_ptr<Material> CreateTextured(Graphics& graphics, const std::string& albedoPath, float roughness, float metalness); // path relative to the root, like "Assets/Images/brickwall.jpg"
+
 public:	
 	const MaterialProperties::MaterialProperties& GetProperties() const;
 	const MeshBindableContainer& GetBindableContainer() const;

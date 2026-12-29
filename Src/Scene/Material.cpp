@@ -9,6 +9,12 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 {
 	std::vector<ShaderMacro> shaderMacros;
 
+	// the constant buffer layout depends on the workflow, so shaders need it even without any map
+	if (m_properties.materialWorkflow == MaterialProperties::MaterialWorkflow::metalnessRoughness)
+		shaderMacros.push_back({ L"METALNESS_PIPELINE" });
+	else if (m_properties.materialWorkflow == MaterialProperties::MaterialWorkflow::specularGlossiness)
+		shaderMacros.push_back({ L"SPECULAR_PIPELINE" });
+
 	{
 		// textures
 		if (m_properties.hasAnyMap)
@@ -45,8 +51,6 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 			{
 				case MaterialProperties::MaterialWorkflow::metalnessRoughness:
 				{
-					shaderMacros.push_back({ L"METALNESS_PIPELINE" });
-
 					if (m_properties.roughnessMetalnessInOneTexture)
 						shaderMacros.push_back({ L"METALNESS_ROUGHNESS_ONE_TEXTURE" });
 
@@ -80,8 +84,6 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 				}
 				case MaterialProperties::MaterialWorkflow::specularGlossiness:
 				{
-					shaderMacros.push_back({ L"SPECULAR_PIPELINE" });
-
 					if (m_properties.hasSpecularMap)
 					{
 						std::shared_ptr<Texture> specularTexture = Texture::GetResource(graphics, (filePath + m_properties.specularMetalnessMapPath).c_str(), TextureType::texture_specular);
@@ -180,6 +182,30 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 
 	m_bindableContainer.AddBindable(Shader::GetResource(graphics, L"PS_GBuffer", ShaderType::PixelShader, shaderMacros));
 	m_bindableContainer.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader, shaderMacros));
+}
+
+std::shared_ptr<Material> Material::CreateColored(Graphics& graphics, DirectX::XMFLOAT3 albedo, float roughness, float metalness)
+{
+	MaterialProperties::MaterialProperties properties;
+	properties.albedo = albedo;
+	properties.roughness = roughness;
+	properties.metalness = metalness;
+	properties.reflective = { 1.0f, 1.0f, 1.0f };
+
+	return std::make_shared<Material>(graphics, "", properties);
+}
+
+std::shared_ptr<Material> Material::CreateTextured(Graphics& graphics, const std::string& albedoPath, float roughness, float metalness)
+{
+	MaterialProperties::MaterialProperties properties;
+	properties.hasAnyMap = true;
+	properties.hasAlbedoMap = true;
+	properties.albedoMapPath = albedoPath;
+	properties.roughness = roughness;
+	properties.metalness = metalness;
+	properties.reflective = { 1.0f, 1.0f, 1.0f };
+
+	return std::make_shared<Material>(graphics, "", properties);
 }
 
 const MaterialProperties::MaterialProperties& Material::GetProperties() const
