@@ -6,6 +6,7 @@
 #include "Scene/Objects/Camera.h"
 #include "Scene/Scene.h"
 #include "Graphics/Core/Pipeline.h"
+#include "Physics/PhysicsWorld.h"
 
 class Application
 {
@@ -14,21 +15,30 @@ public:
 
 	Application(unsigned int width, unsigned int height, const char* name);
 
-	~Application();
+	virtual ~Application();
 
 public:
 	int Run();
 
-	void InitializeScene();
-
 	void Update();
+
+protected: // hooks for derived applications
+	// called once, between beginning and finishing scene initialization
+	virtual void InitializeScene();
+
+	// called before every physics step, which can happen zero or many times in a frame
+	virtual void OnFixedUpdate(float fixedDeltaTime);
+
+	// called every frame, before the scene is updated
+	virtual void OnUpdate(float deltaTime);
 
 private:
 	const char* m_name;
 
-private:
+protected:
 	Time time;
 	Window window;
 	Graphics graphics;
+	std::unique_ptr<PhysicsWorld> physics; // has to outlive the scene, whose objects own bodies
 	Scene scene;
 };

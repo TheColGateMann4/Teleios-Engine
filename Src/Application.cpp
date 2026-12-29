@@ -1,15 +1,12 @@
 #include "Application.h"
 #include "Macros/ErrorMacros.h"
 
-#include "Scene/Objects/Cube.h"
-#include "Scene/Objects/Model.h"
-#include "Scene/Objects/PointLight.h"
-
 Application::Application(unsigned int width, unsigned int height, const char* name)
 	:
 	m_name(name),
 	window(width, height, m_name),
 	graphics(window.GetHWnd(), DXGI_FORMAT_R8G8B8A8_UNORM),
+	physics(PhysicsWorld::Create()),
 	scene()
 {
 	window.SetFunctionCallback(graphics.GetImguiManager()->HandleMessages);
@@ -22,7 +19,14 @@ Application::~Application()
 
 int Application::Run()
 {
-	InitializeScene();
+	// initialization
+	{
+		scene.BeginInitialization(graphics);
+
+		InitializeScene();
+
+		scene.FinishInitialization(graphics);
+	}
 
 	while(true)
 	{
@@ -39,31 +43,24 @@ int Application::Run()
 
 void Application::InitializeScene()
 {
-	scene.BeginInitialization(graphics);
 
+}
 
-	scene.AddSceneObject(std::make_shared<Camera>(graphics));
-	scene.AddSceneObject(std::make_shared<Camera>(graphics));
-	scene.AddSceneObject(std::make_shared<Camera>(graphics));
-	//scene.AddSceneObject(std::make_shared<Cube>(graphics));
-	//scene.AddSceneObjectFromFile(graphics, "Assets/Models/nanosuit/nanosuit.obj");
-	scene.AddSceneObjectFromFile(graphics, "Assets/Models/sponza/sponza.obj", 1.0f / 40.0f);
-	//scene.AddSceneObjectFromFile(graphics, "Assets/Models/intel_sponza/main1_sponza/NewSponza_Main_Yup_003.fbx", 1.0f);
-	//scene.AddSceneObjectFromFile(graphics, "Assets/Models/intel_sponza/pkg_a_curtains/NewSponza_Curtains_FBX_YUp.fbx", 1.0f);
+void Application::OnFixedUpdate(float fixedDeltaTime)
+{
 
-	//scene.AddSceneObjectFromFile(graphics, "Assets/Models/intel_sponza/main1_sponza/NewSponza_Main_glTF_003.gltf");
-	//scene.AddSceneObjectFromFile(graphics, "Assets/Models/intel_sponza/pkg_a_curtains/NewSponza_Curtains_glTF.gltf");
-	//scene.AddSceneObjectFromFile(graphics, "Assets/Models/intel_sponza/pkg_b_ivy/NewSponza_IvyGrowth_glTF.gltf");
-	//scene.AddSceneObjectFromFile(graphics, "Assets/Models/intel_sponza/pkg_c_trees/NewSponza_CypressTree_glTF.gltf");
+}
 
-	scene.AddSceneObject(std::make_shared<PointLight>(graphics, scene));
+void Application::OnUpdate(float deltaTime)
+{
 
-	scene.FinishInitialization(graphics);
 }
 
 void Application::Update()
 {
-	graphics.BeginFrame(time.Mark());
+	const float deltaTime = time.Mark();
+
+	graphics.BeginFrame(deltaTime);
 
 	ImguiLayer& imguiLayer = graphics.GetRenderer().GetImguiLayer();
 
@@ -89,8 +86,16 @@ void Application::Update()
 	imguiLayer.DrawDemoWindow();
 	graphics.GetProfiler().Draw();
 
-	if (window.input.GetKeyDown(KEY_P))
-		scene.AddSceneObjectFromFile(graphics, "Assets/Models/glTF/DamagedHelmet/glTF/DamagedHelmet.gltf");
+	physics->Update(deltaTime, [this](float fixedDeltaTime)
+		{
+			scene.StorePhysicsPoses();
+
+			OnFixedUpdate(fixedDeltaTime);
+		});
+
+	scene.ApplyPhysicsPoses(physics->GetInterpolationAlpha());
+
+	OnUpdate(deltaTime);
 
 	scene.Update(graphics, window.input, window.GetCursorLocked());
 

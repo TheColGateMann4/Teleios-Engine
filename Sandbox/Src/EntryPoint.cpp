@@ -1,12 +1,13 @@
 #include "Includes/CppIncludes.h"
-#include "Application.h"
+#include "SandboxApplication.h"
+#include "PhysicsSampleApplication.h"
 #include "Error/ErrorHandler.h"
 
 int WINAPI WinMain
 (
 	_In_ HINSTANCE,
 	_In_opt_ HINSTANCE,
-	_In_ LPSTR,
+	_In_ LPSTR commandLine,
 	_In_ int
 )
 {
@@ -18,9 +19,15 @@ int WINAPI WinMain
 		unsigned int screenWidth = unsigned int(std::round(float(GetSystemMetrics(SM_CXSCREEN)) * 0.625f));
 		unsigned int screenHeight = unsigned int(std::round(float(GetSystemMetrics(SM_CYSCREEN)) * 0.83333333333f));
 
-		Application app(screenWidth, screenHeight, "Teleios Engine");
+		std::unique_ptr<Application> app;
 
-		return app.Run();
+		// physics sample is the default, "-models" starts the model viewing scene
+		if (std::string_view(commandLine).find("-models") != std::string_view::npos)
+			app = std::make_unique<SandboxApplication>(screenWidth, screenHeight, "Teleios Engine");
+		else
+			app = std::make_unique<PhysicsSampleApplication>(screenWidth, screenHeight, "Teleios Engine");
+
+		return app->Run();
 	}
 	catch (ErrorHandler::Exception& except)
 	{

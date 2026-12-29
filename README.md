@@ -66,7 +66,9 @@ Build/			   # Build directory
 ThirdParty/		   # Third-party SDKs and external libraries
 Assets/			   # Assets that will be used in rendering
 Showcase/		   # Images made inside the engine
-Src/			   # Engine source code
+Sandbox/		   # Application that links the engine and shows a test scene
+Src/			   # Engine source code, built as TeleiosEngine.lib
+├─ Physics/	   # Physics, built on NVIDIA PhysX
 ├─ System/		   # Platform abstraction layer
 ├─ Graphics/       # Rendering engine
 │ ├─ Core/		   # Core DX12 systems

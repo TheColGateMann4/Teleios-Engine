@@ -34,7 +34,6 @@
     <ClCompile Include="Src\Graphics\Imgui\ImguiLayer.cpp" />
     <ClCompile Include="Src\Graphics\Imgui\ImguiManager.cpp" />
     <ClCompile Include="Src\Includes\DirectXIncludes.h" />
-    <ClCompile Include="Src\EntryPoint.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\IndexBuffer.cpp" />
     <ClCompile Include="Src\Error\InfoQueue.cpp" />
     <ClCompile Include="Src\System\Input.cpp" />
