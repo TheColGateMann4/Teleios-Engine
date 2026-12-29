@@ -10,7 +10,7 @@
 //	#include <PostProcess.h>
 //	#include <GamePad.h>
 
-#define USED_SHADER_MODEL L"6_8"
+#define USED_SHADER_MODEL L"6_9"
 
 static const GUID TELEIOS_CREATOR_ID =
 {
