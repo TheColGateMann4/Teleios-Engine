@@ -1,3 +1,16 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:5a118d990db673f384beda4aad083c7212fd119dab69b0569e3409b1374a8786
-size 475
+# MultipleScenes
+
+A simple glTF asset with two scenes. Each scene consists of one node with
+one mesh. For the first scene, the mesh is a triangle. For the second 
+scene, the mesh is a square. The default scene is set to `1` by the `scene` 
+property, so viewers should initially show the scene containing the square. 
+
+## Screenshot
+
+![screenshot](screenshot/screenshot.png)
+
+## License Information
+
+Public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/))
+
+

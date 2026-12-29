@@ -1,3 +1,13 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:f0f159a8f17d9ebace5898f2826a08e99be3a7e0de4b93d5a4e5e7170268ae3b
-size 444
+# Environment Test
+
+## Screenshot
+
+![screenshot](screenshot/screenshot_large.png)
+
+## License Information
+
+https://stock.adobe.com/license-terms?prev_url=detail&comparison-full#enhanced-license-terms
+
+## Original Asset
+
+https://stock.adobe.com/search/3d-assets?filters%5Bcontent_type%3A3d%5D=1&filters%5B3d_type_id%5D%5B%5D=2&order=relevance&safe_search=1&search_page=1&limit=100&acp=&aco=canyon&price%5B%24%5D=1&get_facets=1&asset_id=122687900

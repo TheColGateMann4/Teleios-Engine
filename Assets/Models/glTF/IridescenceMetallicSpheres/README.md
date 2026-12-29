@@ -1,3 +1,17 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:ecb90da37e2d6625ced00825c255cc9164bef754e48b4129dcad6dcf7af27655
-size 545
+# Iridescence Metallic Spheres
+
+## Screenshot
+
+![screenshot](screenshot/screenshot_large.jpg)
+
+## Description
+
+Scene to show the parametrization of the `KHR_materials_iridescence` extension with a metallic base material. The three dimensions of the scene are:
+
+* Material Color: base color of the metallic base material
+* Thin Film Thickness: the thickness of the thin-film layer in nm
+* Thin Film IOR: index of refraction of the thin-film layer
+
+## License Information
+
+Public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/))

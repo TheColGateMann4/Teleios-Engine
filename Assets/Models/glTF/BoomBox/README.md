@@ -1,3 +1,9 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:1ce438415ee485a4aca5c38ab8a6c9a7335d76541f81c6c7c8e8bdc2a1e931e0
-size 323
+# Boom Box
+## Screenshot
+
+![screenshot](screenshot/screenshot.jpg)
+
+## License Information
+
+[![CC0](http://i.creativecommons.org/p/zero/1.0/88x31.png)](http://creativecommons.org/publicdomain/zero/1.0/)  
+To the extent possible under law, Microsoft has waived all copyright and related or neighboring rights to this asset.

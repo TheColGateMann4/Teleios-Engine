@@ -1,3 +1,13 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:8bc56b5c2c34eae2ebc0ffc59a115c5be7a0a6989cf2a63cc2e45b2f9fff4485
-size 402
+# Antique Camera 
+
+## Screenshot
+
+![screenshot](screenshot/screenshot.png)
+
+## License Information
+
+Old camera model by Maximilian Kamps.  
+Dontated by UX3D for glTF testing.
+
+[![CC0](http://i.creativecommons.org/p/zero/1.0/88x31.png)](http://creativecommons.org/publicdomain/zero/1.0/)  
+To the extent possible under law, UX3D has waived all copyright and related or neighboring rights to this asset.

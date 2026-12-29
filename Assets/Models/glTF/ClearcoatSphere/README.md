@@ -1,3 +1,8 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:c98283f72ff182700989027375479160aac68f0dbfff8a8c9ea4a29d094d6e02
-size 187
+# Clearcoat Sphere
+## Screenshot
+
+![screenshot](screenshot/screenshot.png)
+
+## License Information
+CC-BY 4.0 https://creativecommons.org/licenses/by/4.0/  
+Model and textures by UX3D GmbH

@@ -1,3 +1,15 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:d1bb181a25a352060254285023cc3e7da60a863dc34396b3712dfd762e81b2fa
-size 292
+# Triangle
+
+## Screenshot
+
+![screenshot](screenshot/screenshot.png)
+
+## License Information
+
+Public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/))
+
+## Data layout
+
+The following image shows the data layout of this sample:
+
+![simpleTriangle](screenshot/simpleTriangle.png)
