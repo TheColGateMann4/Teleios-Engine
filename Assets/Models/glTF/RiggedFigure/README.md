@@ -1,3 +1,10 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:23b750304b116270cd5a260089899a47245a90732337410818b9e15c6a5fbb38
-size 292
+# Rigged Figure
+## Screenshot
+
+![screenshot](screenshot/screenshot.gif)
+
+## License Information
+
+Donated by [Cesium](http://cesiumjs.org/) for glTF testing.
+
+This model is licensed under a [Creative Commons Attribution 4.0 International License](http://creativecommons.org/licenses/by/4.0/).

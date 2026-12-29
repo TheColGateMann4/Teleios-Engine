@@ -1,3 +1,22 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:0e10e22ca4f734a30b778f8d2e7bac6e5cea8d7211601c997e81f196809f9c76
-size 532
+# SimpleSparseAccessor
+
+## Screenshot
+
+![screenshot](screenshot/screenshot.png)
+
+## Data layout
+
+The following image shows the data layout of this sample:
+
+![simpleSparseAccessorStructure](screenshot/simpleSparseAccessorStructure.png)
+
+## Geometry
+
+The following image shows the substitution of the values that takes place for the sparse accessor:
+
+![SimpleSparseAccessorDescription](screenshot/SimpleSparseAccessorDescription.png)
+
+## License Information
+
+Public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/))
+

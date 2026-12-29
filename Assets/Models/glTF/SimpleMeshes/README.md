@@ -1,3 +1,25 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:ddf1c62f3348f32622ac976d404137fe35b2b3ed0f34abd0033c59e4a97db5a7
-size 779
+# SimpleMeshes
+
+This is an example showing how the same mesh may be appended to 
+several nodes, to be rendered multiple times. It also shows 
+how additional vertex attributes are defined in a `mesh.primitive` - 
+namely, attributes for the vertex normals. 
+
+**Note:** The additional vertex normal attribute in this example is
+not yet used by any technique. This may cause a warning to be 
+printed during the validation. The normal attribute will be used in 
+the [AdvancedMaterial](../AdvancedMaterial) example.
+
+## Screenshot
+
+![screenshot](screenshot/screenshot.png)
+
+## License Information
+
+Public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/))
+
+## Data layout
+
+The following image shows the data layout of this sample:
+
+![triangle](screenshot/triangle.png)

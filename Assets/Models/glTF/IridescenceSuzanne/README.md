@@ -1,3 +1,17 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:1b09117b856127fe537118da2b0ebf801ed42d4961a78c70530a10c0be67fbd8
-size 571
+# Iridescence Suzanne
+
+## Screenshot
+
+![screenshot](screenshot/screenshot_large.jpg)
+
+## Description
+
+A scene with three copies of Suzanne to showcase how the `KHR_materials_iridescence` extension interacts with different base materials.
+
+* Left: Dielectric base material with thin-film layer of constant thickness.
+* Center: Metallic base material with thin-film layer of constant thickness.
+* Right: Transmissive base material with thin-film layer of varying thickness.
+
+## License Information
+
+Public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/))

@@ -1,3 +1,10 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:366bd1fc1786cb1b1c27e51c7114ff85fa7ee4d689eb92c2f6027edca4b9bd4d
-size 323
+# Lantern
+
+## Screenshot
+
+![screenshot](screenshot/screenshot.jpg)
+
+## License Information
+
+[![CC0](http://i.creativecommons.org/p/zero/1.0/88x31.png)](http://creativecommons.org/publicdomain/zero/1.0/)  
+To the extent possible under law, Microsoft has waived all copyright and related or neighboring rights to this asset.

@@ -1,3 +1,10 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:80a951b71161e3c600c861a6831e6733a092012fd8b29c326d918e686f6582e4
-size 401
+# Box with interleaved position and normal attributes
+## Screenshot
+
+![screenshot](screenshot/screenshot.png)
+
+## License Information
+
+Donated by [Cesium](http://cesiumjs.org/) and interleaved by [AngeloReppucci](https://github.com/AngeloReppucci) for glTF testing.
+
+This model is licensed under a [Creative Commons Attribution 4.0 International License](http://creativecommons.org/licenses/by/4.0/).

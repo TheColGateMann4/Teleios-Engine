@@ -1,3 +1,14 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:47320816a13dfb05f55f6d8a05374e8f115f2cd3ab353726dd621eeb84b2f856
-size 633
+# Transmission Test
+
+## Screenshot
+
+![screenshot](screenshot/screenshot_large.png)
+
+## Description
+
+This model demonstrates the usage of the `KHR_materials_transmission`. The grid of spheres demonstrate different combinations of uniform transmission and textured transmission and how they should render in conjunction with opacity (`baseColor.a`) and surface roughness/metalicity.
+
+## License Information
+
+[![CC0](http://i.creativecommons.org/p/zero/1.0/88x31.png)](http://creativecommons.org/publicdomain/zero/1.0/)  
+To the extent possible under law, Adobe has waived all copyright and related or neighboring rights to this asset.

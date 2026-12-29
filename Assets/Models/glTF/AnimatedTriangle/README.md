@@ -1,3 +1,16 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:1079747788d4862ca9653a1cff6e9fae41a4da4abb8dd0b27295f74e9647fafe
-size 339
+# AnimatedTriangle
+
+## Screenshot
+
+![screenshot](screenshot/screenshot.gif)
+
+## License Information
+
+Public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/))
+
+## Data layout
+
+The following images show the data layout of this sample:
+
+![simpleTriangle](screenshot/simpleTriangle.png)
+![animation](screenshot/animation.png)

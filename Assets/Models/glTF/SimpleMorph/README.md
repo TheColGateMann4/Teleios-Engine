@@ -1,3 +1,16 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:b6b375e6ceb9c9a462afa0812249ca240fca6b662d696e5c4ff5e40d74bb451c
-size 308
+# SimpleMorph
+
+## Screenshot
+
+![screenshot](screenshot/screenshot.png)
+
+## Data layout
+
+The following image shows the data layout of this sample:
+
+![simpleMorphStructure](screenshot/simpleMorphStructure.png)
+
+## License Information
+
+Public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/))
+

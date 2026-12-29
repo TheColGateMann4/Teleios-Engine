@@ -1,3 +1,10 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:39e408fba0f17dfd638da67943c7bec5e0aba4da671ef44fb9789f7422614b0f
-size 323
+# Avocado
+
+## Screenshot
+
+![screenshot](screenshot/screenshot.jpg)
+
+## License Information
+
+[![CC0](http://i.creativecommons.org/p/zero/1.0/88x31.png)](http://creativecommons.org/publicdomain/zero/1.0/)  
+To the extent possible under law, Microsoft has waived all copyright and related or neighboring rights to this asset.
