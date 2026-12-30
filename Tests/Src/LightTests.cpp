@@ -45,7 +45,7 @@ namespace
 		LightSystem::Update(scene.GetRegistry(), false);
 
 		LightingData lighting;
-		LightSystem::WriteLighting(scene.GetRegistry(), camera, AmbientLight{}, lighting);
+		LightSystem::WriteLighting(scene.GetRegistry(), camera, SceneEnvironment{}, lighting);
 
 		return lighting;
 	}
@@ -195,5 +195,35 @@ TEST_SUITE("Lights")
 		registry.Get<TransformComponent>(light).SetPosition({ 1.0f, 0.0f, 0.0f });
 		Write(scene, camera);
 		CHECK(registry.Get<PointLightComponent>(light).shadowChanged);
+	}
+
+	TEST_CASE("The brightest directional light has the cascades")
+	{
+		Scene scene;
+		const Entity camera = AddCamera(scene);
+		const Entity first = AddLight<DirectionalLightComponent>(scene);
+		const Entity second = AddLight<DirectionalLightComponent>(scene);
+
+		Registry& registry = scene.GetRegistry();
+		registry.Get<DirectionalLightComponent>(first).color = { 0.1f, 0.1f, 0.1f };
+
+		scene.UpdateHeadless();
+		LightSystem::Update(registry, false, camera);
+
+		CHECK_FALSE(registry.Get<DirectionalLightComponent>(first).hasCascades);
+		CHECK(registry.Get<DirectionalLightComponent>(second).hasCascades);
+
+		// equally bright, so the oldest
+		registry.Get<DirectionalLightComponent>(first).color = registry.Get<DirectionalLightComponent>(second).color;
+		LightSystem::Update(registry, false, camera);
+
+		CHECK(registry.Get<DirectionalLightComponent>(first).hasCascades);
+		CHECK_FALSE(registry.Get<DirectionalLightComponent>(second).hasCascades);
+
+		// without shadows it is not chosen, however bright
+		registry.Get<DirectionalLightComponent>(first).castsShadows = false;
+		LightSystem::Update(registry, false, camera);
+
+		CHECK(registry.Get<DirectionalLightComponent>(second).hasCascades);
 	}
 }

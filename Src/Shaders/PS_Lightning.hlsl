@@ -84,5 +84,5 @@ float4 PSMain(float2 textureCoords : TEXCOORDS) : SV_TARGET
     surface.roughness = roughness;
     surface.metalness = metalness;
 
-    return float4(saturate(ShadeLights(surface)), 1.0f);
+    return float4(ApplyFog(saturate(ShadeLights(surface)), viewPosition), 1.0f);
 }

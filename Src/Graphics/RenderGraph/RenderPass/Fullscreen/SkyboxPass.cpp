@@ -54,6 +54,7 @@ void SkyboxPass::Initialize(Graphics& graphics, Scene& scene)
 
 		m_step->SetAttributeBufferEntry(m_vertexBufferEntry);
 		m_step->SetIndexBufferEntry(m_indexBufferEntry);
+		m_step->AddStaticBindable("sceneLighting");
 		m_step->AddBindable(StaticSampler::GetResource(graphics));
 		m_step->AddBindable(BlendState::GetResource(graphics, {}));
 		m_step->AddBindable(Shader::GetResource(graphics, L"PS_Skybox", ShaderType::PixelShader)); // ps

@@ -8,7 +8,7 @@ struct DirectionalLightComponent
 {
 	// saved data
 	DirectX::XMFLOAT3 color = { 1.0f, 1.0f, 1.0f };
-	bool castsShadows = true; // only the oldest light which does so has a shadow
+	bool castsShadows = true; // only the brightest light which does so has a shadow, of equally bright ones the oldest
 	float shadowDistance = 120.0f; // from the camera, clamped to its far plane
 
 	// runtime data

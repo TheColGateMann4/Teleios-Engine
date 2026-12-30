@@ -84,7 +84,8 @@ public: // cameras and lights
 
 	unsigned int GetPointLightCount() const;
 
-	AmbientLight& GetAmbientLight();
+	// ambient light, fog and sky
+	SceneEnvironment& GetEnvironment();
 
 public: // assets
 	void AddMaterial(std::string name, std::shared_ptr<Material> material);
@@ -249,7 +250,7 @@ private:
 	std::vector<View> m_views; // active camera, then the shadow views
 	std::vector<ShadowView> m_shadowViews;
 
-	AmbientLight m_ambientLight;
+	SceneEnvironment m_environment;
 	LightingData m_lighting; // kept to reuse the memory
 	std::shared_ptr<LightBuffer> m_sceneLightingBuffer;
 	std::shared_ptr<LightBuffer> m_pointLightBuffer;

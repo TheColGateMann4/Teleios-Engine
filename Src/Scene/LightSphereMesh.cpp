@@ -43,9 +43,10 @@ Mesh LightSphereMesh::Build(Graphics& graphics, Entity entity, const LightSphere
 		step.AddBindable(InputLayout::GetResource(graphics, vertexLayout));
 
 		step.AddBindable(Shader::GetResource(graphics, L"PS_LightSource", ShaderType::PixelShader));
-		step.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader));
+		step.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader, { { L"OUTPUT_CAMAERAPOS" } })); // for the fog
 		step.AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE));
 		step.AddStaticBindable("lightBuffer");
+		step.AddStaticBindable("sceneLighting");
 		step.AddBindable(lightSphere.lightIndexConstant);
 	}
 	technique.AddStep(std::move(step));

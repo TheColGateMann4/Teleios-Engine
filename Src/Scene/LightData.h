@@ -45,13 +45,6 @@ struct DirectionalLightData
 };
 static_assert(sizeof(DirectionalLightData) == 32);
 
-// light which comes from everywhere, by the direction of the surface in the world
-struct AmbientLight
-{
-	DirectX::XMFLOAT3 sky = { 0.02f, 0.02f, 0.02f };
-	DirectX::XMFLOAT3 ground = { 0.02f, 0.02f, 0.02f };
-};
-
 struct SceneLightingData
 {
 	std::uint32_t pointLightCount = 0;
@@ -70,9 +63,27 @@ struct SceneLightingData
 	std::array<DirectX::XMFLOAT4X4, SceneLimits::cascadeCount> cascadeShadows = {};
 	std::array<float, 4> cascadeEnds = {}; // view depth
 	std::array<float, 4> cascadeTexelSizes = {}; // in the world
+
+	// of SceneEnvironment, in the world
+	DirectX::XMFLOAT3 fogColor = {};
+	float fogDensity = 0.0f; // 0 without fog
+	float fogStartDistance = 0.0f;
+	float fogHeightFalloff = 0.0f;
+	std::uint32_t skyMode = 0; // SkyMode
+	float starAmount = 0.0f;
+	DirectX::XMFLOAT3 skyZenith = {};
+	float sunDiscSize = 0.0f;
+	DirectX::XMFLOAT3 skyHorizon = {};
+	float sunGlow = 0.0f;
+	DirectX::XMFLOAT3 skyGround = {};
+	float moonDiscSize = 0.0f;
+	DirectX::XMFLOAT3 sunDiscColor = {};
+	float padding2 = 0.0f;
+	DirectX::XMFLOAT3 moonDiscColor = {};
+	float padding3 = 0.0f;
 };
 static_assert(SceneLimits::cascadeCount == 4);
-static_assert(sizeof(SceneLightingData) == 720);
+static_assert(sizeof(SceneLightingData) == 832);
 
 // all of the light data of one frame
 struct LightingData

@@ -156,7 +156,7 @@ TEST_SUITE("ShadowSelection")
 			CHECK(views[i].cameraIndex == SceneLimits::maxCameras + i);
 
 		LightingData lighting;
-		LightSystem::WriteLighting(scene.GetRegistry(), camera, AmbientLight{}, lighting);
+		LightSystem::WriteLighting(scene.GetRegistry(), camera, SceneEnvironment{}, lighting);
 
 		CHECK(lighting.scene.directionalLights[0].shadowIndex == 0);
 		CHECK(lighting.scene.directionalLights[1].shadowIndex == -1);

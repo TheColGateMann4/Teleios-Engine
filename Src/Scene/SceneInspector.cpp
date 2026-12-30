@@ -3,6 +3,7 @@
 #include "Scene.h"
 #include "LightSphereMesh.h"
 #include "LightInspector.h"
+#include "EnvironmentInspector.h"
 #include "RenderTechnique.h"
 
 #include "Components/AnimatorComponent.h"
@@ -35,6 +36,8 @@ void SceneInspector::Draw(Graphics& graphics, Scene& scene)
 
 	if(ImGui::Begin("Scene Inspector"))
 	{
+		EnvironmentInspector::Draw(scene.GetEnvironment());
+
 		if(ImGui::BeginTable("SceneInspectorTable", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
 		{
 			ImGui::TableNextColumn();

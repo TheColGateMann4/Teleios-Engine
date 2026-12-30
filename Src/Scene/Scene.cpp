@@ -237,9 +237,9 @@ unsigned int Scene::GetPointLightCount() const
 	return count;
 }
 
-AmbientLight& Scene::GetAmbientLight()
+SceneEnvironment& Scene::GetEnvironment()
 {
-	return m_ambientLight;
+	return m_environment;
 }
 
 void Scene::AddMaterial(std::string name, std::shared_ptr<Material> material)
@@ -859,7 +859,7 @@ void Scene::UploadCameraAndLightBuffers(Graphics& graphics)
 
 	CameraSystem::WriteCameraBuffer(m_registry, cameraArray);
 	LightSystem::WriteShadowCameras(m_shadowViews, cameraArray);
-	LightSystem::WriteLighting(m_registry, m_activeCamera, m_ambientLight, m_lighting);
+	LightSystem::WriteLighting(m_registry, m_activeCamera, m_environment, m_lighting);
 
 	m_cameraBuffer->Update(graphics);
 

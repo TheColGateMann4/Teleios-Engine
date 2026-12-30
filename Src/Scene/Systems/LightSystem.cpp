@@ -140,6 +140,31 @@ namespace
 		}
 	}
 
+	// the brightest one which casts shadows gets the cascades, of equally bright ones the oldest
+	Entity GetCascadeLight(const Registry& registry, const std::vector<Entity>& lights)
+	{
+		Entity result;
+		float brightest = -1.0f;
+
+		for (const Entity entity : lights)
+		{
+			const DirectionalLightComponent& light = registry.Get<DirectionalLightComponent>(entity);
+
+			if (registry.Has<DestroyedComponent>(entity) || !light.castsShadows)
+				continue;
+
+			const float brightness = 0.2126f * light.color.x + 0.7152f * light.color.y + 0.0722f * light.color.z;
+
+			if (brightness > brightest)
+			{
+				result = entity;
+				brightest = brightness;
+			}
+		}
+
+		return result;
+	}
+
 	DirectX::XMFLOAT4X4 ToShadowClip(DirectX::XMMATRIX inverseCameraView, DirectX::XMMATRIX view, DirectX::XMMATRIX projection)
 	{
 		DirectX::XMFLOAT4X4 result;
@@ -183,19 +208,17 @@ void LightSystem::Update(Registry& registry, bool forceChanged, Entity activeCam
 			UpdateSpotShadowView(light, registry.Get<TransformComponent>(spotLights[i]));
 	}
 
-	bool hasCascades = false;
+	const Entity cascadeLight = activeCamera.IsNull() ? Entity{} : GetCascadeLight(registry, directionalLights);
 
 	for (unsigned int i = 0; i < directionalLights.size(); i++)
 	{
 		DirectionalLightComponent& light = registry.Get<DirectionalLightComponent>(directionalLights[i]);
 
 		light.lightIndex = i;
-		light.hasCascades = !hasCascades && !activeCamera.IsNull() && light.castsShadows && !registry.Has<DestroyedComponent>(directionalLights[i]);
+		light.hasCascades = !cascadeLight.IsNull() && directionalLights[i] == cascadeLight;
 
 		if (!light.hasCascades)
 			continue;
-
-		hasCascades = true;
 
 		const CameraComponent& camera = registry.Get<CameraComponent>(activeCamera);
 
@@ -240,15 +263,34 @@ void LightSystem::Update(Registry& registry, bool forceChanged, Entity activeCam
 	}
 }
 
-void LightSystem::WriteLighting(const Registry& registry, Entity activeCamera, const AmbientLight& ambient, LightingData& lighting)
+void LightSystem::WriteLighting(const Registry& registry, Entity activeCamera, const SceneEnvironment& environment, LightingData& lighting)
 {
 	const DirectX::XMMATRIX view = registry.Get<CameraComponent>(activeCamera).view;
 
 	SceneLightingData& scene = lighting.scene;
 
 	scene = {};
-	scene.ambientSky = ambient.sky;
-	scene.ambientGround = ambient.ground;
+	scene.ambientSky = environment.ambientSky;
+	scene.ambientGround = environment.ambientGround;
+
+	const FogSettings& fog = environment.fog;
+	scene.fogColor = fog.color;
+	scene.fogDensity = fog.enabled ? std::max(fog.density, 0.0f) : 0.0f;
+	scene.fogStartDistance = std::max(fog.startDistance, 0.0f);
+	scene.fogHeightFalloff = std::max(fog.heightFalloff, 0.0f);
+
+	const SkySettings& sky = environment.sky;
+	scene.skyMode = static_cast<std::uint32_t>(sky.mode);
+	scene.starAmount = sky.starAmount;
+	scene.skyZenith = sky.zenith;
+	scene.skyHorizon = sky.horizon;
+	scene.skyGround = sky.ground;
+	scene.sunDiscColor = sky.sunColor;
+	scene.sunDiscSize = sky.sunDiscSize;
+	scene.sunGlow = sky.sunGlow;
+	scene.moonDiscColor = sky.moonColor;
+	scene.moonDiscSize = sky.moonDiscSize;
+
 	// shaders read matrices by columns, so these need no transpose
 	const DirectX::XMMATRIX inverseView = DirectX::XMMatrixInverse(nullptr, view);
 	DirectX::XMStoreFloat4x4(&scene.inverseView, inverseView);

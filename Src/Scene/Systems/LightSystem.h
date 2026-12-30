@@ -3,6 +3,7 @@
 #include "Graphics/Data/DynamicConstantBuffer.h"
 #include "Graphics/Core/OcclusionPrimitives.h"
 #include "Scene/LightData.h"
+#include "Scene/SceneEnvironment.h"
 
 class Registry;
 
@@ -39,7 +40,7 @@ namespace LightSystem
 	void Update(Registry& registry, bool forceChanged, Entity activeCamera = {});
 
 	// needs the slots of Update and the view of the active camera
-	void WriteLighting(const Registry& registry, Entity activeCamera, const AmbientLight& ambient, LightingData& lighting);
+	void WriteLighting(const Registry& registry, Entity activeCamera, const SceneEnvironment& environment, LightingData& lighting);
 
 	// replaces the content with the views of Update, in the order of their camera slots
 	void GetShadowViews(const Registry& registry, std::vector<ShadowView>& views);

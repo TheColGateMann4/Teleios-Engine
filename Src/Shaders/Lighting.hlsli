@@ -53,6 +53,24 @@ struct SceneLightingData
     matrix cascadeShadows[4];
     float4 cascadeEnds; // view depth
     float4 cascadeTexelSizes; // in the world
+
+    // environment, in the world
+    float3 fogColor;
+    float fogDensity; // 0 without fog
+    float fogStartDistance;
+    float fogHeightFalloff;
+    uint skyMode; // 0 texture, 1 gradient
+    float starAmount;
+    float3 skyZenith;
+    float sunDiscSize;
+    float3 skyHorizon;
+    float sunGlow;
+    float3 skyGround;
+    float moonDiscSize;
+    float3 sunDiscColor;
+    float padding2;
+    float3 moonDiscColor;
+    float padding3;
 };
 
 // space 1, so they can't collide with slots of the passes
@@ -93,6 +111,40 @@ struct Surface
 };
 
 static const float _pi = 3.14159265358979f;
+
+// density integrated along a ray from the camera. 'rise' is the y of its direction in the world
+float GetFogDepth(float cameraHeight, float rise, float rayLength)
+{
+    const float falloff = t_sceneLighting[0].fogHeightFalloff;
+    const float start = min(t_sceneLighting[0].fogStartDistance, rayLength);
+    const float foggedLength = rayLength - start;
+
+    // limited, so exp() can't overflow
+    const float x = max(falloff * rise * foggedLength, -40.0f);
+    const float startDensity = t_sceneLighting[0].fogDensity * exp(clamp(-falloff * (cameraHeight + rise * start), -40.0f, 40.0f));
+
+    // average of exp(-t) for t from 0 to x, which is 0/0 for horizontal rays
+    const float average = abs(x) > 0.001f ? (1.0f - exp(-x)) / x : 1.0f - 0.5f * x;
+
+    return startDensity * foggedLength * average;
+}
+
+float GetCameraHeight()
+{
+    return mul(t_sceneLighting[0].inverseView, float4(0.0f, 0.0f, 0.0f, 1.0f)).y;
+}
+
+// exponential fog by distance, thinner higher up in the world
+float3 ApplyFog(float3 color, float3 viewPosition)
+{
+    if (t_sceneLighting[0].fogDensity <= 0.0f)
+        return color;
+
+    const float rayLength = length(viewPosition);
+    const float rise = mul((float3x3)t_sceneLighting[0].inverseView, viewPosition).y / max(rayLength, 0.0001f);
+
+    return lerp(t_sceneLighting[0].fogColor, color, exp(-GetFogDepth(GetCameraHeight(), rise, rayLength)));
+}
 
 float NormalDistribution(float alpha, float NdotH)
 {
