@@ -8,6 +8,7 @@
 #include "TextureCache.h"
 
 #include <DirectXTex.h>
+#include <wincodec.h>
 
 #include <mutex>
 
@@ -51,6 +52,8 @@ Texture::Texture(Graphics& graphics, const char* path, TextureType type, int fla
 		m_originalFileType = GetTextureDataType(extension);
 	}
 
+	m_handMadeImagePath = GetDDSImagePath();
+
 	// reading file metadata and creating GPU resource
 	{
 
@@ -92,8 +95,17 @@ Texture::Texture(Graphics& graphics, const char* path, TextureType type, int fla
 		
 		m_originalFormat = format;
 
+		// only albedo alpha is read by the shaders. Hand made dds files were made for the format without alpha
+		if (m_compressImage && m_type == TextureType::texture_albedo && !m_handMadeImagePath)
+		{
+			if (m_originalFileType == TextureFileType::WIC)
+				m_compressWithAlpha = HasWICAlphaChannel(graphics);
+			else if (m_originalFileType == TextureFileType::TGA)
+				m_compressWithAlpha = metaData.GetAlphaMode() != DirectX::TEX_ALPHA_MODE_OPAQUE;
+		}
+
 		if(m_compressImage)
-			format = GetCompressedFormat(format);
+			format = GetCompressedFormat(format, m_compressWithAlpha);
 
 		m_width = metaData.width;
 		m_height = metaData.height;
@@ -102,8 +114,6 @@ Texture::Texture(Graphics& graphics, const char* path, TextureType type, int fla
 
 		m_gpuTexture = std::make_shared<GraphicsTexture>(graphics, GraphicsTextureDimensions(metaData.width, metaData.height, m_mipmapLevels), format, GraphicsTexture::CPUAccess::notavailable, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_FLAG_NONE);
 	}
-
-	m_handMadeImagePath = GetDDSImagePath();
 
 	// marked already here, so all textures of a scene are marked before the first upload removes unused entries
 	if (!m_handMadeImagePath)
@@ -285,12 +295,15 @@ DXGI_FORMAT Texture::GetSRGBFormat(DXGI_FORMAT format)
 		case DXGI_FORMAT_BC1_UNORM:
 			return DXGI_FORMAT_BC1_UNORM_SRGB;
 
+		case DXGI_FORMAT_BC3_UNORM:
+			return DXGI_FORMAT_BC3_UNORM_SRGB;
+
 		default:
 			return format;
 	}
 }
 
-DXGI_FORMAT Texture::GetCompressedFormat(DXGI_FORMAT format)
+DXGI_FORMAT Texture::GetCompressedFormat(DXGI_FORMAT format, bool withAlpha)
 {
 	DXGI_FORMAT compressed = DXGI_FORMAT_UNKNOWN;
 
@@ -301,9 +314,58 @@ DXGI_FORMAT Texture::GetCompressedFormat(DXGI_FORMAT format)
 	else if (numChannels == 2)
 		compressed = DXGI_FORMAT_BC5_UNORM;
 	else
-		compressed = DXGI_FORMAT_BC1_UNORM;
+		compressed = withAlpha ? DXGI_FORMAT_BC3_UNORM : DXGI_FORMAT_BC1_UNORM; // BC1 has only one bit of alpha, but takes half the memory
 
 	return DirectX::IsSRGB(format) ? GetSRGBFormat(compressed) : compressed;
+}
+
+// the metadata of DirectXTex can't tell, since it has already converted pixel formats without alpha to formats with it
+bool Texture::HasWICAlphaChannel(Graphics& graphics) const
+{
+	HRESULT hr;
+
+	bool isWIC2 = false;
+	IWICImagingFactory* pFactory = DirectX::GetWICFactory(isWIC2);
+
+	THROW_INTERNAL_ERROR_IF("Failed to get WIC factory", pFactory == nullptr);
+
+	const std::wstring wPath = std::wstring(m_path.begin(), m_path.end());
+
+	Microsoft::WRL::ComPtr<IWICBitmapDecoder> pDecoder;
+	THROW_ERROR(pFactory->CreateDecoderFromFilename(wPath.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &pDecoder));
+
+	Microsoft::WRL::ComPtr<IWICBitmapFrameDecode> pFrame;
+	THROW_ERROR(pDecoder->GetFrame(0, &pFrame));
+
+	WICPixelFormatGUID pixelFormat = {};
+	THROW_ERROR(pFrame->GetPixelFormat(&pixelFormat));
+
+	Microsoft::WRL::ComPtr<IWICComponentInfo> pComponentInfo;
+	THROW_ERROR(pFactory->CreateComponentInfo(pixelFormat, &pComponentInfo));
+
+	Microsoft::WRL::ComPtr<IWICPixelFormatInfo2> pFormatInfo;
+	THROW_ERROR(pComponentInfo.As(&pFormatInfo));
+
+	BOOL supportsTransparency = FALSE;
+	THROW_ERROR(pFormatInfo->SupportsTransparency(&supportsTransparency));
+
+	// indexed formats have their alpha in the palette
+	WICPixelFormatNumericRepresentation representation = WICPixelFormatNumericRepresentationUnspecified;
+	THROW_ERROR(pFormatInfo->GetNumericRepresentation(&representation));
+
+	if (representation == WICPixelFormatNumericRepresentationIndexed)
+	{
+		Microsoft::WRL::ComPtr<IWICPalette> pPalette;
+		THROW_ERROR(pFactory->CreatePalette(&pPalette));
+		THROW_ERROR(pFrame->CopyPalette(pPalette.Get()));
+
+		BOOL hasAlpha = FALSE;
+		THROW_ERROR(pPalette->HasAlpha(&hasAlpha));
+
+		return hasAlpha;
+	}
+
+	return supportsTransparency;
 }
 
 void Texture::ReadAndUploadData(Graphics& graphics, Pipeline& pipeline)
@@ -380,6 +442,10 @@ std::string Texture::GetCacheSettings() const
 	settings += "srgb=" + std::to_string(m_srgb);
 	settings += ";mips=" + std::to_string(m_generateMipMaps);
 	settings += ";compress=" + std::to_string(m_compressImage);
+
+	// added only when it applies, so the entries of all other textures stay valid
+	if (m_compressWithAlpha)
+		settings += ";alpha=bc3";
 
 	return settings;
 }
@@ -558,7 +624,7 @@ void Texture::CompressImage(Graphics& graphics, const DirectX::ScratchImage& unc
 		uncompressedImage.GetImages(),
 		uncompressedImage.GetImageCount(),
 		uncompressedMetadata,
-		GetCompressedFormat(uncompressedMetadata.format),
+		GetCompressedFormat(uncompressedMetadata.format, m_compressWithAlpha),
 		DirectX::TEX_COMPRESS_PARALLEL,
 		DirectX::TEX_THRESHOLD_DEFAULT,
 		targetImage

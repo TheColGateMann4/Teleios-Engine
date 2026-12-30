@@ -15,5 +15,6 @@ void PSMain(float2 textureCoords : TEXCOORDS)
 {
     float textureOpacity = SampleTexture(b_diffuseTextureID, textureCoords).a;
     
-    clip(textureOpacity - 0.99f);
+    // alpha test at one half, textures with smooth alpha would lose their edges with a higher value
+    clip(textureOpacity - 0.5f);
 }

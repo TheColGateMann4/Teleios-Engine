@@ -99,7 +99,7 @@ public:
 	static DXGI_FORMAT GetCorrectedFormat(DXGI_FORMAT format);
 	static DXGI_FORMAT GetLinearFormat(DXGI_FORMAT format);
 	static DXGI_FORMAT GetSRGBFormat(DXGI_FORMAT format);
-	static DXGI_FORMAT GetCompressedFormat(DXGI_FORMAT format);
+	static DXGI_FORMAT GetCompressedFormat(DXGI_FORMAT format, bool withAlpha = false);
 
 	static bool IsSRGBTypeTexture(TextureType type);
 
@@ -111,6 +111,7 @@ private:
 
 	// texture loading
 	std::optional<std::wstring> GetDDSImagePath();
+	bool HasWICAlphaChannel(Graphics& graphics) const;
 	std::string GetCacheSettings() const;
 	bool LoadCachedImage(const std::filesystem::path& entryPath, DirectX::ScratchImage& targetImage) const;
 
@@ -151,5 +152,6 @@ private:
 
 	bool m_generateMipMaps;
 	bool m_compressImage;
+	bool m_compressWithAlpha = false;
 	bool m_resourcesInitialized = false;
 };
