@@ -4,8 +4,11 @@
 #include "Graphics/Core/TempCommandList.h"
 #include "Graphics/Core/DescriptorHeap.h"
 #include "Macros/ErrorMacros.h"
+#include "TextureCache.h"
 
 #include <DirectXTex.h>
+
+#include <mutex>
 
 #include "Graphics/Core/ResourceList.h"
 
@@ -20,6 +23,17 @@
 #include "Graphics/Core/Pipeline.h"
 
 #include "Graphics/Resources/GraphicsTexture.h"
+
+namespace
+{
+	// cache entries which were not used for this long are removed
+	constexpr std::chrono::hours maxUnusedCacheAge = std::chrono::hours(24 * 30);
+
+	std::filesystem::path GetCacheFolder()
+	{
+		return std::filesystem::current_path() / "Textures";
+	}
+}
 
 Texture::Texture(Graphics& graphics, const char* path, TextureType type, int flags)
 	:
@@ -84,10 +98,21 @@ Texture::Texture(Graphics& graphics, const char* path, TextureType type, int fla
 		if(m_compressImage)
 			format = GetCompressedFormat(format);
 
+		m_width = metaData.width;
+		m_height = metaData.height;
 		m_isAlphaOpaque = metaData.GetAlphaMode() == DirectX::TEX_ALPHA_MODE_OPAQUE;
 		m_mipmapLevels = m_generateMipMaps ? GetMipLevels(metaData.width) : 1;
 
 		m_gpuTexture = std::make_shared<GraphicsTexture>(graphics, GraphicsTextureDimensions(metaData.width, metaData.height, m_mipmapLevels), format, GraphicsTexture::CPUAccess::notavailable, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_FLAG_NONE);
+	}
+
+	m_handMadeImagePath = GetDDSImagePath();
+
+	// marked already here, so all textures of a scene are marked before the first upload removes unused entries
+	if (!m_handMadeImagePath)
+	{
+		m_cacheEntryPath = TextureCache::GetEntryPath(GetCacheFolder(), m_path, GetCacheSettings());
+		TextureCache::MarkUsed(m_cacheEntryPath);
 	}
 }
 
@@ -285,7 +310,20 @@ DXGI_FORMAT Texture::GetCompressedFormat(DXGI_FORMAT format)
 
 void Texture::ReadAndUploadData(Graphics& graphics, Pipeline& pipeline)
 {
-	HRESULT hr;
+	if (!m_handMadeImagePath)
+	{
+		static std::once_flag cacheCleaned;
+		std::call_once(cacheCleaned, [] { TextureCache::RemoveUnused(GetCacheFolder(), maxUnusedCacheAge); });
+
+		DirectX::ScratchImage cachedImage = {};
+
+		if (LoadCachedImage(m_cacheEntryPath, cachedImage))
+		{
+			UploadImage(graphics, pipeline, cachedImage);
+			return;
+		}
+	}
+
 	DirectX::ScratchImage readImage = {};
 	DirectX::ScratchImage mipmappedImage = {};
 	DirectX::ScratchImage compressedImage = {};
@@ -316,8 +354,9 @@ void Texture::ReadAndUploadData(Graphics& graphics, Pipeline& pipeline)
 	// uploading image to gpu
 	UploadImage(graphics, pipeline, imageToUpload);
 
-	// saving image we processed to dds file
-	SaveProcessedTexture(graphics, imageToUpload);
+	// saving image we processed to the cache. Hand made dds files are never cached
+	if (!m_handMadeImagePath)
+		SaveProcessedTexture(m_cacheEntryPath, imageToUpload);
 }
 
 std::optional<std::wstring> Texture::GetDDSImagePath()
@@ -333,42 +372,50 @@ std::optional<std::wstring> Texture::GetDDSImagePath()
 	if (std::filesystem::exists(imagePath))
 		return imagePath;
 
-	// checking in local Textures/ folder
-	{
-		std::filesystem::path filePath;
-
-		bool found = false;
-		for (const auto& part : imagePath)
-		{
-			if (found)
-				filePath /= part;
-
-			if (part == L"Models")
-				found = true;
-		}
-
-		if (!found)
-			filePath = imagePath.filename();
-
-
-		std::filesystem::path ddsTexture = std::filesystem::current_path() / "Textures" / filePath;
-
-		if (std::filesystem::exists(ddsTexture))
-			return ddsTexture;
-	}
-
 	return std::nullopt;
+}
+
+std::string Texture::GetCacheSettings() const
+{
+	std::string settings;
+
+	settings += "srgb=" + std::to_string(m_srgb);
+	settings += ";mips=" + std::to_string(m_generateMipMaps);
+	settings += ";compress=" + std::to_string(m_compressImage);
+
+	return settings;
+}
+
+bool Texture::LoadCachedImage(const std::filesystem::path& entryPath, DirectX::ScratchImage& targetImage) const
+{
+	std::error_code error;
+
+	if (!std::filesystem::exists(entryPath, error))
+		return false;
+
+	// not using THROW_ERROR, since a damaged or busy cache file only means the texture has to be processed again
+	const HRESULT hr = DirectX::LoadFromDDSFile(
+		entryPath.c_str(),
+		DirectX::DDS_FLAGS_NONE,
+		nullptr,
+		targetImage
+	);
+
+	if (FAILED(hr))
+		return false;
+
+	const DirectX::TexMetadata& metadata = targetImage.GetMetadata();
+
+	return metadata.width == m_width &&
+		metadata.height == m_height &&
+		metadata.mipLevels == m_mipmapLevels &&
+		DirectX::IsCompressed(metadata.format) == m_compressImage;
 }
 
 Texture::TextureProcessingStage Texture::LoadImage(Graphics& graphics, DirectX::ScratchImage& targetImage)
 {
-	if (m_originalFileType != TextureFileType::DDS)
-	{
-		auto optDdsImagePath = GetDDSImagePath();
-
-		if (optDdsImagePath)
-			return LoadDDSImage(graphics, targetImage, optDdsImagePath.value());
-	}
+	if (m_handMadeImagePath)
+		return LoadDDSImage(graphics, targetImage, m_handMadeImagePath.value());
 
 	switch (m_originalFileType)
 	{
@@ -387,8 +434,6 @@ Texture::TextureProcessingStage Texture::LoadImage(Graphics& graphics, DirectX::
 			LoadHDRImage(graphics, targetImage);
 			break;
 		}
-		case TextureFileType::DDS:
-			return LoadDDSImage(graphics, targetImage, std::wstring(m_path.begin(), m_path.end()));
 		default:
 			THROW_INTERNAL_ERROR("Unhandled texture file type");
 	}
@@ -466,40 +511,30 @@ Texture::TextureProcessingStage Texture::LoadDDSImage(Graphics& graphics, Direct
 	return TextureProcessingStage::unprocessed;
 }
 
-void Texture::SaveProcessedTexture(Graphics& graphics, const DirectX::ScratchImage& image)
+void Texture::SaveProcessedTexture(const std::filesystem::path& entryPath, const DirectX::ScratchImage& image) const
 {
-	HRESULT hr;
+	// the cache is only an optimisation, so failing to write it is not an error
+	std::error_code error;
 
-	std::filesystem::path originalImagePath = m_path;
-	std::filesystem::path filePath;
+	std::filesystem::create_directories(entryPath.parent_path(), error);
 
-	bool found = false;
-	for (const auto& part : originalImagePath)
-	{
-		if (found)
-			filePath /= part;
+	const std::filesystem::path temporaryPath = TextureCache::GetTemporaryPath(entryPath);
 
-		if (part == L"Models")
-			found = true;
-	}
-
-	if (!found)
-		filePath = originalImagePath.filename();
-
-	std::filesystem::path targetImagePath = std::filesystem::current_path() / "Textures" / filePath.replace_extension(".dds");
-
-	std::filesystem::path pathToNewImage = targetImagePath;
-	pathToNewImage.remove_filename();
-
-	std::filesystem::create_directories(pathToNewImage);
-
-	THROW_ERROR(DirectX::SaveToDDSFile(
+	const HRESULT hr = DirectX::SaveToDDSFile(
 		image.GetImages(),
 		image.GetImageCount(),
 		image.GetMetadata(),
 		DirectX::DDS_FLAGS_NONE,
-		targetImagePath.c_str()
-	));
+		temporaryPath.c_str()
+	);
+
+	if (FAILED(hr))
+	{
+		std::filesystem::remove(temporaryPath, error);
+		return;
+	}
+
+	TextureCache::Commit(temporaryPath, entryPath);
 }
 
 void Texture::GenerateMipMaps(Graphics& graphics, const DirectX::Image& uncompressedImage, DirectX::ScratchImage& targetImage, unsigned int mipLevels)

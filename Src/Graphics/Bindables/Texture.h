@@ -111,6 +111,8 @@ private:
 
 	// texture loading
 	std::optional<std::wstring> GetDDSImagePath();
+	std::string GetCacheSettings() const;
+	bool LoadCachedImage(const std::filesystem::path& entryPath, DirectX::ScratchImage& targetImage) const;
 
 	TextureProcessingStage LoadImage(Graphics& graphics, DirectX::ScratchImage& targetImage);
 	void LoadWICImage(Graphics& graphics, DirectX::ScratchImage& targetImage);
@@ -119,7 +121,7 @@ private:
 	TextureProcessingStage LoadDDSImage(Graphics& graphics, DirectX::ScratchImage& targetImage, const std::wstring& imagePath);
 
 	// texture saving
-	void SaveProcessedTexture(Graphics& graphics, const DirectX::ScratchImage& image);
+	void SaveProcessedTexture(const std::filesystem::path& entryPath, const DirectX::ScratchImage& image) const;
 
 	// texture processing
 	void GenerateMipMaps(Graphics& graphics, const DirectX::Image& uncompressedImage, DirectX::ScratchImage& targetImage, unsigned int mipLevels);
@@ -134,12 +136,16 @@ private:
 	std::shared_ptr<GraphicsTexture> m_gpuTexture;
 
 	std::string m_path;
+	std::optional<std::wstring> m_handMadeImagePath;
+	std::filesystem::path m_cacheEntryPath;
 	TextureFileType m_originalFileType;
 	TextureType m_type;
 	DXGI_FORMAT m_originalFormat = DXGI_FORMAT_UNKNOWN;
 	bool m_isAlphaOpaque = false;
 	bool m_srgb = false;
 	unsigned int m_mipmapLevels = 1;
+	size_t m_width = 0;
+	size_t m_height = 0;
 
 	unsigned int m_textureDescriptor = -1;
 
