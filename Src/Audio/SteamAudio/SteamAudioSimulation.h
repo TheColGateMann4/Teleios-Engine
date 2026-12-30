@@ -84,12 +84,14 @@ public: // reflections
 
 	// sources which are selected are simulated, offline on the calling thread
 	void RunReflections(const IPLCoordinateSpace3& listener, std::vector<std::pair<Emitter*, IPLSimulationInputs>>& sources);
+	float GetLastSimulationMs() const noexcept;
 
 private:
 	void Release() noexcept;
 	void ReleaseMesh(Mesh& mesh) noexcept;
 	void CollectResults();
 	void ApplyChanges();
+	void RunReflectionsTimed();
 	void Work();
 
 	// everything a reflections run depends on
@@ -120,4 +122,5 @@ private:
 	std::condition_variable m_condition;
 	std::atomic<bool> m_isBusy = false;
 	bool m_isQuitting = false;
+	std::atomic<float> m_lastSimulationMs = 0.0f;
 };

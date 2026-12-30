@@ -58,6 +58,8 @@ struct SteamAudioVoiceContext
 struct SteamAudioVoiceParameters
 {
 	bool isReady = false; // nothing plays before the first update which knows the source
+	bool isVirtualized = false;
+	bool useCheapSpatial = false;
 	IPLVector3 direction = { 0.0f, 0.0f, -1.0f }; // in space of the listener
 	float distanceGain = 1.0f;
 	float directivityGain = 1.0f;
@@ -74,6 +76,7 @@ struct SteamAudioVoiceParameters
 	float pathGain = 0.0f; // of the sound coming around walls, added to the direct one
 	float pathBands[3] = { 1.0f, 1.0f, 1.0f }; // relative to pathGain
 	IPLVector3 pathDirection = { 0.0f, 0.0f, -1.0f };
+	float reverbSendGain = 0.0f;
 };
 
 // audio side of a source: reads its clip, places it in space and applies its effects
@@ -105,6 +108,7 @@ public: // game thread
 
 protected:
 	virtual void Process(const float* input, float* output, unsigned int frameCount) noexcept override;
+	virtual void ProcessMultiOutput(const float* input, float** outputs, unsigned int outputBusCount, unsigned int frameCount) noexcept override;
 
 private:
 	struct VolumeCommand
@@ -123,11 +127,12 @@ private:
 
 	// reads at the given pitch into m_frames, channels of the clip. Sets m_isEnded at the end
 	void ReadClip(unsigned int frameCount, float ratioStart, float ratioEnd) noexcept;
+	void AdvanceClip(unsigned int frameCount, float ratio) noexcept;
 	// returns false if nothing could be added to the window
 	bool FillWindow() noexcept;
 	unsigned int ReadSource(float* output, unsigned int frameCount, bool& isEnd) noexcept;
 
-	void Spatialize(const SteamAudioVoiceParameters& parameters, float* output, unsigned int frameCount, bool isAudible) noexcept;
+	void Spatialize(const SteamAudioVoiceParameters& parameters, float* output, float* reverbOutput, unsigned int frameCount, bool isAudible) noexcept;
 	void AddPath(const SteamAudioVoiceParameters& parameters, float* output, unsigned int frameCount, AudioOutputMode outputMode, bool isStarting, bool isSwitching) noexcept;
 	void AddReflections(const SteamAudioVoiceParameters& parameters, float* output, unsigned int frameCount, AudioOutputMode outputMode, bool isSwitching) noexcept;
 
@@ -195,6 +200,7 @@ private: // used by the audio thread only
 	float m_volumeTarget = 1.0f;
 	float m_volumeFramesLeft = 0.0f;
 	float m_appliedGain = 0.0f;
+	float m_virtualGain = 1.0f;
 	long long m_tail = 0; // frames which still have to be processed after the input
 
 	// spatialization
@@ -231,6 +237,8 @@ private: // used by the audio thread only
 
 	float m_reflectionsSend = 0.0f;
 	float m_reflectionsLevel = -1.0f; // negative: nothing was heard yet
+	float m_reverbSendGain = -1.0f; // negative: not processed yet
+	unsigned int m_reflectionTailFrames = 0;
 	bool m_isReflecting = false; // the reflection effect holds sound
 	bool m_areEffectsReset = true;
 	float m_lastDistanceGain = 0.0f;

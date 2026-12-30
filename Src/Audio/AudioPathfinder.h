@@ -33,6 +33,11 @@ struct AudioPathResult
 	AudioPathWay ways[2];
 };
 
+struct AudioPathDebug
+{
+	std::vector<DirectX::XMFLOAT3> waypoints[2];
+};
+
 struct AudioPathfinderOptions
 {
 	float spacing = 1.5f; // between points, openings much narrower than this may be missed
@@ -66,7 +71,7 @@ public:
 
 	// ways from the listener to a source, out of the last finished search. A free straight line is one way.
 	// They are pulled tight from where the listener is now, and checked against the geometry as it is now
-	AudioPathResult Find(const DirectX::XMFLOAT3& listener, const DirectX::XMFLOAT3& source) const;
+	AudioPathResult Find(const DirectX::XMFLOAT3& listener, const DirectX::XMFLOAT3& source, AudioPathDebug* pDebug = nullptr) const;
 
 private:
 	struct Node

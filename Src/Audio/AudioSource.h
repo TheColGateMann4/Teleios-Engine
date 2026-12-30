@@ -25,6 +25,7 @@ struct AudioSourceDescription
 	// also turns down the reflections, including the ones which are already ringing
 	bool hasReflections = true;
 	float reflectionsVolume = 1.0f; // 1 is the normal value, AudioSystem has one for all sources
+	int priority = 0; // higher stays active when voices are limited
 	AudioBus* bus = nullptr; // nullptr: master
 };
 
@@ -52,6 +53,9 @@ public: // playback
 	// a stream which is playing follows up to 2 s later, what it has already decoded is still heard
 	virtual void SetLooping(bool looping) = 0;
 	virtual bool IsLooping() const = 0;
+	virtual void SetPriority(int priority) = 0;
+	virtual int GetPriority() const = 0;
+	virtual bool IsVirtualized() const = 0;
 
 public: // space
 	// velocity for Doppler comes from successive poses in AudioSystem::Update
@@ -65,6 +69,7 @@ public: // space
 	virtual float GetOcclusion() const = 0;
 	// loudness of what arrives around walls, after distance and bends. 0 when the straight line is free, for debug display
 	virtual float GetPathLevel() const = 0;
+	virtual bool IsUsingCheapSpatial() const = 0;
 
 public: // effects
 	virtual void AddEffect(std::shared_ptr<AudioEffect> effect) = 0;

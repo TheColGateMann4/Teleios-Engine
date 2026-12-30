@@ -3,9 +3,12 @@
 #include "Audio/SteamAudio/SteamAudioClip.h"
 #include "Audio/SteamAudio/SteamAudioConversions.h"
 #include "Audio/SteamAudio/SteamAudioGeometry.h"
+#include "Audio/SteamAudio/SteamAudioReverbVolume.h"
 #include "Macros/ErrorMacros.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 
 using SteamAudioConversions::CheckStatus;
 
@@ -28,6 +31,25 @@ namespace
 		THROW_INTERNAL_ERROR_IF("Reflecting source limit has to be at most 256", options.GetMaxReflectingSources() > 256);
 		THROW_INTERNAL_ERROR_IF("Reflections volume has to be zero or positive", !(options.GetReflectionsVolume() >= 0.0f) || !std::isfinite(options.GetReflectionsVolume()));
 		THROW_INTERNAL_ERROR_IF("Simulation thread count has to be in range from 1 to 64", options.GetSimulationThreadCount() < 1 || options.GetSimulationThreadCount() > 64);
+		THROW_INTERNAL_ERROR_IF("Max active voices has to be at least 1", options.GetMaxActiveVoices() == 0);
+		THROW_INTERNAL_ERROR_IF("HRTF max distance has to be zero or positive", !(options.GetHrtfMaxDistance() >= 0.0f) || !std::isfinite(options.GetHrtfMaxDistance()));
+		THROW_INTERNAL_ERROR_IF("Detailed simulation distance has to be zero or positive", !(options.GetDetailedSimulationDistance() >= 0.0f) || !std::isfinite(options.GetDetailedSimulationDistance()));
+	}
+
+	float GetBusChainGain(const SteamAudioBus* pBus)
+	{
+		float gain = 1.0f;
+
+		while (pBus != nullptr)
+		{
+			if (pBus->IsMuted())
+				return 0.0f;
+
+			gain *= pBus->GetVolume();
+			pBus = pBus->GetParent();
+		}
+
+		return gain;
 	}
 }
 
@@ -83,16 +105,19 @@ SteamAudioSystem::SteamAudioSystem(const AudioSystemOptions& options)
 	m_voiceContext.pClock = &m_clock;
 
 	m_masterBus = std::make_unique<SteamAudioBus>(*this, "Master", nullptr);
+	m_reverbNode = std::make_unique<SteamAudioReverbNode>(*ma_engine_get_node_graph(&m_mixer.engine), m_clock, options.GetSampleRate());
 
 	try
 	{
 		m_masterBus->GetNode().ConnectTo(ma_engine_get_endpoint(&m_mixer.engine));
+		m_reverbNode->ConnectTo(m_masterBus->GetNode());
 
 		if (!options.IsOffline())
 			CreateDevice();
 	}
 	catch (...)
 	{
+		m_reverbNode.reset();
 		m_masterBus->Detach();
 		throw;
 	}
@@ -110,6 +135,17 @@ SteamAudioSystem::~SteamAudioSystem()
 
 	while (!m_geometry.empty())
 		m_geometry.back()->Detach();
+
+	while (!m_reverbVolumes.empty())
+		m_reverbVolumes.back()->Detach();
+
+	// after all sources are detached so no output bus 1 still points to it
+	m_reverbNode.reset();
+
+	for (SteamAudioBus* pBus : m_buses)
+		pBus->GetNode().ClearDucking();
+
+	m_masterBus->GetNode().ClearDucking();
 
 	for (SteamAudioBus* pBus : m_buses)
 		pBus->Detach();
@@ -215,8 +251,11 @@ void SteamAudioSystem::OnDeviceData(ma_device* pDevice, void* pOutput, const voi
 	SteamAudioSystem* pSystem = static_cast<SteamAudioSystem*>(pDevice->pUserData);
 
 	pSystem->m_clock.BeginBlock();
+	const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
 	ma_engine_read_pcm_frames(&pSystem->m_mixer.engine, pOutput, frameCount, nullptr);
+	const float elapsedMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
 	pSystem->m_clock.EndBlock();
+	pSystem->RecordAudioThreadTime(elapsedMs);
 }
 
 void SteamAudioSystem::Update(float deltaTime)
@@ -247,6 +286,8 @@ void SteamAudioSystem::Update(float deltaTime)
 	for (SteamAudioSource* pSource : m_sources)
 		pSource->UpdateSpatial(listener, deltaTime);
 
+	UpdateVoiceBudget();
+
 	// direct sound
 	{
 		for (SteamAudioSource* pSource : m_sources)
@@ -272,12 +313,18 @@ void SteamAudioSystem::Update(float deltaTime)
 	// ways around walls for sources which are blocked
 	if (m_pathfinder != nullptr)
 	{
+		const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+
 		if (std::any_of(m_sources.begin(), m_sources.end(), [](const SteamAudioSource* pSource) { return pSource->NeedsPaths(); }))
 			m_pathfinder->Update(listener.pose.position);
 
 		for (SteamAudioSource* pSource : m_sources)
 			pSource->UpdatePaths(*m_pathfinder, listener, deltaTime);
+
+		m_pathfinderMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
 	}
+	else
+		m_pathfinderMs = 0.0f;
 
 	// the closest sources get reflections
 	if (HasReflections())
@@ -341,8 +388,55 @@ void SteamAudioSystem::Update(float deltaTime)
 		}
 	}
 
+	// reverb override volumes
+	const SteamAudioReverbVolume* pWinner = nullptr;
+	float winnerWeight = 0.0f;
+
+	for (const SteamAudioReverbVolume* pVolume : m_reverbVolumes)
+	{
+		const float weight = pVolume->EvaluateWeight(listener.pose.position);
+
+		if (weight <= 0.0f)
+			continue;
+
+		if (pWinner == nullptr)
+		{
+			pWinner = pVolume;
+			winnerWeight = weight;
+			continue;
+		}
+
+		const int priority = pVolume->GetDescription().priority;
+		const int winnerPriority = pWinner->GetDescription().priority;
+
+		if (priority > winnerPriority || (priority == winnerPriority && (weight > winnerWeight || (weight == winnerWeight && pVolume->GetVolumeSize() < pWinner->GetVolumeSize()))))
+		{
+			pWinner = pVolume;
+			winnerWeight = weight;
+		}
+	}
+
+	m_activeReverbOverrideWeight = winnerWeight;
+
+	float geometricReflectionsScale = 1.0f;
+	float reverbSendWeight = 0.0f;
+
+	if (pWinner != nullptr)
+	{
+		const AudioReverbVolumeDescription& description = pWinner->GetDescription();
+		m_lastReverbDecayTime = description.decayTime;
+		m_lastReverbDamping = description.damping;
+		m_reverbNode->SetParameters(description.decayTime, description.damping, 1.0f);
+		geometricReflectionsScale = std::lerp(1.0f, description.reflectionsScale, winnerWeight);
+		reverbSendWeight = winnerWeight * description.wetMix;
+	}
+	else
+	{
+		m_reverbNode->SetParameters(m_lastReverbDecayTime, m_lastReverbDamping, 0.0f);
+	}
+
 	for (SteamAudioSource* pSource : m_sources)
-		pSource->Publish(listener, true);
+		pSource->Publish(listener, true, geometricReflectionsScale, reverbSendWeight, GetBusChainGain(pSource->GetBus()));
 }
 
 void SteamAudioSystem::SetListener(const AudioPose& pose)
@@ -425,6 +519,11 @@ std::unique_ptr<AudioGeometry> SteamAudioSystem::CreateGeometry(const AudioMeshD
 	return std::make_unique<SteamAudioGeometry>(*this, description);
 }
 
+std::unique_ptr<AudioReverbVolume> SteamAudioSystem::CreateReverbVolume(const AudioReverbVolumeDescription& description)
+{
+	return std::make_unique<SteamAudioReverbVolume>(*this, description);
+}
+
 void SteamAudioSystem::PlayOneShot(std::shared_ptr<AudioClip> clip, const AudioSourceDescription& description, const AudioPose& pose)
 {
 	THROW_INTERNAL_ERROR_IF("A one shot sound can't loop, it would never end", description.isLooping);
@@ -445,6 +544,75 @@ unsigned int SteamAudioSystem::GetPlayingSourceCount() const
 	return static_cast<unsigned int>(std::count_if(m_sources.begin(), m_sources.end(), [](const SteamAudioSource* pSource) { return pSource->IsPlaying(); }));
 }
 
+AudioDebugStats SteamAudioSystem::GetDebugStats() const
+{
+	AudioDebugStats stats;
+	stats.hasDevice = m_hasSoundDevice;
+	stats.outputMode = m_outputMode.load();
+	stats.playingSourceCount = GetPlayingSourceCount();
+	stats.maxActiveVoices = m_options.GetMaxActiveVoices();
+	stats.maxReflectingSources = m_options.GetMaxReflectingSources();
+	stats.geometryCount = static_cast<unsigned int>(m_geometry.size());
+	stats.reverbVolumeCount = static_cast<unsigned int>(m_reverbVolumes.size());
+	stats.reverbOverrideWeight = m_activeReverbOverrideWeight;
+	stats.audioThreadMs = m_audioThreadMs.load(std::memory_order_relaxed);
+	stats.audioThreadPeakMs = m_audioThreadPeakMs.load(std::memory_order_relaxed);
+	stats.simulationMs = m_simulation->GetLastSimulationMs();
+	stats.pathfinderMs = m_pathfinderMs;
+
+	for (const SteamAudioSource* pSource : m_sources)
+	{
+		if (pSource->IsPlaying() || pSource->IsSounding())
+		{
+			if (pSource->IsVirtualized())
+				stats.virtualizedVoiceCount++;
+			else
+				stats.activeVoiceCount++;
+		}
+
+		if (pSource->IsReflecting())
+			stats.reflectingSourceCount++;
+	}
+
+	const float blockDurationMs = 1000.0f * static_cast<float>(m_options.GetFrameSize()) / static_cast<float>(m_options.GetSampleRate());
+	stats.audioThreadLoad = blockDurationMs > 0.0f ? stats.audioThreadMs / blockDurationMs : 0.0f;
+
+	return stats;
+}
+
+std::vector<AudioDebugSourceInfo> SteamAudioSystem::GetDebugSources() const
+{
+	std::vector<AudioDebugSourceInfo> sources;
+	sources.reserve(m_sources.size());
+
+	for (const SteamAudioSource* pSource : m_sources)
+	{
+		AudioDebugSourceInfo info;
+		info.position = pSource->GetPose().position;
+		info.distance = pSource->GetDistance();
+		info.volume = pSource->GetVolume();
+		info.occlusion = pSource->GetOcclusion();
+		info.pathLevel = pSource->GetPathLevel();
+		info.priority = pSource->GetPriority();
+		info.isSpatial = pSource->IsSpatial();
+		info.isPlaying = pSource->IsPlaying();
+		info.isVirtualized = pSource->IsVirtualized();
+		info.isReflecting = pSource->IsReflecting();
+		info.isUsingCheapSpatial = pSource->IsUsingCheapSpatial();
+		info.busName = pSource->GetBus() != nullptr ? pSource->GetBus()->GetName() : "";
+
+		const unsigned int pathCount = pSource->GetDebugPathCount();
+		info.paths.reserve(pathCount);
+
+		for (unsigned int i = 0; i < pathCount; i++)
+			info.paths.push_back(pSource->GetDebugPathWaypoints(i));
+
+		sources.push_back(std::move(info));
+	}
+
+	return sources;
+}
+
 void SteamAudioSystem::Render(std::span<float> stereoSamples)
 {
 	THROW_OBJECT_STATE_ERROR_IF("Audio can be rendered only in offline mode", !m_options.IsOffline());
@@ -455,8 +623,17 @@ void SteamAudioSystem::Render(std::span<float> stereoSamples)
 
 	std::fill(stereoSamples.begin(), stereoSamples.end(), 0.0f);
 
-	THROW_INTERNAL_ERROR_IF("Failed to render audio",
-		ma_engine_read_pcm_frames(&m_mixer.engine, stereoSamples.data(), stereoSamples.size() / 2, nullptr) != MA_SUCCESS);
+	const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+	const ma_result result = ma_engine_read_pcm_frames(&m_mixer.engine, stereoSamples.data(), stereoSamples.size() / 2, nullptr);
+	const float elapsedMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
+	RecordAudioThreadTime(elapsedMs);
+
+	THROW_INTERNAL_ERROR_IF("Failed to render audio", result != MA_SUCCESS);
+}
+
+const AudioSystemOptions& SteamAudioSystem::GetOptions() const
+{
+	return m_options;
 }
 
 const SteamAudioVoiceContext& SteamAudioSystem::GetVoiceContext() const
@@ -486,6 +663,12 @@ std::unique_ptr<SteamAudioBusNode> SteamAudioSystem::CreateBusNode(bool isMaster
 
 void SteamAudioSystem::RemoveBus(SteamAudioBus& bus) noexcept
 {
+	m_masterBus->GetNode().RemoveDucking(bus.GetNode());
+
+	for (SteamAudioBus* pBus : m_buses)
+		if (pBus != &bus)
+			pBus->GetNode().RemoveDucking(bus.GetNode());
+
 	for (SteamAudioSource* pSource : m_sources)
 		if (pSource->GetBus() == &bus)
 			pSource->SetBus(*m_masterBus);
@@ -519,6 +702,26 @@ void SteamAudioSystem::UnregisterGeometry(SteamAudioGeometry& geometry) noexcept
 	std::erase(m_geometry, &geometry);
 }
 
+SteamAudioReverbNode& SteamAudioSystem::GetReverbNode()
+{
+	return *m_reverbNode;
+}
+
+void SteamAudioSystem::RegisterReverbVolume(SteamAudioReverbVolume& volume)
+{
+	m_reverbVolumes.push_back(&volume);
+}
+
+void SteamAudioSystem::UnregisterReverbVolume(SteamAudioReverbVolume& volume) noexcept
+{
+	std::erase(m_reverbVolumes, &volume);
+}
+
+float SteamAudioSystem::GetActiveReverbOverrideWeight() const noexcept
+{
+	return m_activeReverbOverrideWeight;
+}
+
 std::shared_ptr<SteamAudioClip> SteamAudioSystem::CheckClip(const std::shared_ptr<AudioClip>& clip) const
 {
 	std::shared_ptr<SteamAudioClip> steamClip = std::dynamic_pointer_cast<SteamAudioClip>(clip);
@@ -538,6 +741,58 @@ SteamAudioBus& SteamAudioSystem::GetBus(AudioBus* bus) const
 	THROW_INTERNAL_ERROR_IF("Audio bus belongs to another audio system", pBus == nullptr || !pBus->BelongsTo(*this));
 
 	return *pBus;
+}
+
+void SteamAudioSystem::UpdateVoiceBudget()
+{
+	struct VoiceEntry
+	{
+		SteamAudioSource* pSource;
+		int priority;
+		float loudness;
+	};
+
+	std::vector<VoiceEntry> active;
+	active.reserve(m_sources.size());
+
+	for (SteamAudioSource* pSource : m_sources)
+	{
+		if (pSource->IsPlaying() || pSource->IsSounding())
+		{
+			const float distanceGain = pSource->GetEmitter() != nullptr ? pSource->GetDistanceGain() : 1.0f;
+			const float busGain = GetBusChainGain(pSource->GetBus());
+			const float hysteresis = !pSource->IsVirtualized() ? 1.15f : 1.0f;
+			const float loudness = pSource->GetVolume() * distanceGain * busGain * hysteresis;
+
+			active.push_back({ pSource, pSource->GetPriority(), loudness });
+		}
+		else
+			pSource->SetVirtualized(false);
+	}
+
+	std::stable_sort(active.begin(), active.end(), [](const VoiceEntry& a, const VoiceEntry& b)
+		{
+			if (a.priority != b.priority)
+				return a.priority > b.priority;
+
+			return a.loudness > b.loudness;
+		});
+
+	const size_t maxActive = m_options.GetMaxActiveVoices();
+
+	for (size_t i = 0; i < active.size(); i++)
+		active[i].pSource->SetVirtualized(i >= maxActive);
+}
+
+void SteamAudioSystem::RecordAudioThreadTime(float milliseconds) noexcept
+{
+	const float old = m_audioThreadMs.load(std::memory_order_relaxed);
+	const float next = old == 0.0f ? milliseconds : old + (milliseconds - old) * 0.1f;
+	m_audioThreadMs.store(next, std::memory_order_relaxed);
+
+	const float oldPeak = m_audioThreadPeakMs.load(std::memory_order_relaxed);
+	const float nextPeak = std::max(oldPeak * 0.98f, milliseconds);
+	m_audioThreadPeakMs.store(nextPeak, std::memory_order_relaxed);
 }
 
 SteamAudioSource::Listener SteamAudioSystem::GetListener() const

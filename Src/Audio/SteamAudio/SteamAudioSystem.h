@@ -7,6 +7,8 @@
 
 class AudioPathfinder;
 class SteamAudioGeometry;
+class SteamAudioReverbNode;
+class SteamAudioReverbVolume;
 
 // internal to the Steam Audio backend
 class SteamAudioSystem : public AudioSystem
@@ -31,14 +33,18 @@ public:
 	virtual std::unique_ptr<AudioBus> CreateBus(const std::string& name, AudioBus* parent) override;
 	virtual std::unique_ptr<AudioSource> CreateSource(std::shared_ptr<AudioClip> clip, const AudioSourceDescription& description, const AudioPose& pose) override;
 	virtual std::unique_ptr<AudioGeometry> CreateGeometry(const AudioMeshDescription& description) override;
+	virtual std::unique_ptr<AudioReverbVolume> CreateReverbVolume(const AudioReverbVolumeDescription& description) override;
 
 	virtual void PlayOneShot(std::shared_ptr<AudioClip> clip, const AudioSourceDescription& description, const AudioPose& pose) override;
 
 	virtual bool HasDevice() const override;
 	virtual unsigned int GetPlayingSourceCount() const override;
+	virtual AudioDebugStats GetDebugStats() const override;
+	virtual std::vector<AudioDebugSourceInfo> GetDebugSources() const override;
 	virtual void Render(std::span<float> stereoSamples) override;
 
 public: // used by sources, buses and geometry
+	const AudioSystemOptions& GetOptions() const;
 	const SteamAudioVoiceContext& GetVoiceContext() const;
 	SteamAudioSimulation& GetSimulation();
 	bool HasReflections() const;
@@ -51,6 +57,11 @@ public: // used by sources, buses and geometry
 	void UnregisterSource(SteamAudioSource& source) noexcept;
 	void RegisterGeometry(SteamAudioGeometry& geometry);
 	void UnregisterGeometry(SteamAudioGeometry& geometry) noexcept;
+
+	SteamAudioReverbNode& GetReverbNode();
+	void RegisterReverbVolume(SteamAudioReverbVolume& volume);
+	void UnregisterReverbVolume(SteamAudioReverbVolume& volume) noexcept;
+	float GetActiveReverbOverrideWeight() const noexcept;
 
 private: // library objects, each releases itself so a failing constructor leaves nothing behind
 	struct Context
@@ -86,6 +97,8 @@ private:
 	void CreateMixer();
 	void CreateDevice();
 	bool OpenDevice(bool isSilent);
+	void UpdateVoiceBudget();
+	void RecordAudioThreadTime(float milliseconds) noexcept;
 
 	std::shared_ptr<SteamAudioClip> CheckClip(const std::shared_ptr<AudioClip>& clip) const;
 	SteamAudioBus& GetBus(AudioBus* bus) const;
@@ -105,6 +118,7 @@ private:
 	std::unique_ptr<SteamAudioSimulation> m_simulation;
 	std::unique_ptr<AudioPathfinder> m_pathfinder;
 	std::unique_ptr<SteamAudioBus> m_masterBus;
+	std::unique_ptr<SteamAudioReverbNode> m_reverbNode;
 	std::unique_ptr<Device> m_device;
 
 	SteamAudioVoiceContext m_voiceContext;
@@ -119,5 +133,14 @@ private:
 	std::vector<SteamAudioSource*> m_sources;
 	std::vector<SteamAudioBus*> m_buses;
 	std::vector<SteamAudioGeometry*> m_geometry;
+	std::vector<SteamAudioReverbVolume*> m_reverbVolumes;
 	std::vector<std::unique_ptr<AudioSource>> m_oneShots;
+
+	float m_activeReverbOverrideWeight = 0.0f;
+	float m_lastReverbDecayTime = 1.5f;
+	float m_lastReverbDamping = 0.5f;
+
+	std::atomic<float> m_audioThreadMs = 0.0f;
+	std::atomic<float> m_audioThreadPeakMs = 0.0f;
+	float m_pathfinderMs = 0.0f;
 };

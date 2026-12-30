@@ -193,13 +193,9 @@ namespace
 		ReverbProcessor(const AudioReverbEffect& effect, unsigned int sampleRate)
 			:
 			m_effect(effect),
-			m_sampleRate(static_cast<float>(sampleRate))
+			m_core(sampleRate)
 		{
-			// lengths in samples at 48 kHz, chosen to share no common factors
-			constexpr unsigned int lengths[lineCount] = { 1433, 1601, 1867, 2053, 2251, 2399, 2617, 2797 };
 
-			for (unsigned int line = 0; line < lineCount; line++)
-				m_lines[line].resize(static_cast<size_t>(static_cast<float>(lengths[line]) * m_sampleRate / 48000.0f) + 1, 0.0f);
 		}
 
 	public:
@@ -214,10 +210,8 @@ namespace
 
 			const float mixStep = (mix - m_mix) / static_cast<float>(frameCount);
 
-			float gains[lineCount];
-
-			for (unsigned int line = 0; line < lineCount; line++)
-				gains[line] = std::pow(10.0f, -3.0f * static_cast<float>(m_lines[line].size()) / (decayTime * m_sampleRate));
+			float gains[SteamAudioReverbCore::lineCount];
+			m_core.ComputeGains(decayTime, gains);
 
 			for (unsigned int frame = 0; frame < frameCount; frame++)
 			{
@@ -226,36 +220,9 @@ namespace
 				const float left = samples[frame * 2];
 				const float right = samples[frame * 2 + 1];
 
-				float values[lineCount];
-
-				for (unsigned int line = 0; line < lineCount; line++)
-				{
-					m_filters[line] += (m_lines[line][m_positions[line]] - m_filters[line]) * smoothing;
-					values[line] = m_filters[line] * gains[line];
-				}
-
-				const float wetLeft = (values[0] - values[1] + values[2] - values[3] + values[4] - values[5] + values[6] - values[7]) * 0.5f;
-				const float wetRight = (values[0] + values[1] - values[2] - values[3] + values[4] + values[5] - values[6] - values[7]) * 0.5f;
-
-				for (unsigned int half = 1; half < lineCount; half *= 2)
-					for (unsigned int start = 0; start < lineCount; start += half * 2)
-						for (unsigned int i = start; i < start + half; i++)
-						{
-							const float a = values[i];
-							const float b = values[i + half];
-
-							values[i] = a + b;
-							values[i + half] = a - b;
-						}
-
-				for (unsigned int line = 0; line < lineCount; line++)
-				{
-					// even lines take the left input, odd lines the right one
-					const float input = (line % 2 == 0 ? left : right) * 0.5f;
-
-					m_lines[line][m_positions[line]] = input + values[line] * 0.35355339f; // 1 / sqrt(8)
-					m_positions[line] = (m_positions[line] + 1) % static_cast<unsigned int>(m_lines[line].size());
-				}
+				float wetLeft = 0.0f;
+				float wetRight = 0.0f;
+				m_core.ProcessFrame(left, right, gains, smoothing, wetLeft, wetRight);
 
 				samples[frame * 2] = left + (wetLeft - left) * m_mix;
 				samples[frame * 2 + 1] = right + (wetRight - right) * m_mix;
@@ -264,27 +231,18 @@ namespace
 
 		virtual void Reset() noexcept override
 		{
-			for (std::vector<float>& line : m_lines)
-				std::fill(line.begin(), line.end(), 0.0f);
-
-			std::fill(std::begin(m_filters), std::end(m_filters), 0.0f);
+			m_core.Reset();
 			m_mix = -1.0f;
 		}
 
 		virtual unsigned int GetTailFrames() const noexcept override
 		{
-			return static_cast<unsigned int>(m_effect.GetDecayTime() * m_sampleRate * 1.2f);
+			return m_core.GetTailFrames(m_effect.GetDecayTime());
 		}
 
 	private:
-		static constexpr unsigned int lineCount = 8;
-
 		const AudioReverbEffect& m_effect;
-		const float m_sampleRate;
-
-		std::vector<float> m_lines[lineCount];
-		unsigned int m_positions[lineCount] = {};
-		float m_filters[lineCount] = {};
+		SteamAudioReverbCore m_core;
 		float m_mix = -1.0f; // negative: not processed yet
 	};
 
@@ -626,4 +584,246 @@ void SteamAudioLimiter::Process(float* samples, unsigned int frameCount) noexcep
 		left *= m_gain;
 		right *= m_gain;
 	}
+}
+
+SteamAudioReverbCore::SteamAudioReverbCore(unsigned int sampleRate)
+	:
+	m_sampleRate(static_cast<float>(sampleRate))
+{
+	// lengths in samples at 48 kHz, chosen to share no common factors
+	constexpr unsigned int lengths[lineCount] = { 1433, 1601, 1867, 2053, 2251, 2399, 2617, 2797 };
+
+	for (unsigned int line = 0; line < lineCount; line++)
+		m_lines[line].resize(static_cast<size_t>(static_cast<float>(lengths[line]) * m_sampleRate / 48000.0f) + 1, 0.0f);
+}
+
+void SteamAudioReverbCore::ProcessFrame(float left, float right, const float (&gains)[lineCount], float smoothing, float& wetLeft, float& wetRight) noexcept
+{
+	float values[lineCount];
+
+	for (unsigned int line = 0; line < lineCount; line++)
+	{
+		m_filters[line] += (m_lines[line][m_positions[line]] - m_filters[line]) * smoothing;
+		values[line] = m_filters[line] * gains[line];
+	}
+
+	wetLeft = (values[0] - values[1] + values[2] - values[3] + values[4] - values[5] + values[6] - values[7]) * 0.5f;
+	wetRight = (values[0] + values[1] - values[2] - values[3] + values[4] + values[5] - values[6] - values[7]) * 0.5f;
+
+	for (unsigned int half = 1; half < lineCount; half *= 2)
+		for (unsigned int start = 0; start < lineCount; start += half * 2)
+			for (unsigned int i = start; i < start + half; i++)
+			{
+				const float a = values[i];
+				const float b = values[i + half];
+
+				values[i] = a + b;
+				values[i + half] = a - b;
+			}
+
+	for (unsigned int line = 0; line < lineCount; line++)
+	{
+		// even lines take the left input, odd lines the right one
+		const float input = (line % 2 == 0 ? left : right) * 0.5f;
+
+		m_lines[line][m_positions[line]] = input + values[line] * 0.35355339f; // 1 / sqrt(8)
+		m_positions[line] = (m_positions[line] + 1) % static_cast<unsigned int>(m_lines[line].size());
+	}
+}
+
+void SteamAudioReverbCore::ComputeGains(float decayTime, float (&gains)[lineCount]) const noexcept
+{
+	for (unsigned int line = 0; line < lineCount; line++)
+		gains[line] = std::pow(10.0f, -3.0f * static_cast<float>(m_lines[line].size()) / (decayTime * m_sampleRate));
+}
+
+void SteamAudioReverbCore::Reset() noexcept
+{
+	for (std::vector<float>& line : m_lines)
+		std::fill(line.begin(), line.end(), 0.0f);
+
+	std::fill(std::begin(m_positions), std::end(m_positions), 0u);
+	std::fill(std::begin(m_filters), std::end(m_filters), 0.0f);
+}
+
+unsigned int SteamAudioReverbCore::GetTailFrames(float decayTime) const noexcept
+{
+	return static_cast<unsigned int>(decayTime * m_sampleRate * 1.2f);
+}
+
+SteamAudioBusPreset::SteamAudioBusPreset(unsigned int sampleRate)
+	:
+	m_sampleRate(static_cast<float>(sampleRate)),
+	m_reverb(sampleRate)
+{
+
+}
+
+void SteamAudioBusPreset::SetPreset(AudioBusPreset preset, float fadeSeconds)
+{
+	m_fadeSeconds.store(fadeSeconds, std::memory_order_relaxed);
+
+	switch (preset)
+	{
+		case AudioBusPreset::None:
+			// keep previous target parameters so fading to dry opens smoothly without snapping
+			m_targetMix.store(0.0f, std::memory_order_release);
+			break;
+
+		case AudioBusPreset::Underwater:
+			m_targetCutoff.store(500.0f, std::memory_order_relaxed);
+			m_targetGain.store(0.71f, std::memory_order_relaxed); // -3 dB
+			m_targetDecayTime.store(0.8f, std::memory_order_relaxed);
+			m_targetDamping.store(0.85f, std::memory_order_relaxed);
+			m_targetWetMix.store(0.22f, std::memory_order_relaxed);
+			m_targetMix.store(1.0f, std::memory_order_release);
+			break;
+
+		case AudioBusPreset::Deafened:
+			m_targetCutoff.store(320.0f, std::memory_order_relaxed);
+			m_targetGain.store(0.20f, std::memory_order_relaxed); // -14 dB
+			m_targetDecayTime.store(1.0f, std::memory_order_relaxed);
+			m_targetDamping.store(0.90f, std::memory_order_relaxed);
+			m_targetWetMix.store(0.15f, std::memory_order_relaxed);
+			m_targetMix.store(1.0f, std::memory_order_release);
+			break;
+	}
+}
+
+void SteamAudioBusPreset::Process(float* samples, unsigned int frameCount) noexcept
+{
+	if (frameCount == 0)
+		return;
+
+	const float targetMix = m_targetMix.load(std::memory_order_acquire);
+
+	if (m_mix <= 0.0f && targetMix <= 0.0f)
+		return;
+
+	const float fadeSeconds = m_fadeSeconds.load(std::memory_order_relaxed);
+	const float targetCutoff = std::clamp(m_targetCutoff.load(std::memory_order_relaxed), 1.0f, m_sampleRate * 0.45f);
+	const float targetGain = m_targetGain.load(std::memory_order_relaxed);
+	const float targetDecayTime = m_targetDecayTime.load(std::memory_order_relaxed);
+	const float targetDamping = m_targetDamping.load(std::memory_order_relaxed);
+	const float targetWetMix = m_targetWetMix.load(std::memory_order_relaxed);
+
+	float mixStep = 0.0f;
+
+	if (fadeSeconds <= 0.0f)
+	{
+		m_mix = targetMix;
+
+		if (m_mix <= 0.0f && targetMix <= 0.0f)
+		{
+			Reset();
+			return;
+		}
+
+		m_gain = targetGain;
+		m_wetMix = targetWetMix;
+		m_hasState = true;
+	}
+	else
+	{
+		mixStep = 1.0f / (fadeSeconds * m_sampleRate);
+
+		if (!m_hasState)
+		{
+			m_gain = targetGain;
+			m_wetMix = targetWetMix;
+			m_hasState = true;
+		}
+	}
+
+	const float gainStep = (targetGain - m_gain) / static_cast<float>(frameCount);
+	const float wetMixStep = (targetWetMix - m_wetMix) / static_cast<float>(frameCount);
+	const float smoothing = 1.0f - 0.9f * targetDamping;
+
+	float gains[SteamAudioReverbCore::lineCount];
+	m_reverb.ComputeGains(targetDecayTime, gains);
+
+	for (unsigned int start = 0; start < frameCount; start += stepSize)
+	{
+		const float cutoff = (m_cutoff == 0.0f || fadeSeconds <= 0.0f) ? targetCutoff : m_cutoff * std::pow(targetCutoff / m_cutoff, 0.1f);
+
+		if (cutoff != m_cutoff)
+			SetCoefficients(cutoff);
+
+		const unsigned int end = std::min(start + stepSize, frameCount);
+
+		for (unsigned int frame = start; frame < end; frame++)
+		{
+			m_gain += gainStep;
+			m_wetMix += wetMixStep;
+
+			if (mixStep > 0.0f)
+			{
+				if (m_mix < targetMix)
+					m_mix = std::min(targetMix, m_mix + mixStep);
+				else if (m_mix > targetMix)
+					m_mix = std::max(targetMix, m_mix - mixStep);
+			}
+
+			const float dryLeft = samples[frame * 2];
+			const float dryRight = samples[frame * 2 + 1];
+
+			const float lpLeft = m_b0 * dryLeft + m_state[0][0];
+			m_state[0][0] = m_b1 * dryLeft - m_a1 * lpLeft + m_state[0][1];
+			m_state[0][1] = m_b2 * dryLeft - m_a2 * lpLeft;
+
+			const float lpRight = m_b0 * dryRight + m_state[1][0];
+			m_state[1][0] = m_b1 * dryRight - m_a1 * lpRight + m_state[1][1];
+			m_state[1][1] = m_b2 * dryRight - m_a2 * lpRight;
+
+			float reverbLeft = 0.0f;
+			float reverbRight = 0.0f;
+			m_reverb.ProcessFrame(lpLeft, lpRight, gains, smoothing, reverbLeft, reverbRight);
+
+			const float wetLeft = (lpLeft + (reverbLeft - lpLeft) * m_wetMix) * m_gain;
+			const float wetRight = (lpRight + (reverbRight - lpRight) * m_wetMix) * m_gain;
+
+			samples[frame * 2] = dryLeft + (wetLeft - dryLeft) * m_mix;
+			samples[frame * 2 + 1] = dryRight + (wetRight - dryRight) * m_mix;
+		}
+	}
+
+	if (m_mix <= 0.0f && targetMix <= 0.0f)
+		Reset();
+}
+
+void SteamAudioBusPreset::Reset() noexcept
+{
+	m_reverb.Reset();
+	m_mix = 0.0f;
+	m_cutoff = 0.0f;
+	m_gain = 1.0f;
+	m_wetMix = 0.0f;
+	m_hasState = false;
+
+	m_b0 = 0.0f;
+	m_b1 = 0.0f;
+	m_b2 = 0.0f;
+	m_a1 = 0.0f;
+	m_a2 = 0.0f;
+
+	for (auto& channel : m_state)
+		channel[0] = channel[1] = 0.0f;
+}
+
+void SteamAudioBusPreset::SetCoefficients(float cutoff) noexcept
+{
+	const float omega = 2.0f * _pi * cutoff / m_sampleRate;
+	const float cosine = std::cos(omega);
+	const float alpha = std::sin(omega) * 0.70710678f; // butterworth
+
+	const float a0 = 1.0f + alpha;
+	const float edge = 1.0f - cosine;
+
+	m_b0 = edge * 0.5f / a0;
+	m_b1 = edge / a0;
+	m_b2 = m_b0;
+	m_a1 = -2.0f * cosine / a0;
+	m_a2 = (1.0f - alpha) / a0;
+
+	m_cutoff = cutoff;
 }

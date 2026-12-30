@@ -14,6 +14,7 @@
     <ClCompile Include="Src\Audio\SteamAudio\SteamAudioDsp.cpp" />
     <ClCompile Include="Src\Audio\SteamAudio\SteamAudioGeometry.cpp" />
     <ClCompile Include="Src\Audio\SteamAudio\SteamAudioNode.cpp" />
+    <ClCompile Include="Src\Audio\SteamAudio\SteamAudioReverbVolume.cpp" />
     <ClCompile Include="Src\Audio\SteamAudio\SteamAudioSimulation.cpp" />
     <ClCompile Include="Src\Audio\SteamAudio\SteamAudioSource.cpp" />
     <ClCompile Include="Src\Audio\SteamAudio\SteamAudioSystem.cpp" />
@@ -135,6 +136,7 @@
     <ClInclude Include="Src\Audio\AudioEffect.h" />
     <ClInclude Include="Src\Audio\AudioPathfinder.h" />
     <ClInclude Include="Src\Audio\AudioGeometry.h" />
+    <ClInclude Include="Src\Audio\AudioReverbVolume.h" />
     <ClInclude Include="Src\Audio\AudioSource.h" />
     <ClInclude Include="Src\Audio\AudioSystem.h" />
     <ClInclude Include="Src\Audio\AudioTypes.h" />
@@ -145,6 +147,7 @@
     <ClInclude Include="Src\Audio\SteamAudio\SteamAudioDsp.h" />
     <ClInclude Include="Src\Audio\SteamAudio\SteamAudioGeometry.h" />
     <ClInclude Include="Src\Audio\SteamAudio\SteamAudioNode.h" />
+    <ClInclude Include="Src\Audio\SteamAudio\SteamAudioReverbVolume.h" />
     <ClInclude Include="Src\Audio\SteamAudio\SteamAudioSimulation.h" />
     <ClInclude Include="Src\Audio\SteamAudio\SteamAudioSource.h" />
     <ClInclude Include="Src\Audio\SteamAudio\SteamAudioSystem.h" />

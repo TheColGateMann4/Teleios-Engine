@@ -80,7 +80,7 @@ SteamAudioVoice::SteamAudioVoice(const SteamAudioVoiceContext& context, std::sha
 		if (m_isSpatial)
 			CreateEffects();
 
-		Initialize(*m_context.pGraph, false);
+		Initialize(*m_context.pGraph, false, m_isSpatial ? 2u : 1u);
 	}
 	catch (...)
 	{
@@ -239,7 +239,19 @@ SteamAudioEffectChain& SteamAudioVoice::GetEffects()
 
 void SteamAudioVoice::Process(const float* input, float* output, unsigned int frameCount) noexcept
 {
+	float* outputs[] = { output };
+	ProcessMultiOutput(input, outputs, 1, frameCount);
+}
+
+void SteamAudioVoice::ProcessMultiOutput(const float* input, float** outputs, unsigned int outputBusCount, unsigned int frameCount) noexcept
+{
+	float* output = outputs[0];
+	float* reverbOutput = outputBusCount >= 2 ? outputs[1] : nullptr;
+
 	std::fill(output, output + static_cast<size_t>(frameCount) * 2, 0.0f);
+
+	if (reverbOutput != nullptr)
+		std::fill(reverbOutput, reverbOutput + static_cast<size_t>(frameCount) * 2, 0.0f);
 
 	// the graph is created with blocks of the frame size, which Steam Audio depends on
 	if (frameCount != static_cast<unsigned int>(m_context.audioSettings.frameSize))
@@ -265,13 +277,14 @@ void SteamAudioVoice::Process(const float* input, float* output, unsigned int fr
 	}
 
 	// a sound which is heard fades out over this block before it starts over
-	if (isRestarting && m_appliedGain <= 0.0f && m_tail <= 0)
+	if (isRestarting && ((m_appliedGain <= 0.0f && m_tail <= 0) || m_virtualGain <= 0.0f))
 	{
 		ResetProcessing();
 		Rewind();
 		m_currentRestart = restart;
 		m_currentStops = stops;
 		isRestarting = false;
+		m_virtualGain = parameters.isVirtualized ? 0.0f : 1.0f;
 	}
 
 	const bool isPlaying = playRequested && !isRestarting && m_ended != m_currentRestart && parameters.isReady;
@@ -280,6 +293,33 @@ void SteamAudioVoice::Process(const float* input, float* output, unsigned int fr
 
 	if (!isPlaying && !isRestarting && m_appliedGain <= 0.0f && m_tail <= 0 && m_historyCount == 0)
 	{
+		m_isSounding = false;
+		m_virtualGain = parameters.isVirtualized ? 0.0f : 1.0f;
+		return;
+	}
+
+	if (m_appliedGain <= 0.0f && m_tail <= 0 && m_historyCount == 0 && parameters.isVirtualized)
+		m_virtualGain = 0.0f;
+
+	if (parameters.isVirtualized && m_virtualGain <= 0.0f)
+	{
+		ResetProcessing();
+
+		if (isPlaying && !m_isEnded)
+		{
+			const float rate = static_cast<float>(m_clip->GetDataSampleRate()) / static_cast<float>(m_context.audioSettings.samplingRate);
+			const float ratio = std::clamp(m_pitch * parameters.doppler * rate, 1.0f / 16.0f, 16.0f);
+
+			AdvanceClip(frameCount, ratio);
+			m_ratio = ratio;
+		}
+
+		if (m_isEnded)
+		{
+			m_ended = m_currentRestart;
+			m_finished = m_currentRestart;
+		}
+
 		m_isSounding = false;
 		return;
 	}
@@ -375,7 +415,7 @@ void SteamAudioVoice::Process(const float* input, float* output, unsigned int fr
 		if (m_reflectionEffect != nullptr)
 			UpdateHistory(parameters, isFed);
 
-		Spatialize(parameters, output, frameCount, isAudible);
+		Spatialize(parameters, output, reverbOutput, frameCount, isAudible);
 	}
 	else if (channelCount == 1)
 	{
@@ -390,6 +430,29 @@ void SteamAudioVoice::Process(const float* input, float* output, unsigned int fr
 	if (!m_isSpatial)
 		m_effects.Process(output, frameCount);
 
+	if (parameters.isVirtualized || m_virtualGain < 1.0f)
+	{
+		const float virtualStart = m_virtualGain;
+		const float virtualEnd = parameters.isVirtualized ? 0.0f : 1.0f;
+		const float virtualStep = (virtualEnd - virtualStart) / static_cast<float>(frameCount);
+
+		for (unsigned int frame = 0; frame < frameCount; frame++)
+		{
+			const float gain = virtualStart + virtualStep * static_cast<float>(frame + 1);
+
+			output[frame * 2] *= gain;
+			output[frame * 2 + 1] *= gain;
+
+			if (reverbOutput != nullptr)
+			{
+				reverbOutput[frame * 2] *= gain;
+				reverbOutput[frame * 2 + 1] *= gain;
+			}
+		}
+
+		m_virtualGain = virtualEnd;
+	}
+
 	if (isRestarting)
 	{
 		// old sound ends here, including its tails
@@ -399,6 +462,12 @@ void SteamAudioVoice::Process(const float* input, float* output, unsigned int fr
 
 			output[frame * 2] *= gain;
 			output[frame * 2 + 1] *= gain;
+
+			if (reverbOutput != nullptr)
+			{
+				reverbOutput[frame * 2] *= gain;
+				reverbOutput[frame * 2 + 1] *= gain;
+			}
 		}
 
 		ResetProcessing();
@@ -406,6 +475,7 @@ void SteamAudioVoice::Process(const float* input, float* output, unsigned int fr
 		m_currentRestart = restart;
 		m_currentStops = stops;
 		m_isSounding = false;
+		m_virtualGain = parameters.isVirtualized ? 0.0f : 1.0f;
 
 		return;
 	}
@@ -415,6 +485,7 @@ void SteamAudioVoice::Process(const float* input, float* output, unsigned int fr
 	if (isOver)
 	{
 		ResetProcessing();
+		m_virtualGain = parameters.isVirtualized ? 0.0f : 1.0f;
 
 		if (m_isEnded)
 			m_finished = m_currentRestart;
@@ -494,6 +565,8 @@ void SteamAudioVoice::ResetProcessing() noexcept
 	m_waitBlocks = 0;
 	m_reflectionsSend = 0.0f;
 	m_reflectionsLevel = -1.0f;
+	m_reverbSendGain = -1.0f;
+	m_reflectionTailFrames = 0;
 	m_isReflecting = false;
 	m_lastDistanceGain = 0.0f;
 	m_pathGain = 0.0f;
@@ -568,6 +641,118 @@ void SteamAudioVoice::ReadClip(unsigned int frameCount, float ratioStart, float 
 	// a clip which ends exactly with the block has ended already
 	if (m_endFrame >= 0 && static_cast<int>(m_position) >= m_endFrame)
 		m_isEnded = true;
+}
+
+void SteamAudioVoice::AdvanceClip(unsigned int frameCount, float ratio) noexcept
+{
+	ma_uint64 frames = static_cast<ma_uint64>(std::llround(static_cast<double>(frameCount) * ratio));
+
+	if (frames == 0)
+		return;
+
+	m_isAtStart = false;
+
+	if (m_windowFrames > 1)
+	{
+		if (m_endFrame >= 0)
+		{
+			const ma_uint64 available = static_cast<ma_uint64>(std::max(0, m_endFrame - static_cast<int>(std::floor(m_position))));
+
+			if (frames >= available)
+			{
+				m_isEnded = true;
+				std::fill(m_window.begin(), m_window.end(), 0.0f);
+				m_windowFrames = 1;
+				m_position = 1.0;
+				m_endFrame = -1;
+				return;
+			}
+
+			m_position += static_cast<double>(frames);
+			return;
+		}
+
+		const ma_uint64 available = static_cast<ma_uint64>(std::max(0, static_cast<int>(m_windowFrames) - static_cast<int>(std::floor(m_position))));
+
+		if (frames < available)
+		{
+			m_position += static_cast<double>(frames);
+			return;
+		}
+
+		frames -= available;
+		std::fill(m_window.begin(), m_window.end(), 0.0f);
+		m_windowFrames = 1;
+		m_position = 1.0;
+		m_endFrame = -1;
+	}
+
+	if (frames == 0)
+		return;
+
+	if (m_isStreamInitialized)
+	{
+		const bool isLooping = m_isLooping;
+
+		if (isLooping != m_isStreamLooping)
+		{
+			ma_data_source_set_looping(&m_stream, isLooping);
+			m_isStreamLooping = isLooping;
+		}
+
+		ma_uint64 remaining = frames;
+
+		while (remaining > 0)
+		{
+			if (m_context.isOffline)
+				ProcessJobs(m_context.pResourceManager);
+
+			const ma_result state = ma_resource_manager_data_source_result(&m_stream);
+
+			if (state == MA_BUSY)
+				break;
+
+			if (state != MA_SUCCESS)
+			{
+				m_isEnded = true;
+				break;
+			}
+
+			ma_uint64 framesRead = 0;
+			const ma_result result = ma_data_source_read_pcm_frames(&m_stream, nullptr, remaining, &framesRead);
+			remaining -= framesRead;
+
+			if (result != MA_SUCCESS && result != MA_BUSY)
+			{
+				m_isEnded = true;
+				break;
+			}
+
+			if (framesRead == 0)
+				break;
+		}
+
+		return;
+	}
+
+	const size_t channelCount = m_clip->GetChannelCount();
+	const ma_uint64 length = m_clip->GetSamples().size() / channelCount;
+
+	if (length == 0)
+	{
+		m_isEnded = true;
+		return;
+	}
+
+	if (m_isLooping)
+		m_cursor = (m_cursor + frames) % length;
+	else if (m_cursor + frames >= length)
+	{
+		m_cursor = length;
+		m_isEnded = true;
+	}
+	else
+		m_cursor += frames;
 }
 
 bool SteamAudioVoice::FillWindow() noexcept
@@ -677,13 +862,16 @@ unsigned int SteamAudioVoice::ReadSource(float* output, unsigned int frameCount,
 	return framesRead;
 }
 
-void SteamAudioVoice::Spatialize(const SteamAudioVoiceParameters& parameters, float* output, unsigned int frameCount, bool isAudible) noexcept
+void SteamAudioVoice::Spatialize(const SteamAudioVoiceParameters& parameters, float* output, float* reverbOutput, unsigned int frameCount, bool isAudible) noexcept
 {
-	const AudioOutputMode outputMode = *m_context.pOutputMode;
+	const AudioOutputMode outputMode = parameters.useCheapSpatial ? AudioOutputMode::Speakers : m_context.pOutputMode->load();
 
 	// out of range sources only keep their position in the clip
 	if (!isAudible)
+	{
+		m_reverbSendGain = parameters.reverbSendGain;
 		return;
+	}
 
 	// effects which hold nothing can just start in the wanted mode
 	const bool isStarting = m_areEffectsReset;
@@ -785,6 +973,28 @@ void SteamAudioVoice::Spatialize(const SteamAudioVoiceParameters& parameters, fl
 
 	if (m_hasPaths)
 		AddPath(parameters, output, frameCount, outputMode, isStarting, isSwitching);
+
+	// send the spatialized direct and path signal to the shared reverb node before geometric reflections are added
+	if (m_reverbSendGain < 0.0f)
+		m_reverbSendGain = parameters.reverbSendGain;
+
+	const float sendStart = m_reverbSendGain;
+	const float sendEnd = parameters.reverbSendGain;
+
+	if (reverbOutput != nullptr && (sendStart > 0.0f || sendEnd > 0.0f))
+	{
+		const float sendStep = (sendEnd - sendStart) / static_cast<float>(frameCount);
+
+		for (unsigned int frame = 0; frame < frameCount; frame++)
+		{
+			const float gain = sendStart + sendStep * static_cast<float>(frame + 1);
+
+			reverbOutput[frame * 2] = output[frame * 2] * gain;
+			reverbOutput[frame * 2 + 1] = output[frame * 2 + 1] * gain;
+		}
+	}
+
+	m_reverbSendGain = sendEnd;
 
 	if (m_reflectionEffect != nullptr)
 		AddReflections(parameters, output, frameCount, outputMode, isSwitching);
@@ -1047,11 +1257,31 @@ void SteamAudioVoice::AddReflections(const SteamAudioVoiceParameters& parameters
 	const float sendEnd = parameters.reflectionsGain;
 	m_reflectionsSend = sendEnd;
 
-	if (sendStart > 0.0f || sendEnd > 0.0f)
+	if (sendStart > 0.0f || sendEnd > 0.0f || isJoining)
+	{
 		m_isReflecting = true;
+		m_reflectionTailFrames = static_cast<unsigned int>(m_context.reflectionIrSize) + static_cast<unsigned int>(static_cast<float>(m_context.audioSettings.samplingRate) * 0.25f);
+	}
 
 	if (!m_isReflecting)
 		return;
+
+	if (sendStart <= 0.0f && sendEnd <= 0.0f)
+	{
+		m_reflectionTailFrames -= std::min(m_reflectionTailFrames, frameCount);
+
+		if (m_reflectionTailFrames == 0 || (m_reflectionsLevel >= 0.0f && m_reflectionsLevel <= 0.0f && parameters.reflectionsLevel <= 0.0f))
+		{
+			iplReflectionEffectReset(m_reflectionEffect);
+
+			for (IPLAmbisonicsDecodeEffect decodeEffect : m_decodeEffects)
+				iplAmbisonicsDecodeEffectReset(decodeEffect);
+
+			m_isReflecting = false;
+			m_reflectionsLevel = 0.0f;
+			return;
+		}
+	}
 
 	const float sendStep = (sendEnd - sendStart) / static_cast<float>(frameCount);
 

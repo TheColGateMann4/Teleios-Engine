@@ -3,6 +3,7 @@
 #include "Audio/SteamAudio/SteamAudioBus.h"
 #include "Audio/SteamAudio/SteamAudioClip.h"
 #include "Audio/SteamAudio/SteamAudioConversions.h"
+#include "Audio/SteamAudio/SteamAudioReverbVolume.h"
 #include "Audio/SteamAudio/SteamAudioSystem.h"
 #include "Macros/ErrorMacros.h"
 
@@ -48,7 +49,8 @@ SteamAudioSource::SteamAudioSource(SteamAudioSystem& system, std::shared_ptr<Ste
 	m_pSystem(&system),
 	m_pBus(&bus),
 	m_description(description),
-	m_pose(SteamAudioConversions::CheckPose(pose))
+	m_pose(SteamAudioConversions::CheckPose(pose)),
+	m_priority(description.priority)
 {
 	CheckDescription(description);
 
@@ -61,6 +63,9 @@ SteamAudioSource::SteamAudioSource(SteamAudioSystem& system, std::shared_ptr<Ste
 	m_voice->FadeTo(description.volume, 0.0f);
 	m_voice->SetPitch(description.pitch);
 	m_voice->ConnectTo(bus.GetNode());
+
+	if (description.isSpatial)
+		m_voice->ConnectOutput(1, system.GetReverbNode());
 
 	system.RegisterSource(*this);
 
@@ -159,6 +164,27 @@ bool SteamAudioSource::IsLooping() const
 	return m_description.isLooping;
 }
 
+void SteamAudioSource::SetPriority(int priority)
+{
+	CheckAttached();
+
+	m_priority = priority;
+}
+
+int SteamAudioSource::GetPriority() const
+{
+	CheckAttached();
+
+	return m_priority;
+}
+
+bool SteamAudioSource::IsVirtualized() const
+{
+	CheckAttached();
+
+	return m_isVirtualized;
+}
+
 void SteamAudioSource::SetPose(const AudioPose& pose)
 {
 	CheckAttached();
@@ -214,6 +240,16 @@ bool SteamAudioSource::IsFinished() const
 	return m_voice->IsFinished();
 }
 
+bool SteamAudioSource::IsSounding() const
+{
+	return m_voice->IsSounding();
+}
+
+void SteamAudioSource::SetVirtualized(bool isVirtualized)
+{
+	m_isVirtualized = isVirtualized;
+}
+
 SteamAudioBus* SteamAudioSource::GetBus() const
 {
 	return m_pBus;
@@ -238,6 +274,8 @@ void SteamAudioSource::UpdateSpatial(const Listener& listener, float deltaTime)
 	m_distance = XMVectorGetX(XMVector3Length(toSource));
 
 	m_distanceGain = GetDistanceCurve(m_distance, &m_distanceFade);
+	m_isUsingCheapSpatial = m_description.isSpatial && m_distance > m_pSystem->GetOptions().GetHrtfMaxDistance();
+	m_isDistantSimulation = m_description.isSpatial && m_distance > m_pSystem->GetOptions().GetDetailedSimulationDistance();
 
 	// Doppler, a call without time keeps the old positions for the next one
 	if (deltaTime > 0.0f)
@@ -282,15 +320,15 @@ float SteamAudioSource::GetAudibility() const
 	if (!m_description.hasOcclusion)
 		return 1.0f;
 
-	const float transmission = m_description.hasTransmission ? std::max({ m_transmission[0], m_transmission[1], m_transmission[2] }) : 0.0f;
+	const float transmission = m_description.hasTransmission && !m_isDistantSimulation ? std::max({ m_transmission[0], m_transmission[1], m_transmission[2] }) : 0.0f;
 
 	return m_occlusion + (1.0f - m_occlusion) * std::max(transmission, m_pathLoss);
 }
 
 bool SteamAudioSource::NeedsPaths() const
 {
-	return m_pEmitter != nullptr && m_description.hasPaths && m_description.hasOcclusion && m_occlusion < freeOcclusion
-		&& m_distance < m_description.maxDistance && m_voice->IsSounding();
+	return !m_isVirtualized && !m_isDistantSimulation && m_pEmitter != nullptr && m_description.hasPaths && m_description.hasOcclusion
+		&& m_occlusion < freeOcclusion && m_distance < m_description.maxDistance && m_voice->IsSounding();
 }
 
 void SteamAudioSource::UpdatePaths(const AudioPathfinder& pathfinder, const Listener& listener, float deltaTime)
@@ -298,7 +336,10 @@ void SteamAudioSource::UpdatePaths(const AudioPathfinder& pathfinder, const List
 	using namespace DirectX;
 
 	if (m_pEmitter == nullptr || !m_description.hasPaths || !m_description.hasOcclusion)
+	{
+		ClearPathDebug();
 		return;
+	}
 
 	const XMVECTOR toSource = XMVectorSubtract(XMLoadFloat3(&m_pose.position), XMLoadFloat3(&listener.pose.position));
 	const XMVECTOR direct = XMVectorScale(toSource, 1.0f / std::max(m_distance, 0.001f));
@@ -310,8 +351,10 @@ void SteamAudioSource::UpdatePaths(const AudioPathfinder& pathfinder, const List
 
 	// a free line is a way without bends. Its share is zero, and when the line gets blocked the way around
 	// starts from here
-	if (isFree)
+	if (!m_isDistantSimulation && isFree)
 	{
+		ClearPathDebug();
+
 		const float curve = GetDistanceCurve(m_distance);
 
 		bands[0] = bands[1] = bands[2] = curve;
@@ -320,7 +363,8 @@ void SteamAudioSource::UpdatePaths(const AudioPathfinder& pathfinder, const List
 	}
 	else if (NeedsPaths())
 	{
-		const AudioPathResult result = pathfinder.Find(listener.pose.position, m_pose.position);
+		const AudioPathResult result = pathfinder.Find(listener.pose.position, m_pose.position, &m_pathDebug);
+		m_pathDebugCount = result.count;
 		XMVECTOR sum = XMVectorZero();
 
 		for (unsigned int i = 0; i < result.count; i++)
@@ -342,8 +386,10 @@ void SteamAudioSource::UpdatePaths(const AudioPathfinder& pathfinder, const List
 		if (XMVectorGetX(XMVector3LengthSq(sum)) > 0.0f)
 			direction = XMVector3Normalize(sum);
 	}
+	else
+		ClearPathDebug();
 
-	const float blend = !m_hasPathState || isFree ? 1.0f : 1.0f - std::exp(-deltaTime / pathSmoothingTime);
+	const float blend = !m_hasPathState || (!m_isDistantSimulation && isFree) ? 1.0f : 1.0f - std::exp(-deltaTime / pathSmoothingTime);
 
 	for (int band = 0; band < 3; band++)
 		m_pathBands[band] += (bands[band] - m_pathBands[band]) * blend;
@@ -351,6 +397,9 @@ void SteamAudioSource::UpdatePaths(const AudioPathfinder& pathfinder, const List
 	// a way which appears has its direction from the start
 	const bool wasSilent = m_pathLoss < 0.001f;
 	m_pathLoss += (loss - m_pathLoss) * blend;
+
+	if (m_isDistantSimulation)
+		m_pathLoss = 0.0f;
 
 	if (loss > 0.0f)
 	{
@@ -374,20 +423,57 @@ float SteamAudioSource::GetPathLevel() const
 	return (1.0f - m_occlusion) * m_pathBands[1];
 }
 
+bool SteamAudioSource::IsUsingCheapSpatial() const
+{
+	CheckAttached();
+
+	return m_isUsingCheapSpatial;
+}
+
 bool SteamAudioSource::NeedsDirectSimulation() const
 {
-	return m_pEmitter != nullptr && m_distanceGain > 0.0f;
+	return !m_isVirtualized && m_pEmitter != nullptr && m_distanceGain > 0.0f;
 }
 
 bool SteamAudioSource::WantsReflections() const
 {
-	return m_pEmitter != nullptr && m_pEmitter->reflectionsSource != nullptr
+	return !m_isVirtualized && m_pEmitter != nullptr && m_pEmitter->reflectionsSource != nullptr
 		&& m_distanceFade > 0.0f && m_description.reflectionsVolume > 0.0f && m_voice->IsSounding();
 }
 
-float SteamAudioSource::GetDistance() const
+float SteamAudioSource::GetDistance() const noexcept
 {
 	return m_distance;
+}
+
+float SteamAudioSource::GetDistanceGain() const
+{
+	return m_distanceGain;
+}
+
+bool SteamAudioSource::IsReflecting() const noexcept
+{
+	return m_pEmitter != nullptr && m_pEmitter->isSelected && m_voice->IsSounding();
+}
+
+bool SteamAudioSource::IsSpatial() const noexcept
+{
+	return m_description.isSpatial;
+}
+
+unsigned int SteamAudioSource::GetDebugPathCount() const noexcept
+{
+	return m_pathDebugCount;
+}
+
+const std::vector<DirectX::XMFLOAT3>& SteamAudioSource::GetDebugPathWaypoints(unsigned int index) const noexcept
+{
+	static const std::vector<DirectX::XMFLOAT3> empty;
+
+	if (index >= m_pathDebugCount || index >= 2)
+		return empty;
+
+	return m_pathDebug.waypoints[index];
 }
 
 SteamAudioSimulation::Emitter* SteamAudioSource::GetEmitter() const
@@ -404,7 +490,7 @@ IPLSimulationInputs SteamAudioSource::GetSimulationInputs() const
 		flags |= IPL_DIRECTSIMULATIONFLAGS_AIRABSORPTION;
 	if (m_description.hasOcclusion)
 		flags |= IPL_DIRECTSIMULATIONFLAGS_OCCLUSION;
-	if (m_description.hasOcclusion && m_description.hasTransmission)
+	if (m_description.hasOcclusion && m_description.hasTransmission && !m_isDistantSimulation)
 		flags |= IPL_DIRECTSIMULATIONFLAGS_TRANSMISSION;
 
 	IPLSimulationInputs inputs = {};
@@ -412,7 +498,7 @@ IPLSimulationInputs SteamAudioSource::GetSimulationInputs() const
 	inputs.source = SteamAudioConversions::ToCoordinateSpace(m_pose);
 	inputs.distanceAttenuationModel.type = IPL_DISTANCEATTENUATIONTYPE_DEFAULT;
 	inputs.airAbsorptionModel.type = IPL_AIRABSORPTIONTYPE_DEFAULT;
-	inputs.occlusionType = m_description.radius > 0.0f ? IPL_OCCLUSIONTYPE_VOLUMETRIC : IPL_OCCLUSIONTYPE_RAYCAST;
+	inputs.occlusionType = !m_isDistantSimulation && m_description.radius > 0.0f ? IPL_OCCLUSIONTYPE_VOLUMETRIC : IPL_OCCLUSIONTYPE_RAYCAST;
 	inputs.occlusionRadius = m_description.radius;
 	inputs.numOcclusionSamples = 32;
 	inputs.numTransmissionRays = 8;
@@ -430,20 +516,24 @@ void SteamAudioSource::SetDirectResults(const IPLDirectEffectParams& results)
 
 	for (int band = 0; band < 3; band++)
 	{
-		if (m_description.hasOcclusion && m_description.hasTransmission)
+		if (m_description.hasOcclusion && m_description.hasTransmission && !m_isDistantSimulation)
 			m_transmission[band] = results.transmission[band];
+		else if (m_isDistantSimulation)
+			m_transmission[band] = 0.0f;
 
 		if (m_description.hasAirAbsorption)
 			m_airAbsorption[band] = results.airAbsorption[band];
 	}
 }
 
-void SteamAudioSource::Publish(const Listener& listener, bool isReady)
+void SteamAudioSource::Publish(const Listener& listener, bool isReady, float geometricReflectionsScale, float reverbSendWeight, float busChainGain)
 {
 	using namespace DirectX;
 
 	SteamAudioVoiceParameters parameters;
 	parameters.isReady = isReady || m_pEmitter == nullptr;
+	parameters.isVirtualized = m_isVirtualized;
+	parameters.useCheapSpatial = m_isUsingCheapSpatial;
 
 	if (m_pEmitter != nullptr)
 	{
@@ -509,7 +599,11 @@ void SteamAudioSource::Publish(const Listener& listener, bool isReady)
 			parameters.reflectionsGain = m_description.reflectionsVolume;
 
 		// reflections are as audible as the sound itself
-		parameters.reflectionsLevel = GetAudibility() * m_distanceFade * m_pSystem->GetReflectionsVolume();
+		const float audibility = GetAudibility() * m_distanceFade;
+		parameters.reflectionsLevel = audibility * m_pSystem->GetReflectionsVolume() * geometricReflectionsScale;
+
+		if (!m_isVirtualized && m_description.isSpatial && m_description.hasReflections)
+			parameters.reverbSendGain = reverbSendWeight * audibility * busChainGain * m_description.reflectionsVolume;
 	}
 
 	m_voice->SetParameters(parameters);
@@ -533,4 +627,11 @@ void SteamAudioSource::Detach() noexcept
 void SteamAudioSource::CheckAttached() const
 {
 	THROW_OBJECT_STATE_ERROR_IF("Audio source is detached, its audio system was destroyed", m_pSystem == nullptr);
+}
+
+void SteamAudioSource::ClearPathDebug() noexcept
+{
+	m_pathDebugCount = 0;
+	m_pathDebug.waypoints[0].clear();
+	m_pathDebug.waypoints[1].clear();
 }

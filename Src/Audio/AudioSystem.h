@@ -3,6 +3,7 @@
 #include "Audio/AudioBus.h"
 #include "Audio/AudioClip.h"
 #include "Audio/AudioGeometry.h"
+#include "Audio/AudioReverbVolume.h"
 #include "Audio/AudioSource.h"
 #include "Audio/AudioTypes.h"
 
@@ -21,6 +22,9 @@ public:
 	unsigned int GetSimulationThreadCount() const;
 	float GetReflectionsVolume() const;
 	bool ArePathsEnabled() const;
+	unsigned int GetMaxActiveVoices() const;
+	float GetHrtfMaxDistance() const;
+	float GetDetailedSimulationDistance() const;
 
 public:
 	void SetSampleRate(unsigned int sampleRate);
@@ -34,6 +38,11 @@ public:
 	void SetSimulationThreadCount(unsigned int threadCount);
 	void SetReflectionsVolume(float volume); // of all reflections, multiplied with the volume of each source
 	void SetPathsEnabled(bool isEnabled); // sound going around walls and through openings
+	void SetMaxActiveVoices(unsigned int maxActiveVoices);
+	// beyond this distance in Headphones mode, smoothly falls back from HRTF to stereo panning
+	void SetHrtfMaxDistance(float hrtfMaxDistance);
+	// beyond this distance, skips pathfinding, disables transmission, and switches volumetric occlusion to raycast
+	void SetDetailedSimulationDistance(float detailedSimulationDistance);
 
 private:
 	unsigned int m_sampleRate = 48000;
@@ -47,6 +56,9 @@ private:
 	unsigned int m_simulationThreadCount = 2;
 	float m_reflectionsVolume = 0.25f; // higher drowns the direct sound, which gives the direction
 	bool m_arePathsEnabled = true;
+	unsigned int m_maxActiveVoices = 64;
+	float m_hrtfMaxDistance = 40.0f;
+	float m_detailedSimulationDistance = 60.0f;
 };
 
 // every method has to be called from one thread
@@ -82,6 +94,7 @@ public: // objects
 	virtual std::unique_ptr<AudioBus> CreateBus(const std::string& name, AudioBus* parent = nullptr) = 0;
 	virtual std::unique_ptr<AudioSource> CreateSource(std::shared_ptr<AudioClip> clip, const AudioSourceDescription& description = {}, const AudioPose& pose = {}) = 0;
 	virtual std::unique_ptr<AudioGeometry> CreateGeometry(const AudioMeshDescription& description) = 0;
+	virtual std::unique_ptr<AudioReverbVolume> CreateReverbVolume(const AudioReverbVolumeDescription& description) = 0;
 
 	// the system owns the source until it ends
 	virtual void PlayOneShot(std::shared_ptr<AudioClip> clip, const AudioSourceDescription& description = {}, const AudioPose& pose = {}) = 0;
@@ -89,6 +102,8 @@ public: // objects
 public:
 	virtual bool HasDevice() const = 0;
 	virtual unsigned int GetPlayingSourceCount() const = 0;
+	virtual AudioDebugStats GetDebugStats() const = 0;
+	virtual std::vector<AudioDebugSourceInfo> GetDebugSources() const = 0;
 
 	// offline mode only, writes interleaved stereo
 	virtual void Render(std::span<float> stereoSamples) = 0;

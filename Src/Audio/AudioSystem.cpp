@@ -1,5 +1,6 @@
 #include "AudioSystem.h"
 #include "Audio/SteamAudio/SteamAudioSystem.h"
+#include "Macros/ErrorMacros.h"
 
 std::unique_ptr<AudioSystem> AudioSystem::Create(const AudioSystemOptions& options)
 {
@@ -114,4 +115,40 @@ bool AudioSystemOptions::ArePathsEnabled() const
 void AudioSystemOptions::SetPathsEnabled(bool isEnabled)
 {
 	m_arePathsEnabled = isEnabled;
+}
+
+unsigned int AudioSystemOptions::GetMaxActiveVoices() const
+{
+	return m_maxActiveVoices;
+}
+
+float AudioSystemOptions::GetHrtfMaxDistance() const
+{
+	return m_hrtfMaxDistance;
+}
+
+float AudioSystemOptions::GetDetailedSimulationDistance() const
+{
+	return m_detailedSimulationDistance;
+}
+
+void AudioSystemOptions::SetMaxActiveVoices(unsigned int maxActiveVoices)
+{
+	THROW_INTERNAL_ERROR_IF("Max active voices has to be at least 1", maxActiveVoices == 0);
+
+	m_maxActiveVoices = maxActiveVoices;
+}
+
+void AudioSystemOptions::SetHrtfMaxDistance(float hrtfMaxDistance)
+{
+	THROW_INTERNAL_ERROR_IF("HRTF max distance has to be zero or positive", !(hrtfMaxDistance >= 0.0f) || !std::isfinite(hrtfMaxDistance));
+
+	m_hrtfMaxDistance = hrtfMaxDistance;
+}
+
+void AudioSystemOptions::SetDetailedSimulationDistance(float detailedSimulationDistance)
+{
+	THROW_INTERNAL_ERROR_IF("Detailed simulation distance has to be zero or positive", !(detailedSimulationDistance >= 0.0f) || !std::isfinite(detailedSimulationDistance));
+
+	m_detailedSimulationDistance = detailedSimulationDistance;
 }

@@ -608,9 +608,15 @@ bool AudioPathfinder::Tighten(std::vector<XMFLOAT3>& way) const
 	return true;
 }
 
-AudioPathResult AudioPathfinder::Find(const XMFLOAT3& listener, const XMFLOAT3& source) const
+AudioPathResult AudioPathfinder::Find(const XMFLOAT3& listener, const XMFLOAT3& source, AudioPathDebug* pDebug) const
 {
 	AudioPathResult result;
+
+	if (pDebug != nullptr)
+	{
+		pDebug->waypoints[0].clear();
+		pDebug->waypoints[1].clear();
+	}
 
 	if (!m_done.isValid)
 		return result;
@@ -619,6 +625,9 @@ AudioPathResult AudioPathfinder::Find(const XMFLOAT3& listener, const XMFLOAT3& 
 	{
 		result.count = 1;
 		result.ways[0] = { Store(XMVector3Normalize(Load(source) - Load(listener))), Distance(source, listener), 0.0f };
+
+		if (pDebug != nullptr)
+			pDebug->waypoints[0] = { listener, source };
 
 		return result;
 	}
@@ -667,9 +676,15 @@ AudioPathResult AudioPathfinder::Find(const XMFLOAT3& listener, const XMFLOAT3& 
 			return GetPoint(m_done.x + (point / m_width) % m_width, m_done.y + point / (m_width * m_width), m_done.z + point % m_width);
 		};
 
+	struct Candidate
+	{
+		AudioPathWay way;
+		std::vector<XMFLOAT3> waypoints;
+	};
+
 	// the shortest candidate of each first direction is pulled tight
 	std::vector<float> headings;
-	std::vector<AudioPathWay> ways;
+	std::vector<Candidate> ways;
 	std::vector<XMFLOAT3> line;
 
 	for (const End& end : ends)
@@ -727,22 +742,30 @@ AudioPathResult AudioPathfinder::Find(const XMFLOAT3& listener, const XMFLOAT3& 
 			found.bend += Angle(Load(line[i]) - Load(line[i - 1]), Load(line[i + 1]) - Load(line[i]));
 
 		headings.push_back(heading);
-		ways.push_back(found);
+
+		if (pDebug != nullptr)
+			ways.push_back({ found, line });
+		else
+			ways.push_back({ found, {} });
 
 		if (ways.size() == 4)
 			break;
 	}
 
-	const auto level = [](const AudioPathWay& way) { return AudioPathLoss::GetGain(way.bend, 1) / std::max(way.length, 1.0f); };
+	const auto level = [](const Candidate& candidate) { return AudioPathLoss::GetGain(candidate.way.bend, 1) / std::max(candidate.way.length, 1.0f); };
 
-	std::stable_sort(ways.begin(), ways.end(), [&level](const AudioPathWay& first, const AudioPathWay& second) { return level(first) > level(second); });
+	std::stable_sort(ways.begin(), ways.end(), [&level](const Candidate& first, const Candidate& second) { return level(first) > level(second); });
 
-	for (const AudioPathWay& way : ways)
+	for (Candidate& candidate : ways)
 	{
-		if (result.count == 1 && Angle(Load(way.direction), Load(result.ways[0].direction)) < differentArrival)
+		if (result.count == 1 && Angle(Load(candidate.way.direction), Load(result.ways[0].direction)) < differentArrival)
 			continue;
 
-		result.ways[result.count++] = way;
+		const unsigned int index = result.count++;
+		result.ways[index] = candidate.way;
+
+		if (pDebug != nullptr)
+			pDebug->waypoints[index] = std::move(candidate.waypoints);
 
 		if (result.count == 2)
 			break;

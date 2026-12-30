@@ -3,6 +3,7 @@
 #include "Macros/ErrorMacros.h"
 
 #include <algorithm>
+#include <chrono>
 
 using SteamAudioConversions::CheckStatus;
 using SteamAudioConversions::ToIpl;
@@ -474,7 +475,7 @@ void SteamAudioSimulation::RunReflections(const IPLCoordinateSpace3& listener, s
 
 	if (m_isOffline)
 	{
-		iplSimulatorRunReflections(m_reflectionsSimulator);
+		RunReflectionsTimed();
 		CollectResults();
 		return;
 	}
@@ -485,6 +486,19 @@ void SteamAudioSimulation::RunReflections(const IPLCoordinateSpace3& listener, s
 	}
 
 	m_condition.notify_one();
+}
+
+float SteamAudioSimulation::GetLastSimulationMs() const noexcept
+{
+	return m_lastSimulationMs.load(std::memory_order_relaxed);
+}
+
+void SteamAudioSimulation::RunReflectionsTimed()
+{
+	const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+	iplSimulatorRunReflections(m_reflectionsSimulator);
+	const float elapsedMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
+	m_lastSimulationMs.store(elapsedMs, std::memory_order_relaxed);
 }
 
 bool SteamAudioSimulation::HasSameInputs(const IPLCoordinateSpace3& listener, const std::vector<std::pair<Emitter*, IPLSimulationInputs>>& sources)
@@ -525,7 +539,7 @@ void SteamAudioSimulation::Work()
 			return;
 
 		lock.unlock();
-		iplSimulatorRunReflections(m_reflectionsSimulator);
+		RunReflectionsTimed();
 		lock.lock();
 
 		m_isBusy = false;
