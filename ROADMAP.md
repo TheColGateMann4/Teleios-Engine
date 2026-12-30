@@ -164,8 +164,8 @@ Plan, decisions and results: [the audio task](.ai/tasks/2026-12-29-audio.md).
 - [x] A listener teleport, so camera jumps don't bend the pitch
 - [x] Reflections for short sounds
 - [x] Balance after the first listening test: reflections no longer cover the direct sound, and they, echo and reverb are blocked together with their sound
-- [ ] Sound through doorways and around corners, see [the pathing research](.ai/research/steam-audio-pathing.md). Next, since a wall now silences a sound even beside an open door
-- [ ] Missing from milestone 5: ducking, a voice limit with priorities, reverb override volumes, underwater and deafened presets, cheap fallbacks for distant sounds, the ImGui debug panel
+- [x] Sound through doorways and around corners, see [the pathing research](.ai/research/steam-audio-pathing.md) and [the sound paths task](.ai/tasks/2026-12-30-sound-paths.md). Verified in Debug and Release with `Tests/Src/AudioPathTests.cpp` and symmetric default HRTF patch (`fix-symmetric-hrtf.patch`)
+- [x] Remaining milestone 5 items: ducking, voice limit with priorities, reverb override volumes, underwater and deafened presets, cheap fallbacks for distant sounds, and the ImGui debug panel (`AudioDebugWindow`). Verified in Debug and Release (`Tests.exe` 116/116)
 
 **Done when:** the audio sample passes the milestone 5 listening test, except for features moved to a later step on purpose.
 
