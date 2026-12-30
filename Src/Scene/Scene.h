@@ -91,6 +91,8 @@ public:
 	// ends initialization state in pipeline
 	void FinishInitialization(Graphics& graphics);
 
+	void OnResize(unsigned int width, unsigned int height);
+
 public: // physics
 	// position, rotation and user data of the description are taken from the entity. Transform scale does not affect the collider
 	PhysicsComponent& AddPhysicsBody(Entity entity, PhysicsWorld& world, PhysicsBodyDescription description);

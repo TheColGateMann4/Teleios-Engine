@@ -15,9 +15,7 @@ void Pipeline::BeginRender(Graphics& graphics) const
 {
 	m_graphicsCommandList->Open(graphics);	// opening graphics command list and clearning allocator
 
-	static ViewPort viewPort(graphics);
-
-	viewPort.BindToCommandList(graphics, m_graphicsCommandList.get());
+	ViewPort::GetResource(graphics)->BindToCommandList(graphics, m_graphicsCommandList.get());
 }
 
 void Pipeline::FinishRender(Graphics& graphics)

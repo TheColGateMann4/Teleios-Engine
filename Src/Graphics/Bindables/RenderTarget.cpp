@@ -108,26 +108,44 @@ SwapChainRenderTarget::SwapChainRenderTarget(Graphics& graphics, DXGI_FORMAT for
 {
 	HRESULT hr;
 
-	UINT accumulatedSizeOfDescriptor = 0;
 	const size_t numBuffers = bufferList.size();
-	static const UINT sizeOfRTVDescriptor = graphics.GetDeviceResources().GetDevice()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
 
 	// creating descriptor for all RTV's
 	{
 		D3D12_DESCRIPTOR_HEAP_DESC descriptorHeapDesc = {};
 		descriptorHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-		descriptorHeapDesc.NumDescriptors = numBuffers;
+		descriptorHeapDesc.NumDescriptors = static_cast<UINT>(numBuffers);
 		descriptorHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
 		descriptorHeapDesc.NodeMask = 0;
 
 		THROW_ERROR(graphics.GetDeviceResources().GetDevice()->CreateDescriptorHeap(&descriptorHeapDesc, IID_PPV_ARGS(&m_pDescriptorHeap)));
 	}
 
+	CreateRenderTargetViews(graphics, bufferList);
+}
+
+void SwapChainRenderTarget::ReleaseBuffers()
+{
+	m_renderTargets.clear();
+}
+
+void SwapChainRenderTarget::Resize(Graphics& graphics, std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>& bufferList)
+{
+	CreateRenderTargetViews(graphics, bufferList);
+}
+
+void SwapChainRenderTarget::CreateRenderTargetViews(Graphics& graphics, std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>& bufferList)
+{
+	m_renderTargets.clear();
+
+	UINT accumulatedSizeOfDescriptor = 0;
+	const size_t numBuffers = bufferList.size();
+	static const UINT sizeOfRTVDescriptor = graphics.GetDeviceResources().GetDevice()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
 
 	// getting space in vector before the pushes
 	m_renderTargets.reserve(numBuffers);
 
-	for(auto& pResource : bufferList)
+	for (auto& pResource : bufferList)
 	{
 		NonOwningRenderTargetData renderTargetData;
 
@@ -189,11 +207,8 @@ BackBufferRenderTarget::BackBufferRenderTarget(Graphics& graphics, DXGI_FORMAT f
 	RenderTarget(format)
 {
 	HRESULT hr;
-	
-	const unsigned int numBuffers = graphics.GetBufferCount();
 
-	UINT accumulatedSizeOfDescriptor = 0;
-	static const UINT sizeOfRTVDescriptor = graphics.GetDeviceResources().GetDevice()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+	const unsigned int numBuffers = graphics.GetBufferCount();
 
 	// creating descriptor for all RTV's
 	{
@@ -206,15 +221,30 @@ BackBufferRenderTarget::BackBufferRenderTarget(Graphics& graphics, DXGI_FORMAT f
 		THROW_ERROR(graphics.GetDeviceResources().GetDevice()->CreateDescriptorHeap(&descriptorHeapDesc, IID_PPV_ARGS(&m_pDescriptorHeap)));
 	}
 
+	CreateResources(graphics);
+}
+
+void BackBufferRenderTarget::Resize(Graphics& graphics)
+{
+	CreateResources(graphics);
+}
+
+void BackBufferRenderTarget::CreateResources(Graphics& graphics)
+{
+	m_ownedRenderTargets.clear();
+
+	UINT accumulatedSizeOfDescriptor = 0;
+	static const UINT sizeOfRTVDescriptor = graphics.GetDeviceResources().GetDevice()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+
 	static constexpr DirectX::XMFLOAT4 optimizedClearValue = { 0.01f, 0.02f, 0.03f, 1.0f };
-	
+
 	m_ownedRenderTargets.reserve(graphics.GetBufferCount());
 
-	for (int i = 0; i < graphics.GetBufferCount(); i++)
+	for (unsigned int i = 0; i < graphics.GetBufferCount(); i++)
 	{
 		OwningRenderTargetData renderTargetData;
 
-		renderTargetData.texture = std::make_shared<GraphicsTexture>(graphics, GraphicsTextureDimensions(graphics.GetWidth(), graphics.GetHeight()), format, RenderTargetClearValue(optimizedClearValue), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
+		renderTargetData.texture = std::make_shared<GraphicsTexture>(graphics, GraphicsTextureDimensions(graphics.GetWidth(), graphics.GetHeight()), m_format, RenderTargetClearValue(optimizedClearValue), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
 
 		// creating render target view
 		{

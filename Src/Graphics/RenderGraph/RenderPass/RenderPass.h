@@ -40,6 +40,7 @@ public:
 	virtual void InitializePassResources(Graphics& graphics, Pipeline& pipeline, Scene& scene);
 
 	virtual void Update(Graphics& graphics, Pipeline& pipeline, Scene& scene);
+	virtual void OnResize(Graphics& graphics);
 
 	virtual void SubmitJobs(RenderManager& renderManager);
 

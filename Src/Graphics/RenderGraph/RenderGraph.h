@@ -9,6 +9,7 @@ class Scene;
 class CommandList;
 class GeometryPass;
 class InstanceBuffer;
+class ShaderResourceViewMultiResource;
 
 class RenderGraph
 {
@@ -20,6 +21,8 @@ public:
 	void InitializePasses(Graphics& graphics, Pipeline& pipeline, Scene& scene);
 
 	void UpdatePasses(Graphics& graphics, Pipeline& pipeline, Scene& scene);
+
+	void OnResize(Graphics& graphics);
 
 	// submits jobs that passes created
 	void SubmitPassesJobs();
@@ -44,4 +47,11 @@ private:
 	std::vector<GeometryPass*> m_geometryPasses;
 	RenderManager m_renderManager;
 	std::shared_ptr<InstanceBuffer> m_instanceBuffer;
+	std::shared_ptr<BackBufferRenderTarget> m_rt0;
+	std::shared_ptr<BackBufferRenderTarget> m_rt1;
+	std::shared_ptr<BackBufferRenderTarget> m_rt2;
+	std::shared_ptr<ShaderResourceViewMultiResource> m_rt0srv;
+	std::shared_ptr<ShaderResourceViewMultiResource> m_rt1srv;
+	std::shared_ptr<ShaderResourceViewMultiResource> m_rt2srv;
+	std::shared_ptr<ShaderResourceViewMultiResource> m_depthsrv;
 };

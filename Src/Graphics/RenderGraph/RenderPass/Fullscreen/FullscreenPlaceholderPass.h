@@ -10,6 +10,8 @@ public:
 
 	virtual void Update(Graphics& graphics, Pipeline& pipeline, Scene& scene) override;
 
+	virtual void OnResize(Graphics& graphics) override;
+
 protected:
 	virtual void PreDraw(Graphics& graphics, CommandList* commandList) override;
 	virtual void PostDraw(Graphics& graphics, CommandList* commandList) override;

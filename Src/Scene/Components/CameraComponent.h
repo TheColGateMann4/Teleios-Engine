@@ -9,6 +9,7 @@ struct CameraSettings
 	float aspectRatio = 1.0f;
 	float nearZ = 0.1f;
 	float farZ = 400.0f;
+	bool matchViewportAspect = true;
 };
 
 struct CameraComponent

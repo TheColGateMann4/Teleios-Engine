@@ -23,6 +23,11 @@ public:
 	static std::string GetIdentifier(DirectX::XMFLOAT2 dimensions);
 
 private:
+	void UpdateDimensions(Graphics& graphics);
+
+private:
 	D3D12_VIEWPORT m_viewport = {};
 	D3D12_RECT m_viewportRect = {};
+	bool m_matchWindowWidth = false;
+	bool m_matchWindowHeight = false;
 };

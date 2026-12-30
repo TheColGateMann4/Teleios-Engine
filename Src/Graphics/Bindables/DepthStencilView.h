@@ -68,6 +68,8 @@ public:
 	DepthStencilViewMultiResource(Graphics& graphics, DirectX::XMFLOAT2 dimensions = {});
 
 public:
+	void Resize(Graphics& graphics);
+
 	virtual const D3D12_CPU_DESCRIPTOR_HANDLE& GetDescriptor(Graphics& graphics) const override;
 
 	virtual const GraphicsTexture* GetResource(Graphics& graphics) const override;
@@ -83,8 +85,12 @@ public:
 	virtual DepthStencilClearValue GetClearValue() const override;
 
 private:
+	void CreateResources(Graphics& graphics);
+
+private:
 	std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> m_descriptors;
 	std::vector<std::shared_ptr<GraphicsTexture>> m_textures;
+	DirectX::XMFLOAT2 m_requestedDimensions = {};
 };
 
 class DepthStencilViewCubeMultiResource : public DepthStencilViewBase

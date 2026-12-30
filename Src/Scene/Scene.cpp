@@ -319,6 +319,20 @@ void Scene::FinishInitialization(Graphics& graphics)
 	graphics.WaitForGPU();
 }
 
+void Scene::OnResize(unsigned int width, unsigned int height)
+{
+	if (width == 0 || height == 0)
+		return;
+
+	const float aspectRatio = static_cast<float>(width) / static_cast<float>(height);
+
+	m_registry.ForEach<CameraComponent>([aspectRatio](Entity, CameraComponent& camera)
+		{
+			if (camera.settings.matchViewportAspect)
+				camera.settings.aspectRatio = aspectRatio;
+		});
+}
+
 PhysicsComponent& Scene::AddPhysicsBody(Entity entity, PhysicsWorld& world, PhysicsBodyDescription description)
 {
 	THROW_INTERNAL_ERROR_IF("Tried to add a physics body to a destroyed entity", !IsAlive(entity));

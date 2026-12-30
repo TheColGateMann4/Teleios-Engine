@@ -40,6 +40,9 @@ public:
 
 	void Update(Graphics& graphics);
 
+	// only safe when GPU is completely idle
+	void Clear();
+
 private:
 	static unsigned int GetFrameIndex(Graphics& graphics);
 	static unsigned int GetFenceValueForCurrentFrame(Graphics& graphics);

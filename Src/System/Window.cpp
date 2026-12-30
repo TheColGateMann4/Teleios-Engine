@@ -24,7 +24,7 @@ Window::Window(UINT32 width, UINT32 height, const char* name)
 		rWindow.top = 100;
 		rWindow.bottom = height + rWindow.top;
 
-		DWORD creationFlags = WS_CAPTION | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU;
+		DWORD creationFlags = WS_OVERLAPPEDWINDOW;
 
 		if (AdjustWindowRect(&rWindow, creationFlags, FALSE) == 0)
 			THROW_LAST_ERROR;
@@ -99,6 +99,23 @@ UINT32 Window::GetWidth() const
 UINT32 Window::GetHeight() const
 {
 	return m_height;
+}
+
+bool Window::IsMinimized() const noexcept
+{
+	return m_minimized;
+}
+
+bool Window::ConsumeResize(unsigned int& width, unsigned int& height) noexcept
+{
+	if (!m_resized)
+		return false;
+
+	width = m_width;
+	height = m_height;
+	m_resized = false;
+
+	return true;
 }
 
 void Window::LockCursor(bool lock, bool updateStatus)
@@ -246,19 +263,34 @@ LRESULT Window::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		}
 		case WM_SIZE:
 		{
-			if (wParam == SIZE_MINIMIZED)
+			const unsigned int width = LOWORD(lParam);
+			const unsigned int height = HIWORD(lParam);
+
+			if (wParam == SIZE_MINIMIZED || width == 0 || height == 0)
 			{
 				m_minimized = true;
 				break;
 			}
-			else if (wParam == SIZE_RESTORED && m_minimized || wParam == SIZE_MAXIMIZED && m_minimized)
+
+			m_minimized = false;
+
+			if (width != m_width || height != m_height)
 			{
-				m_minimized = false;
-				break;
+				m_width = width;
+				m_height = height;
+				m_resized = true;
 			}
 
-			m_width = static_cast<signed int>(lParam);
-			m_height = lParam >> 16;
+			if (m_lockCursor)
+			{
+				RECT cursorClipRect = {};
+
+				if (::GetClientRect(m_hWnd, &cursorClipRect) != 0)
+				{
+					::MapWindowPoints(m_hWnd, HWND_DESKTOP, reinterpret_cast<POINT*>(&cursorClipRect), 2);
+					::ClipCursor(&cursorClipRect);
+				}
+			}
 
 			break;
 		}

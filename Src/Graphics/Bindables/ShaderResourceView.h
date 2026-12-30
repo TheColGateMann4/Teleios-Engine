@@ -81,12 +81,18 @@ public:
 	virtual void Initialize(Graphics& graphics) override;
 
 public:
+	void Refresh(Graphics& graphics, BackBufferRenderTarget* renderTarget);
+	void Refresh(Graphics& graphics, DepthStencilViewMultiResource* depthStencil);
+
 	static std::shared_ptr<ShaderResourceViewMultiResource> GetResource(Graphics& graphics, std::string identifier, BackBufferRenderTarget* renderTarget, UINT slot = 0);
 	static std::shared_ptr<ShaderResourceViewMultiResource> GetResource(Graphics& graphics, std::string identifier, DepthStencilViewMultiResource* depthStencil, UINT slot = 0);
 
 	static std::string GetIdentifier(std::string identifier);
 
 	GraphicsResource* GetResource(Graphics& graphics) const;
+
+private:
+	void RefreshDescriptors(Graphics& graphics);
 
 private:
 	std::vector<GraphicsResource*> m_resources;

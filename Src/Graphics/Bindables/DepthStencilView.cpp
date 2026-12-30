@@ -93,27 +93,38 @@ DepthStencilClearValue DepthStencilView::GetClearValue() const
 
 DepthStencilViewMultiResource::DepthStencilViewMultiResource(Graphics& graphics, DirectX::XMFLOAT2 dimensions)
 	:
-	DepthStencilViewBase(graphics, graphics.GetBufferCount())
+	DepthStencilViewBase(graphics, graphics.GetBufferCount()),
+	m_requestedDimensions(dimensions)
 {
-	unsigned int numBuffers = graphics.GetBufferCount();
+	CreateResources(graphics);
+}
+
+void DepthStencilViewMultiResource::Resize(Graphics& graphics)
+{
+	CreateResources(graphics);
+}
+
+void DepthStencilViewMultiResource::CreateResources(Graphics& graphics)
+{
+	m_textures.clear();
+
+	const unsigned int numBuffers = graphics.GetBufferCount();
 
 	m_textures.reserve(numBuffers);
 	m_descriptors.resize(numBuffers);
 
-	if (dimensions.x == 0.0f)
-		dimensions.x = graphics.GetWidth();
+	const unsigned int width = (m_requestedDimensions.x == 0.0f) ? graphics.GetWidth() : static_cast<unsigned int>(m_requestedDimensions.x);
+	const unsigned int height = (m_requestedDimensions.y == 0.0f) ? graphics.GetHeight() : static_cast<unsigned int>(m_requestedDimensions.y);
+	const UINT descriptorSize = graphics.GetDeviceResources().GetDevice()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
 
-	if (dimensions.y == 0.0f)
-		dimensions.y = graphics.GetHeight();
-
-	for(int i = 0; i < numBuffers; i++)
+	for (unsigned int i = 0; i < numBuffers; i++)
 	{
-		m_textures.push_back(std::make_shared<GraphicsTexture>(graphics, GraphicsTextureDimensions(dimensions.x, dimensions.y), DXGI_FORMAT_D24_UNORM_S8_UINT, DepthStencilClearValue(1.0f, 0), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL));
-		
+		m_textures.push_back(std::make_shared<GraphicsTexture>(graphics, GraphicsTextureDimensions(width, height), DXGI_FORMAT_D24_UNORM_S8_UINT, DepthStencilClearValue(1.0f, 0), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL));
+
 		D3D12_CPU_DESCRIPTOR_HANDLE& descriptor = m_descriptors.at(i);
 		descriptor = m_descriptorHeap->GetCPUDescriptorHandleForHeapStart();
-		descriptor.ptr += graphics.GetDeviceResources().GetDevice()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV) * i;
-		
+		descriptor.ptr += static_cast<SIZE_T>(descriptorSize) * i;
+
 		CreateDSV(graphics, descriptor, m_textures.at(i).get());
 	}
 }

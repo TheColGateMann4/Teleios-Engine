@@ -19,6 +19,11 @@ void RenderPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 
 }
 
+void RenderPass::OnResize(Graphics& graphics)
+{
+
+}
+
 void RenderPass::SubmitJobs(RenderManager& renderManager)
 {
 

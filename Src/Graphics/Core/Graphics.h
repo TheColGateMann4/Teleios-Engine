@@ -35,8 +35,10 @@ public:
 	void BeginFrame();
 	void FinishFrame();
 	void Render(Scene& scene);
+	void Resize(unsigned int width, unsigned int height);
 
 	void WaitForGPU();
+	void WaitForAllFrames();
 	void WaitForGPUIfNeeded(); // sets fence value for frame pushed to gpu, and waits for next buffer to be free to start drawing
 
 	void FinishInitialization();

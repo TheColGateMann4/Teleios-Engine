@@ -31,6 +31,11 @@ void FrameResourceDeleter::Update(Graphics& graphics)
 	});
 }
 
+void FrameResourceDeleter::Clear()
+{
+	m_resources.clear();
+}
+
 unsigned int FrameResourceDeleter::GetFrameIndex(Graphics& graphics)
 {
 	return graphics.GetCurrentBufferIndex();

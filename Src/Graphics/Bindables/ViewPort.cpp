@@ -7,12 +7,10 @@
 #include "Graphics/Core/ResourceList.h"
 
 ViewPort::ViewPort(Graphics& graphics, DirectX::XMFLOAT2 dimensions)
+	:
+	m_matchWindowWidth(dimensions.x == 0.0f),
+	m_matchWindowHeight(dimensions.y == 0.0f)
 {
-	if(dimensions.x == 0.0f)
-		dimensions.x = graphics.GetWidth();
-	if(dimensions.y == 0.0f)
-		dimensions.y = graphics.GetHeight();
-
 	m_viewport.TopLeftX = 0;
 	m_viewport.TopLeftY = 0;
 	m_viewport.Width = dimensions.x;
@@ -20,9 +18,13 @@ ViewPort::ViewPort(Graphics& graphics, DirectX::XMFLOAT2 dimensions)
 	m_viewport.MinDepth = 0.0f;
 	m_viewport.MaxDepth = 1.0f;
 
-	m_viewportRect.left = m_viewportRect.top = 0;
-	m_viewportRect.bottom = dimensions.y;
-	m_viewportRect.right = dimensions.x;
+	m_viewportRect.left = 0;
+	m_viewportRect.top = 0;
+	m_viewportRect.right = static_cast<LONG>(dimensions.x);
+	m_viewportRect.bottom = static_cast<LONG>(dimensions.y);
+
+	if (m_matchWindowWidth || m_matchWindowHeight)
+		UpdateDimensions(graphics);
 }
 
 const D3D12_VIEWPORT& ViewPort::GetViewport() const
@@ -37,7 +39,27 @@ const D3D12_RECT& ViewPort::GetViewportRect() const
 
 void ViewPort::BindToCommandList(Graphics& graphics, CommandList* commandList)
 {
+	if (m_matchWindowWidth || m_matchWindowHeight)
+		UpdateDimensions(graphics);
+
 	commandList->SetViewPort(graphics, this);
+}
+
+void ViewPort::UpdateDimensions(Graphics& graphics)
+{
+	if (m_matchWindowWidth)
+	{
+		const unsigned int width = graphics.GetWidth();
+		m_viewport.Width = static_cast<float>(width);
+		m_viewportRect.right = static_cast<LONG>(width);
+	}
+
+	if (m_matchWindowHeight)
+	{
+		const unsigned int height = graphics.GetHeight();
+		m_viewport.Height = static_cast<float>(height);
+		m_viewportRect.bottom = static_cast<LONG>(height);
+	}
 }
 
 BindableType ViewPort::GetBindableType() const

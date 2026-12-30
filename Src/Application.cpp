@@ -39,6 +39,13 @@ int Application::Run()
 		if (messageResult != TRUE)
 			return messageResult;
 
+		if (window.IsMinimized())
+		{
+			Sleep(16);
+			time.Mark();
+			continue;
+		}
+
 		Update();
 	}
 }
@@ -65,6 +72,20 @@ void Application::OnLateUpdate(float deltaTime)
 
 void Application::Update()
 {
+	if (window.IsMinimized())
+		return;
+
+	unsigned int newWidth = 0;
+	unsigned int newHeight = 0;
+	if (window.ConsumeResize(newWidth, newHeight))
+	{
+		if (newWidth != graphics.GetWidth() || newHeight != graphics.GetHeight())
+		{
+			graphics.Resize(newWidth, newHeight);
+			scene.OnResize(newWidth, newHeight);
+		}
+	}
+
 	const float deltaTime = time.Mark();
 
 	graphics.GetProfiler().BeginFrame(deltaTime);

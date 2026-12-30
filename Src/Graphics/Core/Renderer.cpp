@@ -32,6 +32,11 @@ void Renderer::UpdatePasses(Graphics& graphics, Scene& scene)
 	m_renderGraph.UpdatePasses(graphics, m_pipeline, scene);
 }
 
+void Renderer::OnResize(Graphics& graphics)
+{
+	m_renderGraph.OnResize(graphics);
+}
+
 void Renderer::FinishInitialization(Graphics& graphics)
 {
 	m_pipeline.FinishInitialization(graphics);

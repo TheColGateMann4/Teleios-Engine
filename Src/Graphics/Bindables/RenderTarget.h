@@ -84,6 +84,9 @@ public:
 	SwapChainRenderTarget(Graphics& graphics, DXGI_FORMAT format, std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>& bufferList);
 
 public:
+	void ReleaseBuffers();
+	void Resize(Graphics& graphics, std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>& bufferList);
+
 	virtual const D3D12_CPU_DESCRIPTOR_HANDLE& GetDescriptor(Graphics& graphics) const override;
 	virtual ID3D12Resource* GetResource(Graphics& graphics) const override;
 
@@ -91,6 +94,9 @@ public:
 	virtual void SetResourceState(Graphics& graphics, D3D12_RESOURCE_STATES newState) override;
 
 	virtual RenderTargetType GetRenderTargetType() const override;
+
+private:
+	void CreateRenderTargetViews(Graphics& graphics, std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>& bufferList);
 
 private:
 	std::vector<NonOwningRenderTargetData> m_renderTargets;
@@ -103,6 +109,8 @@ public:
 	BackBufferRenderTarget(Graphics& graphics, DXGI_FORMAT format);
 
 public:
+	void Resize(Graphics& graphics);
+
 	virtual const D3D12_CPU_DESCRIPTOR_HANDLE& GetDescriptor(Graphics& graphics) const override;
 	virtual ID3D12Resource* GetResource(Graphics& graphics) const override;
 	GraphicsTexture* GetTexture(Graphics& graphics) const;
@@ -114,6 +122,9 @@ public:
 	virtual RenderTargetType GetRenderTargetType() const override;
 
 	virtual RenderTargetClearValue GetClearValue() const override;
+
+private:
+	void CreateResources(Graphics& graphics);
 
 private:
 	std::vector<OwningRenderTargetData> m_ownedRenderTargets;
