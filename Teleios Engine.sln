@@ -7,6 +7,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Sandbox", "Sandbox\Sandbox.
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Teleios Engine", "Teleios Engine.vcxproj", "{B468BB1E-5593-44B3-BB51-C679345AD8C5}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Tests", "Tests\Tests.vcxproj", "{C3B1A6D4-5E72-4C19-9F0A-2D8B64E7A135}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|ARM = Debug|ARM
@@ -19,6 +21,10 @@ Global
 		Release|x86 = Release|x86
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{C3B1A6D4-5E72-4C19-9F0A-2D8B64E7A135}.Debug|x64.ActiveCfg = Debug|x64
+		{C3B1A6D4-5E72-4C19-9F0A-2D8B64E7A135}.Debug|x64.Build.0 = Debug|x64
+		{C3B1A6D4-5E72-4C19-9F0A-2D8B64E7A135}.Release|x64.ActiveCfg = Release|x64
+		{C3B1A6D4-5E72-4C19-9F0A-2D8B64E7A135}.Release|x64.Build.0 = Release|x64
 		{7E3A9C52-1D4B-4F86-A0C7-5B2E8D9F4A13}.Debug|ARM.ActiveCfg = Debug|x64
 		{7E3A9C52-1D4B-4F86-A0C7-5B2E8D9F4A13}.Debug|ARM64.ActiveCfg = Debug|x64
 		{7E3A9C52-1D4B-4F86-A0C7-5B2E8D9F4A13}.Debug|x64.ActiveCfg = Debug|x64

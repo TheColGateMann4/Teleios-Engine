@@ -17,6 +17,7 @@
 		"physx",
 		"steam-audio",
 		"miniaudio",
-		"entt"
+		"entt",
+		"doctest"
 	]
 }

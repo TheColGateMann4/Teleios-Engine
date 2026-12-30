@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="Src\Main.cpp" />
+    <ClCompile Include="Src\AudioTestTools.cpp" />
+    <ClCompile Include="Src\AudioPlaybackTests.cpp" />
+    <ClCompile Include="Src\AudioSpatialTests.cpp" />
+    <ClCompile Include="Src\AudioAcousticsTests.cpp" />
+    <ClCompile Include="Src\AudioBalanceTests.cpp" />
+    <ClCompile Include="Src\AudioEffectTests.cpp" />
+    <ClCompile Include="Src\AudioSceneTests.cpp" />
+    <ClCompile Include="Src\EcsTests.cpp" />
+    <ClCompile Include="Src\HeadlessTests.cpp" />
+    <ClCompile Include="Src\PhysicsTests.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Src\AudioTestTools.h" />
+    <ClInclude Include="Src\TestApplication.h" />
+  </ItemGroup>
+</Project>
