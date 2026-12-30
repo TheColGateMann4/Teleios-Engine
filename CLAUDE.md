@@ -21,7 +21,7 @@ If you are `researcher` or `implementer`: follow your own file in `.ai/agents/` 
 - Keep changes to the requested scope. No drive-by renames, reformatting or spelling fixes.
 - C++ and HLSL slots, field order and macro names must be changed together.
 - Register new files in both `Teleios Engine.vcxproj` and `Teleios Engine.vcxproj.filters`.
-- There are no automated tests, and shaders compile only at runtime. Say plainly what was built, what was run and what was not checked.
+- `Tests.exe` covers everything that needs no GPU: run it after engine changes. Rendering has no automated tests, and shaders compile only at runtime. Say plainly what was built, what was run and what was not checked.
 - Ignore `Build/`, `vcpkg_installed/`, `ThirdParty/`, `CppDependOut/` and `Assets/` when searching for code.
 - `Sandbox/Src/SandboxApplication.cpp` often has local scene changes. Do not revert them.
 - The engine is independent of Unity: no Unity code, tools or formats. Wrap third-party libraries behind engine headers.

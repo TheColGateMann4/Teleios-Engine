@@ -11,6 +11,9 @@ Described at commit `7e2b4b1` ("Added skybox (#12)"). If the code and this file 
 | Test scene, entry point | `Sandbox/Src/` |
 | Main loop, generic hotkeys, application hooks | `Src/Application.cpp` |
 | Physics | `Src/Physics/` (interface), `Src/Physics/PhysX/` (implementation), `Src/Scene/Systems/PhysicsSystem.cpp` (link to entities) |
+| Audio | `Src/Audio/` (interface), `Src/Audio/SteamAudio/` (implementation), `Src/Scene/Systems/AudioSceneSystem.cpp` (link to entities) |
+| Running without a window or GPU | `Src/HeadlessApplication.cpp` |
+| Automated tests | `Tests/Src/`, one file per topic |
 | Entities, components, update stages | `Src/Ecs/`, `Src/Scene/Components/`, `Src/Scene/Systems/` |
 | Creating cameras, lights and basic shapes | `Src/Scene/EntityFactory.cpp`, `Src/Scene/PrimitiveMesh.cpp` |
 | Hierarchy and inspector window | `Src/Scene/SceneInspector.cpp` |
@@ -31,7 +34,7 @@ Described at commit `7e2b4b1` ("Added skybox (#12)"). If the code and this file 
 
 ## 2. Library and ownership
 
-The solution has two projects. `Teleios Engine` is a **static library** (`TeleiosEngine.lib`). `Sandbox` is an application that links it and holds the entry point and the test scene. Game and demo code belongs in an application, never in `Src/`.
+The solution has three projects. `Teleios Engine` is a **static library** (`TeleiosEngine.lib`). `Sandbox` is an application that links it and holds the entry point and the test scenes. `Tests` is a console program with the automated tests. Game and demo code belongs in an application, never in `Src/`.
 
 An application derives from `Application` and overrides:
 
@@ -40,7 +43,7 @@ An application derives from `Application` and overrides:
 - `OnUpdate(float deltaTime)`: per-frame logic. Called after physics and the `Normal` systems.
 - `OnLateUpdate(float deltaTime)`: called after the `Late` systems, right before `Scene::Update`. For work that follows other objects.
 
-Sandbox starts `PhysicsSampleApplication` by default. `Sandbox.exe -models` starts `SandboxApplication`, the model scene. `Sandbox.exe -ecs` starts `EcsSampleApplication`, which shows the entity component system.
+Sandbox starts `PhysicsSampleApplication` by default. `Sandbox.exe -models` starts `SandboxApplication`, the model scene. `Sandbox.exe -ecs` starts `EcsSampleApplication`, which shows the entity component system. `Sandbox.exe -audio` starts `AudioSampleApplication`, for listening to positional audio.
 
 `Application` in the tree below means that derived object.
 
@@ -60,6 +63,7 @@ Application
 │  ├─ Profiler
 │  └─ swap chain buffers, back buffer, depth stencil, one Fence per frame
 ├─ PhysicsWorld                  # abstract, created by PhysicsWorld::Create. Independent of Graphics and Scene. Declared before Scene, must outlive it
+├─ AudioSystem                   # abstract, created by AudioSystem::Create. Independent of Graphics and Scene. Declared before Scene
 └─ Scene                         # Registry (all entities and components), SystemScheduler, materials, shared buffers
 ```
 
@@ -114,8 +118,9 @@ Root signatures are **built from the bindables**, never written by hand. A C++ s
 1. `Graphics::BeginFrame`: starts the ImGui frame, **opens the command list**, updates buffer allocators.
 2. UI drawing and hotkeys, free camera input, then `PhysicsWorld::Update` (before each step: `Scene::StorePhysicsPoses`, `Fixed` systems, `OnFixedUpdate`), `Scene::ApplyPhysicsPoses`, `Normal` systems, `OnUpdate`, `Late` systems, `OnLateUpdate`.
 3. `Scene::Update`: remove destroyed entities, transforms, cameras, lights, materials, buffer and descriptor growth, light and camera uploads, `UpdatePasses`, initialization of new meshes, transform upload, frustum visibility.
-4. `Graphics::Render`: queued copies, bind the descriptor heap, execute passes in order, transition to present, execute.
-5. `Graphics::FinishFrame`: present, release retired resources, `ResourceList::ClearUnusedResources`, wait for the next frame's fence.
+4. `Scene::UpdateAudio`: listener to the active camera, sources and geometry to their entities, then `AudioSystem::Update`.
+5. `Graphics::Render`: queued copies, bind the descriptor heap, execute passes in order, transition to present, execute.
+6. `Graphics::FinishFrame`: present, release retired resources, `ResourceList::ClearUnusedResources`, wait for the next frame's fence.
 
 The command list is open during `Scene::Update`, so recording copies there is valid.
 
@@ -199,6 +204,8 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 ## 7. GPU memory
 
 - **Buffers.** `GraphicsBufferSuballocator` hands out chunks of a large buffer that grows by reallocation. Addresses can therefore change: never cache a GPU address. Fetch it at bind time or register a `BufferAllocatorUpdateListener`, as `VertexBuffer` does.
+- **Growth.** `GraphicsBufferSuballocator::Update` records the copy of the old content at once, on the open graphics command list. Everything written later in the frame must be recorded after it: do not queue these copies. The copy queue of `Pipeline` (`AddBufferRegionToCopyPipeline`) has no users now.
+- **Buffers indexed by scene index** (`TransformBuffer`, `InstanceBuffer`) derive from `UploadedBuffer`: one GPU buffer and an upload buffer for each frame in flight. `TransformBuffer` uploads only changed ranges.
 - **"Dynamic" constant buffers are not per-frame copies.** `frequentlyUpdated = true` reserves space for every frame in flight, but `GetBufferAddress` and `UpdateResource` always use the first copy. Uploads are recorded as copies on the graphics command list, and that ordering is what makes them safe. Do not write to this memory from the CPU directly.
 - **Several updates in one frame are fine**, but each creates a temporary upload buffer.
 - **Temp buffers throw.** `TempConstantBuffer` and `TempBufferIndex` end in "currently unsupported".
@@ -217,6 +224,8 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 - EnTT does not iterate in creation order. Use `GetEntitiesByAge` where order matters. It sorts on every call, so for entities without a parent use `Scene::GetRootEntities`, which is kept sorted.
 - `Scene::GetHierarchyRevision` changes when entities are created, removed or get another parent. The inspector rebuilds its cached rows only then. Change parents only through `Scene::SetParent`, or the revision and root list go stale.
 - Set parents with `Scene::SetParent`. A child's transform is relative to its parent.
+- **Objects that don't move cost almost nothing.** The setters of `TransformComponent` mark it as changed, and `Scene::Update` recalculates, uploads and tests only what changed. Code that changes a transform another way has to call `MarkChanged`.
+- Visibility is kept for each view (active camera and 6 shadow faces) and tested again only if its frustum or an object changed. The culling box is the mesh's box turned and scaled by the world transform (`BoundingBox::GetTransformed`), so it may be a bit too large, never too small.
 - Camera and light indices are reassigned every frame. Do not store them. `MeshComponent::sceneIndex` stays the same from the initialization of the mesh until it is removed, then it is reused.
 - Steps may not be added to a mesh after it was initialized, because jobs point to them.
 - The scene always has an active camera: when it is destroyed, the oldest other one takes over, or a new one is created.
@@ -240,6 +249,37 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 - `PxFoundation` is one per process and is shared by all worlds through `PhysXFoundation::GetShared`.
 - Not there yet: contact and trigger events, character controller, vehicles, joints, mesh and heightfield shapes. See [ROADMAP.md](ROADMAP.md).
 
+## Audio (`Src/Audio/`)
+
+- `AudioSystem`, `AudioSource`, `AudioBus`, `AudioClip` and `AudioGeometry` are abstract, as in physics, and are all that engine and game code use. The implementation, in `Src/Audio/SteamAudio/`, uses Steam Audio for space and acoustics and miniaudio for the device, decoding and mixing. Only `AudioSystem.cpp`, which holds the factory, may include from that folder.
+- Path of a sound: clip, effects of the source, spatial part (distance, air, occlusion, then HRTF or panning, plus reflections), bus and its effects, parent buses, master, limiter, device.
+- **Echo and reverb go on the source.** Its effects run before the spatial part, so their tail has the direction of the source, gets quieter with distance and is blocked by walls. Effects on a bus work on the finished mix and can't follow single sources: use them for what changes everything, such as being underwater.
+- Plays WAV, FLAC and MP3, either decoded into memory or streamed (`AudioLoadMode`). `LoadClip` uses the path as given: add `../../` in Debug yourself.
+- `Scene::AddAudioSource` and `Scene::AddAudioGeometry` link entities to audio, one source and one geometry per entity. Use child entities for more. A source does not start by itself. Pose comes from the entity's world transform; scale is built into geometry when it is added, and later scale changes are ignored.
+- `PrimitiveMesh::GetAudioMesh(description, material)` gives the acoustic mesh of a basic shape. Geometry only moves if `isMovable` was set.
+- Destroying an entity destroys its source and cuts the sound. Use `AudioSystem::PlayOneShot` for sounds that must outlive their entity.
+- `CreateSource`, `CreateBus` and `CreateGeometry` return a `unique_ptr`: whoever holds it owns the object. Objects that outlive the system are detached: their methods throw, destroying them is safe.
+- **Threads.** All methods are called from the main thread. Mixing runs on the audio thread, which must not lock, allocate, read files or throw. Reflections run on one worker thread, and the acoustic scene changes only while it is idle, in `AudioSystem::Update`.
+- **Distance.** The engine uses its own curve: `minDistance / distance`, faded to silence before `maxDistance` (`SteamAudioSource::UpdateSpatial`). Steam Audio's own attenuation is not requested.
+- **Reflections** use ambisonics order 1 (`SteamAudioSimulation::reflectionsOrder`), so they have a direction. This needs the patched port in `VcpkgPorts/steam-audio`, registered in `vcpkg-configuration.json`: Steam Audio 4.8.1 does an aligned load on unaligned data (`array_math.cpp`), which crashes Release builds above order 0. When Steam Audio is updated, check if the fix is included, then remove the port or port the patch.
+- **Reflections must not cover the direct sound**, which carries the direction. Their level is `AudioSystem::SetReflectionsVolume`, 0.25 by default, times `reflectionsVolume` of the source. At 1 they are physically right, but louder than the direct sound in a small room. `Tests/Src/AudioBalanceTests.cpp` guards the balance.
+- **Reflections are as audible as their sound**: walls between source and listener lower them too, also those already ringing (`SteamAudioSource::GetAudibility`).
+- Reflections arrive a moment after a sound starts. Until then the voice records its input, and catches up when they come, so short sounds get them too.
+- When the listener jumps, use `Scene::TeleportListener`, or the jump counts as movement and bends the pitch. A change of the active camera does this by itself.
+- The same port has a patch for a constant random seed, so offline results are repeatable. After changing a patch, vcpkg only notices once `vcpkg.json` has a newer timestamp.
+- **Offline mode** (`AudioSystemOptions::SetOffline`): no device, samples are pulled with `Render`, and reflections run inside `Update`. Playback only advances in `Render`, so without it sources and one-shots never end.
+- Without a sound device the system plays into silence instead of failing (`HasDevice`).
+- Not there yet: see next work, item 2, in [ROADMAP.md](ROADMAP.md).
+
+## Headless mode and tests
+
+- `HeadlessApplication` runs physics, systems, transforms and audio with no window and no GPU, for dedicated servers and tests. It has the hooks of `Application`. `Step(deltaTime)` runs one frame, `Run(frameTime)` runs in real time until `RequestExit`.
+- The frame order is written twice, in `Application::Update` and `HeadlessApplication::Step`. Change both together.
+- A headless scene has no meshes, since building them needs `Graphics`: `EntityFactory` and `AddModelFromFile` can't be used, and `Scene::UpdateHeadless` throws if it finds a mesh. Use `Scene::CreateEntity` and components. No camera is created either: add a `CameraComponent` and call `SetActiveCamera`.
+- Audio is offline by default. A server that plays sounds must call `Render` or avoid one-shots, and can turn off reflections with `SetMaxReflectingSources(0)`.
+- The executable still links the graphics libraries, because `Scene` refers to them.
+- `Tests.exe` uses doctest. Each topic has a suite, for example `Tests.exe -ts=Audio`, and suites can run at the same time. New code that needs no GPU should come with a test. How to run them: [BUILDING.md](BUILDING.md).
+
 ## 8. `ResourceList` cache rules
 
 - `GetResource` returns the existing object if the **identifier** matches, and ignores the other arguments. Every option that affects the result must be in `GetIdentifier`.
@@ -261,6 +301,9 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | `.fbx` files | Accepted and silently ignored. Only `.obj` and `.gltf` load; matching is case-sensitive. | `ModelImporter.cpp` |
 | Vertex count | `DynamicVertex` counts from -1, so `GetNumVertices()` is one less than was added. `ModelMesh` hides this by reading `mNumVertices + 1` vertices, past the end of the assimp array. Fix both together. `PrimitiveMesh` passes the real count. | `DynamicVertex`, `ModelMesh.cpp` |
 | Pipeline state cache key | Contains only the path of each shader, not its macros, and only the first render target format. Two states that differ only in those are treated as the same. | `GraphicsPipelineStateParams::CreateIdentifier` |
+| Two instances at once | Every start writes all textures to the DDS cache again, even those just read from it. Two programs starting in the same folder can fail with "file is being used by another process". | `Texture::ReadAndUploadData` |
+| Sound through openings | A wall in the way blocks a sound even next to an open door, since only the straight line counts. Research: `.ai/research/steam-audio-pathing.md`. | `SteamAudioSource::GetAudibility` |
+| Audio in Debug | 16 reflecting sources take about 6 times real time to mix, so the sound drops out. Release needs a quarter of real time. | |
 | Window resize | Render targets are sized once at startup. | `Graphics` constructor |
 
 ## 10. Recipes
@@ -338,7 +381,7 @@ Implement `GetBindableType`, a static `GetResource` that goes through `ResourceL
 - Full command, checks and common problems: [BUILDING.md](BUILDING.md). MSBuild is not on `PATH`. Build the **solution**, not a single `.vcxproj`: include paths depend on `$(SolutionDir)`.
 - Output in `Build/<Configuration>/`: `TeleiosEngine.lib` and `Sandbox.exe`. System libraries are linked by the application (`Sandbox.vcxproj`), not by the engine.
 - The Agility SDK works only if the final executable exports `D3D12SDKVersion` and `D3D12SDKPath`, defined in `Graphics.cpp`.
-- There are no automated tests. Verify by building and running with the D3D12 debug layer (on in Debug); validation messages become exceptions through `THROW_ERROR` / `THROW_INFO_ERROR`.
+- `Tests.exe` covers audio, ECS, physics and headless mode, not rendering. Verify rendering by building and running with the D3D12 debug layer (on in Debug); validation messages become exceptions through `THROW_ERROR` / `THROW_INFO_ERROR`.
 - New engine files must be added to both `Teleios Engine.vcxproj` and `Teleios Engine.vcxproj.filters`; application files to `Sandbox/Sandbox.vcxproj` and its `.filters`. Shaders are `CopyFileToFolders` items: copy an existing entry.
 - Shaders compile **at runtime** with DXC, so a successful build does not prove HLSL is valid. In Debug, shader warnings are errors.
 - Debug reads assets and shaders from the source tree (`../../`), Release from beside the executable. The working directory must be `Build/<Configuration>/`.

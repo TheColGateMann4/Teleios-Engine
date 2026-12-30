@@ -58,4 +58,4 @@ Per-object colors and other properties, skinning, GPU culling, and skipping unch
 ## Result
 Release, 100,000 cubes: CPU 170 -> 15 ms, of which render 143 -> 0.7 ms. What is left is mostly visibility (7), transforms (3) and their upload (2). Removing all: "Remove destroyed" 109 -> 52 ms, "Cleanup" 117 -> 71 ms.
 
-Not tested: the same model loaded twice, and mass removal in Debug.
+The same model loaded twice, and mass removal in Debug, were checked on 2026-12-30: both work.

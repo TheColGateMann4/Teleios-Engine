@@ -1,11 +1,12 @@
 # Building Teleios Engine
 
-The solution has two projects:
+The solution has three projects:
 
 | Project | Output | What it is |
 | --- | --- | --- |
 | `Teleios Engine` | `Build\<Configuration>\TeleiosEngine.lib` | The engine, as a static library |
 | `Sandbox` | `Build\<Configuration>\Sandbox.exe` | A small application that links the engine and shows a test scene |
+| `Tests` | `Build\<Configuration>\Tests.exe` | Automated tests for everything that needs no GPU |
 
 ## What you need
 
@@ -15,7 +16,7 @@ The solution has two projects:
 - Windows Developer Mode turned on
 - An internet connection for the first build
 
-vcpkg installs the libraries listed in `vcpkg.json`. The first build after a clean checkout compiles all of them, including PhysX, so it takes much longer than later builds.
+vcpkg installs the libraries listed in `vcpkg.json`. The first build after a clean checkout compiles all of them, including PhysX, so it takes much longer than later builds. `steam-audio` comes from our own patched copy of its port, in `VcpkgPorts/`.
 
 ## Check that the code builds
 
@@ -64,7 +65,20 @@ Sandbox.exe
 
 This starts the physics sample: **F** shoots a ball, **G** pushes the object in the centre of the view, **R** resets the scene. Its panel shows PASS or FAIL for each physics check a few seconds after start or reset. Shooting at objects before then can make a check fail.
 
-`Sandbox.exe -models` starts the model scene instead, and `Sandbox.exe -ecs` the entity component system sample, whose panel lists its keys and checks. In Visual Studio, set the argument under Sandbox > Properties > Debugging > Command Arguments.
+`Sandbox.exe -models` starts the model scene instead, `Sandbox.exe -ecs` the entity component system sample, and `Sandbox.exe -audio` the audio sample, best heard with headphones. Their panels list the keys. In Visual Studio, set the argument under Sandbox > Properties > Debugging > Command Arguments.
+
+## Run the automated tests
+
+`Tests.exe` needs no window, GPU or sound device. Run it from its own folder:
+
+```bat
+cd /d "C:\Projects\Teleios Engine\Build\Release"
+Tests.exe
+```
+
+Use `/t:Rebuild` for a Release build whose results matter: one incremental Release build produced a broken `Tests.exe`, and a clean one fixed it.
+
+It prints a summary and returns 0 when everything passed. `Tests.exe -ts=Audio` runs one suite (`Audio`, `AudioBalance`, `AudioScene`, `Ecs`, `Headless`, `Physics`), and `Tests.exe -ltc` lists all tests.
 
 ## Use the engine in your own application
 

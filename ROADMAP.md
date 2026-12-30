@@ -13,7 +13,7 @@ Milestones are in dependency order. Each ends with something that can be run and
 ## The size of the job
 
 - The U3 SDK is about 439,000 lines of C# in total. The main game assembly is about 375,000.
-- Today Teleios is a renderer. It has no animation, terrain, networking or game UI, physics is only starting, and the audio module is written but not yet connected to the engine.
+- Today Teleios is a renderer. It has no animation, terrain, networking or game UI, and physics is only starting.
 - So the engine grows **alongside** the port: build a system, port the game code that needs it, and check it against the original.
 
 ## Decisions to make early
@@ -43,8 +43,8 @@ Fix the limits in [ARCHITECTURE.md, section 9](ARCHITECTURE.md) that a game woul
 - Repair descriptor heap growth, handle window resize
 - Done: an entity and component model (next work, item 1) with ordered update stages (fixed, normal, late)
 - Timers, and an answer for the game's coroutines
-- A headless mode with no window or GPU: needed for the dedicated server and for automated tests
-- An automated test project
+- Done: a headless mode with no window or GPU (`HeadlessApplication`), for the dedicated server and automated tests
+- Done: an automated test project, `Tests`
 
 **Done when:** a test creates and destroys thousands of objects without errors, and the headless mode runs physics.
 
@@ -73,7 +73,7 @@ Built on PhysX, behind our own `PhysicsWorld` API.
 **Done when:** the terrain of an original map loads and can be flown over at a steady frame rate.
 
 ### 5. Audio
-**Status:** the engine module exists in `Src/Audio/`. What is left is in next work, item 2.
+**Status:** the engine module works and is connected to scenes. What is left is in next work, item 2.
 
 High-quality positional sound and environment effects are a priority of the project. This milestone can start as soon as milestone 1 is done, but its environment effects need collision geometry from milestones 3 and 4.
 
@@ -132,7 +132,7 @@ Remaining content and menus, the map editor, performance, and mod support as dec
 Engine features chosen to be done next. They cut across the milestones above.
 
 ### 1. ECS (done)
-**Status:** done and checked in Debug and Release, see [the ECS task](.ai/tasks/2026-12-30-ecs.md). Two follow-ups below stay open. Audio components come with item 2.
+**Status:** done and checked in Debug and Release, see [the ECS task](.ai/tasks/2026-12-30-ecs.md). Two follow-ups below stay open.
 
 Replace the `SceneObject` class hierarchy with entities, components and systems. First by decision, because audio, serialization, the editor and animation all attach to scene objects.
 - Components for transform, hierarchy, mesh, material, light, camera, physics and audio, each of them serializable
@@ -153,13 +153,19 @@ Replace the `SceneObject` class hierarchy with entities, components and systems.
 **Done when:** the Sandbox scenes run on ECS, and the old hierarchy is gone.
 
 ### 2. Fix the remaining audio issues
-The module in `Src/Audio/` (Steam Audio and miniaudio) is written, but nothing outside that folder uses it. Plan and decisions: [the audio task](.ai/tasks/2026-12-29-audio.md).
-- Connect it: `AudioSystem` in `Application`, the listener on the active camera, sources and acoustic geometry as components
-- `Sandbox.exe -audio` sample and offline tests, to confirm by ear and by numbers that HRTF, occlusion and reflections are right
-- Reflections run at ambisonics order 0, so they carry no direction. Order 1 crashes Release builds inside the vcpkg build of Steam Audio 4.8.1 (misaligned load); find a fix or a workaround
-- Missing from milestone 5: ducking, a voice limit with priorities, reverb override volumes, sound paths around corners, underwater and deafened presets, cheap fallbacks for distant sounds, the ImGui debug panel
-- Small cleanup: distance attenuation is requested from Steam Audio but its result is never used
-- Describe the module in `ARCHITECTURE.md`
+Plan, decisions and results: [the audio task](.ai/tasks/2026-12-29-audio.md).
+- [x] Connect it: `AudioSystem` in `Application`, the listener on the active camera, sources and acoustic geometry as components
+- [x] `Sandbox.exe -audio` sample, and offline tests that confirm HRTF, occlusion and reflections by numbers
+- [x] Reflections have a direction (ambisonics order 1). The crash in Release is fixed by a patched Steam Audio port in `VcpkgPorts/`
+- [x] Distance attenuation is no longer requested from Steam Audio: the engine's own curve is used
+- [x] Describe the module in `ARCHITECTURE.md`
+- [ ] Listening test with headphones
+- [x] Smooth panning in speaker mode, by another patch in the port
+- [x] A listener teleport, so camera jumps don't bend the pitch
+- [x] Reflections for short sounds
+- [x] Balance after the first listening test: reflections no longer cover the direct sound, and they, echo and reverb are blocked together with their sound
+- [ ] Sound through doorways and around corners, see [the pathing research](.ai/research/steam-audio-pathing.md). Next, since a wall now silences a sound even beside an open door
+- [ ] Missing from milestone 5: ducking, a voice limit with priorities, reverb override volumes, underwater and deafened presets, cheap fallbacks for distant sounds, the ImGui debug panel
 
 **Done when:** the audio sample passes the milestone 5 listening test, except for features moved to a later step on purpose.
 
@@ -239,4 +245,4 @@ Do not carry over these Velox problems:
 - The editor (4) needs serialization (3), and FBX animations (6) need FBX import (5)
 - Networking (7) depends on none of the others and can be done at any time
 
-After that, continue with what is left of milestone 1 (headless mode, descriptor heap growth, window resize), the standalone game code of milestone 2, and the character controller of milestone 3.
+After that, continue with what is left of milestone 1 (descriptor heap growth, window resize), the standalone game code of milestone 2, and the character controller of milestone 3.
