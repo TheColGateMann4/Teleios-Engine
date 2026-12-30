@@ -4,6 +4,15 @@
 //#include "resource.h" 
 #include "hidusage.h"
 
+namespace
+{
+	constexpr DWORD windowStyle = WS_CAPTION | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_THICKFRAME;
+
+	// smallest size of the client area the window can be dragged to
+	constexpr LONG minClientWidth = 320;
+	constexpr LONG minClientHeight = 240;
+}
+
 /*
 		Window
 */
@@ -24,15 +33,13 @@ Window::Window(UINT32 width, UINT32 height, const char* name)
 		rWindow.top = 100;
 		rWindow.bottom = height + rWindow.top;
 
-		DWORD creationFlags = WS_OVERLAPPEDWINDOW;
-
-		if (AdjustWindowRect(&rWindow, creationFlags, FALSE) == 0)
+		if (AdjustWindowRect(&rWindow, windowStyle, FALSE) == 0)
 			THROW_LAST_ERROR;
 
 		this->m_hWnd = CreateWindowA(
 			m_windowClass.GetName(),
 			name,
-			creationFlags,
+			windowStyle,
 			CW_USEDEFAULT, CW_USEDEFAULT, // position X-Y 
 			rWindow.right - rWindow.left, rWindow.bottom - rWindow.top, //size width-height
 			NULL,
@@ -101,19 +108,19 @@ UINT32 Window::GetHeight() const
 	return m_height;
 }
 
-bool Window::IsMinimized() const noexcept
+bool Window::IsMinimized() const
 {
 	return m_minimized;
 }
 
-bool Window::ConsumeResize(unsigned int& width, unsigned int& height) noexcept
+bool Window::ConsumeResize(unsigned int& width, unsigned int& height)
 {
-	if (!m_resized)
+	if (!m_resizePending)
 		return false;
 
+	m_resizePending = false;
 	width = m_width;
 	height = m_height;
-	m_resized = false;
 
 	return true;
 }
@@ -263,36 +270,43 @@ LRESULT Window::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		}
 		case WM_SIZE:
 		{
-			const unsigned int width = LOWORD(lParam);
-			const unsigned int height = HIWORD(lParam);
-
-			if (wParam == SIZE_MINIMIZED || width == 0 || height == 0)
+			if (wParam == SIZE_MINIMIZED)
 			{
 				m_minimized = true;
 				break;
 			}
 
+			if (wParam != SIZE_RESTORED && wParam != SIZE_MAXIMIZED)
+				break;
+
 			m_minimized = false;
 
-			if (width != m_width || height != m_height)
-			{
-				m_width = width;
-				m_height = height;
-				m_resized = true;
-			}
+			const unsigned int width = LOWORD(lParam);
+			const unsigned int height = HIWORD(lParam);
 
-			if (m_lockCursor)
-			{
-				RECT cursorClipRect = {};
+			if (width == 0 || height == 0)
+				break;
 
-				if (::GetClientRect(m_hWnd, &cursorClipRect) != 0)
-				{
-					::MapWindowPoints(m_hWnd, HWND_DESKTOP, reinterpret_cast<POINT*>(&cursorClipRect), 2);
-					::ClipCursor(&cursorClipRect);
-				}
-			}
+			m_width = width;
+			m_height = height;
+			m_resizePending = true;
+
+			// the locked cursor follows the new client area. WM_SIZE also arrives inside CreateWindow, before m_hWnd is set
+			if (m_lockCursor && ::GetForegroundWindow() == hWnd)
+				LockCursor(true, false);
 
 			break;
+		}
+
+		case WM_GETMINMAXINFO:
+		{
+			RECT minimumRect = { 0, 0, minClientWidth, minClientHeight };
+			AdjustWindowRect(&minimumRect, windowStyle, FALSE);
+
+			MINMAXINFO* info = reinterpret_cast<MINMAXINFO*>(lParam);
+			info->ptMinTrackSize = { minimumRect.right - minimumRect.left, minimumRect.bottom - minimumRect.top };
+
+			return 0;
 		}
 
 		case WM_ACTIVATE:

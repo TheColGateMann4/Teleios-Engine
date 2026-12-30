@@ -55,10 +55,13 @@ void ShaderResourceViewBase::InitializeTextureSRV(Graphics& graphics, unsigned i
 	if (dimensions.arraySize % 6 == 0)
 	{
 		srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
-		srvDesc.TextureCube = {};
-		srvDesc.TextureCube.MostDetailedMip = 0;
-		srvDesc.TextureCube.MipLevels = targetMip + 1;
-		srvDesc.TextureCube.ResourceMinLODClamp = static_cast<FLOAT>(targetMip);
+		srvDesc.Texture2DArray = {};
+		srvDesc.Texture2DArray.MostDetailedMip = 0;
+		srvDesc.Texture2DArray.MipLevels = targetMip + 1;
+		srvDesc.Texture2DArray.FirstArraySlice = 0;
+		srvDesc.Texture2DArray.ArraySize = dimensions.arraySize;
+		srvDesc.Texture2DArray.PlaneSlice = 0;
+		srvDesc.Texture2DArray.ResourceMinLODClamp = targetMip;
 	}
 	else
 	{
@@ -273,57 +276,11 @@ void ShaderResourceViewMultiResource::Initialize(Graphics& graphics)
 	}
 }
 
-void ShaderResourceViewMultiResource::Refresh(Graphics& graphics, BackBufferRenderTarget* renderTarget)
+void ShaderResourceViewMultiResource::RewriteDescriptors(Graphics& graphics)
 {
-	THROW_INTERNAL_ERROR_IF("BackBufferRenderTarget was null", renderTarget == nullptr);
-
-	const unsigned int numBuffers = graphics.GetBufferCount();
-	m_resources.resize(numBuffers);
-
-	for (unsigned int i = 0; i < numBuffers; i++)
-	{
-		GraphicsTexture* frameTexture = renderTarget->GetTexture(i);
-
-		THROW_INTERNAL_ERROR_IF("GraphicsTexture from BackBufferRenderTarget was null", frameTexture == nullptr);
-
-		m_resources.at(i) = frameTexture;
-	}
-
-	RefreshDescriptors(graphics);
-}
-
-void ShaderResourceViewMultiResource::Refresh(Graphics& graphics, DepthStencilViewMultiResource* depthStencil)
-{
-	THROW_INTERNAL_ERROR_IF("DepthStencilViewMultiResource was null", depthStencil == nullptr);
-
-	const unsigned int numBuffers = graphics.GetBufferCount();
-	m_resources.resize(numBuffers);
-
-	for (unsigned int i = 0; i < numBuffers; i++)
-	{
-		GraphicsTexture* frameTexture = depthStencil->GetResource(i);
-
-		THROW_INTERNAL_ERROR_IF("GraphicsTexture from DepthStencilViewMultiResource was null", frameTexture == nullptr);
-
-		m_resources.at(i) = frameTexture;
-	}
-
-	RefreshDescriptors(graphics);
-}
-
-void ShaderResourceViewMultiResource::RefreshDescriptors(Graphics& graphics)
-{
-	if (m_descriptors.empty())
-		return;
-
-	THROW_INTERNAL_ERROR_IF("Descriptor count mismatch on Refresh", m_descriptors.size() != m_resources.size());
-
-	for (unsigned int i = 0; i < static_cast<unsigned int>(m_resources.size()); i++)
-	{
-		const GraphicsTexture* texture = static_cast<const GraphicsTexture*>(m_resources.at(i));
-		DescriptorHeap::DescriptorInfo descriptor = graphics.GetDescriptorHeap().GetHandle(m_descriptors.at(i));
-		InitializeTextureSRV(graphics, 0, descriptor, texture);
-	}
+	// views which were never used have no slots
+	if (!m_descriptors.empty())
+		Initialize(graphics);
 }
 
 std::shared_ptr<ShaderResourceViewMultiResource> ShaderResourceViewMultiResource::GetResource(Graphics& graphics, std::string identifier, BackBufferRenderTarget* renderTarget, UINT slot)

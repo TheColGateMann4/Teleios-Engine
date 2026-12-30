@@ -40,9 +40,11 @@ public:
 	virtual void InitializePassResources(Graphics& graphics, Pipeline& pipeline, Scene& scene);
 
 	virtual void Update(Graphics& graphics, Pipeline& pipeline, Scene& scene);
-	virtual void OnResize(Graphics& graphics);
 
 	virtual void SubmitJobs(RenderManager& renderManager);
+
+	// the window-sized resources have new content, called while the GPU is idle
+	virtual void OnResize(Graphics& graphics);
 
 	void SetCorrectStates(Graphics& graphics, CommandList* commandList);
 

@@ -84,9 +84,6 @@ public:
 	SwapChainRenderTarget(Graphics& graphics, DXGI_FORMAT format, std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>& bufferList);
 
 public:
-	void ReleaseBuffers();
-	void Resize(Graphics& graphics, std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>& bufferList);
-
 	virtual const D3D12_CPU_DESCRIPTOR_HANDLE& GetDescriptor(Graphics& graphics) const override;
 	virtual ID3D12Resource* GetResource(Graphics& graphics) const override;
 
@@ -95,8 +92,10 @@ public:
 
 	virtual RenderTargetType GetRenderTargetType() const override;
 
-private:
-	void CreateRenderTargetViews(Graphics& graphics, std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>& bufferList);
+	// drops the references to the swap chain buffers, needed before the swap chain can be resized
+	void ReleaseBuffers();
+
+	void SetBuffers(Graphics& graphics, std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>& bufferList);
 
 private:
 	std::vector<NonOwningRenderTargetData> m_renderTargets;
@@ -109,8 +108,6 @@ public:
 	BackBufferRenderTarget(Graphics& graphics, DXGI_FORMAT format);
 
 public:
-	void Resize(Graphics& graphics);
-
 	virtual const D3D12_CPU_DESCRIPTOR_HANDLE& GetDescriptor(Graphics& graphics) const override;
 	virtual ID3D12Resource* GetResource(Graphics& graphics) const override;
 	GraphicsTexture* GetTexture(Graphics& graphics) const;
@@ -123,8 +120,13 @@ public:
 
 	virtual RenderTargetClearValue GetClearValue() const override;
 
+	// takes the size of the window again. The GraphicsTexture objects stay, views of them have to be written again
+	void Resize(Graphics& graphics);
+
 private:
-	void CreateResources(Graphics& graphics);
+	void CreateRenderTargetViewOf(Graphics& graphics, const OwningRenderTargetData& renderTargetData) const;
+
+	static GraphicsTexture CreateTexture(Graphics& graphics, DXGI_FORMAT format);
 
 private:
 	std::vector<OwningRenderTargetData> m_ownedRenderTargets;

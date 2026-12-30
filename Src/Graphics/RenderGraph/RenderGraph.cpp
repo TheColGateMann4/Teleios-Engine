@@ -31,31 +31,36 @@ void RenderGraph::Initialize(Graphics& graphics)
 	}
 
 	DXGI_FORMAT backBufferFormat = graphics.GetBackBuffer()->GetFormat();
-	m_rt0 = std::make_shared<BackBufferRenderTarget>(graphics, backBufferFormat);
-	m_rt1 = std::make_shared<BackBufferRenderTarget>(graphics, backBufferFormat);
-	m_rt2 = std::make_shared<BackBufferRenderTarget>(graphics, backBufferFormat);
+	std::shared_ptr<BackBufferRenderTarget> rt0 = std::make_shared<BackBufferRenderTarget>(graphics, backBufferFormat);
+	std::shared_ptr<BackBufferRenderTarget> rt1 = std::make_shared<BackBufferRenderTarget>(graphics, backBufferFormat);
+	std::shared_ptr<BackBufferRenderTarget> rt2 = std::make_shared<BackBufferRenderTarget>(graphics, backBufferFormat);
 	{
 		std::shared_ptr<GBufferPass> geometryPass = std::make_shared<GBufferPass>(graphics);
-		geometryPass->AddRenderTarget(m_rt0, ResourceDataOperation::clear);
-		geometryPass->AddRenderTarget(m_rt1, ResourceDataOperation::clear);
-		geometryPass->AddRenderTarget(m_rt2, ResourceDataOperation::clear);
+		geometryPass->AddRenderTarget(rt0, ResourceDataOperation::clear);
+		geometryPass->AddRenderTarget(rt1, ResourceDataOperation::clear);
+		geometryPass->AddRenderTarget(rt2, ResourceDataOperation::clear);
 		geometryPass->SetDepthStencilView(graphics.GetDepthStencil());
 	
 		AddRenderPass(geometryPass);
 	}
 
-	m_rt0srv = std::make_shared<ShaderResourceViewMultiResource>(graphics, m_rt0.get(), 0);
-	m_rt1srv = std::make_shared<ShaderResourceViewMultiResource>(graphics, m_rt1.get(), 1);
-	m_rt2srv = std::make_shared<ShaderResourceViewMultiResource>(graphics, m_rt2.get(), 2);
-	m_depthsrv = std::make_shared<ShaderResourceViewMultiResource>(graphics, graphics.GetDepthStencil().get(), 3);
+	std::shared_ptr<ShaderResourceViewMultiResource> rt0srv = std::make_shared<ShaderResourceViewMultiResource>(graphics, rt0.get(), 0);
+	std::shared_ptr<ShaderResourceViewMultiResource> rt1srv = std::make_shared<ShaderResourceViewMultiResource>(graphics, rt1.get(), 1);
+	std::shared_ptr<ShaderResourceViewMultiResource> rt2srv = std::make_shared<ShaderResourceViewMultiResource>(graphics, rt2.get(), 2);
+	std::shared_ptr<ShaderResourceViewMultiResource> depthsrv = std::make_shared<ShaderResourceViewMultiResource>(graphics, graphics.GetDepthStencil().get(), 3);
 	std::shared_ptr<ShaderResourceViewMultiResource> shadowMap = std::make_shared<ShaderResourceViewMultiResource>(graphics, lightDepthData.get(), 4);
+
+	// the shadow map is not here, its size doesn't follow the window
+	m_renderTargets = { rt0, rt1, rt2 };
+	m_resourceViews = { rt0srv, rt1srv, rt2srv, depthsrv };
+
 	{
 		std::shared_ptr<LightningPass> lightningPass = std::make_shared<LightningPass>(graphics);
 		lightningPass->AddRenderTarget(graphics.GetBackBuffer());
-		lightningPass->AddBindable(m_rt0srv);
-		lightningPass->AddBindable(m_rt1srv);
-		lightningPass->AddBindable(m_rt2srv);
-		lightningPass->AddBindable(m_depthsrv);
+		lightningPass->AddBindable(rt0srv);
+		lightningPass->AddBindable(rt1srv);
+		lightningPass->AddBindable(rt2srv);
+		lightningPass->AddBindable(depthsrv);
 		lightningPass->AddBindable(shadowMap);
 
 		AddRenderPass(lightningPass);
@@ -132,26 +137,11 @@ void RenderGraph::UpdatePasses(Graphics& graphics, Pipeline& pipeline, Scene& sc
 
 void RenderGraph::OnResize(Graphics& graphics)
 {
-	if (m_rt0 != nullptr)
-		m_rt0->Resize(graphics);
+	for (auto& renderTarget : m_renderTargets)
+		renderTarget->Resize(graphics);
 
-	if (m_rt1 != nullptr)
-		m_rt1->Resize(graphics);
-
-	if (m_rt2 != nullptr)
-		m_rt2->Resize(graphics);
-
-	if (m_rt0srv != nullptr)
-		m_rt0srv->Refresh(graphics, m_rt0.get());
-
-	if (m_rt1srv != nullptr)
-		m_rt1srv->Refresh(graphics, m_rt1.get());
-
-	if (m_rt2srv != nullptr)
-		m_rt2srv->Refresh(graphics, m_rt2.get());
-
-	if (m_depthsrv != nullptr)
-		m_depthsrv->Refresh(graphics, graphics.GetDepthStencil().get());
+	for (auto& resourceView : m_resourceViews)
+		resourceView->RewriteDescriptors(graphics);
 
 	for (auto& renderPass : m_renderPasses)
 		renderPass->OnResize(graphics);

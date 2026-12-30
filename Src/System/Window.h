@@ -23,8 +23,11 @@ public:
 public:
 	unsigned int GetWidth() const;
 	unsigned int GetHeight() const;
-	bool IsMinimized() const noexcept;
-	bool ConsumeResize(unsigned int& width, unsigned int& height) noexcept;
+
+	bool IsMinimized() const;
+
+	// true once after the client area got a new size
+	bool ConsumeResize(unsigned int& width, unsigned int& height);
 
 public:
 	void LockCursor(bool lock, bool updateStatus = true);
@@ -67,7 +70,7 @@ private:
 	unsigned int m_height;
 
 	bool m_minimized = false;
-	bool m_resized = false;
+	bool m_resizePending = false;
 
 	bool m_lockCursor = false;
 	bool m_showCursor = true;

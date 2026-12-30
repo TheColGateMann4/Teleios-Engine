@@ -72,7 +72,7 @@ Graphics::Graphics(HWND hWnd, DXGI_FORMAT renderTargetFormat)
 
 Graphics::~Graphics()
 {
-	WaitForAllFrames();
+	WaitForGPU();
 }
 
 unsigned int Graphics::GetCurrentBufferIndex() const
@@ -173,14 +173,6 @@ void Graphics::WaitForGPU()
 	m_graphicFences.at(GetCurrentBufferIndex()).WaitForGPU(*this);
 }
 
-void Graphics::WaitForAllFrames()
-{
-	for (Fence& fence : m_graphicFences)
-		fence.WaitForValue(*this);
-
-	m_graphicFences.at(m_currentBufferIndex).WaitForGPU(*this);
-}
-
 void Graphics::WaitForGPUIfNeeded()
 {
 	m_graphicFences.at(GetCurrentBufferIndex()).SetWaitValue(*this);
@@ -193,38 +185,45 @@ void Graphics::FinishInitialization()
 	//initializing imgui
 	m_imguiManager = std::make_unique<ImguiManager>(*this, m_windowHwnd);
 
-	descriptorHeap.Update(*this);
 	graphicsBufferAllocatorManager.Update(*this);
 }
 
 void Graphics::Resize(unsigned int width, unsigned int height)
 {
-	if (width == 0 || height == 0 || (width == m_width && height == m_height))
-		return;
-
-	WaitForAllFrames();
-
-	// safe since GPU is idle; ensures no deferred resource retains an old swapchain backbuffer
-	resourceDeleter.Clear();
-
-	m_swapChainBuffer->ReleaseBuffers();
+	THROW_INTERNAL_ERROR_IF("Tried to resize to an empty size", width == 0 || height == 0);
 
 	HRESULT hr;
-	THROW_ERROR_AT_GFX_INIT(deviceResources.GetSwapChain()->ResizeBuffers(swapChainBufferCount, width, height, m_swapChainBuffer->GetFormat(), 0));
+
+	// nothing may use the old resources anymore
+	for (Fence& fence : m_graphicFences)
+		fence.WaitForGPU(*this);
+
+	resourceDeleter.ReleaseAll();
+
+	// ResizeBuffers fails while there are references to the buffers
+	m_swapChainBuffer->ReleaseBuffers();
+
+	IDXGISwapChain* swapChain = deviceResources.GetSwapChain();
+
+	DXGI_SWAP_CHAIN_DESC swapChainDesc = {};
+	THROW_ERROR_AT_GFX_INIT(swapChain->GetDesc(&swapChainDesc));
+
+	THROW_ERROR_AT_GFX_INIT(swapChain->ResizeBuffers(swapChainBufferCount, width, height, swapChainDesc.BufferDesc.Format, swapChainDesc.Flags));
 
 	std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> bufferList(swapChainBufferCount);
 
 	for (unsigned int bufferIndex = 0; bufferIndex < swapChainBufferCount; bufferIndex++)
-		THROW_ERROR_AT_GFX_INIT(deviceResources.GetSwapChain()->GetBuffer(bufferIndex, IID_PPV_ARGS(&bufferList.at(bufferIndex))));
+		THROW_ERROR_AT_GFX_INIT(swapChain->GetBuffer(bufferIndex, IID_PPV_ARGS(&bufferList.at(bufferIndex))));
 
 	m_width = width;
 	m_height = height;
-	m_currentBufferIndex = GetCurrentBufferIndexFromSwapchain();
 
-	m_swapChainBuffer->Resize(*this, bufferList);
+	m_swapChainBuffer->SetBuffers(*this, bufferList);
 	m_backBuffer->Resize(*this);
 	m_depthStencilView->Resize(*this);
 	renderer.OnResize(*this);
+
+	m_currentBufferIndex = GetCurrentBufferIndexFromSwapchain();
 }
 
 void Graphics::CleanupResources()

@@ -31,7 +31,7 @@ void FrameResourceDeleter::Update(Graphics& graphics)
 	});
 }
 
-void FrameResourceDeleter::Clear()
+void FrameResourceDeleter::ReleaseAll()
 {
 	m_resources.clear();
 }

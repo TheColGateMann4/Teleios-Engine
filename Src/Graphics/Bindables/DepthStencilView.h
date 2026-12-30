@@ -68,8 +68,6 @@ public:
 	DepthStencilViewMultiResource(Graphics& graphics, DirectX::XMFLOAT2 dimensions = {});
 
 public:
-	void Resize(Graphics& graphics);
-
 	virtual const D3D12_CPU_DESCRIPTOR_HANDLE& GetDescriptor(Graphics& graphics) const override;
 
 	virtual const GraphicsTexture* GetResource(Graphics& graphics) const override;
@@ -84,17 +82,24 @@ public:
 
 	virtual DepthStencilClearValue GetClearValue() const override;
 
+	// takes the size of the window again, where no size was given. The GraphicsTexture objects stay, views of them have to be written again
+	void Resize(Graphics& graphics);
+
 private:
-	void CreateResources(Graphics& graphics);
+	GraphicsTexture CreateTexture(Graphics& graphics) const;
 
 private:
 	std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> m_descriptors;
 	std::vector<std::shared_ptr<GraphicsTexture>> m_textures;
-	DirectX::XMFLOAT2 m_requestedDimensions = {};
+	DirectX::XMFLOAT2 m_requestedDimensions; // zero follows the window
 };
 
 class DepthStencilViewCubeMultiResource : public DepthStencilViewBase
 {
+public:
+	// width and height of each face, independent of the window
+	static constexpr unsigned int faceSize = 1024;
+
 public:
 	DepthStencilViewCubeMultiResource(Graphics& graphics);
 

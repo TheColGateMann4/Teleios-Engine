@@ -12,7 +12,7 @@ ShadowPass::ShadowPass(Graphics& graphics)
 	m_bufferCount(graphics.GetBufferCount())
 {
 	AddBindable(DepthStencilState::GetResource(graphics, DepthStencilStateOptions{}));
-	AddBindable(ViewPort::GetResource(graphics, DirectX::XMFLOAT2(graphics.GetWidth(), graphics.GetWidth())));
+	AddBindable(ViewPort::GetResource(graphics, DirectX::XMFLOAT2(DepthStencilViewCubeMultiResource::faceSize, DepthStencilViewCubeMultiResource::faceSize)));
 	m_rasterizerOptions.SetIsShadowRasterizer(true);
 }
 
@@ -30,6 +30,12 @@ void ShadowPass::Initialize(Graphics& graphics, Scene& scene)
 void ShadowPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 {
 
+}
+
+void ShadowPass::OnResize(Graphics& graphics)
+{
+	// the order of the frame indices starts again, so the shadow maps of all frames are drawn again
+	m_lastShadowLight = {};
 }
 
 RenderJob::JobType ShadowPass::GetWantedJob() const

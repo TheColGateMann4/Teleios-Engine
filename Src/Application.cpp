@@ -39,6 +39,7 @@ int Application::Run()
 		if (messageResult != TRUE)
 			return messageResult;
 
+		// nothing to draw into, so the frame is skipped. Marking the time avoids a jump afterwards
 		if (window.IsMinimized())
 		{
 			Sleep(16);
@@ -72,25 +73,23 @@ void Application::OnLateUpdate(float deltaTime)
 
 void Application::Update()
 {
-	if (window.IsMinimized())
-		return;
-
-	unsigned int newWidth = 0;
-	unsigned int newHeight = 0;
-	if (window.ConsumeResize(newWidth, newHeight))
-	{
-		if (newWidth != graphics.GetWidth() || newHeight != graphics.GetHeight())
-		{
-			graphics.Resize(newWidth, newHeight);
-			scene.OnResize(newWidth, newHeight);
-		}
-	}
-
 	const float deltaTime = time.Mark();
 
 	graphics.GetProfiler().BeginFrame(deltaTime);
 
 	CPUProfiler& cpuProfiler = graphics.GetProfiler().GetCPUProfiler();
+
+	// before the command list of the frame is opened
+	{
+		unsigned int width = 0;
+		unsigned int height = 0;
+
+		if (window.ConsumeResize(width, height) && (width != graphics.GetWidth() || height != graphics.GetHeight()))
+		{
+			graphics.Resize(width, height);
+			scene.OnResize(width, height);
+		}
+	}
 
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Begin frame");

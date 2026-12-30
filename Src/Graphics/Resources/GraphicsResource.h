@@ -45,6 +45,7 @@ protected:
 public:
 	virtual ~GraphicsResource() = default;
 	GraphicsResource(GraphicsResource&&) noexcept = default;
+	GraphicsResource& operator=(GraphicsResource&&) noexcept = default;
 
 public:
 	ID3D12Resource* GetResource() const;

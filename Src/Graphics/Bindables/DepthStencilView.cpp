@@ -96,37 +96,39 @@ DepthStencilViewMultiResource::DepthStencilViewMultiResource(Graphics& graphics,
 	DepthStencilViewBase(graphics, graphics.GetBufferCount()),
 	m_requestedDimensions(dimensions)
 {
-	CreateResources(graphics);
-}
-
-void DepthStencilViewMultiResource::Resize(Graphics& graphics)
-{
-	CreateResources(graphics);
-}
-
-void DepthStencilViewMultiResource::CreateResources(Graphics& graphics)
-{
-	m_textures.clear();
-
-	const unsigned int numBuffers = graphics.GetBufferCount();
+	unsigned int numBuffers = graphics.GetBufferCount();
 
 	m_textures.reserve(numBuffers);
 	m_descriptors.resize(numBuffers);
 
-	const unsigned int width = (m_requestedDimensions.x == 0.0f) ? graphics.GetWidth() : static_cast<unsigned int>(m_requestedDimensions.x);
-	const unsigned int height = (m_requestedDimensions.y == 0.0f) ? graphics.GetHeight() : static_cast<unsigned int>(m_requestedDimensions.y);
-	const UINT descriptorSize = graphics.GetDeviceResources().GetDevice()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
-
-	for (unsigned int i = 0; i < numBuffers; i++)
+	for(int i = 0; i < numBuffers; i++)
 	{
-		m_textures.push_back(std::make_shared<GraphicsTexture>(graphics, GraphicsTextureDimensions(width, height), DXGI_FORMAT_D24_UNORM_S8_UINT, DepthStencilClearValue(1.0f, 0), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL));
-
+		m_textures.push_back(std::make_shared<GraphicsTexture>(CreateTexture(graphics)));
+		
 		D3D12_CPU_DESCRIPTOR_HANDLE& descriptor = m_descriptors.at(i);
 		descriptor = m_descriptorHeap->GetCPUDescriptorHandleForHeapStart();
-		descriptor.ptr += static_cast<SIZE_T>(descriptorSize) * i;
-
+		descriptor.ptr += graphics.GetDeviceResources().GetDevice()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV) * i;
+		
 		CreateDSV(graphics, descriptor, m_textures.at(i).get());
 	}
+}
+
+void DepthStencilViewMultiResource::Resize(Graphics& graphics)
+{
+	for (size_t i = 0; i < m_textures.size(); i++)
+	{
+		*m_textures.at(i) = CreateTexture(graphics);
+
+		CreateDSV(graphics, m_descriptors.at(i), m_textures.at(i).get());
+	}
+}
+
+GraphicsTexture DepthStencilViewMultiResource::CreateTexture(Graphics& graphics) const
+{
+	const unsigned int width = m_requestedDimensions.x == 0.0f ? graphics.GetWidth() : static_cast<unsigned int>(m_requestedDimensions.x);
+	const unsigned int height = m_requestedDimensions.y == 0.0f ? graphics.GetHeight() : static_cast<unsigned int>(m_requestedDimensions.y);
+
+	return GraphicsTexture(graphics, GraphicsTextureDimensions(width, height), DXGI_FORMAT_D24_UNORM_S8_UINT, DepthStencilClearValue(1.0f, 0), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL);
 }
 
 const D3D12_CPU_DESCRIPTOR_HANDLE& DepthStencilViewMultiResource::GetDescriptor(Graphics& graphics) const
@@ -185,7 +187,7 @@ DepthStencilViewCubeMultiResource::DepthStencilViewCubeMultiResource(Graphics& g
 
 	for (int iFrame = 0; iFrame < graphics.GetBufferCount(); iFrame++)
 	{
-		m_textures.push_back(std::make_shared<GraphicsTexture>(graphics, GraphicsTextureDimensions(graphics.GetWidth(), graphics.GetWidth(), 1, 6), DXGI_FORMAT_D24_UNORM_S8_UINT, DepthStencilClearValue(1.0f, 0), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL));
+		m_textures.push_back(std::make_shared<GraphicsTexture>(graphics, GraphicsTextureDimensions(faceSize, faceSize, 1, 6), DXGI_FORMAT_D24_UNORM_S8_UINT, DepthStencilClearValue(1.0f, 0), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL));
 
 		FrameDescriptor& frameDescriptors = m_descriptors.at(iFrame);
 		frameDescriptors.faces.resize(numFaces);

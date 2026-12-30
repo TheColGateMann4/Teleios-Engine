@@ -40,8 +40,8 @@ public:
 
 	void Update(Graphics& graphics);
 
-	// only safe when GPU is completely idle
-	void Clear();
+	// only while the GPU is idle
+	void ReleaseAll();
 
 private:
 	static unsigned int GetFrameIndex(Graphics& graphics);

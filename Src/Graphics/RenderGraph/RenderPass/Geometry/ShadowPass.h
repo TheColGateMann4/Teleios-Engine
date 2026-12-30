@@ -13,6 +13,8 @@ public:
 
 	virtual void Update(Graphics& graphics, Pipeline& pipeline, Scene& scene) override;
 
+	virtual void OnResize(Graphics& graphics) override;
+
 	virtual RenderJob::JobType GetWantedJob() const override;
 
 	// six views, one for each face of the shadow cube

@@ -8,23 +8,27 @@
 
 ViewPort::ViewPort(Graphics& graphics, DirectX::XMFLOAT2 dimensions)
 	:
-	m_matchWindowWidth(dimensions.x == 0.0f),
-	m_matchWindowHeight(dimensions.y == 0.0f)
+	m_requestedDimensions(dimensions)
 {
 	m_viewport.TopLeftX = 0;
 	m_viewport.TopLeftY = 0;
-	m_viewport.Width = dimensions.x;
-	m_viewport.Height = dimensions.y;
 	m_viewport.MinDepth = 0.0f;
 	m_viewport.MaxDepth = 1.0f;
 
-	m_viewportRect.left = 0;
-	m_viewportRect.top = 0;
-	m_viewportRect.right = static_cast<LONG>(dimensions.x);
-	m_viewportRect.bottom = static_cast<LONG>(dimensions.y);
+	SetDimensions(
+		dimensions.x == 0.0f ? graphics.GetWidth() : dimensions.x,
+		dimensions.y == 0.0f ? graphics.GetHeight() : dimensions.y
+	);
+}
 
-	if (m_matchWindowWidth || m_matchWindowHeight)
-		UpdateDimensions(graphics);
+void ViewPort::SetDimensions(float width, float height)
+{
+	m_viewport.Width = width;
+	m_viewport.Height = height;
+
+	m_viewportRect.left = m_viewportRect.top = 0;
+	m_viewportRect.bottom = height;
+	m_viewportRect.right = width;
 }
 
 const D3D12_VIEWPORT& ViewPort::GetViewport() const
@@ -39,27 +43,13 @@ const D3D12_RECT& ViewPort::GetViewportRect() const
 
 void ViewPort::BindToCommandList(Graphics& graphics, CommandList* commandList)
 {
-	if (m_matchWindowWidth || m_matchWindowHeight)
-		UpdateDimensions(graphics);
+	// the window can change its size, only between frames
+	if (m_requestedDimensions.x == 0.0f)
+		SetDimensions(graphics.GetWidth(), m_viewport.Height);
+	if (m_requestedDimensions.y == 0.0f)
+		SetDimensions(m_viewport.Width, graphics.GetHeight());
 
 	commandList->SetViewPort(graphics, this);
-}
-
-void ViewPort::UpdateDimensions(Graphics& graphics)
-{
-	if (m_matchWindowWidth)
-	{
-		const unsigned int width = graphics.GetWidth();
-		m_viewport.Width = static_cast<float>(width);
-		m_viewportRect.right = static_cast<LONG>(width);
-	}
-
-	if (m_matchWindowHeight)
-	{
-		const unsigned int height = graphics.GetHeight();
-		m_viewport.Height = static_cast<float>(height);
-		m_viewportRect.bottom = static_cast<LONG>(height);
-	}
 }
 
 BindableType ViewPort::GetBindableType() const

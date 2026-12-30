@@ -82,9 +82,6 @@ public:
 	virtual void Initialize(Graphics& graphics) override;
 
 public:
-	void Refresh(Graphics& graphics, BackBufferRenderTarget* renderTarget);
-	void Refresh(Graphics& graphics, DepthStencilViewMultiResource* depthStencil);
-
 	static std::shared_ptr<ShaderResourceViewMultiResource> GetResource(Graphics& graphics, std::string identifier, BackBufferRenderTarget* renderTarget, UINT slot = 0);
 	static std::shared_ptr<ShaderResourceViewMultiResource> GetResource(Graphics& graphics, std::string identifier, DepthStencilViewMultiResource* depthStencil, UINT slot = 0);
 
@@ -92,8 +89,8 @@ public:
 
 	GraphicsResource* GetResource(Graphics& graphics) const;
 
-private:
-	void RefreshDescriptors(Graphics& graphics);
+	// writes the views into the same slots again, after the textures were recreated. The GPU has to be idle
+	void RewriteDescriptors(Graphics& graphics);
 
 private:
 	std::vector<GraphicsResource*> m_resources;

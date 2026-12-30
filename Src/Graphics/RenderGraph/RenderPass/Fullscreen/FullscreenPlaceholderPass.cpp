@@ -61,11 +61,8 @@ void FullscreenPlaceholderPass::Update(Graphics& graphics, Pipeline& pipeline, S
 
 void FullscreenPlaceholderPass::OnResize(Graphics& graphics)
 {
-	if (m_renderTargetSRV != nullptr)
-		m_renderTargetSRV->Refresh(graphics, graphics.GetBackBuffer().get());
-
-	if (m_depthStencilSRV != nullptr)
-		m_depthStencilSRV->Refresh(graphics, graphics.GetDepthStencil().get());
+	m_renderTargetSRV->RewriteDescriptors(graphics);
+	m_depthStencilSRV->RewriteDescriptors(graphics);
 }
 
 void FullscreenPlaceholderPass::PreDraw(Graphics& graphics, CommandList* commandList)
