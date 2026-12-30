@@ -334,7 +334,7 @@ void Shader::DebugBlobToFile(const char* extension, ID3DBlob* blob)
 	HANDLE hFile = CreateFileA(
 		filePath.c_str(),
 		GENERIC_WRITE,
-		NULL,
+		FILE_SHARE_READ,
 		nullptr,
 		CREATE_ALWAYS,
 		NULL,
@@ -342,7 +342,16 @@ void Shader::DebugBlobToFile(const char* extension, ID3DBlob* blob)
 	);
 
 	if (hFile == INVALID_HANDLE_VALUE)
+	{
+		const DWORD lastError = GetLastError();
+
+		// another instance is writing or reading the file. It only helps debugging tools, so it can be skipped
+		if (lastError == ERROR_SHARING_VIOLATION || lastError == ERROR_ACCESS_DENIED)
+			return;
+
+		SetLastError(lastError);
 		THROW_LAST_ERROR;
+	}
 
 	if (WriteFile(
 		hFile,
@@ -351,7 +360,14 @@ void Shader::DebugBlobToFile(const char* extension, ID3DBlob* blob)
 		nullptr,
 		nullptr
 	) != TRUE)
+	{
+		const DWORD lastError = GetLastError();
+
+		CloseHandle(hFile);
+
+		SetLastError(lastError);
 		THROW_LAST_ERROR;
+	}
 
 
 	CloseHandle(hFile);
