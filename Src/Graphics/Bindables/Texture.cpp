@@ -4,6 +4,7 @@
 #include "Graphics/Core/TempCommandList.h"
 #include "Graphics/Core/DescriptorHeap.h"
 #include "Macros/ErrorMacros.h"
+#include "System/ContentPaths.h"
 #include "TextureCache.h"
 
 #include <DirectXTex.h>
@@ -37,11 +38,7 @@ namespace
 
 Texture::Texture(Graphics& graphics, const char* path, TextureType type, int flags)
 	:
-#ifdef _DEBUG
-	m_path(std::string("../../") + path),
-#else
-	m_path(path),
-#endif
+	m_path(ContentPaths::ResolveAsset(path)),
 	m_type(type),
 	m_srgb(IsSRGBTypeTexture(m_type)),
 	m_generateMipMaps(!(flags & TextureFlags::NoMipMapping)),

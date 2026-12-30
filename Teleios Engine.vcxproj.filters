@@ -97,6 +97,7 @@
     <ClCompile Include="Src\System\Window.cpp" />
     <ClCompile Include="Src\Graphics\Core\DeviceResources.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderGraph.cpp" />
+    <ClCompile Include="Src\System\ContentPaths.cpp" />
     <ClCompile Include="Src\System\Time.cpp" />
     <ClCompile Include="Src\Scene\RenderTechnique.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsStep.cpp" />
@@ -271,6 +272,7 @@
     <ClInclude Include="Src\Includes\WRLNoWarnings.h" />
     <ClInclude Include="Src\Graphics\Core\DeviceResources.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderGraph.h" />
+    <ClInclude Include="Src\System\ContentPaths.h" />
     <ClInclude Include="Src\System\Time.h" />
     <ClInclude Include="Src\Scene\RenderTechnique.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsStep.h" />

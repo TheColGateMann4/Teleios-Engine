@@ -4,6 +4,7 @@
 #include "Includes/DirectXIncludes.h"
 
 #include "Macros/ErrorMacros.h"
+#include "System/ContentPaths.h"
 
 #include "Scene.h"
 #include "EntityFactory.h"
@@ -84,11 +85,7 @@ std::vector<Entity> ModelImporter::AddModelsFromFile(Graphics& graphics, const c
 		filePath = std::string(filePath.begin(), filePath.begin() + lastSlashPosition);
 	}
 
-#ifdef _DEBUG
-	std::string targetFile = "../../" + filePath + fileName;
-#else
-	std::string targetFile = filePath + fileName;
-#endif
+	std::string targetFile = ContentPaths::ResolveAsset(filePath + fileName);
 
 	if(strcmp(fileExtension.c_str(), ".obj") == 0 || strcmp(fileExtension.c_str(), ".gltf") == 0)
 	{

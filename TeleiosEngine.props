@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Everything an application needs to use Teleios Engine (x64 only). Import it after Microsoft.Cpp.props
+  and reference "Teleios Engine.vcxproj". The application sets ConfigurationType, PlatformToolset,
+  CharacterSet (MultiByte), WholeProgramOptimization, its directories and its SubSystem.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildThisFileDirectory)TeleiosEngine.Common.props" />
+  <PropertyGroup>
+    <IncludePath>$(TeleiosEngineDir)Src</IncludePath>
+  </PropertyGroup>
+  <!-- applications use the packages which were installed for the engine -->
+  <PropertyGroup Label="Vcpkg">
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgUseStatic>false</VcpkgUseStatic>
+    <VcpkgManifestRoot>$(TeleiosEngineDir)</VcpkgManifestRoot>
+    <VcpkgInstalledDir>$(TeleiosEngineDir)vcpkg_installed\x64-windows\</VcpkgInstalledDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>d3d12.lib;dxgi.lib;ws2_32.lib;iphlpapi.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Link>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>d3d12.lib;dxgi.lib;ws2_32.lib;iphlpapi.lib;bcrypt.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <!-- files loaded at run time. The engine project already puts them beside executables in its own output folder -->
+  <Target Name="CopyTeleiosEngineRuntime" AfterTargets="Build" Condition="'$([MSBuild]::NormalizeDirectory($(OutDir)))' != '$([MSBuild]::NormalizeDirectory($(TeleiosEngineDir), Build, $(Configuration)))'">
+    <ItemGroup>
+      <TeleiosEngineAgilityFile Include="$(TeleiosEngineDir)ThirdParty\agilitysdk\bin\x64\D3D12Core.dll" />
+      <TeleiosEngineAgilityFile Include="$(TeleiosEngineDir)ThirdParty\agilitysdk\bin\x64\d3d12SDKLayers.dll" />
+      <TeleiosEngineShader Include="$(TeleiosEngineDir)Src\Shaders\*.hlsl;$(TeleiosEngineDir)Src\Shaders\*.hlsli" />
+    </ItemGroup>
+    <Copy SourceFiles="@(TeleiosEngineAgilityFile)" DestinationFolder="$(OutDir)D3D12" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(TeleiosEngineShader)" DestinationFolder="$(OutDir)Shaders" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

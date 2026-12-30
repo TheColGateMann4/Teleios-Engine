@@ -3,6 +3,7 @@
 
 #include "Includes/CppIncludes.h"
 #include "Macros/ErrorMacros.h"
+#include "System/ContentPaths.h"
 
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
@@ -215,11 +216,7 @@ std::shared_ptr<const AnimationSet> AnimationImporter::LoadAnimationSet(const st
 	if (std::shared_ptr<const AnimationSet> set = cached.lock())
 		return set;
 
-#ifdef _DEBUG
-	const std::string targetFile = "../../" + path;
-#else
-	const std::string& targetFile = path;
-#endif
+	const std::string targetFile = ContentPaths::ResolveAsset(path);
 
 	const std::string extension = std::filesystem::path(path).extension().string();
 

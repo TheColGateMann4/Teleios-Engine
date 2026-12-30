@@ -6,6 +6,7 @@
 #include "AnimationSampleApplication.h"
 #include "Networking/NetworkSampleHeadless.h"
 #include "Error/ErrorHandler.h"
+#include "System/ContentPaths.h"
 
 int WINAPI WinMain
 (
@@ -15,6 +16,12 @@ int WINAPI WinMain
 	_In_ int
 )
 {
+#ifdef _DEBUG
+	// debug builds read assets and shaders from the source tree, two folders above the working directory
+	ContentPaths::SetAssetRoot("../../");
+	ContentPaths::SetShaderFolder("../../Src/Shaders/");
+#endif
+
 	// "-networking" has its own arguments and console, so it is taken before all other samples
 	if (IsNetworkSampleCommandLine(commandLine))
 		return RunNetworkSample(commandLine);

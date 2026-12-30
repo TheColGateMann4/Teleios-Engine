@@ -2,6 +2,7 @@
 #include "Macros/ErrorMacros.h"
 #include "Graphics/Core/PipelineState.h"
 #include "Graphics/Core/Graphics.h"
+#include "System/ContentPaths.h"
 
 #include "Graphics/Core/ResourceList.h"
 
@@ -58,11 +59,7 @@ Shader::Shader(Graphics& graphics, const wchar_t* name, ShaderType type, std::ve
 	:
 	m_type(type),
 	m_name(std::wstring(name) + L".hlsl"),
-#ifdef _DEBUG
-	m_path(L"../../Src/Shaders/" + m_name),
-#else
-	m_path(L"Shaders/" + m_name),
-#endif
+	m_path(ContentPaths::ResolveShader(m_name)),
 	m_entryPoint(GetDefaultEntryPointName(m_type)),
 	m_uniqueName(GetIdentifier(name, type, shaderMacros))
 {
