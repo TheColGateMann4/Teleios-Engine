@@ -19,5 +19,11 @@
 		"miniaudio",
 		"entt",
 		"doctest"
+	],
+	"overrides": [
+		{
+			"name": "kubazip",
+			"version": "0.3.16"
+		}
 	]
 }
