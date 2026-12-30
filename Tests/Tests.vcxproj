@@ -74,6 +74,7 @@
     <ClCompile Include="Src\DayNightTests.cpp" />
     <ClCompile Include="Src\ShadowTests.cpp" />
     <ClCompile Include="Src\TransparentSortingTests.cpp" />
+    <ClCompile Include="Src\ParticleTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\NetworkTestTools.h" />
