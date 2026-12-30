@@ -11,12 +11,21 @@ class CommandList;
 
 class BackBufferRenderTarget;
 class DepthStencilViewMultiResource;
-class DepthStencilViewCubeMultiResource;
+
+// how a shader sees a texture. Automatic takes a cube for array sizes which divide by 6, otherwise a single texture
+enum class TextureViewType
+{
+	Automatic,
+	Texture2D,
+	Texture2DArray,
+	Cube,
+	CubeArray
+};
 
 class ShaderResourceViewBase : public Bindable, public RootSignatureBindable, public DescriptorBindable
 {
 protected:
-	ShaderResourceViewBase(unsigned int slot);
+	ShaderResourceViewBase(unsigned int slot, unsigned int space = 0);
 	ShaderResourceViewBase(ShaderResourceViewBase&&) noexcept = default;
 
 public:
@@ -33,14 +42,14 @@ public:
 	virtual RootSignatureBindableType GetRootSignatureBindableType() const override;
 
 protected:
-	static void InitializeTextureSRV(Graphics& graphics, unsigned int targetMip, DescriptorHeap::DescriptorInfo& descriptor, const GraphicsTexture* texture);
+	static void InitializeTextureSRV(Graphics& graphics, unsigned int targetMip, DescriptorHeap::DescriptorInfo& descriptor, const GraphicsTexture* texture, TextureViewType viewType = TextureViewType::Automatic);
 	static void InitializeBufferSRV(Graphics& graphics, DescriptorHeap::DescriptorInfo& descriptor, const GraphicsBuffer* buffer);
 };
 
 class ShaderResourceView : public ShaderResourceViewBase
 {
 public:
-	ShaderResourceView(Graphics& graphics, GraphicsTexture* texture, unsigned int targetMip, UINT slot = 0);
+	ShaderResourceView(Graphics& graphics, GraphicsTexture* texture, unsigned int targetMip, UINT slot = 0, TextureViewType viewType = TextureViewType::Automatic, UINT space = 0);
 	ShaderResourceView(Graphics& graphics, GraphicsBuffer* buffer, UINT slot = 0);
 	ShaderResourceView(ShaderResourceView&&) noexcept = default;
 
@@ -55,7 +64,10 @@ public:
 
 	virtual void Initialize(Graphics& graphics) override;
 
+	GraphicsResource* GetTargetResource() const;
+
 private:
+	TextureViewType m_viewType = TextureViewType::Automatic;
 	unsigned int m_targetSubresource = 0;
 	GraphicsResource* m_resource;
 	unsigned int m_descriptorIndex = 0;
@@ -67,7 +79,6 @@ class ShaderResourceViewMultiResource : public ShaderResourceViewBase
 public:
 	ShaderResourceViewMultiResource(Graphics& graphics, BackBufferRenderTarget* renderTarget, UINT slot = 0);
 	ShaderResourceViewMultiResource(Graphics& graphics, DepthStencilViewMultiResource* depthStencil, UINT slot = 0);
-	ShaderResourceViewMultiResource(Graphics& graphics, DepthStencilViewCubeMultiResource* depthStencil, UINT slot = 0);
 	ShaderResourceViewMultiResource(ShaderResourceViewMultiResource&&) noexcept = default;
 
 public:

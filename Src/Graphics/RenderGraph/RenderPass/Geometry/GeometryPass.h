@@ -42,7 +42,7 @@ public:  // enlisting and pushing jobs
 
 public: // drawing
 	// upper bound of the indices PrepareDraws pushes
-	virtual size_t GetMaxInstanceCount() const;
+	virtual size_t GetMaxInstanceCount(const Scene& scene) const;
 
 	// writes visible instances of all jobs into the instance buffer, before any pass of the frame is executed
 	virtual void PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& scene);

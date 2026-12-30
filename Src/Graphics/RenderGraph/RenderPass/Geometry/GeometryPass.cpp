@@ -143,7 +143,7 @@ RenderPassRasterizerStateOptions GeometryPass::GetRasterizerOptions() const
 	return m_rasterizerOptions;
 }
 
-size_t GeometryPass::GetMaxInstanceCount() const
+size_t GeometryPass::GetMaxInstanceCount(const Scene& scene) const
 {
 	size_t count = 0;
 

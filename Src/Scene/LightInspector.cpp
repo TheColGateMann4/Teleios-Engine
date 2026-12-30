@@ -54,6 +54,7 @@ void LightInspector::Draw(Registry& registry, Entity entity)
 		DrawColor(light->color);
 		DrawFalloff(*light);
 		ImGui::Checkbox("castsShadows", &light->castsShadows);
+		ImGui::InputInt("shadowPriority", &light->shadowPriority);
 		ImGui::PopID();
 	}
 
@@ -67,6 +68,7 @@ void LightInspector::Draw(Registry& registry, Entity entity)
 		ImGui::SliderAngle("outerAngle", &light->outerAngle, 1.0f, 89.0f);
 		light->innerAngle = std::min(light->innerAngle, light->outerAngle);
 		ImGui::Checkbox("castsShadows", &light->castsShadows);
+		ImGui::InputInt("shadowPriority", &light->shadowPriority);
 		DrawDirection(registry.Get<TransformComponent>(entity));
 		ImGui::PopID();
 	}
@@ -77,6 +79,7 @@ void LightInspector::Draw(Registry& registry, Entity entity)
 		ImGui::Text("Directional light");
 		DrawColor(light->color);
 		ImGui::Checkbox("castsShadows", &light->castsShadows);
+		ImGui::DragFloat("shadowDistance", &light->shadowDistance, 1.0f, 1.0f, 1000.0f);
 		DrawDirection(registry.Get<TransformComponent>(entity));
 		ImGui::PopID();
 	}

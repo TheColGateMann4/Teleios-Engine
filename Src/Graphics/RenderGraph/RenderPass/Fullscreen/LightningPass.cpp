@@ -36,6 +36,7 @@ void LightningPass::Initialize(Graphics& graphics, Scene& scene)
 	m_step->AddStaticBindable("lightBuffer");
 	m_step->AddStaticBindable("spotLightBuffer");
 	m_step->AddBindable(StaticSampler::GetResource(graphics));
+	m_step->AddBindable(StaticSampler::GetResource(graphics, D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT, D3D12_TEXTURE_ADDRESS_MODE_BORDER, {{ ShaderVisibilityGraphic::PixelShader, 1, 1 }}, D3D12_COMPARISON_FUNC_LESS_EQUAL));
 	m_step->AddBindable(BlendState::GetResource(graphics, {}));
 	m_step->AddBindable(Shader::GetResource(graphics, L"PS_Lightning", ShaderType::PixelShader)); // ps
 	m_step->AddBindable(Shader::GetResource(graphics, L"VS_Fullscreen", ShaderType::VertexShader)); // vs
@@ -50,10 +51,10 @@ void LightningPass::InitializeFullscreenResources(Graphics& graphics, Pipeline& 
 	{
 		size_t bindablesLastIndex = m_bindables.size() - 1;
 
-		THROW_INTERNAL_ERROR_IF("Needed RT SRV bindables were not pushed", bindablesLastIndex < 3);
+		THROW_INTERNAL_ERROR_IF("Needed RT SRV bindables were not pushed", bindablesLastIndex < 6);
 
 		// initial state checking, to see if resources are correct types
-		for (int i = 0; i < 4; i++)
+		for (int i = 0; i < 7; i++)
 		{
 			bool isSRVType = m_bindables.at(bindablesLastIndex - i)->GetBindableType() == BindableType::bindable_shaderResourceView;
 
@@ -64,7 +65,9 @@ void LightningPass::InitializeFullscreenResources(Graphics& graphics, Pipeline& 
 		rt1 = static_cast<ShaderResourceViewMultiResource*>(m_bindables.at(bindablesLastIndex - 3).get());
 		rt2 = static_cast<ShaderResourceViewMultiResource*>(m_bindables.at(bindablesLastIndex - 2).get());
 		ds = static_cast<ShaderResourceViewMultiResource*>(m_bindables.at(bindablesLastIndex - 1).get());
-		shadowMap = static_cast<ShaderResourceViewMultiResource*>(m_bindables.at(bindablesLastIndex).get());
+		pointShadows = static_cast<ShaderResourceView*>(m_bindables.at(bindablesLastIndex).get());
+		cascadeShadows = static_cast<ShaderResourceView*>(m_bindables.at(bindablesLastIndex - 6).get());
+		spotShadows = static_cast<ShaderResourceView*>(m_bindables.at(bindablesLastIndex - 5).get());
 	}
 
 	// Updating inverse projection matrix
@@ -81,13 +84,15 @@ void LightningPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 
 void LightningPass::PreDraw(Graphics& graphics, CommandList* commandList)
 {
-	THROW_INTERNAL_ERROR_IF("One of inputs was null", rt0 == nullptr || rt1 == nullptr || rt2 == nullptr || ds == nullptr || shadowMap == nullptr);
+	THROW_INTERNAL_ERROR_IF("One of inputs was null", rt0 == nullptr || rt1 == nullptr || rt2 == nullptr || ds == nullptr || pointShadows == nullptr || cascadeShadows == nullptr || spotShadows == nullptr);
 
 	commandList->SetResourceState(graphics, rt0->GetResource(graphics), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
 	commandList->SetResourceState(graphics, rt1->GetResource(graphics), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
 	commandList->SetResourceState(graphics, rt2->GetResource(graphics), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
 	commandList->SetAllResourcesStates(graphics, ds->GetResource(graphics), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
-	commandList->SetAllResourcesStates(graphics, shadowMap->GetResource(graphics), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+	commandList->SetAllResourcesStates(graphics, pointShadows->GetTargetResource(), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+	commandList->SetAllResourcesStates(graphics, cascadeShadows->GetTargetResource(), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+	commandList->SetAllResourcesStates(graphics, spotShadows->GetTargetResource(), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
 }
 
 void LightningPass::PostDraw(Graphics& graphics, CommandList* commandList)

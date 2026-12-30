@@ -219,14 +219,9 @@ void Scene::UpdateFreeCamera(const Input& input, bool isCursorLocked)
 	CameraSystem::UpdateInput(m_registry, m_activeCamera, input, isCursorLocked);
 }
 
-Entity Scene::GetShadowLightEntity() const
+const std::vector<ShadowView>& Scene::GetShadowViews() const
 {
-	return LightSystem::GetShadowLight(m_registry);
-}
-
-PointLightComponent* Scene::GetShadowLight()
-{
-	return m_registry.TryGet<PointLightComponent>(GetShadowLightEntity());
+	return m_shadowViews;
 }
 
 unsigned int Scene::GetPointLightCount() const
@@ -851,7 +846,8 @@ void Scene::UpdateCamerasAndLights(Graphics& graphics)
 {
 	CameraSystem::Update(graphics, m_registry, m_activeCamera, m_inspector.GetSelected(), m_activeCameraSwitched, m_forceChanged);
 
-	LightSystem::Update(m_registry, m_forceChanged);
+	LightSystem::Update(m_registry, m_forceChanged, m_activeCamera);
+	LightSystem::GetShadowViews(m_registry, m_shadowViews);
 
 	m_activeCameraSwitched = false;
 	m_forceChanged = false;
@@ -862,7 +858,7 @@ void Scene::UploadCameraAndLightBuffers(Graphics& graphics)
 	DynamicConstantBuffer::ArrayData cameraArray = m_cameraBuffer->GetData().GetArrayData("cameraBuffers");
 
 	CameraSystem::WriteCameraBuffer(m_registry, cameraArray);
-	LightSystem::WriteShadowCameras(m_registry, cameraArray);
+	LightSystem::WriteShadowCameras(m_shadowViews, cameraArray);
 	LightSystem::WriteLighting(m_registry, m_activeCamera, m_ambientLight, m_lighting);
 
 	m_cameraBuffer->Update(graphics);
@@ -932,21 +928,16 @@ void Scene::UpdateSkinBuffers(Graphics& graphics)
 
 void Scene::UpdateVisibility()
 {
+	m_views.resize(1 + m_shadowViews.size());
+
 	{
 		const CameraComponent& camera = GetActiveCameraComponent();
 
 		UpdateView(m_views[0], camera.cameraIndex, camera.frustum);
 	}
 
-	const PointLightComponent* light = GetShadowLight();
-
-	for (unsigned int i = 1; i < m_views.size(); i++)
-	{
-		if (light == nullptr)
-			m_views[i].valid = false;
-		else
-			UpdateView(m_views[i], light->shadowCameraIndex + i - 1, light->shadowFrustums.at(i - 1));
-	}
+	for (size_t i = 0; i < m_shadowViews.size(); i++)
+		UpdateView(m_views[i + 1], m_shadowViews[i].cameraIndex, m_shadowViews[i].frustum);
 
 	m_changedIndices.clear();
 }

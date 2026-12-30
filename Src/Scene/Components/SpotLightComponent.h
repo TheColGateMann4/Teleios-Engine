@@ -13,8 +13,12 @@ struct SpotLightComponent
 	float range = 50.0f;
 	float innerAngle = DirectX::XM_PI / 8.0f; // half angles of the cone, in radians
 	float outerAngle = DirectX::XM_PI / 6.0f;
-	bool castsShadows = true; // without effect until spot lights get shadow maps
+	bool castsShadows = true; // only maxSpotShadows of these lights have a shadow at once
+	int shadowPriority = 0; // higher ones get a shadow first, then the closest
 
 	// runtime data
 	unsigned int lightIndex = 0; // slot in the light buffer, assigned every frame
+	int shadowSlot = -1; // slice of the shadow map array, -1 without a shadow
+	DirectX::XMMATRIX shadowView = {}; // only with a slot
+	DirectX::XMMATRIX shadowProjection = {};
 };

@@ -175,80 +175,54 @@ DepthStencilClearValue DepthStencilViewMultiResource::GetClearValue() const
 	return m_textures.front()->GetDepthStencilClearValue();
 }
 
-DepthStencilViewCubeMultiResource::DepthStencilViewCubeMultiResource(Graphics& graphics)
+DepthStencilViewArray::DepthStencilViewArray(Graphics& graphics, unsigned int size, unsigned int slices)
 	:
-	DepthStencilViewBase(graphics, graphics.GetBufferCount() * 6) // 6 faces
+	DepthStencilViewBase(graphics, slices),
+	m_texture(graphics, GraphicsTextureDimensions(size, size, 1, slices), DXGI_FORMAT_D24_UNORM_S8_UINT, DepthStencilClearValue(1.0f, 0), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL)
 {
-	unsigned int numFaces = 6;
-	unsigned int numBuffers = graphics.GetBufferCount();
+	m_descriptors.resize(slices);
 
-	m_textures.reserve(numBuffers);
-	m_descriptors.resize(numBuffers);
-
-	for (int iFrame = 0; iFrame < graphics.GetBufferCount(); iFrame++)
+	for (unsigned int i = 0; i < slices; i++)
 	{
-		m_textures.push_back(std::make_shared<GraphicsTexture>(graphics, GraphicsTextureDimensions(faceSize, faceSize, 1, 6), DXGI_FORMAT_D24_UNORM_S8_UINT, DepthStencilClearValue(1.0f, 0), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL));
+		D3D12_CPU_DESCRIPTOR_HANDLE& descriptor = m_descriptors.at(i);
+		descriptor = m_descriptorHeap->GetCPUDescriptorHandleForHeapStart();
+		descriptor.ptr += graphics.GetDeviceResources().GetDevice()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV) * i;
 
-		FrameDescriptor& frameDescriptors = m_descriptors.at(iFrame);
-		frameDescriptors.faces.resize(numFaces);
-
-		for (unsigned int iFace = 0; iFace < numFaces; iFace++)
-		{
-			auto& face = frameDescriptors.faces.at(iFace);
-
-			face = m_descriptorHeap->GetCPUDescriptorHandleForHeapStart();
-			face.ptr += graphics.GetDeviceResources().GetDevice()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV) * ((iFrame * 6) + iFace);
-
-			CreateDSVArraySlice(graphics, face, m_textures.at(iFrame).get(), iFace);
-		}
+		CreateDSVArraySlice(graphics, descriptor, &m_texture, i);
 	}
 }
 
-const D3D12_CPU_DESCRIPTOR_HANDLE& DepthStencilViewCubeMultiResource::GetDescriptor(Graphics& graphics) const
+const D3D12_CPU_DESCRIPTOR_HANDLE& DepthStencilViewArray::GetDescriptor(Graphics& graphics) const
 {
-	return m_descriptors.at(graphics.GetCurrentBufferIndex()).faces.at(m_currentDepthBuffer);
+	return m_descriptors.at(m_currentSlice);
 }
 
-const GraphicsTexture* DepthStencilViewCubeMultiResource::GetResource(Graphics& graphics) const
+const GraphicsTexture* DepthStencilViewArray::GetResource(Graphics& graphics) const
 {
-	return m_textures.at(graphics.GetCurrentBufferIndex()).get();
+	return &m_texture;
 }
 
-GraphicsTexture* DepthStencilViewCubeMultiResource::GetResource(Graphics& graphics)
+GraphicsTexture* DepthStencilViewArray::GetResource(Graphics& graphics)
 {
-	return m_textures.at(graphics.GetCurrentBufferIndex()).get();
+	return &m_texture;
 }
 
-const GraphicsTexture* DepthStencilViewCubeMultiResource::GetResource(unsigned int i) const
+DepthStencilType DepthStencilViewArray::GetDepthStencilType() const
 {
-	return m_textures.at(i).get();
+	return DepthStencilType::array;
 }
 
-GraphicsTexture* DepthStencilViewCubeMultiResource::GetResource(unsigned int i)
-{	
-	return m_textures.at(i).get();
+DXGI_FORMAT DepthStencilViewArray::GetFormat() const
+{
+	return m_texture.GetFormat();
 }
 
-DepthStencilType DepthStencilViewCubeMultiResource::GetDepthStencilType() const
+DepthStencilClearValue DepthStencilViewArray::GetClearValue() const
 {
-	return DepthStencilType::cubeMultiResource;
+	return m_texture.GetDepthStencilClearValue();
 }
 
-DXGI_FORMAT DepthStencilViewCubeMultiResource::GetFormat() const
+void DepthStencilViewArray::SetCurrentSlice(unsigned int slice)
 {
-	THROW_INTERNAL_ERROR_IF("Depth Stencil didn't own any resources", m_textures.empty());
-
-	return m_textures.front()->GetFormat();
-}
-
-DepthStencilClearValue DepthStencilViewCubeMultiResource::GetClearValue() const
-{
-	THROW_INTERNAL_ERROR_IF("Depth Stencil didn't own any resources", m_textures.empty());
-
-	return m_textures.front()->GetDepthStencilClearValue();
-}
-
-void DepthStencilViewCubeMultiResource::SetCurrentDepthBuffer(unsigned int newCurrentDepthBuffer)
-{
-	m_currentDepthBuffer = newCurrentDepthBuffer;
+	m_currentSlice = slice;
 }

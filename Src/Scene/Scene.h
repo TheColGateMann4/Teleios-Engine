@@ -21,6 +21,7 @@
 #include "Coroutine.h"
 #include "CoroutineScheduler.h"
 #include "LightData.h"
+#include "Systems/LightSystem.h"
 
 class AudioClip;
 class AudioSystem;
@@ -28,7 +29,6 @@ class Input;
 class Graphics;
 class PhysicsWorld;
 struct CameraComponent;
-struct PointLightComponent;
 struct PhysicsComponent;
 struct AudioSourceComponent;
 struct AudioGeometryComponent;
@@ -79,9 +79,8 @@ public: // cameras and lights
 
 	void UpdateFreeCamera(const Input& input, bool isCursorLocked);
 
-	// oldest living point light which casts shadows, the only one with a shadow. Null or nullptr without one
-	Entity GetShadowLightEntity() const;
-	PointLightComponent* GetShadowLight();
+	// views of the shadow maps of this frame, in the order of their camera slots
+	const std::vector<ShadowView>& GetShadowViews() const;
 
 	unsigned int GetPointLightCount() const;
 
@@ -177,7 +176,7 @@ public:
 	// update of a scene without Graphics, which can't have meshes: removes destroyed entities and updates transforms
 	void UpdateHeadless();
 
-	// indexed by MeshComponent::sceneIndex. Only for the active camera and the slots of the shadow light
+	// indexed by MeshComponent::sceneIndex. Only for the active camera and the slots of the shadow views
 	const std::vector<std::uint8_t>& GetVisibility(unsigned int cameraIndex) const;
 
 private:
@@ -247,7 +246,8 @@ private:
 	bool m_isListenerTeleported = false;
 	bool m_forceChanged = true; // cameras and lights count as changed in the next update
 
-	std::array<View, 7> m_views; // active camera, then the six faces of the shadow light
+	std::vector<View> m_views; // active camera, then the shadow views
+	std::vector<ShadowView> m_shadowViews;
 
 	AmbientLight m_ambientLight;
 	LightingData m_lighting; // kept to reuse the memory

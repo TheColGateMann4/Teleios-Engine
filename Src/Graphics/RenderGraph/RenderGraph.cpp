@@ -1,6 +1,7 @@
 #include "RenderGraph.h"
 #include "Graphics/Core/Graphics.h"
 #include "Graphics/Bindables/InstanceBuffer.h"
+#include "Scene/SceneLimits.h"
 
 #include "RenderPass/Geometry/PreDepthPass.h"
 #include "RenderPass/Geometry/GBufferPass.h"
@@ -22,13 +23,11 @@ void RenderGraph::Initialize(Graphics& graphics)
 		AddRenderPass(preDepthPass);
 	}
 
-	std::shared_ptr<DepthStencilViewCubeMultiResource> lightDepthData = std::make_shared<DepthStencilViewCubeMultiResource>(graphics);
-	{
-		std::shared_ptr<ShadowPass> shadowPass = std::make_shared<ShadowPass>(graphics);
-		shadowPass->SetDepthStencilView(lightDepthData, ResourceDataOperation::clear);
-	
-		AddRenderPass(shadowPass);
-	}
+	std::shared_ptr<DepthStencilViewArray> pointShadows = std::make_shared<DepthStencilViewArray>(graphics, SceneLimits::pointShadowResolution, 6 * SceneLimits::maxPointShadows);
+	std::shared_ptr<DepthStencilViewArray> cascadeShadows = std::make_shared<DepthStencilViewArray>(graphics, SceneLimits::cascadeResolution, SceneLimits::cascadeCount);
+	std::shared_ptr<DepthStencilViewArray> spotShadows = std::make_shared<DepthStencilViewArray>(graphics, SceneLimits::spotShadowResolution, SceneLimits::maxSpotShadows);
+
+	AddRenderPass(std::make_shared<ShadowPass>(graphics, pointShadows, cascadeShadows, spotShadows));
 
 	DXGI_FORMAT backBufferFormat = graphics.GetBackBuffer()->GetFormat();
 	std::shared_ptr<BackBufferRenderTarget> rt0 = std::make_shared<BackBufferRenderTarget>(graphics, backBufferFormat);
@@ -48,20 +47,25 @@ void RenderGraph::Initialize(Graphics& graphics)
 	std::shared_ptr<ShaderResourceViewMultiResource> rt1srv = std::make_shared<ShaderResourceViewMultiResource>(graphics, rt1.get(), 1);
 	std::shared_ptr<ShaderResourceViewMultiResource> rt2srv = std::make_shared<ShaderResourceViewMultiResource>(graphics, rt2.get(), 2);
 	std::shared_ptr<ShaderResourceViewMultiResource> depthsrv = std::make_shared<ShaderResourceViewMultiResource>(graphics, graphics.GetDepthStencil().get(), 3);
-	std::shared_ptr<ShaderResourceViewMultiResource> shadowMap = std::make_shared<ShaderResourceViewMultiResource>(graphics, lightDepthData.get(), 4);
+	// space 1 are the registers of Lighting.hlsli, the point cubes are at t4 of LightningPass
+	std::shared_ptr<ShaderResourceView> cascadeShadowsSrv = std::make_shared<ShaderResourceView>(graphics, cascadeShadows->GetResource(graphics), 0, 3, TextureViewType::Texture2DArray, 1);
+	std::shared_ptr<ShaderResourceView> spotShadowsSrv = std::make_shared<ShaderResourceView>(graphics, spotShadows->GetResource(graphics), 0, 4, TextureViewType::Texture2DArray, 1);
+	std::shared_ptr<ShaderResourceView> pointShadowsSrv = std::make_shared<ShaderResourceView>(graphics, pointShadows->GetResource(graphics), 0, 4, TextureViewType::CubeArray);
 
-	// the shadow map is not here, its size doesn't follow the window
+	// the shadow maps are not here, their size doesn't follow the window
 	m_renderTargets = { rt0, rt1, rt2 };
 	m_resourceViews = { rt0srv, rt1srv, rt2srv, depthsrv };
 
 	{
 		std::shared_ptr<LightningPass> lightningPass = std::make_shared<LightningPass>(graphics);
 		lightningPass->AddRenderTarget(graphics.GetBackBuffer());
+		lightningPass->AddBindable(cascadeShadowsSrv);
+		lightningPass->AddBindable(spotShadowsSrv);
 		lightningPass->AddBindable(rt0srv);
 		lightningPass->AddBindable(rt1srv);
 		lightningPass->AddBindable(rt2srv);
 		lightningPass->AddBindable(depthsrv);
-		lightningPass->AddBindable(shadowMap);
+		lightningPass->AddBindable(pointShadowsSrv);
 
 		AddRenderPass(lightningPass);
 	}
@@ -191,7 +195,7 @@ void RenderGraph::PrepareDraws(Graphics& graphics, CommandList* commandList, con
 	size_t maxInstances = 0;
 
 	for (const auto& geometryPass : m_geometryPasses)
-		maxInstances += geometryPass->GetMaxInstanceCount();
+		maxInstances += geometryPass->GetMaxInstanceCount(scene);
 
 	m_instanceBuffer->Begin(graphics, maxInstances);
 

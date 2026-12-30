@@ -6,10 +6,7 @@ Texture2D t_rt2 : register(t2);
 
 Texture2D t_depth : register(t3);
 
-TextureCube t_shadowMap : register(t4);
-
-#define POINT_SHADOW_MAP t_shadowMap
-#define POINT_SHADOW_SAMPLER s_sampler
+#define POINT_SHADOW_REGISTER register(t4)
 #include "Lighting.hlsli"
 
 cbuffer transforms : register(b2)

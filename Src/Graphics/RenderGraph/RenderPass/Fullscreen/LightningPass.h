@@ -25,5 +25,7 @@ private:
 	ShaderResourceViewMultiResource* rt1 = nullptr;
 	ShaderResourceViewMultiResource* rt2 = nullptr;
 	ShaderResourceViewMultiResource* ds = nullptr;
-	ShaderResourceViewMultiResource* shadowMap = nullptr;
+	ShaderResourceView* pointShadows = nullptr;
+	ShaderResourceView* cascadeShadows = nullptr;
+	ShaderResourceView* spotShadows = nullptr;
 };

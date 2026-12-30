@@ -1,5 +1,5 @@
 // lights of the scene and their BRDF. Positions and directions are in the view space of the active camera.
-// Define POINT_SHADOW_MAP and POINT_SHADOW_SAMPLER before including to get the shadow of the point light which has one
+// Passes which shade need the shadow maps and the comparison sampler at the registers below
 
 struct PointLightData
 {
@@ -11,6 +11,8 @@ struct PointLightData
     float attenuationConstant;
     float nearZ; // of the shadow map
     float farZ;
+    int shadowIndex; // cube of the shadow map array, -1 without one
+    float3 padding;
 };
 
 struct SpotLightData
@@ -24,13 +26,13 @@ struct SpotLightData
     float attenuationConstant;
     float cosInnerAngle;
     float cosOuterAngle;
-    float padding;
+    int shadowIndex; // slice of the shadow map array, -1 without one
 };
 
 struct DirectionalLightData
 {
     float3 direction; // the way the light travels
-    float padding0;
+    int shadowIndex; // 0 for the light with the cascades
     float3 color;
     float padding1;
 };
@@ -40,19 +42,44 @@ struct SceneLightingData
     uint pointLightCount;
     uint spotLightCount;
     uint directionalLightCount;
-    int shadowPointLightIndex; // -1 without a point light shadow
+    int shadowPointLightIndex; // only used by the CPU
     float3 ambientSky;
     float padding0;
     float3 ambientGround;
     float padding1;
     DirectionalLightData directionalLights[2];
     matrix inverseView;
+    matrix spotShadows[4]; // from the view space of the camera to the clip space of the map
+    matrix cascadeShadows[4];
+    float4 cascadeEnds; // view depth
+    float4 cascadeTexelSizes; // in the world
 };
 
 // space 1, so they can't collide with slots of the passes
 StructuredBuffer<SceneLightingData> t_sceneLighting : register(t0, space1);
 StructuredBuffer<PointLightData> t_pointLights : register(t1, space1);
 StructuredBuffer<SpotLightData> t_spotLights : register(t2, space1);
+
+// shadow maps, unused ones are removed from shaders which don't shade
+Texture2DArray t_cascadeShadows : register(t3, space1);
+Texture2DArray t_spotShadows : register(t4, space1);
+
+#ifndef POINT_SHADOW_REGISTER
+#define POINT_SHADOW_REGISTER register(t5, space1)
+#endif
+
+TextureCubeArray t_pointShadows : POINT_SHADOW_REGISTER;
+
+SamplerComparisonState s_shadow : register(s1, space1);
+
+// have to match SceneLimits
+static const uint _cascadeCount = 4;
+static const float _cascadeResolution = 2048.0f;
+static const float _spotShadowResolution = 1024.0f;
+static const float _pointShadowResolution = 1024.0f;
+
+// receivers are moved along their normal by this many texels of the map
+static const float _normalOffsetTexels = 1.5f;
 
 struct Surface
 {
@@ -127,35 +154,111 @@ float3 ShadeDirection(Surface surface, float3 L, float3 radiance)
     return (DiffuseBRDF + SpecularBRDF) * NdotL * radiance;
 }
 
-#ifdef POINT_SHADOW_MAP
-
-#define FLT_EPSILON 0.00001f
-
-float CalculateLightDepth(PointLightData pointlight, float3 positionInLightSpace)
+// 3x3 filter over a slice of a 2D shadow map, 1 where nothing is in the way. Levels are given, since derivatives are not defined inside the light loops
+float SampleShadowMap(Texture2DArray shadowMap, float resolution, uint slice, float3 ndc)
 {
-    const float3 absSampleVec = abs(positionInLightSpace);
-    const float viewZ = max(absSampleVec.x, max(absSampleVec.y, absSampleVec.z)); // selecting dominant axis
-    const float farZ = pointlight.farZ;
-    const float nearZ = pointlight.nearZ;
+    // behind the far plane nothing was drawn
+    if (ndc.z >= 1.0f)
+        return 1.0f;
 
-    return (farZ / (farZ - nearZ)) - (farZ * nearZ) / (viewZ * (farZ - nearZ));
+    const float2 uv = float2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
+
+    float result = 0.0f;
+
+    for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++)
+            result += shadowMap.SampleCmpLevelZero(s_shadow, float3(uv + float2(x, y) / resolution, slice), ndc.z);
+
+    return result / 9.0f;
 }
 
-bool IsPointLightOccluded(PointLightData pointlight, float3 viewPosition)
+float SampleCascade(Surface surface, uint cascade)
 {
-    const matrix inverseView = t_sceneLighting[0].inverseView;
+    const float3 position = surface.viewPosition + surface.N * (t_sceneLighting[0].cascadeTexelSizes[cascade] * _normalOffsetTexels);
+    const float3 ndc = mul(t_sceneLighting[0].cascadeShadows[cascade], float4(position, 1.0f)).xyz;
 
-    const float3 worldPosition = mul(inverseView, float4(viewPosition, 1.0f)).xyz;
-    const float3 positionInLightSpace = worldPosition - mul(inverseView, float4(pointlight.position, 1.0f)).xyz;
-
-    // the level is given, since derivatives are not defined inside the light loop
-    const float sampledDepth = POINT_SHADOW_MAP.SampleLevel(POINT_SHADOW_SAMPLER, normalize(positionInLightSpace), 0.0f).r;
-    const float calculatedDepth = CalculateLightDepth(pointlight, positionInLightSpace);
-
-    return sampledDepth < (calculatedDepth - FLT_EPSILON);
+    return SampleShadowMap(t_cascadeShadows, _cascadeResolution, cascade, ndc);
 }
 
-#endif
+float GetDirectionalShadow(Surface surface)
+{
+    const float4 ends = t_sceneLighting[0].cascadeEnds;
+    const float depth = surface.viewPosition.z;
+
+    uint cascade = 0;
+
+    while (cascade < _cascadeCount && depth >= ends[cascade])
+        cascade++;
+
+    if (cascade == _cascadeCount)
+        return 1.0f;
+
+    float result = SampleCascade(surface, cascade);
+
+    // the last tenth of a cascade fades to the next one, that of the last one to no shadow
+    const float begin = cascade == 0 ? 0.0f : ends[cascade - 1];
+    const float fadeStart = ends[cascade] - 0.1f * (ends[cascade] - begin);
+
+    if (depth > fadeStart)
+    {
+        const float next = cascade + 1 < _cascadeCount ? SampleCascade(surface, cascade + 1) : 1.0f;
+
+        result = lerp(result, next, saturate((depth - fadeStart) / (ends[cascade] - fadeStart)));
+    }
+
+    return result;
+}
+
+float GetSpotShadow(SpotLightData light, Surface surface)
+{
+    const float cosOuter = max(light.cosOuterAngle, 0.05f);
+    const float tanOuter = sqrt(1.0f - cosOuter * cosOuter) / cosOuter;
+
+    // size of a texel at the depth of the surface along the axis of the light
+    const float depth = max(dot(surface.viewPosition - light.position, light.direction), 0.0f);
+    const float texelSize = 2.0f * depth * tanOuter / _spotShadowResolution;
+
+    const float3 position = surface.viewPosition + surface.N * (texelSize * _normalOffsetTexels);
+    const float4 clip = mul(t_sceneLighting[0].spotShadows[light.shadowIndex], float4(position, 1.0f));
+
+    if (clip.w <= 0.0f)
+        return 1.0f;
+
+    return SampleShadowMap(t_spotShadows, _spotShadowResolution, light.shadowIndex, clip.xyz / clip.w);
+}
+
+float GetPointShadow(PointLightData light, Surface surface)
+{
+    const float3x3 toWorld = (float3x3)t_sceneLighting[0].inverseView;
+
+    // the faces look along the axes, so the depth is the largest component
+    const float3 fromLight = mul(toWorld, surface.viewPosition - light.position);
+    const float3 absFromLight = abs(fromLight);
+    const float texelSize = 2.0f * max(absFromLight.x, max(absFromLight.y, absFromLight.z)) / _pointShadowResolution;
+
+    const float3 direction = fromLight + mul(toWorld, surface.N) * (texelSize * _normalOffsetTexels);
+    const float3 absDirection = abs(direction);
+    const float viewZ = max(absDirection.x, max(absDirection.y, absDirection.z));
+
+    const float depth = (light.farZ / (light.farZ - light.nearZ)) - (light.farZ * light.nearZ) / (viewZ * (light.farZ - light.nearZ));
+
+    if (depth >= 1.0f)
+        return 1.0f;
+
+    // two axes across the direction
+    const float3 helper = abs(direction.y) < 0.9f * length(direction) ? float3(0.0f, 1.0f, 0.0f) : float3(1.0f, 0.0f, 0.0f);
+    const float3 tangent = normalize(cross(helper, direction)) * texelSize;
+    const float3 bitangent = normalize(cross(direction, tangent)) * texelSize;
+
+    const float3 offsets[4] = { tangent + bitangent, tangent - bitangent, -tangent + bitangent, -tangent - bitangent };
+
+    float result = 0.0f;
+
+    for (uint i = 0; i < 4; i++)
+        result += t_pointShadows.SampleCmpLevelZero(s_shadow, float4(direction + offsets[i], light.shadowIndex), depth);
+
+    return result / 4.0f;
+}
 
 float3 ShadePointLights(Surface surface)
 {
@@ -173,14 +276,15 @@ float3 ShadePointLights(Surface surface)
         if (distanceToLight >= light.range)
             continue;
 
-#ifdef POINT_SHADOW_MAP
-        if ((int)i == t_sceneLighting[0].shadowPointLightIndex && IsPointLightOccluded(light, surface.viewPosition))
+        const float3 L = toLight / distanceToLight;
+        const float shadow = light.shadowIndex >= 0 && dot(surface.N, L) > 0.0f ? GetPointShadow(light, surface) : 1.0f;
+
+        if (shadow <= 0.0f)
             continue;
-#endif
 
         const float attenuation = GetAttenuation(light.attenuationConstant, light.attenuationLinear, light.attenuationQuadratic, light.range, distanceToLight);
 
-        result += ShadeDirection(surface, normalize(toLight), light.color * attenuation);
+        result += ShadeDirection(surface, L, light.color * (attenuation * shadow));
     }
 
     return result;
@@ -208,9 +312,14 @@ float3 ShadeSpotLights(Surface surface)
         if (cone <= 0.0f)
             continue;
 
+        const float shadow = light.shadowIndex >= 0 && dot(surface.N, L) > 0.0f ? GetSpotShadow(light, surface) : 1.0f;
+
+        if (shadow <= 0.0f)
+            continue;
+
         const float attenuation = GetAttenuation(light.attenuationConstant, light.attenuationLinear, light.attenuationQuadratic, light.range, distanceToLight);
 
-        result += ShadeDirection(surface, L, light.color * (attenuation * cone * cone));
+        result += ShadeDirection(surface, L, light.color * (attenuation * cone * cone * shadow));
     }
 
     return result;
@@ -226,7 +335,9 @@ float3 ShadeDirectionalLights(Surface surface)
     {
         const DirectionalLightData light = t_sceneLighting[0].directionalLights[i];
 
-        result += ShadeDirection(surface, -light.direction, light.color);
+        const float shadow = light.shadowIndex >= 0 && dot(surface.N, -light.direction) > 0.0f ? GetDirectionalShadow(surface) : 1.0f;
+
+        result += ShadeDirection(surface, -light.direction, light.color * shadow);
     }
 
     return result;

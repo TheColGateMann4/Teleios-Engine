@@ -16,8 +16,10 @@ struct PointLightData
 	float attenuationConstant = 1.0f;
 	float nearZ = 0.0f; // of the shadow map
 	float farZ = 0.0f;
+	std::int32_t shadowIndex = -1; // cube of the shadow map array, -1 without one
+	float padding[3] = {};
 };
-static_assert(sizeof(PointLightData) == 48);
+static_assert(sizeof(PointLightData) == 64);
 
 struct SpotLightData
 {
@@ -30,14 +32,14 @@ struct SpotLightData
 	float attenuationConstant = 1.0f;
 	float cosInnerAngle = 1.0f;
 	float cosOuterAngle = 1.0f;
-	float padding = 0.0f;
+	std::int32_t shadowIndex = -1; // slice of the shadow map array, -1 without one
 };
 static_assert(sizeof(SpotLightData) == 64);
 
 struct DirectionalLightData
 {
 	DirectX::XMFLOAT3 direction = {}; // the way the light travels
-	float padding0 = 0.0f;
+	std::int32_t shadowIndex = -1; // 0 for the light with the cascades
 	DirectX::XMFLOAT3 color = {};
 	float padding1 = 0.0f;
 };
@@ -55,15 +57,22 @@ struct SceneLightingData
 	std::uint32_t pointLightCount = 0;
 	std::uint32_t spotLightCount = 0;
 	std::uint32_t directionalLightCount = 0;
-	std::int32_t shadowPointLightIndex = -1; // -1 without a point light shadow
+	std::int32_t shadowPointLightIndex = -1; // oldest point light with a shadow, -1 without one. Shaders use shadowIndex
 	DirectX::XMFLOAT3 ambientSky = {};
 	float padding0 = 0.0f;
 	DirectX::XMFLOAT3 ambientGround = {};
 	float padding1 = 0.0f;
 	std::array<DirectionalLightData, SceneLimits::maxDirectionalLights> directionalLights = {};
 	DirectX::XMFLOAT4X4 inverseView = {};
+
+	// from the view space of the camera to the clip space of a shadow map
+	std::array<DirectX::XMFLOAT4X4, SceneLimits::maxSpotShadows> spotShadows = {};
+	std::array<DirectX::XMFLOAT4X4, SceneLimits::cascadeCount> cascadeShadows = {};
+	std::array<float, 4> cascadeEnds = {}; // view depth
+	std::array<float, 4> cascadeTexelSizes = {}; // in the world
 };
-static_assert(sizeof(SceneLightingData) == 176);
+static_assert(SceneLimits::cascadeCount == 4);
+static_assert(sizeof(SceneLightingData) == 720);
 
 // all of the light data of one frame
 struct LightingData

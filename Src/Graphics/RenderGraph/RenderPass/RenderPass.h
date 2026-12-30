@@ -46,7 +46,8 @@ public:
 	// the window-sized resources have new content, called while the GPU is idle
 	virtual void OnResize(Graphics& graphics);
 
-	void SetCorrectStates(Graphics& graphics, CommandList* commandList);
+	// states of the targets above, passes with their own transitions override this
+	virtual void SetCorrectStates(Graphics& graphics, CommandList* commandList);
 
 	// record jobs on command list
 	void Execute(Graphics& graphics, CommandList* commandList, Scene& scene);

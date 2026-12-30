@@ -9,12 +9,26 @@ namespace SceneLimits
 	// has to match the array in SceneLightingData of Lighting.hlsli
 	constexpr unsigned int maxDirectionalLights = 2;
 
+	// shadow maps, have to match Lighting.hlsli. Lights beyond these numbers cast no shadow
+	constexpr unsigned int maxPointShadows = 4;
+	constexpr unsigned int maxSpotShadows = 4;
+	constexpr unsigned int cascadeCount = 4; // of the one directional light with shadows
+
+	constexpr unsigned int cascadeResolution = 2048;
+	constexpr unsigned int spotShadowResolution = 1024;
+	constexpr unsigned int pointShadowResolution = 1024; // of each face
+
 	// has to match the default of NUM_CAMERAS in VS.hlsl. A camera takes 1 slot, a shadow view 1
 	constexpr unsigned int maxCameraSlots = 128;
 
 	// at the end of the camera buffer, the rest is for cameras
-	constexpr unsigned int shadowCameraSlots = 32;
+	constexpr unsigned int shadowCameraSlots = 6 * maxPointShadows + cascadeCount + maxSpotShadows;
 	constexpr unsigned int maxCameras = maxCameraSlots - shadowCameraSlots;
+
+	// order of the shadow slots, from maxCameras on: faces of the point lights, cascades, spot lights
+	constexpr unsigned int firstPointShadowSlot = maxCameras;
+	constexpr unsigned int firstCascadeSlot = firstPointShadowSlot + 6 * maxPointShadows;
+	constexpr unsigned int firstSpotShadowSlot = firstCascadeSlot + cascadeCount;
 
 	// the transform buffer doubles when this is exceeded
 	constexpr unsigned int initialTransformCapacity = 1024;

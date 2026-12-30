@@ -10,9 +10,9 @@
 
 #include "Graphics/Core/ResourceList.h"
 
-ShaderResourceViewBase::ShaderResourceViewBase(unsigned int slot)
+ShaderResourceViewBase::ShaderResourceViewBase(unsigned int slot, unsigned int space)
 	:
-	RootSignatureBindable(ResourceTargets{{ShaderVisibilityGraphic::AllShaders, slot}})
+	RootSignatureBindable(ResourceTargets{{ShaderVisibilityGraphic::AllShaders, slot, space}})
 {
 
 }
@@ -43,7 +43,7 @@ RootSignatureBindableType ShaderResourceViewBase::GetRootSignatureBindableType()
 	return RootSignatureBindableType::rootSignature_DescriptorTable;
 }
 
-void ShaderResourceViewBase::InitializeTextureSRV(Graphics& graphics, unsigned int targetMip, DescriptorHeap::DescriptorInfo& descriptor, const GraphicsTexture* texture)
+void ShaderResourceViewBase::InitializeTextureSRV(Graphics& graphics, unsigned int targetMip, DescriptorHeap::DescriptorInfo& descriptor, const GraphicsTexture* texture, TextureViewType viewType)
 {
 	THROW_INTERNAL_ERROR_IF("GraphicsTexture was NULL", texture == nullptr);
 
@@ -52,25 +52,49 @@ void ShaderResourceViewBase::InitializeTextureSRV(Graphics& graphics, unsigned i
 	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
 	srvDesc.Format = Texture::GetLinearFormat(Texture::GetCorrectedFormat(texture->GetFormat()));
 	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-	if (dimensions.arraySize % 6 == 0)
+	if (viewType == TextureViewType::Automatic)
+		viewType = dimensions.arraySize % 6 == 0 ? TextureViewType::Cube : TextureViewType::Texture2D;
+
+	switch (viewType)
 	{
-		srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
-		srvDesc.Texture2DArray = {};
-		srvDesc.Texture2DArray.MostDetailedMip = 0;
-		srvDesc.Texture2DArray.MipLevels = targetMip + 1;
-		srvDesc.Texture2DArray.FirstArraySlice = 0;
-		srvDesc.Texture2DArray.ArraySize = dimensions.arraySize;
-		srvDesc.Texture2DArray.PlaneSlice = 0;
-		srvDesc.Texture2DArray.ResourceMinLODClamp = targetMip;
-	}
-	else
-	{
-		srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-		srvDesc.Texture2D = {};
-		srvDesc.Texture2D.MostDetailedMip = 0;
-		srvDesc.Texture2D.MipLevels = targetMip + 1;
-		srvDesc.Texture2D.PlaneSlice = 0;
-		srvDesc.Texture2D.ResourceMinLODClamp = targetMip;
+		case TextureViewType::Automatic: // resolved above
+		case TextureViewType::Texture2D:
+			srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+			srvDesc.Texture2D = {};
+			srvDesc.Texture2D.MostDetailedMip = 0;
+			srvDesc.Texture2D.MipLevels = targetMip + 1;
+			srvDesc.Texture2D.PlaneSlice = 0;
+			srvDesc.Texture2D.ResourceMinLODClamp = static_cast<float>(targetMip);
+			break;
+
+		case TextureViewType::Texture2DArray:
+			srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+			srvDesc.Texture2DArray = {};
+			srvDesc.Texture2DArray.MostDetailedMip = 0;
+			srvDesc.Texture2DArray.MipLevels = targetMip + 1;
+			srvDesc.Texture2DArray.FirstArraySlice = 0;
+			srvDesc.Texture2DArray.ArraySize = dimensions.arraySize;
+			srvDesc.Texture2DArray.PlaneSlice = 0;
+			srvDesc.Texture2DArray.ResourceMinLODClamp = static_cast<float>(targetMip);
+			break;
+
+		case TextureViewType::Cube:
+			srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+			srvDesc.TextureCube = {};
+			srvDesc.TextureCube.MostDetailedMip = 0;
+			srvDesc.TextureCube.MipLevels = targetMip + 1;
+			srvDesc.TextureCube.ResourceMinLODClamp = static_cast<float>(targetMip);
+			break;
+
+		case TextureViewType::CubeArray:
+			srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBEARRAY;
+			srvDesc.TextureCubeArray = {};
+			srvDesc.TextureCubeArray.MostDetailedMip = 0;
+			srvDesc.TextureCubeArray.MipLevels = targetMip + 1;
+			srvDesc.TextureCubeArray.First2DArrayFace = 0;
+			srvDesc.TextureCubeArray.NumCubes = dimensions.arraySize / 6;
+			srvDesc.TextureCubeArray.ResourceMinLODClamp = static_cast<float>(targetMip);
+			break;
 	}
 
 	graphics.GetDescriptorHeap().CreateShaderResourceView(graphics, descriptor.offsetInDescriptorFromStart,
@@ -102,9 +126,10 @@ void ShaderResourceViewBase::InitializeBufferSRV(Graphics& graphics, DescriptorH
 	}
 }
 
-ShaderResourceView::ShaderResourceView(Graphics& graphics, GraphicsTexture* texture, unsigned int targetMip, UINT slot)
+ShaderResourceView::ShaderResourceView(Graphics& graphics, GraphicsTexture* texture, unsigned int targetMip, UINT slot, TextureViewType viewType, UINT space)
 	:
-	ShaderResourceViewBase(slot),
+	ShaderResourceViewBase(slot, space),
+	m_viewType(viewType),
 	m_targetSubresource(targetMip),
 	m_resource(texture)
 {
@@ -144,7 +169,7 @@ void ShaderResourceView::Initialize(Graphics& graphics, DescriptorHeap::Descript
 	if (resourceType == GraphicsResourceType::texture)
 	{
 		const GraphicsTexture* texture = static_cast<const GraphicsTexture*>(m_resource);
-		InitializeTextureSRV(graphics, m_targetSubresource, descriptorInfo, texture);
+		InitializeTextureSRV(graphics, m_targetSubresource, descriptorInfo, texture, m_viewType);
 	}
 	else if (resourceType == GraphicsResourceType::buffer)
 	{
@@ -161,6 +186,11 @@ void ShaderResourceView::Initialize(Graphics& graphics)
 		: graphics.GetDescriptorHeap().GetNextHandle();
 
 	Initialize(graphics, descriptor, 0);
+}
+
+GraphicsResource* ShaderResourceView::GetTargetResource() const
+{
+	return m_resource;
 }
 
 ShaderResourceViewMultiResource::ShaderResourceViewMultiResource(Graphics& graphics, BackBufferRenderTarget* renderTarget, UINT slot)
@@ -184,26 +214,6 @@ ShaderResourceViewMultiResource::ShaderResourceViewMultiResource(Graphics& graph
 }
 
 ShaderResourceViewMultiResource::ShaderResourceViewMultiResource(Graphics& graphics, DepthStencilViewMultiResource* depthStencil, UINT slot)
-	:
-	ShaderResourceViewBase(slot)
-{
-	unsigned int numBuffers = graphics.GetBufferCount();
-
-	graphics.GetDescriptorHeap().RequestMoreSpace(numBuffers);
-
-	m_resources.reserve(numBuffers);
-
-	for (int i = 0; i < numBuffers; i++)
-	{
-		GraphicsTexture* frameTexture = depthStencil->GetResource(i);
-
-		THROW_INTERNAL_ERROR_IF("GraphicsTexture from DepthStencilViewMultiResource was null", frameTexture == nullptr);
-
-		m_resources.push_back(frameTexture);
-	}
-}
-
-ShaderResourceViewMultiResource::ShaderResourceViewMultiResource(Graphics& graphics, DepthStencilViewCubeMultiResource* depthStencil, UINT slot)
 	:
 	ShaderResourceViewBase(slot)
 {

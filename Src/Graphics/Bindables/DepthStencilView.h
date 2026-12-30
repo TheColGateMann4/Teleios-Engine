@@ -11,7 +11,7 @@ enum class DepthStencilType
 	unknown,
 	singleResource,
 	multiResource,
-	cubeMultiResource
+	array
 };
 
 class DepthStencilViewBase
@@ -94,23 +94,18 @@ private:
 	DirectX::XMFLOAT2 m_requestedDimensions; // zero follows the window
 };
 
-class DepthStencilViewCubeMultiResource : public DepthStencilViewBase
+// one texture with several slices, each with its own view. One copy for all frames, since all work is on one queue
+class DepthStencilViewArray : public DepthStencilViewBase
 {
 public:
-	// width and height of each face, independent of the window
-	static constexpr unsigned int faceSize = 1024;
+	DepthStencilViewArray(Graphics& graphics, unsigned int size, unsigned int slices);
 
 public:
-	DepthStencilViewCubeMultiResource(Graphics& graphics);
-
-public:
+	// descriptor of the current slice
 	virtual const D3D12_CPU_DESCRIPTOR_HANDLE& GetDescriptor(Graphics& graphics) const override;
 
 	virtual const GraphicsTexture* GetResource(Graphics& graphics) const override;
 	virtual GraphicsTexture* GetResource(Graphics& graphics) override;
-
-	const GraphicsTexture* GetResource(unsigned int i) const;
-	GraphicsTexture* GetResource(unsigned int i);
 
 	virtual DepthStencilType GetDepthStencilType() const override;
 
@@ -118,16 +113,11 @@ public:
 
 	virtual DepthStencilClearValue GetClearValue() const override;
 
-	void SetCurrentDepthBuffer(unsigned int newCurrentDepthBuffer);
+	void SetCurrentSlice(unsigned int slice);
 
 private:
-	struct FrameDescriptor
-	{
-		std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> faces;
-	};
-	
-	std::vector<FrameDescriptor> m_descriptors;
-	std::vector<std::shared_ptr<GraphicsTexture>> m_textures;
+	std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> m_descriptors; // one for each slice
+	GraphicsTexture m_texture;
 
-	unsigned int m_currentDepthBuffer = 0;
+	unsigned int m_currentSlice = 0;
 };

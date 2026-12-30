@@ -1,5 +1,4 @@
 #include "ShadowPass.h"
-#include "Scene/Components/PointLightComponent.h"
 #include "Includes/BindablesInclude.h"
 #include "Graphics/Core/Graphics.h"
 
@@ -7,24 +6,31 @@
 
 #include "Graphics/Core/Pix.h"
 
-ShadowPass::ShadowPass(Graphics& graphics)
-	:
-	m_bufferCount(graphics.GetBufferCount())
+#include <cstring>
+
+ShadowPass::ShadowPass(Graphics& graphics, std::shared_ptr<DepthStencilViewArray> pointShadows, std::shared_ptr<DepthStencilViewArray> cascadeShadows, std::shared_ptr<DepthStencilViewArray> spotShadows)
 {
+	const auto addTarget = [&](ShadowMapType type, std::shared_ptr<DepthStencilViewArray> depthStencil, unsigned int size, unsigned int slices)
+		{
+			const float dimension = static_cast<float>(size);
+
+			m_targets[static_cast<size_t>(type)] = { std::move(depthStencil), ViewPort::GetResource(graphics, DirectX::XMFLOAT2(dimension, dimension)), slices };
+		};
+
+	addTarget(ShadowMapType::pointCube, std::move(pointShadows), SceneLimits::pointShadowResolution, 6 * SceneLimits::maxPointShadows);
+	addTarget(ShadowMapType::cascade, std::move(cascadeShadows), SceneLimits::cascadeResolution, SceneLimits::cascadeCount);
+	addTarget(ShadowMapType::spot, std::move(spotShadows), SceneLimits::spotShadowResolution, SceneLimits::maxSpotShadows);
+
+	// jobs take the depth format from here, all targets share it
+	SetDepthStencilView(m_targets.front().depthStencil, ResourceDataOperation::clear);
+
 	AddBindable(DepthStencilState::GetResource(graphics, DepthStencilStateOptions{}));
-	AddBindable(ViewPort::GetResource(graphics, DirectX::XMFLOAT2(DepthStencilViewCubeMultiResource::faceSize, DepthStencilViewCubeMultiResource::faceSize)));
 	m_rasterizerOptions.SetIsShadowRasterizer(true);
 }
 
 void ShadowPass::Initialize(Graphics& graphics, Scene& scene)
 {
 	GeometryPass::Initialize(graphics, scene);
-
-	auto depthStencil = GetDepthStencilView();
-
-	THROW_INTERNAL_ERROR_IF("Passed depth stencil to ShadowPass was of invalid type", depthStencil.resource == nullptr || depthStencil.resource->GetDepthStencilType() != DepthStencilType::cubeMultiResource);
-
-	m_depthStencilViewCube = static_cast<DepthStencilViewCubeMultiResource*>(depthStencil.resource.get());
 }
 
 void ShadowPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
@@ -32,10 +38,9 @@ void ShadowPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 
 }
 
-void ShadowPass::OnResize(Graphics& graphics)
+void ShadowPass::SetCorrectStates(Graphics& graphics, CommandList* commandList)
 {
-	// the order of the frame indices starts again, so the shadow maps of all frames are drawn again
-	m_lastShadowLight = {};
+
 }
 
 RenderJob::JobType ShadowPass::GetWantedJob() const
@@ -43,73 +48,90 @@ RenderJob::JobType ShadowPass::GetWantedJob() const
 	return RenderJob::JobType::Depth;
 }
 
-size_t ShadowPass::GetMaxInstanceCount() const
+size_t ShadowPass::GetMaxInstanceCount(const Scene& scene) const
 {
-	return faceCount * GeometryPass::GetMaxInstanceCount();
+	return scene.GetShadowViews().size() * GeometryPass::GetMaxInstanceCount(scene);
 }
 
 void ShadowPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& scene)
 {
-	m_redraw = false;
+	m_redrawnViews.clear();
 
-	const Entity lightEntity = scene.GetShadowLightEntity();
-	const PointLightComponent* light = scene.GetRegistry().TryGet<PointLightComponent>(lightEntity);
+	// also of views which are not used now, they may come back
+	if (scene.HaveShadowCastersChanged())
+		m_drawnViews.fill(std::nullopt);
 
-	if (light == nullptr)
+	const std::vector<ShadowView>& views = scene.GetShadowViews();
+
+	for (size_t i = 0; i < views.size(); i++)
 	{
-		m_lastShadowLight = {};
-		return;
+		DirectX::XMFLOAT4X4 viewProjection;
+		DirectX::XMStoreFloat4x4(&viewProjection, views[i].view * views[i].projection);
+
+		std::optional<DirectX::XMFLOAT4X4>& drawn = m_drawnViews.at(views[i].cameraIndex - SceneLimits::maxCameras);
+
+		if (drawn && std::memcmp(&*drawn, &viewProjection, sizeof(viewProjection)) == 0)
+			continue;
+
+		drawn = viewProjection;
+
+		if (m_viewDraws.size() <= m_redrawnViews.size())
+			m_viewDraws.emplace_back();
+
+		AddDraws(instanceBuffer, scene, views[i].cameraIndex, m_viewDraws[m_redrawnViews.size()]);
+		m_redrawnViews.push_back(i);
 	}
-
-	const bool needsUpdating = lightEntity != m_lastShadowLight || light->shadowChanged || scene.HaveShadowCastersChanged();
-	m_lastShadowLight = lightEntity;
-
-	if (needsUpdating)
-		m_framesLeftToUpdate = m_bufferCount;
-
-	if (m_framesLeftToUpdate == 0)
-		return;
-
-	m_framesLeftToUpdate--;
-	m_redraw = true;
-
-	for (unsigned int i = 0; i < faceCount; i++)
-		AddDraws(instanceBuffer, scene, light->shadowCameraIndex + i, m_faceDraws[i]);
 }
 
 void ShadowPass::AddStatistics(DrawStatistics& statistics) const
 {
 	statistics.jobs += m_jobs.size();
 
-	// the lists keep the last redraw
-	if (m_redraw)
-		for (const std::vector<Draw>& draws : m_faceDraws)
-			AddDrawStatistics(statistics, draws);
+	// the lists past the redrawn views are old ones
+	for (size_t i = 0; i < m_redrawnViews.size(); i++)
+		AddDrawStatistics(statistics, m_viewDraws[i]);
 }
 
 void ShadowPass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene)
 {
-	if (!m_redraw)
-		return;
-
-	const PointLightComponent* light = scene.GetShadowLight();
-
-	for (unsigned int i = 0; i < faceCount; i++)
+	if (!m_isCleared)
 	{
-		BEGIN_COMMAND_LIST_EVENT(commandList, std::to_string(i));
-		START_CPU_EVENT(PIX_COLOR(255, 0, 0), std::to_string(i).c_str());
+		for (size_t type = 0; type < m_targets.size(); type++)
+			for (unsigned int slice = 0; slice < m_targets[type].slices; slice++)
+			{
+				SetTarget(graphics, commandList, static_cast<ShadowMapType>(type), slice);
+				ExecuteDraws(graphics, commandList, {});
+			}
 
-		SetActiveShadowCamera(*light, i);
-		ExecuteDraws(graphics, commandList, m_faceDraws[i]);
+		m_isCleared = true;
+	}
+
+	const std::vector<ShadowView>& views = scene.GetShadowViews();
+
+	for (size_t i = 0; i < m_redrawnViews.size(); i++)
+	{
+		const ShadowView& view = views.at(m_redrawnViews[i]);
+		const unsigned int stage = view.cameraIndex - SceneLimits::maxCameras;
+
+		BEGIN_COMMAND_LIST_EVENT(commandList, std::to_string(stage));
+		START_CPU_EVENT(PIX_COLOR(255, 0, 0), std::to_string(stage).c_str());
+
+		SetTarget(graphics, commandList, view.type, view.slice);
+		SetCameraTransformIndex(view.cameraIndex);
+		m_targets[static_cast<size_t>(view.type)].viewPort->BindToCommandList(graphics, commandList);
+		ExecuteDraws(graphics, commandList, m_viewDraws[i]);
 
 		END_CPU_EVENT();
 		END_COMMAND_LIST_EVENT(commandList);
 	}
 }
 
-void ShadowPass::SetActiveShadowCamera(const PointLightComponent& light, unsigned int stage)
+void ShadowPass::SetTarget(Graphics& graphics, CommandList* commandList, ShadowMapType type, unsigned int slice)
 {
-	SetCameraTransformIndex(light.shadowCameraIndex + stage);
+	const std::shared_ptr<DepthStencilViewArray>& depthStencil = m_targets[static_cast<size_t>(type)].depthStencil;
 
-	m_depthStencilViewCube->SetCurrentDepthBuffer(stage);
+	depthStencil->SetCurrentSlice(slice);
+	SetDepthStencilView(depthStencil, ResourceDataOperation::clear);
+
+	commandList->SetAllResourcesStates(graphics, depthStencil->GetResource(graphics), D3D12_RESOURCE_STATE_DEPTH_WRITE);
 }
