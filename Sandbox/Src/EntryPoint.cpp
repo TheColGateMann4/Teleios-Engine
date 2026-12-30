@@ -2,6 +2,7 @@
 #include "SandboxApplication.h"
 #include "PhysicsSampleApplication.h"
 #include "EcsSampleApplication.h"
+#include "AudioSampleApplication.h"
 #include "Error/ErrorHandler.h"
 
 int WINAPI WinMain
@@ -22,11 +23,13 @@ int WINAPI WinMain
 
 		std::unique_ptr<Application> app;
 
-		// physics sample is the default, "-models" starts the model viewing scene, "-ecs" the entity component system sample
+		// physics sample is the default, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample
 		if (std::string_view(commandLine).find("-models") != std::string_view::npos)
 			app = std::make_unique<SandboxApplication>(screenWidth, screenHeight, "Teleios Engine");
 		else if (std::string_view(commandLine).find("-ecs") != std::string_view::npos)
 			app = std::make_unique<EcsSampleApplication>(screenWidth, screenHeight, "Teleios Engine");
+		else if (std::string_view(commandLine).find("-audio") != std::string_view::npos)
+			app = std::make_unique<AudioSampleApplication>(screenWidth, screenHeight, "Teleios Engine");
 		else
 			app = std::make_unique<PhysicsSampleApplication>(screenWidth, screenHeight, "Teleios Engine");
 

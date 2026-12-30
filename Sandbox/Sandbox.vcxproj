@@ -96,11 +96,13 @@
     <ClCompile Include="Src\SandboxApplication.cpp" />
     <ClCompile Include="Src\PhysicsSampleApplication.cpp" />
     <ClCompile Include="Src\EcsSampleApplication.cpp" />
+    <ClCompile Include="Src\AudioSampleApplication.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\SandboxApplication.h" />
     <ClInclude Include="Src\PhysicsSampleApplication.h" />
     <ClInclude Include="Src\EcsSampleApplication.h" />
+    <ClInclude Include="Src\AudioSampleApplication.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Teleios Engine.vcxproj">
