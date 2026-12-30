@@ -49,9 +49,7 @@ void Buffer::Initialize(Graphics& graphics, DescriptorHeap::DescriptorInfo descr
 	{
 		m_descriptorIndexPerFrame.at(descriptorNum) = descriptorInfo.offsetInDescriptorFromStart;
 
-		graphics.GetDescriptorHeap().CreateShaderResourceView(
-			graphics,
-			descriptorInfo.offsetInDescriptorFromStart,
+		graphics.GetDescriptorHeap().CreateShaderResourceView(graphics, descriptorInfo.offsetInDescriptorFromStart,
 			graphics.GetBufferHeap().GetDynamicResource(),
 			&shaderResourceViewDesc
 		);
@@ -60,9 +58,15 @@ void Buffer::Initialize(Graphics& graphics, DescriptorHeap::DescriptorInfo descr
 
 void Buffer::Initialize(Graphics& graphics)
 {
+	const bool hasDescriptors = m_hasDescriptors;
+	m_hasDescriptors = true;
+
 	for (unsigned int i = 0; i < graphics.GetBufferCount(); i++)
 	{
-		DescriptorHeap::DescriptorInfo descriptorInfo = graphics.GetDescriptorHeap().GetNextHandle();
+		// the slot is taken only once, also when called again
+		DescriptorHeap::DescriptorInfo descriptorInfo = hasDescriptors
+			? graphics.GetDescriptorHeap().GetHandle(m_descriptorIndexPerFrame.at(i))
+			: graphics.GetDescriptorHeap().GetNextHandle();
 
 		Initialize(graphics, descriptorInfo, i);
 	}

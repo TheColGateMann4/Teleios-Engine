@@ -46,6 +46,7 @@ public:
 
 private:
 	std::vector<unsigned int> m_descriptorIndexPerFrame;
+	bool m_hasDescriptors = false;
 
 	DynamicConstantBuffer::Layout m_layout;
 	unsigned int m_numElements;

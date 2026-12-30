@@ -55,6 +55,7 @@
     <ClCompile Include="Src\Graphics\Core\ConstantBufferHeap.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\DepthStencilState.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\DepthStencilView.cpp" />
+    <ClCompile Include="Src\Graphics\Core\DescriptorAllocator.cpp" />
     <ClCompile Include="Src\Graphics\Core\DescriptorHeap.cpp" />
     <ClCompile Include="Src\Graphics\Resources\GraphicsResource.cpp" />
     <ClCompile Include="Src\Graphics\Resources\GraphicsTexture.cpp" />
@@ -225,6 +226,7 @@
     <ClInclude Include="Src\Graphics\Core\ConstantBufferHeap.h" />
     <ClInclude Include="Src\Graphics\Bindables\DepthStencilState.h" />
     <ClInclude Include="Src\Graphics\Bindables\DepthStencilView.h" />
+    <ClInclude Include="Src\Graphics\Core\DescriptorAllocator.h" />
     <ClInclude Include="Src\Graphics\Core\DescriptorHeap.h" />
     <ClInclude Include="Src\Graphics\Resources\GraphicsResource.h" />
     <ClInclude Include="Src\Graphics\Resources\GraphicsTexture.h" />
@@ -365,7 +367,6 @@
     <ClInclude Include="Src\Scene\ModelMesh.h" />
     <ClInclude Include="Src\Scene\CameraFrustumMesh.h" />
     <ClInclude Include="Src\Scene\EntityFactory.h" />
-    <ClInclude Include="Src\Graphics\Core\DescriptorAllocator.h" />
     <ClInclude Include="Src\Scene\TimerScheduler.h" />
     <ClInclude Include="Src\Scene\Coroutine.h" />
     <ClInclude Include="Src\Scene\CoroutineScheduler.h" />

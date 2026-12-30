@@ -70,9 +70,7 @@ void ShaderResourceViewBase::InitializeTextureSRV(Graphics& graphics, unsigned i
 		srvDesc.Texture2D.ResourceMinLODClamp = targetMip;
 	}
 
-	graphics.GetDescriptorHeap().CreateShaderResourceView(
-		graphics,
-		descriptor.offsetInDescriptorFromStart,
+	graphics.GetDescriptorHeap().CreateShaderResourceView(graphics, descriptor.offsetInDescriptorFromStart,
 		texture->GetResource(),
 		&srvDesc
 	);
@@ -94,9 +92,7 @@ void ShaderResourceViewBase::InitializeBufferSRV(Graphics& graphics, DescriptorH
 		srvDesc.Buffer.StructureByteStride = buffer->GetByteStride();
 		srvDesc.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_NONE;
 
-		graphics.GetDescriptorHeap().CreateShaderResourceView(
-			graphics,
-			descriptor.offsetInDescriptorFromStart,
+		graphics.GetDescriptorHeap().CreateShaderResourceView(graphics, descriptor.offsetInDescriptorFromStart,
 			buffer->GetResource(),
 			&srvDesc
 		);
@@ -140,6 +136,7 @@ void ShaderResourceView::Initialize(Graphics& graphics, DescriptorHeap::Descript
 	GraphicsResourceType resourceType = m_resource->GetResourceType();
 
 	m_descriptorIndex = descriptorInfo.offsetInDescriptorFromStart;
+	m_hasDescriptor = true;
 
 	if (resourceType == GraphicsResourceType::texture)
 	{
@@ -155,7 +152,10 @@ void ShaderResourceView::Initialize(Graphics& graphics, DescriptorHeap::Descript
 
 void ShaderResourceView::Initialize(Graphics& graphics)
 {
-	auto descriptor = graphics.GetDescriptorHeap().GetNextHandle();
+	// called again for every job which uses the view, the slot is taken only once
+	auto descriptor = m_hasDescriptor
+		? graphics.GetDescriptorHeap().GetHandle(m_descriptorIndex)
+		: graphics.GetDescriptorHeap().GetNextHandle();
 
 	Initialize(graphics, descriptor, 0);
 }
@@ -248,6 +248,9 @@ void ShaderResourceViewMultiResource::Initialize(Graphics& graphics)
 {
 	unsigned int numResources = static_cast<unsigned int>(m_resources.size());
 
+	// called again for every job which uses the view, the slots are taken only once
+	const bool hasDescriptors = !m_descriptors.empty();
+
 	m_descriptors.resize(numResources);
 
 	for (int i = 0; i < numResources; i++)
@@ -260,7 +263,9 @@ void ShaderResourceViewMultiResource::Initialize(Graphics& graphics)
 
 		const GraphicsTexture* texture = static_cast<const GraphicsTexture*>(targetResource);
 
-		DescriptorHeap::DescriptorInfo descriptor = graphics.GetDescriptorHeap().GetNextHandle();
+		DescriptorHeap::DescriptorInfo descriptor = hasDescriptors
+			? graphics.GetDescriptorHeap().GetHandle(m_descriptors.at(i))
+			: graphics.GetDescriptorHeap().GetNextHandle();
 
 		m_descriptors.at(i) = descriptor.offsetInDescriptorFromStart;
 

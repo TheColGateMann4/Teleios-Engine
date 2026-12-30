@@ -19,8 +19,7 @@ UnorderedAccessView::UnorderedAccessView(Graphics& graphics, GraphicsTexture* te
 {
 	THROW_INTERNAL_ERROR_IF("GraphicsTexture was NULL", texture == nullptr);
 
-	graphics.GetDescriptorHeap().RequestMoreSpace(1);
-	graphics.GetDescriptorHeap().Update(graphics);
+	HRESULT hr;
 
 	auto descriptor = graphics.GetDescriptorHeap().GetNextHandle();
 	m_descriptorIndex = descriptor.offsetInDescriptorFromStart;
@@ -34,11 +33,8 @@ UnorderedAccessView::UnorderedAccessView(Graphics& graphics, GraphicsTexture* te
 		uavDesc.Texture2D.MipSlice = targetMip;
 		uavDesc.Texture2D.PlaneSlice = 0;
 
-		graphics.GetDescriptorHeap().CreateUnorderedAccessView(
-			graphics,
-			m_descriptorIndex,
+		graphics.GetDescriptorHeap().CreateUnorderedAccessView(graphics, m_descriptorIndex,
 			texture->GetResource(),
-			nullptr,
 			&uavDesc
 		);
 	}
@@ -50,8 +46,7 @@ UnorderedAccessView::UnorderedAccessView(Graphics& graphics, GraphicsBuffer* buf
 {
 	THROW_INTERNAL_ERROR_IF("GraphicsBuffer was NULL", buffer == nullptr);
 
-	graphics.GetDescriptorHeap().RequestMoreSpace(1);
-	graphics.GetDescriptorHeap().Update(graphics);
+	HRESULT hr;
 
 	auto descriptor = graphics.GetDescriptorHeap().GetNextHandle();
 	m_descriptorIndex = descriptor.offsetInDescriptorFromStart;
@@ -68,11 +63,8 @@ UnorderedAccessView::UnorderedAccessView(Graphics& graphics, GraphicsBuffer* buf
 		uavDesc.Buffer.CounterOffsetInBytes = 0;
 		uavDesc.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_NONE;
 
-		graphics.GetDescriptorHeap().CreateUnorderedAccessView(
-			graphics,
-			m_descriptorIndex,
+		graphics.GetDescriptorHeap().CreateUnorderedAccessView(graphics, m_descriptorIndex,
 			buffer->GetResource(),
-			nullptr,
 			&uavDesc
 		);
 	}

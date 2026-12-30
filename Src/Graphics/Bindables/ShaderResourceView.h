@@ -59,6 +59,7 @@ private:
 	unsigned int m_targetSubresource = 0;
 	GraphicsResource* m_resource;
 	unsigned int m_descriptorIndex = 0;
+	bool m_hasDescriptor = false;
 };
 
 class ShaderResourceViewMultiResource : public ShaderResourceViewBase

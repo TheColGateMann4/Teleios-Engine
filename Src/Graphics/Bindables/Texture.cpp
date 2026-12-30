@@ -128,9 +128,7 @@ void Texture::Initialize(Graphics& graphics, DescriptorHeap::DescriptorInfo desc
 	{
 		m_textureDescriptor = descriptorInfo.offsetInDescriptorFromStart;
 
-		graphics.GetDescriptorHeap().CreateShaderResourceView(
-			graphics,
-			descriptorInfo.offsetInDescriptorFromStart,
+		graphics.GetDescriptorHeap().CreateShaderResourceView(graphics, descriptorInfo.offsetInDescriptorFromStart,
 			m_gpuTexture->GetResource(),
 			&shaderResourceViewDesc
 		);
@@ -139,7 +137,10 @@ void Texture::Initialize(Graphics& graphics, DescriptorHeap::DescriptorInfo desc
 
 void Texture::Initialize(Graphics& graphics)
 {
-	DescriptorHeap::DescriptorInfo descriptorInfo = graphics.GetDescriptorHeap().GetNextHandle();
+	// called again for every job which uses the texture, the slot is taken only once
+	DescriptorHeap::DescriptorInfo descriptorInfo = m_textureDescriptor == static_cast<unsigned int>(-1)
+		? graphics.GetDescriptorHeap().GetNextHandle()
+		: graphics.GetDescriptorHeap().GetHandle(m_textureDescriptor);
 
 	Initialize(graphics, descriptorInfo, 0);
 }
