@@ -29,7 +29,13 @@ void ImguiLayer::GetImguiCommands(Graphics& graphics, ID3D12GraphicsCommandList*
 
 void ImguiLayer::Draw(Graphics& graphics, CommandList* commandList)
 {
+	THROW_OBJECT_STATE_ERROR_IF("ImguiLayer is not initialized", m_imguiManager == nullptr);
+
+	commandList->SetDescriptorHeap(graphics, m_imguiManager->GetDescriptorHeap());
+
 	GetImguiCommands(graphics, commandList->Get());
+
+	commandList->SetDescriptorHeap(graphics, &graphics.GetDescriptorHeap());
 }
 
 void ImguiLayer::ToggleCaptureInput(bool captureInput)

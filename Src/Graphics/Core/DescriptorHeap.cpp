@@ -6,53 +6,41 @@
 
 void DescriptorHeap::Initialize(Graphics& graphics)
 {
-	THROW_OBJECT_STATE_ERROR_IF("Tried to initialize DescriptorHeap twice", m_initialized);
+	THROW_OBJECT_STATE_ERROR_IF("Tried to initialize DescriptorHeap twice", m_allocator.IsInitialized());
 
-	m_size = ADDITIONAL_DESCRIPTOR_HEAP_SIZE;
-	CreateHeaps(graphics, m_size);
+	m_allocator.Initialize(ADDITIONAL_DESCRIPTOR_HEAP_SIZE);
+	CreateHeaps(graphics, m_allocator.GetCapacity());
 
 	m_descriptorIncrementSize = graphics.GetDeviceResources().GetDevice()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-	m_initialized = true;
 }
 
 void DescriptorHeap::RequestMoreSpace(unsigned int space)
 {
-	THROW_OBJECT_STATE_ERROR_IF("Tried to request space before DescriptorHeap was initialized", !m_initialized);
+	THROW_OBJECT_STATE_ERROR_IF("Tried to request space before DescriptorHeap was initialized", !m_allocator.IsInitialized());
 
-	m_pendingGrowth += space;
+	m_allocator.RequestMoreSpace(space);
 }
 
 void DescriptorHeap::Free(unsigned int descriptorOffset)
 {
-	THROW_OBJECT_STATE_ERROR_IF("Tried to free a descriptor before DescriptorHeap was initialized", !m_initialized);
-	THROW_INTERNAL_ERROR_IF("Tried to free a descriptor index that was never allocated", descriptorOffset >= m_nextHandleIndex);
+	THROW_OBJECT_STATE_ERROR_IF("Tried to free a descriptor before DescriptorHeap was initialized", !m_allocator.IsInitialized());
 
-	m_freeList.push_back(descriptorOffset);
+	m_allocator.Free(descriptorOffset);
 }
 
 DescriptorHeap::DescriptorInfo DescriptorHeap::GetHandle(unsigned int descriptorOffset) const
 {
-	THROW_OBJECT_STATE_ERROR_IF("Tried to get a handle before DescriptorHeap was initialized", !m_initialized);
-	THROW_INTERNAL_ERROR_IF("Tried to get descriptor handle out of bounds", descriptorOffset >= m_size);
+	THROW_OBJECT_STATE_ERROR_IF("Tried to get a handle before DescriptorHeap was initialized", !m_allocator.IsInitialized());
+	THROW_INTERNAL_ERROR_IF("Tried to get descriptor handle out of bounds", descriptorOffset >= m_allocator.GetCapacity());
 
 	return BuildDescriptorInfo(descriptorOffset);
 }
 
 DescriptorHeap::DescriptorInfo DescriptorHeap::GetNextHandle()
 {
-	THROW_OBJECT_STATE_ERROR_IF("Tried to get a handle before DescriptorHeap was initialized", !m_initialized);
+	THROW_OBJECT_STATE_ERROR_IF("Tried to get a handle before DescriptorHeap was initialized", !m_allocator.IsInitialized());
 
-	if (!m_freeList.empty())
-	{
-		unsigned int index = m_freeList.back();
-		m_freeList.pop_back();
-		return BuildDescriptorInfo(index);
-	}
-
-	THROW_INTERNAL_ERROR_IF("Tried to get descriptor handle out of bounds", m_nextHandleIndex >= m_size);
-
-	unsigned int index = m_nextHandleIndex;
-	m_nextHandleIndex++;
+	const unsigned int index = m_allocator.Allocate();
 	return BuildDescriptorInfo(index);
 }
 
@@ -61,44 +49,86 @@ ID3D12DescriptorHeap* DescriptorHeap::Get() const
 	return pDescriptorHeap.Get();
 }
 
+unsigned int DescriptorHeap::GetCapacity() const noexcept
+{
+	return m_allocator.GetCapacity();
+}
+
+void DescriptorHeap::CreateShaderResourceView(Graphics& graphics, unsigned int descriptorOffset, ID3D12Resource* resource, const D3D12_SHADER_RESOURCE_VIEW_DESC* desc) const
+{
+	THROW_OBJECT_STATE_ERROR_IF("Tried to create SRV before DescriptorHeap was initialized", !m_allocator.IsInitialized());
+	THROW_INTERNAL_ERROR_IF("Tried to create SRV out of bounds", descriptorOffset >= m_allocator.GetCapacity());
+
+	ID3D12Device* device = graphics.GetDeviceResources().GetDevice();
+	const D3D12_CPU_DESCRIPTOR_HANDLE masterCpuHandle = BuildDescriptorInfo(descriptorOffset).descriptorCpuHandle;
+
+	THROW_INFO_ERROR(device->CreateShaderResourceView(resource, desc, masterCpuHandle));
+	THROW_INFO_ERROR(device->CopyDescriptorsSimple(1, GetVisibleCpuHandle(descriptorOffset), masterCpuHandle, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV));
+}
+
+void DescriptorHeap::CreateUnorderedAccessView(Graphics& graphics, unsigned int descriptorOffset, ID3D12Resource* resource, ID3D12Resource* counterResource, const D3D12_UNORDERED_ACCESS_VIEW_DESC* desc) const
+{
+	THROW_OBJECT_STATE_ERROR_IF("Tried to create UAV before DescriptorHeap was initialized", !m_allocator.IsInitialized());
+	THROW_INTERNAL_ERROR_IF("Tried to create UAV out of bounds", descriptorOffset >= m_allocator.GetCapacity());
+
+	ID3D12Device* device = graphics.GetDeviceResources().GetDevice();
+	const D3D12_CPU_DESCRIPTOR_HANDLE masterCpuHandle = BuildDescriptorInfo(descriptorOffset).descriptorCpuHandle;
+
+	THROW_INFO_ERROR(device->CreateUnorderedAccessView(resource, counterResource, desc, masterCpuHandle));
+	THROW_INFO_ERROR(device->CopyDescriptorsSimple(1, GetVisibleCpuHandle(descriptorOffset), masterCpuHandle, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV));
+}
+
 void DescriptorHeap::Update(Graphics& graphics)
 {
-	THROW_OBJECT_STATE_ERROR_IF("Tried to update DescriptorHeap before it was initialized", !m_initialized);
+	THROW_OBJECT_STATE_ERROR_IF("Tried to update DescriptorHeap before it was initialized", !m_allocator.IsInitialized());
 
-	unsigned int spareCapacity = m_size - m_nextHandleIndex;
-
-	if (m_pendingGrowth <= spareCapacity)
+	if (!m_allocator.NeedsGrowth())
 		return;
 
-	unsigned int newCapacity = m_size + m_pendingGrowth;
+	const unsigned int newCapacity = m_allocator.ComputeNewCapacity(ADDITIONAL_DESCRIPTOR_HEAP_SIZE);
 	ID3D12Device* device = graphics.GetDeviceResources().GetDevice();
 
 	auto pOldMasterHeap = std::move(pMasterHeap);
+	auto pOldDescriptorHeap = std::move(pDescriptorHeap);
 
 	CreateHeaps(graphics, newCapacity);
 
-	if (m_nextHandleIndex > 0)
+	const D3D12_CPU_DESCRIPTOR_HANDLE oldMasterStart = pOldMasterHeap->GetCPUDescriptorHandleForHeapStart();
+	const D3D12_CPU_DESCRIPTOR_HANDLE newMasterStart = pMasterHeap->GetCPUDescriptorHandleForHeapStart();
+	const D3D12_CPU_DESCRIPTOR_HANDLE newVisibleStart = pDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+
+	m_allocator.ForEachLiveRange([&](unsigned int startIndex, unsigned int count)
 	{
-		THROW_INFO_ERROR(device->CopyDescriptorsSimple(
-			m_nextHandleIndex,
-			pMasterHeap->GetCPUDescriptorHandleForHeapStart(),
-			pOldMasterHeap->GetCPUDescriptorHandleForHeapStart(),
-			D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV)
-		);
+		const SIZE_T offset = static_cast<SIZE_T>(m_descriptorIncrementSize) * startIndex;
+
+		D3D12_CPU_DESCRIPTOR_HANDLE srcMaster = oldMasterStart;
+		srcMaster.ptr += offset;
+
+		D3D12_CPU_DESCRIPTOR_HANDLE dstMaster = newMasterStart;
+		dstMaster.ptr += offset;
+
+		D3D12_CPU_DESCRIPTOR_HANDLE dstVisible = newVisibleStart;
+		dstVisible.ptr += offset;
 
 		THROW_INFO_ERROR(device->CopyDescriptorsSimple(
-			m_nextHandleIndex,
-			pDescriptorHeap->GetCPUDescriptorHandleForHeapStart(),
-			pMasterHeap->GetCPUDescriptorHandleForHeapStart(),
-			D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV)
-		);
-	}
+			count,
+			dstMaster,
+			srcMaster,
+			D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV
+		));
 
-	m_size = newCapacity;
-	m_pendingGrowth = 0;
+		THROW_INFO_ERROR(device->CopyDescriptorsSimple(
+			count,
+			dstVisible,
+			dstMaster,
+			D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV
+		));
+	});
 
-	graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(pMasterHeap));
-	graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(pDescriptorHeap));
+	m_allocator.GrowTo(newCapacity);
+
+	graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(pOldMasterHeap));
+	graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(pOldDescriptorHeap));
 }
 
 DescriptorHeap::DescriptorInfo DescriptorHeap::BuildDescriptorInfo(unsigned int index) const
@@ -106,12 +136,19 @@ DescriptorHeap::DescriptorInfo DescriptorHeap::BuildDescriptorInfo(unsigned int 
 	SIZE_T resourceOffset = static_cast<SIZE_T>(m_descriptorIncrementSize) * index;
 
 	DescriptorInfo descriptorInfo = {};
-	descriptorInfo.descriptorCpuHandle = pDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+	descriptorInfo.descriptorCpuHandle = pMasterHeap->GetCPUDescriptorHandleForHeapStart();
 	descriptorInfo.descriptorCpuHandle.ptr += resourceOffset;
 	descriptorInfo.descriptorHeapGpuHandle = pDescriptorHeap->GetGPUDescriptorHandleForHeapStart();
 	descriptorInfo.descriptorHeapGpuHandle.ptr += resourceOffset;
 	descriptorInfo.offsetInDescriptorFromStart = index;
 	return descriptorInfo;
+}
+
+D3D12_CPU_DESCRIPTOR_HANDLE DescriptorHeap::GetVisibleCpuHandle(unsigned int index) const
+{
+	D3D12_CPU_DESCRIPTOR_HANDLE handle = pDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+	handle.ptr += static_cast<SIZE_T>(m_descriptorIncrementSize) * index;
+	return handle;
 }
 
 void DescriptorHeap::CreateHeaps(Graphics& graphics, unsigned int numDescriptors)

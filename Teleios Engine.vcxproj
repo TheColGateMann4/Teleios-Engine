@@ -542,6 +542,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Scene\ModelMesh.h" />
     <ClInclude Include="Src\Scene\CameraFrustumMesh.h" />
     <ClInclude Include="Src\Scene\EntityFactory.h" />
+    <ClInclude Include="Src\Graphics\Core\DescriptorAllocator.h" />
   </ItemGroup>
   <ItemGroup>
     <CopyFileToFolders Include="Src\Shaders\CS_GetMiddleDepth.hlsl">

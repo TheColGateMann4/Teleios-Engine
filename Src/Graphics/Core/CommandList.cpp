@@ -406,10 +406,18 @@ void CommandList::SetGraphicsConstBufferView(Graphics& graphics, ConstantBuffer*
 
 void CommandList::SetDescriptorHeap(Graphics& graphics, DescriptorHeap* descriptorHeap)
 {
+	THROW_INTERNAL_ERROR_IF("Passed DescriptorHeap was null", descriptorHeap == nullptr);
+
+	SetDescriptorHeap(graphics, descriptorHeap->Get());
+}
+
+void CommandList::SetDescriptorHeap(Graphics& graphics, ID3D12DescriptorHeap* descriptorHeap)
+{
 	THROW_OBJECT_STATE_ERROR_IF("Command list is not initialized", !m_initialized);
 	THROW_OBJECT_STATE_ERROR_IF("Copy command lists cannot set descriptor heaps", m_type == D3D12_COMMAND_LIST_TYPE_COPY);
+	THROW_INTERNAL_ERROR_IF("Passed ID3D12DescriptorHeap was null", descriptorHeap == nullptr);
 
-	ID3D12DescriptorHeap* descriptorHeaps[] = { descriptorHeap->Get()};
+	ID3D12DescriptorHeap* descriptorHeaps[] = { descriptorHeap };
 
 	THROW_INFO_ERROR(pCommandList->SetDescriptorHeaps(_countof(descriptorHeaps), descriptorHeaps));
 }

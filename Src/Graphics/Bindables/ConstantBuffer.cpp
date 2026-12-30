@@ -49,11 +49,12 @@ void Buffer::Initialize(Graphics& graphics, DescriptorHeap::DescriptorInfo descr
 	{
 		m_descriptorIndexPerFrame.at(descriptorNum) = descriptorInfo.offsetInDescriptorFromStart;
 
-		THROW_INFO_ERROR(graphics.GetDeviceResources().GetDevice()->CreateShaderResourceView(
+		graphics.GetDescriptorHeap().CreateShaderResourceView(
+			graphics,
+			descriptorInfo.offsetInDescriptorFromStart,
 			graphics.GetBufferHeap().GetDynamicResource(),
-			&shaderResourceViewDesc,
-			descriptorInfo.descriptorCpuHandle
-		));
+			&shaderResourceViewDesc
+		);
 	}
 }
 

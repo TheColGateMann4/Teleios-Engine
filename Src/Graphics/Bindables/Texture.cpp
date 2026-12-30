@@ -106,11 +106,12 @@ void Texture::Initialize(Graphics& graphics, DescriptorHeap::DescriptorInfo desc
 	{
 		m_textureDescriptor = descriptorInfo.offsetInDescriptorFromStart;
 
-		THROW_INFO_ERROR(graphics.GetDeviceResources().GetDevice()->CreateShaderResourceView(
+		graphics.GetDescriptorHeap().CreateShaderResourceView(
+			graphics,
+			descriptorInfo.offsetInDescriptorFromStart,
 			m_gpuTexture->GetResource(),
-			&shaderResourceViewDesc,
-			descriptorInfo.descriptorCpuHandle
-		));
+			&shaderResourceViewDesc
+		);
 	}
 }
 

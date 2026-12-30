@@ -288,9 +288,13 @@ void Scene::FinishInitialization(Graphics& graphics)
 
 	graphics.FinishInitialization();
 
+	graphics.GetDescriptorHeap().Update(graphics);
+
 	InitializeNewMaterials(graphics);
 
 	MeshSystem::InitializeNewMeshes(graphics, *this, m_sceneIndices, m_changedEntities);
+
+	graphics.GetDescriptorHeap().Update(graphics);
 
 	renderer.SubmitPassesJobs();
 

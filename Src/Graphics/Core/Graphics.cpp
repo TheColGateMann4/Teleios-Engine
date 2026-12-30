@@ -185,6 +185,7 @@ void Graphics::FinishInitialization()
 	//initializing imgui
 	m_imguiManager = std::make_unique<ImguiManager>(*this, m_windowHwnd);
 
+	descriptorHeap.Update(*this);
 	graphicsBufferAllocatorManager.Update(*this);
 }
 

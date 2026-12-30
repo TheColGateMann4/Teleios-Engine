@@ -70,11 +70,12 @@ void ShaderResourceViewBase::InitializeTextureSRV(Graphics& graphics, unsigned i
 		srvDesc.Texture2D.ResourceMinLODClamp = targetMip;
 	}
 
-	THROW_INFO_ERROR(graphics.GetDeviceResources().GetDevice()->CreateShaderResourceView(
+	graphics.GetDescriptorHeap().CreateShaderResourceView(
+		graphics,
+		descriptor.offsetInDescriptorFromStart,
 		texture->GetResource(),
-		&srvDesc,
-		descriptor.descriptorCpuHandle
-	));
+		&srvDesc
+	);
 }
 
 void ShaderResourceViewBase::InitializeBufferSRV(Graphics& graphics, DescriptorHeap::DescriptorInfo& descriptor, const GraphicsBuffer* buffer)
@@ -93,11 +94,12 @@ void ShaderResourceViewBase::InitializeBufferSRV(Graphics& graphics, DescriptorH
 		srvDesc.Buffer.StructureByteStride = buffer->GetByteStride();
 		srvDesc.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_NONE;
 
-		THROW_INFO_ERROR(graphics.GetDeviceResources().GetDevice()->CreateShaderResourceView(
+		graphics.GetDescriptorHeap().CreateShaderResourceView(
+			graphics,
+			descriptor.offsetInDescriptorFromStart,
 			buffer->GetResource(),
-			&srvDesc,
-			descriptor.descriptorCpuHandle
-		));
+			&srvDesc
+		);
 	}
 }
 

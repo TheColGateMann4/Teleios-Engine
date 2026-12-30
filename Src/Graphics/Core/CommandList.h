@@ -117,6 +117,7 @@ public:
 	void SetPrimitiveTopology(Graphics& graphics, D3D_PRIMITIVE_TOPOLOGY primitiveTechnology);
 
 	void SetDescriptorHeap(Graphics& graphics, DescriptorHeap* descriptorHeap);
+	void SetDescriptorHeap(Graphics& graphics, ID3D12DescriptorHeap* descriptorHeap);
 
 	void SetRenderTarget(Graphics& graphics, RenderTarget* renderTarget, DepthStencilViewBase* depthStencilView = nullptr);
 
