@@ -14,6 +14,7 @@ vcpkg_from_github(
     fix-misaligned-load.patch # Teleios: aligned load on unaligned data, crashes reflections above ambisonics order 0
     fixed-random-seed.patch # Teleios: seeded with the time, so offline reflections were not repeatable
     fix-panning-ramp.patch # Teleios: the ramp between directions used the channel index, so speakers were panned in steps
+    fix-symmetric-hrtf.patch # Teleios: default CIPIC 124 HRTF is lopsided (~2.1 dB louder on the right straight ahead), mirror left ear onto right ear for symmetry
 )
 
 if(VCPKG_TARGET_IS_OSX OR VCPKG_TARGET_IS_IOS)

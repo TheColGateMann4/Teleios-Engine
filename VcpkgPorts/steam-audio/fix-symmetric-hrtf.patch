@@ -1,0 +1,52 @@
+--- a/core/src/core/hrtf_map.cpp
++++ b/core/src/core/hrtf_map.cpp
+@@ -74,6 +74,49 @@
+     readPointer += bytesToSkipAfter;
+ 
+     loadAmbisonicsHRIRs(readPointer, samplingRate);
++
++    if (!hrtfData)
++    {
++        // Default CIPIC 124 HRTF is asymmetric; mirror left ear onto right ear.
++        for (auto phiIndex = 0; phiIndex < mNumAzimuths; ++phiIndex)
++        {
++            auto mirrorPhiIndex = mNumAzimuths - 1 - phiIndex;
++            if (fabsf(mAzimuths[phiIndex] + mAzimuths[mirrorPhiIndex]) > 0.01f)
++                continue;
++
++            for (auto thetaIndex = 0; thetaIndex < mNumElevations; ++thetaIndex)
++            {
++                if (fabsf(mElevationsForAzimuth[phiIndex][thetaIndex] - mElevationsForAzimuth[mirrorPhiIndex][thetaIndex]) > 0.01f)
++                    continue;
++
++                auto dstIndex = phiIndex * mNumElevations + thetaIndex;
++                auto srcIndex = mirrorPhiIndex * mNumElevations + thetaIndex;
++                memcpy(mHRIR[1][dstIndex], mHRIR[0][srcIndex], mNumSamples * sizeof(float));
++            }
++        }
++
++        if (mAmbisonicsHRIR.totalSize() > 0)
++        {
++            // Google SH maps Steam Audio +x (right) to -y, so m < 0 harmonics are odd under L/R reflection.
++            for (auto l = 0, index = 0; l <= kMaxAmbisonicsOrder; ++l)
++            {
++                for (auto m = -l; m <= l; ++m, ++index)
++                {
++                    if (m < 0)
++                    {
++                        for (auto sample = 0; sample < mNumSamples; ++sample)
++                        {
++                            mAmbisonicsHRIR[1][index][sample] = -mAmbisonicsHRIR[0][index][sample];
++                        }
++                    }
++                    else
++                    {
++                        memcpy(mAmbisonicsHRIR[1][index], mAmbisonicsHRIR[0][index], mNumSamples * sizeof(float));
++                    }
++                }
++            }
++        }
++    }
+ }
+ 
+ int HRTFMap::nearestHRIR(const Vector3f& direction) const
