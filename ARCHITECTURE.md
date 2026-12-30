@@ -25,7 +25,8 @@ Described at commit `7e2b4b1` ("Added skybox (#12)"). If the code and this file 
 | Order of the scene update, runtime creation and destruction | `Src/Scene/Scene.cpp` |
 | Model loading and material properties | `Src/Scene/ModelImporter.cpp`, `Src/Scene/ModelMesh.cpp`, `Src/Scene/Material.cpp` |
 | Texture indices passed to shaders | `Src/Graphics/Bindables/MaterialBindings.cpp` |
-| Texture loading, mips, compression, DDS cache | `Src/Graphics/Bindables/Texture.cpp` |
+| Texture loading, mips, compression | `Src/Graphics/Bindables/Texture.cpp` |
+| DDS cache: file names, atomic writes, cleanup | `Src/Graphics/Bindables/TextureCache.cpp` |
 | Shader compilation | `Src/Graphics/Bindables/Shader.cpp` |
 | GPU memory, descriptors, frame sync | `Src/Graphics/Core/`, `Src/Graphics/Resources/` |
 | Lighting math | `Src/Shaders/PS_Lightning.hlsl` |
@@ -44,7 +45,7 @@ An application derives from `Application` and overrides:
 - `OnUpdate(float deltaTime)`: per-frame logic. Called after physics and the `Normal` systems.
 - `OnLateUpdate(float deltaTime)`: called after the `Late` systems, right before `Scene::Update`. For work that follows other objects.
 
-Sandbox starts `PhysicsSampleApplication` by default. `Sandbox.exe -models` starts `SandboxApplication`, the model scene. `Sandbox.exe -ecs` starts `EcsSampleApplication`, which shows the entity component system. `Sandbox.exe -audio` starts `AudioSampleApplication`, for listening to positional audio.
+Sandbox starts `PhysicsSampleApplication` by default. `Sandbox.exe -models` starts `SandboxApplication`, the model scene. `Sandbox.exe -ecs` starts `EcsSampleApplication`, which shows the entity component system. `Sandbox.exe -audio` starts `AudioSampleApplication`, for listening to positional audio. `Sandbox.exe -networking` starts the networking playground in `Sandbox/Src/Networking/`: a window for server, client or peer, or no window with `-dedicated`, `-introducer` and `-selftest`. All arguments are in [BUILDING.md](BUILDING.md).
 
 `Application` in the tree below means that derived object.
 
@@ -215,7 +216,7 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 - **Descriptors.** Call `RequestMoreSpace()` in the constructor and `GetNextHandle()` at initialization, and create views through `DescriptorHeap::CreateShaderResourceView` / `CreateUnorderedAccessView` so both the CPU master heap and shader-visible heap stay in sync. Slot accounting, free-list reuse, and live-range coalescing live in `DescriptorAllocator`. The heap starts at 4096 entries and grows geometrically in `DescriptorHeap::Update` (retiring old master and visible heaps via `FrameResourceDeleter`). `ImguiManager` owns a separate 64-slot shader-visible SRV heap, bound only during `ImguiLayer::Draw`.
 - **Shadow bias.** `PS_Lightning.hlsl` samples the shadow cube at mip 0 with `SampleLevel`, queries its dimensions dynamically, applies a texel-scaled world-space normal offset, skips `NdotL <= 0`, and compares linearized depth in metres with a distance-aware bias. `RasterizerState` uses moderate shadow rasterizer bias (`DepthBias = 20`, `SlopeScaledDepthBias = 1.5`, `DepthBiasClamp = 0.002`).
 - **Window resize.** `Window` uses `WS_OVERLAPPEDWINDOW` and reports client resizes via `ConsumeResize` / `IsMinimized`. `Graphics::Resize` waits for all frames, clears deferred deletions, calls `IDXGISwapChain::ResizeBuffers`, recreates swapchain, back buffer, depth stencil, and G-buffer targets, refreshes `ShaderResourceViewMultiResource` descriptors in place, and notifies passes via `RenderPass::OnResize`. Window-matching `ViewPort`s (`dimensions == {0, 0}`) update dynamically when bound; the shadow cube map keeps its startup resolution.
-- **Textures.** Processed textures are cached as `.dds` under `Textures/` in the working directory (`Build/Debug/Textures`). The cache key is the path only, not flags or type. After changing mip, compression or format logic, the matching cached file must be regenerated.
+- **Textures.** Processed textures are cached under `Textures/` in the working directory (`Build/Debug/Textures`) as `<source file>.<identity hash>.<source hash>.dds`. The identity is path and settings (sRGB, mips, compression), the source hash is size, write time and `processingVersion` in `TextureCache.cpp`: **raise that version after changing mip, compression or format logic**. A valid entry is only read. A new one is written to a temporary file and renamed, so several programs can start in one folder. Outdated entries go when their replacement is saved, others after 30 days without use. A hand-made `.dds` beside the source is used instead and never cached.
 
 ## Entities (`Src/Ecs/`, `Src/Scene/`)
 
@@ -332,7 +333,9 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | `.fbx` files | Accepted and silently ignored. Only `.obj` and `.gltf` load; matching is case-sensitive. | `ModelImporter.cpp` |
 | Vertex count | `DynamicVertex` counts from -1, so `GetNumVertices()` is one less than was added. `ModelMesh` hides this by reading `mNumVertices + 1` vertices, past the end of the assimp array. Fix both together. `PrimitiveMesh` passes the real count. | `DynamicVertex`, `ModelMesh.cpp` |
 | Pipeline state cache key | Contains only the path of each shader, not its macros, and only the first render target format. Two states that differ only in those are treated as the same. | `GraphicsPipelineStateParams::CreateIdentifier` |
-| Two instances at once | Every start writes all textures to the DDS cache again, even those just read from it. Two programs starting in the same folder can fail with "file is being used by another process". | `Texture::ReadAndUploadData` |
+| Hand-made `.dds` files | An uncompressed one which already has mips leaves an empty image when mip generation is on. | `Texture::ReadAndUploadData` |
+| Child processes and sockets | Sockets are inheritable handles. A child started with handle inheritance keeps the port of its parent taken: pass only the wanted handles with `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, as `NetworkSampleProcesses` does. | `Src/Networking/Socket/Socket.cpp` |
+| Free camera while typing | It moves while text is typed in an ImGui field. | `CameraSystem::UpdateInput` |
 | Audio in Debug | 16 reflecting sources take about 6 times real time to mix, so the sound drops out. Release needs a quarter of real time. | |
 | Network security | Nothing is encrypted and nobody is authenticated. Tokens only keep out those who can't read the traffic. Don't send passwords. | `Src/Networking/` |
 | UDP server with several addresses | Windows picks the address of a reply. If it is not the one the client connected to, the client ignores it. | `UdpSocket` |
@@ -414,7 +417,7 @@ Implement `GetBindableType`, a static `GetResource` that goes through `ResourceL
 - Full command, checks and common problems: [BUILDING.md](BUILDING.md). MSBuild is not on `PATH`. Build the **solution**, not a single `.vcxproj`: include paths depend on `$(SolutionDir)`.
 - Output in `Build/<Configuration>/`: `TeleiosEngine.lib` and `Sandbox.exe`. System libraries are linked by the application (`Sandbox.vcxproj`), not by the engine.
 - The Agility SDK works only if the final executable exports `D3D12SDKVersion` and `D3D12SDKPath`, defined in `Graphics.cpp`.
-- `Tests.exe` covers audio, ECS, physics, networking, entity sync and headless mode, not rendering. Verify rendering by building and running with the D3D12 debug layer (on in Debug); validation messages become exceptions through `THROW_ERROR` / `THROW_INFO_ERROR`.
+- `Tests.exe` covers audio, ECS, physics, networking, entity sync, headless mode and the texture cache, not rendering. Verify rendering by building and running with the D3D12 debug layer (on in Debug); validation messages become exceptions through `THROW_ERROR` / `THROW_INFO_ERROR`.
 - New engine files must be added to both `Teleios Engine.vcxproj` and `Teleios Engine.vcxproj.filters`; application files to `Sandbox/Sandbox.vcxproj` and its `.filters`. Shaders are `CopyFileToFolders` items: copy an existing entry.
 - Shaders compile **at runtime** with DXC, so a successful build does not prove HLSL is valid. In Debug, shader warnings are errors.
 - Debug reads assets and shaders from the source tree (`../../`), Release from beside the executable. The working directory must be `Build/<Configuration>/`.

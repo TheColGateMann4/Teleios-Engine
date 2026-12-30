@@ -65,7 +65,34 @@ Sandbox.exe
 
 This starts the physics sample: **F** shoots a ball, **G** pushes the object in the centre of the view, **R** resets the scene. Its panel shows PASS or FAIL for each physics check a few seconds after start or reset. Shooting at objects before then can make a check fail.
 
-`Sandbox.exe -models` starts the model scene instead, `Sandbox.exe -ecs` the entity component system sample, and `Sandbox.exe -audio` the audio sample, best heard with headphones. Their panels list the keys. In Visual Studio, set the argument under Sandbox > Properties > Debugging > Command Arguments.
+`Sandbox.exe -models` starts the model scene instead, `Sandbox.exe -ecs` the entity component system sample, and `Sandbox.exe -audio` the audio sample, best heard with headphones. Their panels list the keys. `Sandbox.exe -networking` is described below. In Visual Studio, set the argument under Sandbox > Properties > Debugging > Command Arguments.
+
+## Networking playground
+
+`Sandbox.exe -networking` opens a menu for server, client, peer to peer or an offline playground. Its Instances tab starts more windows, bots and servers, which close together with the window that started them. At most one mode can be given directly:
+
+| Argument | Meaning |
+| --- | --- |
+| `-server`, `-client` | window, server with a player or client |
+| `-host`, `-join` | window, peer to peer |
+| `-dedicated`, `-introducer` | no window: server, or a host which only brings peers together. Ctrl+C ends it |
+| `-selftest` | no window: all scripted checks, exit code 0 if they passed. `-filter <text>` runs some of them |
+| `-address <host>`, `-port <n>` | 127.0.0.1 and 27015 by default |
+| `-tcp` | TCP for client and server |
+| `-name <text>`, `-bot` | player name, player which moves by itself |
+| `-loss <0..1>`, `-duplication <0..1>`, `-latency <ms>`, `-jitter <ms>` | bad network, outgoing UDP |
+| `-duration <s>`, `-tile <0..3>` | ends by itself and prints a log, quarter of the screen |
+
+For example, a server and a client side by side:
+
+```bat
+start Sandbox.exe -networking -server -tile 0
+start Sandbox.exe -networking -client -bot -tile 1
+```
+
+## If vcpkg reports "no version database entry"
+
+The vcpkg copy on the machine is older than `vcpkg.json` needs. Update it with `git pull` in its folder. Until then `/p:VcpkgManifestInstall=false` builds with the packages which are installed already, but these may be outdated: without our newest `steam-audio` patches the test "Default HRTF is symmetric" fails.
 
 ## Run the automated tests
 
@@ -78,7 +105,7 @@ Tests.exe
 
 Use `/t:Rebuild` for a Release build whose results matter: one incremental Release build produced a broken `Tests.exe`, and a clean one fixed it.
 
-It prints a summary and returns 0 when everything passed. `Tests.exe -ts=Audio` runs one suite (`Audio`, `AudioBalance`, `AudioScene`, `Ecs`, `Headless`, `Network`, `Physics`, `Replication`), and `Tests.exe -ltc` lists all tests.
+It prints a summary and returns 0 when everything passed. `Tests.exe -ts=Audio` runs one suite (`Audio`, `AudioBalance`, `AudioScene`, `Ecs`, `Headless`, `Network`, `Physics`, `Replication`, `TextureCache`), and `Tests.exe -ltc` lists all tests.
 
 ## Use the engine in your own application
 
