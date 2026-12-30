@@ -3,6 +3,7 @@
 #include "PhysicsSampleApplication.h"
 #include "EcsSampleApplication.h"
 #include "AudioSampleApplication.h"
+#include "Networking/NetworkSampleHeadless.h"
 #include "Error/ErrorHandler.h"
 
 int WINAPI WinMain
@@ -13,6 +14,10 @@ int WINAPI WinMain
 	_In_ int
 )
 {
+	// "-networking" has its own arguments and console, so it is taken before all other samples
+	if (IsNetworkSampleCommandLine(commandLine))
+		return RunNetworkSample(commandLine);
+
 	CONSOLE_HANDLE;
 	INITIALIZE_CONSOLE;
 

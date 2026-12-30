@@ -97,12 +97,37 @@
     <ClCompile Include="Src\PhysicsSampleApplication.cpp" />
     <ClCompile Include="Src\EcsSampleApplication.cpp" />
     <ClCompile Include="Src\AudioSampleApplication.cpp" />
+    <ClCompile Include="Src\Networking\NetworkSampleOptions.cpp" />
+    <ClCompile Include="Src\Networking\NetworkSampleSession.cpp" />
+    <ClCompile Include="Src\Networking\NetworkSampleSessionEntities.cpp" />
+    <ClCompile Include="Src\Networking\NetworkSampleSessionMessages.cpp" />
+    <ClCompile Include="Src\Networking\NetworkSampleHeadless.cpp" />
+    <ClCompile Include="Src\Networking\NetworkSampleCheckTools.cpp" />
+    <ClCompile Include="Src\Networking\NetworkSampleChecks.cpp" />
+    <ClCompile Include="Src\Networking\NetworkSampleChecksConnection.cpp" />
+    <ClCompile Include="Src\Networking\NetworkSampleChecksScene.cpp" />
+    <ClCompile Include="Src\Networking\NetworkSampleChecksPeers.cpp" />
+    <ClCompile Include="Src\Networking\NetworkSampleApplication.cpp" />
+    <ClCompile Include="Src\Networking\NetworkSampleApplicationVisuals.cpp" />
+    <ClCompile Include="Src\Networking\NetworkSampleInterface.cpp" />
+    <ClCompile Include="Src\Networking\NetworkSampleProcesses.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\SandboxApplication.h" />
     <ClInclude Include="Src\PhysicsSampleApplication.h" />
     <ClInclude Include="Src\EcsSampleApplication.h" />
     <ClInclude Include="Src\AudioSampleApplication.h" />
+    <ClInclude Include="Src\Networking\NetworkSampleOptions.h" />
+    <ClInclude Include="Src\Networking\NetworkSampleProtocol.h" />
+    <ClInclude Include="Src\Networking\NetworkSampleVisuals.h" />
+    <ClInclude Include="Src\Networking\NetworkSampleSession.h" />
+    <ClInclude Include="Src\Networking\NetworkSampleHeadless.h" />
+    <ClInclude Include="Src\Networking\NetworkSampleCheckTools.h" />
+    <ClInclude Include="Src\Networking\NetworkSampleChecks.h" />
+    <ClInclude Include="Src\Networking\NetworkSampleApplication.h" />
+    <ClInclude Include="Src\Networking\NetworkSampleApplicationVisuals.h" />
+    <ClInclude Include="Src\Networking\NetworkSampleInterface.h" />
+    <ClInclude Include="Src\Networking\NetworkSampleProcesses.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Teleios Engine.vcxproj">
