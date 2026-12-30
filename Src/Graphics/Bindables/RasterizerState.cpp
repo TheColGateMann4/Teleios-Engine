@@ -72,9 +72,9 @@ RasterizerState::RasterizerState(Graphics& graphics, RenderPassRasterizerStateOp
 	m_desc.FillMode = D3D12_FILL_MODE_SOLID;
 	m_desc.CullMode = objectOptions.GetCullMode();
 	m_desc.FrontCounterClockwise = false;
-	m_desc.DepthBias = isShadowRasterizer ? 40 : 0;
-	m_desc.DepthBiasClamp = isShadowRasterizer ? 0.00365f : 0.0f;
-	m_desc.SlopeScaledDepthBias = isShadowRasterizer ? 3.464f : 0.0f;
+	m_desc.DepthBias = isShadowRasterizer ? 20 : 0;
+	m_desc.DepthBiasClamp = isShadowRasterizer ? 0.002f : 0.0f;
+	m_desc.SlopeScaledDepthBias = isShadowRasterizer ? 1.5f : 0.0f;
 	m_desc.DepthClipEnable = true;
 	m_desc.MultisampleEnable = false;
 	m_desc.AntialiasedLineEnable = renderPassOptions.GetAliasedLine();

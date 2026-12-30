@@ -87,31 +87,43 @@ float3 GetWorldPosition(float3 viewPosition)
     return worldPos.xyz;
 }
 
-float CalculateLightDepth(PointLightData pointlight, float3 positionInLightSpace)
+float LinearizeLightDepth(float depth, float nearZ, float farZ)
 {
-    const float3 absSampleVec = abs(positionInLightSpace);
-    const float viewZ = max(absSampleVec.x, max(absSampleVec.y, absSampleVec.z)); // selecting dominant axis
-    const float farZ = pointlight.farZ;
-    const float nearZ = pointlight.nearZ;
-    
-    return (farZ / (farZ - nearZ)) - (farZ * nearZ) / (viewZ * (farZ - nearZ));
+    return (farZ * nearZ) / max(farZ - depth * (farZ - nearZ), 0.00001f);
 }
-
-#define FLT_EPSILON 0.00001f
 
 float SampleShadowMap(float3 sampleDir)
 {
-    return t_shadowMap.Sample(s_sampler, normalize(sampleDir)).r;
+    return t_shadowMap.SampleLevel(s_sampler, sampleDir, 0).r;
 }
 
-bool GetOcclusion(PointLightData pointlightData, float3 worldPos)
+bool GetOcclusion(PointLightData pointlightData, float3 viewPosition, float3 worldPos, float3 worldNormal, float NdotL)
 {
     const float3 positionInLightSpace = worldPos - GetWorldPosition(pointlightData.lightPositionInCameraSpace);
-    
-    const float sampledDepth = SampleShadowMap(positionInLightSpace);
-    const float calculatedDepth = CalculateLightDepth(pointlightData, positionInLightSpace);
+    const float3 rawAbsVec = abs(positionInLightSpace);
+    const float rawViewZ = max(rawAbsVec.x, max(rawAbsVec.y, rawAbsVec.z));
 
-    return sampledDepth < (calculatedDepth - FLT_EPSILON);
+    float shadowWidth = 0.0f;
+    float shadowHeight = 0.0f;
+    t_shadowMap.GetDimensions(shadowWidth, shadowHeight);
+
+    const float texelSize = (2.0f * rawViewZ) / max(shadowWidth, 1.0f);
+    const float normalOffset = max(0.004f, texelSize * (1.5f * (1.0f - NdotL) + 0.5f));
+    const float3 biasedPosInLightSpace = positionInLightSpace + worldNormal * normalOffset;
+    const float3 absSampleVec = abs(biasedPosInLightSpace);
+    const float biasedViewZ = max(absSampleVec.x, max(absSampleVec.y, absSampleVec.z));
+    if (biasedViewZ <= pointlightData.nearZ)
+        return false;
+
+    const float sampledDepth = SampleShadowMap(biasedPosInLightSpace);
+    if (sampledDepth >= 1.0f)
+        return false;
+
+    const float sampledLinearZ = LinearizeLightDepth(sampledDepth, pointlightData.nearZ, pointlightData.farZ);
+    const float cameraDistSq = dot(viewPosition, viewPosition);
+    const float linearBias = 0.003f + 0.0015f * biasedViewZ + 0.000004f * (cameraDistSq + biasedViewZ * biasedViewZ);
+
+    return (sampledLinearZ + linearBias) < biasedViewZ;
 }
 
 static const float _pi = 3.14159265358979f;
@@ -167,6 +179,9 @@ float4 PSMain(float2 textureCoords : TEXCOORDS) : SV_TARGET
     
     const float3 lambert = diffuse / _pi;
     
+    const float3 worldPos = GetWorldPosition(viewPosition);
+    const float3 worldNormal = normalize(mul((float3x3)b_inverseView, N));
+    
     float3 accumulatedLight = float3(0.0f, 0.0f, 0.0f);
     
     [unroll]
@@ -176,13 +191,16 @@ float4 PSMain(float2 textureCoords : TEXCOORDS) : SV_TARGET
 
         const float3 L = normalize(pointlightData.lightPositionInCameraSpace - viewPosition); // light
         
-        const bool occluded = GetOcclusion(pointlightData, GetWorldPosition(viewPosition));
+        const float NdotL = dot(N, L);
+        if (NdotL <= 0.0f)
+            continue;
+        
+        const bool occluded = GetOcclusion(pointlightData, viewPosition, worldPos, worldNormal, NdotL);
         if (occluded)
             continue;
         
         const float3 H = normalize(V + L); // halfway vector
         
-        const float NdotL = max(dot(N, L), 0.0f);
         const float NdotH = max(dot(N, H), 0.0f);
         const float VdotH = max(dot(V, H), 0.0f);
         

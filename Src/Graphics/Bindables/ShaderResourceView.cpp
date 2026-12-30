@@ -55,13 +55,10 @@ void ShaderResourceViewBase::InitializeTextureSRV(Graphics& graphics, unsigned i
 	if (dimensions.arraySize % 6 == 0)
 	{
 		srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
-		srvDesc.Texture2DArray = {};
-		srvDesc.Texture2DArray.MostDetailedMip = 0;
-		srvDesc.Texture2DArray.MipLevels = targetMip + 1;
-		srvDesc.Texture2DArray.FirstArraySlice = 0;
-		srvDesc.Texture2DArray.ArraySize = dimensions.arraySize;
-		srvDesc.Texture2DArray.PlaneSlice = 0;
-		srvDesc.Texture2DArray.ResourceMinLODClamp = targetMip;
+		srvDesc.TextureCube = {};
+		srvDesc.TextureCube.MostDetailedMip = 0;
+		srvDesc.TextureCube.MipLevels = targetMip + 1;
+		srvDesc.TextureCube.ResourceMinLODClamp = static_cast<FLOAT>(targetMip);
 	}
 	else
 	{
