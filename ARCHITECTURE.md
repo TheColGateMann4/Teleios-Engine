@@ -13,6 +13,7 @@ Described at commit `7e2b4b1` ("Added skybox (#12)"). If the code and this file 
 | Physics | `Src/Physics/` (interface), `Src/Physics/PhysX/` (implementation), `Src/Scene/Systems/PhysicsSystem.cpp` (link to entities) |
 | Audio | `Src/Audio/` (interface), `Src/Audio/SteamAudio/` (implementation), `Src/Scene/Systems/AudioSceneSystem.cpp` (link to entities) |
 | Networking | `Src/Networking/` (interface), `Src/Networking/Socket/` (implementation), `Src/Scene/Replication/` (entity sync) |
+| Animation | `Src/Animation/` (data, sampling, import), `Src/Scene/Systems/AnimationSystem.cpp` (playback on entities), `Src/Scene/SkinMatrixStorage.cpp` and `Src/Graphics/Bindables/SkinBuffers.cpp` (matrices for the GPU) |
 | Running without a window or GPU | `Src/HeadlessApplication.cpp` |
 | Automated tests | `Tests/Src/`, one file per topic |
 | Entities, components, update stages | `Src/Ecs/`, `Src/Scene/Components/`, `Src/Scene/Systems/` |
@@ -45,7 +46,7 @@ An application derives from `Application` and overrides:
 - `OnUpdate(float deltaTime)`: per-frame logic. Called after physics and the `Normal` systems.
 - `OnLateUpdate(float deltaTime)`: called after the `Late` systems, right before `Scene::Update`. For work that follows other objects.
 
-Sandbox starts `PhysicsSampleApplication` by default. `Sandbox.exe -models` starts `SandboxApplication`, the model scene. `Sandbox.exe -ecs` starts `EcsSampleApplication`, which shows the entity component system. `Sandbox.exe -audio` starts `AudioSampleApplication`, for listening to positional audio. `Sandbox.exe -networking` starts the networking playground in `Sandbox/Src/Networking/`: a window for server, client or peer, or no window with `-dedicated`, `-introducer` and `-selftest`. All arguments are in [BUILDING.md](BUILDING.md).
+Sandbox starts `PhysicsSampleApplication` by default. `Sandbox.exe -models` starts `SandboxApplication`, the model scene. `Sandbox.exe -ecs` starts `EcsSampleApplication`, which shows the entity component system. `Sandbox.exe -audio` starts `AudioSampleApplication`, for listening to positional audio. `Sandbox.exe -networking` starts the networking playground in `Sandbox/Src/Networking/`: a window for server, client or peer, or no window with `-dedicated`, `-introducer` and `-selftest`. All arguments are in [BUILDING.md](BUILDING.md). `Sandbox.exe -animation` starts `AnimationSampleApplication`, with skinned characters and a crowd.
 
 `Application` in the tree below means that derived object.
 
@@ -119,7 +120,7 @@ Root signatures are **built from the bindables**, never written by hand. A C++ s
 
 1. If the window is minimized, skip the frame (`Application::Run` also sleeps 16 ms and re-marks `Time` so `deltaTime` does not spike on restore). If `Window::ConsumeResize` reports a new client size, run `Graphics::Resize` (flush all frames, clear deferred deletions, release swapchain buffers, `ResizeBuffers`, recreate swapchain/back/depth targets, `Renderer::OnResize` for G-buffer targets/SRVs/passes) and `Scene::OnResize` (updates `CameraComponent` aspect ratio where `matchViewportAspect` is `true`).
 2. `Graphics::BeginFrame`: starts the ImGui frame, **opens the command list**, updates buffer allocators.
-3. UI drawing and hotkeys, free camera input, then `PhysicsWorld::Update` (before each step: `Scene::StorePhysicsPoses`, `Fixed` systems, `Scene::UpdateFixedCoroutines`, `OnFixedUpdate`), `Scene::ApplyPhysicsPoses`, `Normal` systems, `Scene::UpdateTimersAndCoroutines`, `OnUpdate`, `Late` systems, `OnLateUpdate`, `Scene::UpdateEndOfFrameCoroutines`.
+3. UI drawing and hotkeys, free camera input, then `PhysicsWorld::Update` (before each step: `Scene::StorePhysicsPoses`, `Fixed` systems, `Scene::UpdateFixedCoroutines`, `OnFixedUpdate`), `Scene::ApplyPhysicsPoses`, `Normal` systems, `Scene::UpdateTimersAndCoroutines`, `OnUpdate`, `Scene::UpdateAnimations`, `Late` systems, `OnLateUpdate`, `Scene::UpdateEndOfFrameCoroutines`.
 4. `Scene::Update`: remove destroyed entities, transforms, cameras, lights, materials, buffer and descriptor growth, light and camera uploads, `UpdatePasses`, initialization of new meshes, transform upload, frustum visibility.
 5. `Scene::UpdateAudio`: listener to the active camera, sources and geometry to their entities, then `AudioSystem::Update`.
 6. `Graphics::Render`: queued copies, bind the descriptor heap, execute passes in order, transition to present, execute.
@@ -188,6 +189,8 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 | VS | `b2` | current camera index | `GeometryPass` |
 | VS | `t1` | scene indices of visible instances | `InstanceBuffer`, `"instanceBuffer"` |
 | VS | `b3` | first instance of the draw in `t1` | `GeometryPass` |
+| VS | `t2` | skinning matrices, only with `INPUT_SKINNING` | `SkinMatrixBuffer`, `"skinMatrixBuffer"` |
+| VS | `t3` | first skinning matrix for each scene index | `SkinOffsetBuffer`, `"skinOffsetBuffer"` |
 | PS | `b0` | point lights | `"lightBuffer"` |
 | PS | `b1` | material constants (light index for light spheres, color for debug lines) | `Material` or the mesh builder |
 | PS | `b2` | texture indices | `MaterialBindings` |
@@ -236,6 +239,20 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 - The scene always has an active camera: when it is destroyed, the oldest other one takes over, or a new one is created.
 - **Timers and coroutines** (`Src/Scene/TimerScheduler.{h,cpp}`, `Src/Scene/Coroutine.h`, `Src/Scene/CoroutineScheduler.{h,cpp}`): exposed on `Scene` (`SetTimeout`, `SetInterval`, `DestroyAfter`, `StartCoroutine`, `StopCoroutine`, `SetTimeScale`, etc.) and ticked identically in both `Application::Update` and `HeadlessApplication::Step`. Scaled timers and `WaitForSeconds` use `deltaTime * timeScale`; realtime timers and `WaitForSecondsRealtime` use unscaled `deltaTime`. Coroutines use C++23 `<coroutine>`, support `WaitForNextFrame`, `WaitForSeconds`, `WaitForSecondsRealtime`, `WaitForFixedUpdate`, `WaitForEndOfFrame`, `WaitUntil`, `WaitWhile`, nested `co_await Child()`, exception propagation, and safe self-cancellation. Timers and coroutines attached to an `Entity` cancel automatically in `Scene::DestroyEntity` (cascading to children).
 - Capacities are in `SceneLimits.h` and must match the shaders: 10 point lights, 128 camera slots (a camera takes 1, a light 6). Exceeding them throws in `Scene::Update`.
+
+## Animation (`Src/Animation/`, `Src/Scene/Systems/AnimationSystem.cpp`)
+
+- `AddModelFromFile` handles animated `.gltf` files by itself: it returns a root entity with an `AnimatorComponent`. Control it with `Play(clip name or index, fade time, loop, speed)`, `SetBlend`, `SetTime`, `SetPaused` and `SetSpeed`. For a crowd use `Scene::AddModelsFromFile`, which reads the file once.
+- `AnimationSet` (skeleton and clips) is constant and shared by all copies of a file with the same scale. Every node of the file is a joint. Nothing in `Src/Animation/` needs a GPU, so it also works in headless mode.
+- `AnimationSystem` runs between `OnUpdate` and the `Late` systems. An `AnimatorComponent` whose pose didn't change costs nothing.
+- `JointAttachmentComponent` makes an entity follow a joint, such as a weapon in a hand. Prefer direct children of the animator entity: others follow a later movement of it one frame late.
+- **Skinning is in `VS.hlsl`**, with the macro `INPUT_SKINNING`, the same code in depth, shadow and G-buffer passes. Copies share draws, whatever they play. Skinned meshes use a material variant `<name>#skinned`, since the vertex shader belongs to the material, and a depth vertex buffer with bone data.
+- Vertices have up to 4 bones, as indices into the palette of the `SkinComponent`, which all primitives of a node share. Matrices are row vectors: `inverseBind * joint`.
+- The culling box is the union of boxes around the vertices of each joint, moved with the joint. It is never too small.
+- **A playing animation redraws the shadow map every frame.**
+- Read model files with `AnimationImporter::ReadScene`, not `Importer::ReadFile`: assimp loses bone weights when it generates normals for indexed skinned meshes. It also reports STEP and CUBICSPLINE keys as linear, so `GltfInterpolation` reads those from the `.gltf` again.
+- 1000 animated foxes take 1.4 ms on the CPU in Release, on one thread. Debug takes about 35 times as long.
+- Not there yet: FBX, layers, bone masks, changes to bones from code, morph targets. See [ROADMAP.md](ROADMAP.md).
 
 ## Physics (`Src/Physics/`)
 
@@ -333,6 +350,9 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | `.fbx` files | Accepted and silently ignored. Only `.obj` and `.gltf` load; matching is case-sensitive. | `ModelImporter.cpp` |
 | Vertex count | `DynamicVertex` counts from -1, so `GetNumVertices()` is one less than was added. `ModelMesh` hides this by reading `mNumVertices + 1` vertices, past the end of the assimp array. Fix both together. `PrimitiveMesh` passes the real count. | `DynamicVertex`, `ModelMesh.cpp` |
 | Pipeline state cache key | Contains only the path of each shader, not its macros, and only the first render target format. Two states that differ only in those are treated as the same. | `GraphicsPipelineStateParams::CreateIdentifier` |
+| Skins which share a mesh | assimp gives the mesh only the bones of the last skin, so all copies take that pose (RecursiveSkeletons). | `AnimationImporter` |
+| Material colors of models | Never read, so untextured static models are black. Skinned materials read them. | `ModelImporter::ProcessMaterialProperties` |
+| Transparent unskinned meshes in depth and shadow | The position-only buffer is bound with the full input layout, so the alpha test reads wrong texture coordinates. Found by reading the code. | `Mesh::CreateDepthTechnique` |
 | Hand-made `.dds` files | An uncompressed one which already has mips leaves an empty image when mip generation is on. | `Texture::ReadAndUploadData` |
 | Child processes and sockets | Sockets are inheritable handles. A child started with handle inheritance keeps the port of its parent taken: pass only the wanted handles with `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, as `NetworkSampleProcesses` does. | `Src/Networking/Socket/Socket.cpp` |
 | Free camera while typing | It moves while text is typed in an ImGui field. | `CameraSystem::UpdateInput` |
@@ -417,7 +437,7 @@ Implement `GetBindableType`, a static `GetResource` that goes through `ResourceL
 - Full command, checks and common problems: [BUILDING.md](BUILDING.md). MSBuild is not on `PATH`. Build the **solution**, not a single `.vcxproj`: include paths depend on `$(SolutionDir)`.
 - Output in `Build/<Configuration>/`: `TeleiosEngine.lib` and `Sandbox.exe`. System libraries are linked by the application (`Sandbox.vcxproj`), not by the engine.
 - The Agility SDK works only if the final executable exports `D3D12SDKVersion` and `D3D12SDKPath`, defined in `Graphics.cpp`.
-- `Tests.exe` covers audio, ECS, physics, networking, entity sync, headless mode and the texture cache, not rendering. Verify rendering by building and running with the D3D12 debug layer (on in Debug); validation messages become exceptions through `THROW_ERROR` / `THROW_INFO_ERROR`.
+- `Tests.exe` covers audio, ECS, physics, networking, entity sync, headless mode, the texture cache and animation without drawing, not rendering. Verify rendering by building and running with the D3D12 debug layer (on in Debug); validation messages become exceptions through `THROW_ERROR` / `THROW_INFO_ERROR`.
 - New engine files must be added to both `Teleios Engine.vcxproj` and `Teleios Engine.vcxproj.filters`; application files to `Sandbox/Sandbox.vcxproj` and its `.filters`. Shaders are `CopyFileToFolders` items: copy an existing entry.
 - Shaders compile **at runtime** with DXC, so a successful build does not prove HLSL is valid. In Debug, shader warnings are errors.
 - Debug reads assets and shaders from the source tree (`../../`), Release from beside the executable. The working directory must be `Build/<Configuration>/`.
