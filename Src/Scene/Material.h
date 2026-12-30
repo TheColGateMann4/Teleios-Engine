@@ -46,6 +46,7 @@ namespace MaterialProperties
 		bool specularOneChannelOnly = false;
 		bool ignoreDiffseAlpha = false;
 		bool twoSided = false;
+		bool isTransparent = false;
 		bool roughnessMetalnessInOneTexture = false;
 
 		// specular/golsiness values
@@ -72,6 +73,9 @@ public:
 public:	
 	const MaterialProperties::MaterialProperties& GetProperties() const;
 	const MeshBindableContainer& GetBindableContainer() const;
+
+	// blended with what is behind it. Nothing draws it that way yet
+	bool IsTransparent() const;
 
 	void Bind(Graphics& graphics, CommandList* commandList);
 

@@ -223,6 +223,11 @@ const MeshBindableContainer& Material::GetBindableContainer() const
 	return m_bindableContainer;
 }
 
+bool Material::IsTransparent() const
+{
+	return m_properties.isTransparent;
+}
+
 void Material::Bind(Graphics& graphics, CommandList* commandList)
 {
 	for (auto& pCommandListBindable : m_bindableContainer.GetCommandListBindables())

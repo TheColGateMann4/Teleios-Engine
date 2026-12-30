@@ -22,6 +22,7 @@
 #include <assimp/Importer.hpp>      // C++ importer interface
 #include <assimp/scene.h>           // Output data structure
 #include <assimp/postprocess.h>     // Post processing flags
+#include <assimp/GltfMaterial.h>
 
 namespace
 {
@@ -44,6 +45,21 @@ namespace
 				return true;
 
 		return false;
+	}
+
+	// base color of PBR materials, diffuse color of the others
+	bool GetBaseColor(const aiMaterial& material, aiColor4D& color)
+	{
+		return material.Get(AI_MATKEY_BASE_COLOR, color) == aiReturn_SUCCESS || material.Get(AI_MATKEY_COLOR_DIFFUSE, color) == aiReturn_SUCCESS;
+	}
+
+	// glossiness of the Blinn-Phong exponent of OBJ materials
+	float GetGlossinessFromShininess(const aiMaterial& material)
+	{
+		float shininess = 0.0f;
+		(void)material.Get(AI_MATKEY_SHININESS, shininess); // stays 0 without one
+
+		return 1.0f - std::sqrt(2.0f / ((std::max)(shininess, 0.0f) + 2.0f));
 	}
 }
 
@@ -171,14 +187,7 @@ void ModelImporter::AddAnimatedModels(Graphics& graphics, Scene& scene, const ai
 
 				if (!scene.HasMaterial(materialName))
 				{
-					MaterialProperties::MaterialProperties properties = ProcessMaterialProperties(material);
-
-					// ProcessMaterialProperties can't read colors, which leaves untextured materials black.
-					// Read here only for skinned ones, static models keep their look
-					if (aiColor3D color; material->Get(AI_MATKEY_COLOR_DIFFUSE, color) == aiReturn_SUCCESS)
-						properties.albedo = { color.r, color.g, color.b };
-
-					scene.AddMaterial(materialName, std::make_shared<Material>(graphics, filePath, std::move(properties), true));
+					scene.AddMaterial(materialName, std::make_shared<Material>(graphics, filePath, ProcessMaterialProperties(material), true));
 				}
 			}
 
@@ -426,31 +435,54 @@ MaterialProperties::MaterialProperties ModelImporter::ProcessMaterialProperties(
 	}
 
 
-	(void)material->Get(AI_MATKEY_COLOR_AMBIENT, resultPropeties.ambient); // we can ignore if the function succeded since we have this member initialized
+	if (aiColor3D color; material->Get(AI_MATKEY_COLOR_AMBIENT, color) == aiReturn_SUCCESS)
+		resultPropeties.ambient = { color.r, color.g, color.b };
 
-	(void)material->Get(AI_MATKEY_COLOR_DIFFUSE, resultPropeties.albedo);
+	aiColor4D baseColor(0.0f, 0.0f, 0.0f, 1.0f);
 
-	(void)material->Get(AI_MATKEY_COLOR_SPECULAR, resultPropeties.specularColor);
+	if (GetBaseColor(*material, baseColor))
+		resultPropeties.albedo = { baseColor.r, baseColor.g, baseColor.b };
 
-	(void)material->Get(AI_MATKEY_COLOR_REFLECTIVE, resultPropeties.reflective);
 
+	if (resultPropeties.materialWorkflow == MaterialProperties::MaterialWorkflow::metalnessRoughness)
+	{
+		// factors of textured surfaces would have to be multiplied in the shader, so those keep the defaults
+		if (!resultPropeties.hasAlbedoMap && !resultPropeties.hasMetalnessMap && !resultPropeties.hasRoughnessMap)
+		{
+			resultPropeties.reflective = { 1.0f, 1.0f, 1.0f }; // F0 is multiplied by it
 
-	if (resultPropeties.materialWorkflow != MaterialProperties::MaterialWorkflow::metalnessRoughness)
+			(void)material->Get(AI_MATKEY_METALLIC_FACTOR, resultPropeties.metalness);
+
+			if (material->Get(AI_MATKEY_ROUGHNESS_FACTOR, resultPropeties.roughness) != aiReturn_SUCCESS)
+				resultPropeties.roughness = 1.0f - GetGlossinessFromShininess(*material);
+		}
+	}
+	else
 	{
 		if (material->Get(AI_MATKEY_SHININESS, resultPropeties.specular) != aiReturn_SUCCESS || resultPropeties.specular == 0.0f)
 		{
 			resultPropeties.specular = 1.0f;
 		}
 
-		if (material->Get(AI_MATKEY_SHININESS_STRENGTH, resultPropeties.glosiness) != aiReturn_SUCCESS || resultPropeties.glosiness == 0.0f)
-		{
-			resultPropeties.glosiness = 1.0f;
-		}
+		// used without a glossiness map
+		if (material->Get(AI_MATKEY_GLOSSINESS_FACTOR, resultPropeties.glosiness) != aiReturn_SUCCESS)
+			resultPropeties.glosiness = GetGlossinessFromShininess(*material);
 	}
 
 	(void)material->Get(AI_MATKEY_TWOSIDED, resultPropeties.twoSided);
 
 	(void)material->Get(AI_MATKEY_OPACITY, resultPropeties.opacity);
+
+	// glTF materials are transparent only if they are blended, whatever their alpha is
+	if (aiString alphaMode; material->Get(AI_MATKEY_GLTF_ALPHAMODE, alphaMode) == aiReturn_SUCCESS)
+	{
+		resultPropeties.isTransparent = strcmp(alphaMode.C_Str(), "BLEND") == 0;
+
+		if (resultPropeties.isTransparent)
+			resultPropeties.opacity = baseColor.a;
+	}
+	else
+		resultPropeties.isTransparent = resultPropeties.opacity < 1.0f;
 
 	return resultPropeties;
 }
