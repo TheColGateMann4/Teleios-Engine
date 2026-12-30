@@ -30,6 +30,11 @@ public: // bindable container functions
 
 	Entity GetEntity() const;
 
+	// scene index of the mesh, set before the step is submitted
+	void SetSceneIndex(unsigned int sceneIndex);
+
+	unsigned int GetSceneIndex() const;
+
 	void SetMaterial(std::shared_ptr<Material> material);
 
 	Material* GetMaterial() const;
@@ -52,4 +57,5 @@ private:
 
 	BoundingBox m_boundingBox = {};
 	Entity m_entity;
+	unsigned int m_sceneIndex = UINT_MAX;
 };

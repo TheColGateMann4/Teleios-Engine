@@ -2,39 +2,103 @@
 #include "GraphicsRenderJob.h"
 #include "Graphics/RenderGraph/RenderJob/GraphicsRenderData.h"
 #include "Graphics/Core/BindableContainer.h"
+#include "Graphics/Bindables/RasterizerState.h"
 
 class RenderGraphicsGeometryStep;
 class GeometryPass;
 class Material;
 
+// lives for one batch of job initialization of one pass, so pass state isn't part of the key
+// keys hold raw pointers, which are only valid while everything in the batch is alive
+struct GeometryJobCache
+{
+	using Key = std::vector<std::uint64_t>;
+
+	struct KeyHash
+	{
+		size_t operator()(const Key& key) const;
+	};
+
+	struct Entry
+	{
+		std::shared_ptr<RootSignature> rootSignature;
+		std::shared_ptr<GraphicsPipelineState> pipelineState;
+		std::shared_ptr<RasterizerState> rasterizerState;
+	};
+
+	std::unordered_map<Key, Entry, KeyHash> entries;
+	Key scratchKey; // reused, so a hit doesn't allocate
+};
+
+// one group of alike steps in one pass, drawn with a single instanced draw
 class RenderGraphicsGeometryJob : public GraphicsRenderJob
 {
 public:
-	RenderGraphicsGeometryJob(GraphicsRenderData renderData, GeometryPass* pass);
+	struct Instance
+	{
+		RenderGraphicsGeometryStep* step;
+		unsigned int sceneIndex;
+	};
+
+public:
+	// the step of renderData becomes the first instance
+	RenderGraphicsGeometryJob(GraphicsRenderData renderData, GeometryPass* pass, const GeometryJobCache::Key& groupKey);
+
+	// steps with equal keys are alike: they can share a job of a pass
+	static void BuildGroupKey(const RenderGraphicsGeometryStep& step, GeometryJobCache::Key& key);
+
+public: // instances
+	// the step has to have the group key of this job
+	void AddInstance(RenderGraphicsGeometryStep* step);
+
+	// removedIndices is indexed by scene index. Steps are not touched
+	void RemoveInstances(const std::vector<std::uint8_t>& removedIndices);
+
+	const std::vector<Instance>& GetInstances() const;
+
+	const GeometryJobCache::Key& GetGroupKey() const;
+
+	// otherwise the job has one instance, which can be disabled or change its geometry
+	bool IsInstancingAllowed() const;
 
 public:
 	virtual void Initialize(Graphics& graphics, Pipeline& pipeline) override;
+
+	// reuses root signature and pipeline state of earlier jobs of the batch
+	void Initialize(Graphics& graphics, Pipeline& pipeline, GeometryJobCache& cache);
+
+	bool IsInitialized() const;
 
 	virtual void Update(Graphics& graphics) override;
 
 	void InitializeGraphicResources(Graphics& graphics, Pipeline& pipeline);
 
-	virtual bool IsValid(RenderPass* pass, Scene& scene) const override;
+	virtual void Execute(Graphics& graphics, CommandList* commandList, unsigned int instanceCount = 1) const override;
 
-	virtual void Execute(Graphics& graphics, CommandList* commandList) const override;
-
+	// the representative step which state is taken from. All instances share every bindable by pointer,
+	// so when it is removed the next one takes over and the root signature layout stays valid
 	RenderGraphicsGeometryStep* GetStep() const;
 
 private:
-	RasterizerState* BuildAndGetRasterizerState(Graphics& graphics, Material* material);
+	static ObjectRasterizerStateOptions GetObjectRasterizerOptions(const RenderGraphicsGeometryStep& step, const Material* material);
+
+	// everything besides pass state that the root signature and pipeline state are made of
+	void BuildCacheKey(const Material* material, GeometryJobCache::Key& key) const;
+
+	RootSignatureParams BuildRootSignatureParams(Graphics& graphics, Material* material);
 
 	void BuildRootSignature(Graphics& graphics, Material* material);
 
 	void BuildPipelineState(Graphics& graphics, Material* material);
 
 protected:
-	RenderGraphicsGeometryStep* m_step;
+	std::vector<Instance> m_instances;
+	GeometryJobCache::Key m_groupKey;
+	bool m_instancingAllowed;
 	GeometryPass* m_pass;
+
+	// not added to the step, since depth steps are used by more than one pass
+	std::shared_ptr<RasterizerState> m_rasterizerState;
 
 	BindableContainerRevision m_stepLastRevision;
 	BindableContainerRevision m_materialLastRevision;

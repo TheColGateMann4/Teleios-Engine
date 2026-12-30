@@ -41,7 +41,7 @@ void RenderGraphicsFullscreenJob::InitializeGraphicResources(Graphics& graphics,
 	THROW_INTERNAL_ERROR_IF("Index buffer hasn't been bound", !indexBuffer);
 }
 
-void RenderGraphicsFullscreenJob::Execute(Graphics& graphics, CommandList* commandList) const
+void RenderGraphicsFullscreenJob::Execute(Graphics& graphics, CommandList* commandList, unsigned int instanceCount) const
 {
 	START_CPU_EVENT(PIX_COLOR(0, 127, 127), "DrawIndexed");
 
@@ -81,7 +81,7 @@ void RenderGraphicsFullscreenJob::Execute(Graphics& graphics, CommandList* comma
 	unsigned int baseVertexOffset = vertexBufferEntry->GetEntryInfo()->elementOffset;
 	unsigned int startIndexOffset = indexBufferEntry->GetEntryInfo()->elementOffset;
 
-	commandList->DrawIndexed(graphics, indices, baseVertexOffset, startIndexOffset);
+	commandList->DrawIndexed(graphics, indices, baseVertexOffset, startIndexOffset, instanceCount);
 
 	END_CPU_EVENT();
 }

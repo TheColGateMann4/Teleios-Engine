@@ -5,6 +5,7 @@
 #include "Graphics/Bindables/RasterizerState.h"
 
 class Bindable;
+class MaterialBindings;
 
 namespace MaterialProperties
 {
@@ -83,8 +84,12 @@ public:
 
 	ObjectRasterizerStateOptions GetRasterizerOptions() const;
 
+	// created on first use, so texture descriptors have to be initialized. Null without textures
+	std::shared_ptr<MaterialBindings> GetMaterialBindings();
+
 private:
 	MeshBindableContainer m_bindableContainer;
+	std::shared_ptr<MaterialBindings> m_materialBindings;
 	MaterialProperties::MaterialProperties m_properties = {};
 
 	ObjectRasterizerStateOptions m_rasterizerOptions = {};

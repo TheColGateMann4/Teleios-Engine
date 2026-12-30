@@ -148,12 +148,12 @@ void CommandList::Close(Graphics& graphics)
 	m_open = false;
 }
 
-void CommandList::DrawIndexed(Graphics& graphics, unsigned int indices, unsigned int baseVertexOffset, unsigned int startIndexOffset)
+void CommandList::DrawIndexed(Graphics& graphics, unsigned int indices, unsigned int baseVertexOffset, unsigned int startIndexOffset, unsigned int instanceCount)
 {
 	THROW_OBJECT_STATE_ERROR_IF("Command list is not initialized", !m_initialized);
 	THROW_OBJECT_STATE_ERROR_IF("Only Direct and Bundle command lists can DrawIndexed", m_type != D3D12_COMMAND_LIST_TYPE_DIRECT && m_type != D3D12_COMMAND_LIST_TYPE_BUNDLE);
 
-	THROW_INFO_ERROR(pCommandList->DrawIndexedInstanced(indices, 1, startIndexOffset, baseVertexOffset, 0));
+	THROW_INFO_ERROR(pCommandList->DrawIndexedInstanced(indices, instanceCount, startIndexOffset, baseVertexOffset, 0));
 }
 
 void CommandList::Dispatch(Graphics& graphics, unsigned int workToProcessX, unsigned int workToProcessY, unsigned int workToProcessZ)
@@ -414,15 +414,15 @@ void CommandList::SetDescriptorHeap(Graphics& graphics, DescriptorHeap* descript
 	THROW_INFO_ERROR(pCommandList->SetDescriptorHeaps(_countof(descriptorHeaps), descriptorHeaps));
 }
 
-void CommandList::SetGraphicsDescriptor(Graphics& graphics, Buffer* buffer, const RootBinding& binding)
+void CommandList::SetGraphicsDescriptor(Graphics& graphics, Bindable* bindable, const RootSignatureBindable& rootBindable, const RootBinding& binding)
 {
 	THROW_OBJECT_STATE_ERROR_IF("Command list is not initialized", !m_initialized);
 	THROW_OBJECT_STATE_ERROR_IF("Only Direct and Bundle command lists can set graphics Descriptor Tables", m_type != D3D12_COMMAND_LIST_TYPE_DIRECT && m_type != D3D12_COMMAND_LIST_TYPE_BUNDLE);
 
-	if (!m_state.SetRootSignatureParam(binding.rootIndex, buffer))
+	if (!m_state.SetRootSignatureParam(binding.rootIndex, bindable))
 		return;
 
-	THROW_INFO_ERROR(pCommandList->SetGraphicsRootShaderResourceView(binding.rootIndex, buffer->GetGPUAddress(graphics)));
+	THROW_INFO_ERROR(pCommandList->SetGraphicsRootShaderResourceView(binding.rootIndex, rootBindable.GetGPUAddress(graphics)));
 }
 
 void CommandList::SetGraphicsDescriptorTable(Graphics& graphics, DescriptorHeapBindable* descriptorHeapBindable, const RootBinding& binding)

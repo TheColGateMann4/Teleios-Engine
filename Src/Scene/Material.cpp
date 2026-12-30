@@ -2,6 +2,7 @@
 #include "Includes/BindablesInclude.h"
 
 #include "Graphics/Core/Graphics.h"
+#include "Graphics/Bindables/MaterialBindings.h"
 
 Material::Material(Graphics& graphics, std::string filePath, MaterialProperties::MaterialProperties properties)
 	:
@@ -250,4 +251,12 @@ void Material::Update()
 ObjectRasterizerStateOptions Material::GetRasterizerOptions() const
 {
 	return m_rasterizerOptions;
+}
+
+std::shared_ptr<MaterialBindings> Material::GetMaterialBindings()
+{
+	if (!m_materialBindings && !m_bindableContainer.GetTextures().empty())
+		m_materialBindings = std::make_shared<MaterialBindings>(m_bindableContainer.GetTextures());
+
+	return m_materialBindings;
 }

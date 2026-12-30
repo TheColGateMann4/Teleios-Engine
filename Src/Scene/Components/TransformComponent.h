@@ -19,14 +19,19 @@ public:
 
 public:
 	DirectX::XMMATRIX GetWorldTransform() const;
-	void SetParentTransform(DirectX::XMMATRIX accumulatedParentTransform);
 
-public:
-	void UpdateLocalTransformIfNeeded();
+public: // change tracking
+	// true when the world matrix is outdated
+	bool IsChanged() const;
+
+	// for changes which the setters can't see, such as a new parent
+	void MarkChanged();
+
+	// rebuilds the local matrix if it changed, then the world matrix
+	void UpdateWorldTransform(DirectX::XMMATRIX parentMatrix);
 
 private:
 	void UpdateLocalTransform();
-	void UpdateWorldTransform();
 
 private:
 	DirectX::XMFLOAT3 m_position = {0.0f, 0.0f, 0.0f};
@@ -34,9 +39,8 @@ private:
 	DirectX::XMFLOAT3 m_scale = {1.0f, 1.0f, 1.0f};
 
 	DirectX::XMMATRIX m_worldTransform = DirectX::XMMatrixIdentity();
-	DirectX::XMMATRIX m_accumulatedParentTransform = DirectX::XMMatrixIdentity();
 	DirectX::XMMATRIX m_localTransform = DirectX::XMMatrixIdentity();
 
 	// position, rotation and scale above are saved data, the rest is runtime data
-	bool m_localTransformChanged = false;
+	bool m_changed = true;
 };

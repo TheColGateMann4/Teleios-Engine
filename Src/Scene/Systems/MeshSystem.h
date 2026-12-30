@@ -2,23 +2,26 @@
 #include "Includes/CppIncludes.h"
 #include "Includes/DirectXIncludes.h"
 
+#include "Ecs/Entity.h"
+
 class Graphics;
 class Registry;
 class Scene;
-class Frustum;
+class BoundingBox;
+class SceneIndexAllocator;
 struct MeshComponent;
 
 namespace MeshSystem
 {
 	void UpdateBoundingBox(MeshComponent& mesh);
 
-	// resolves materials, initializes meshes which are new and submits their jobs. True if there were any
-	bool InitializeNewMeshes(Graphics& graphics, Scene& scene);
+	// resolves materials, initializes meshes which are new, assigns their scene indices and submits their jobs. True if there were any
+	// new meshes and ones whose bounding box changed are appended to 'changed'
+	bool InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneIndexAllocator& sceneIndices, std::vector<Entity>& changed);
 
-	// assigns transform buffer indices and collects world matrices in that order
-	// true if a mesh which casts a shadow moved or is new
-	bool AssignSceneIndices(Registry& registry, std::vector<DirectX::XMMATRIX>& transforms);
-
-	// indexed by MeshComponent::sceneIndex
-	void UpdateVisibility(const Registry& registry, const Frustum& frustum, std::vector<bool>& visibility);
+	// for each changed entity whose world matrix or bounding box differs, writes matrix and world space bounds at its scene index
+	// and appends the index to 'changedIndices'. Unused indices keep any value
+	// true if one of these meshes casts a shadow
+	bool CollectChanges(Registry& registry, const std::vector<Entity>& changed, unsigned int indexCount,
+		std::vector<DirectX::XMMATRIX>& transforms, std::vector<BoundingBox>& bounds, std::vector<unsigned int>& changedIndices);
 }

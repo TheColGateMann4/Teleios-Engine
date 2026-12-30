@@ -62,6 +62,7 @@
     <ClCompile Include="Src\Graphics\Core\RootSignature.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\Sampler.cpp" />
     <ClCompile Include="Src\Scene\Scene.cpp" />
+    <ClCompile Include="Src\Scene\SceneIndexAllocator.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\Shader.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\ShaderResourceView.cpp" />
     <ClCompile Include="Src\Graphics\Core\TempCommandList.cpp" />
@@ -94,6 +95,9 @@
     <ClCompile Include="Src\Graphics\Profiler\GPUProfiler.cpp" />
     <ClCompile Include="Src\Graphics\Profiler\Profiler.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\RootSignatureConstants.cpp" />
+    <ClCompile Include="Src\Graphics\Bindables\InstanceBuffer.cpp" />
+    <ClCompile Include="Src\Graphics\Bindables\UploadedBuffer.cpp" />
+    <ClCompile Include="Src\Graphics\Bindables\TransformBuffer.cpp" />
     <ClCompile Include="Src\Graphics\Resources\QueryHeap.cpp" />
     <ClCompile Include="Src\Scene\Material.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\MaterialBindings.cpp" />
@@ -188,6 +192,7 @@
     <ClInclude Include="Src\Graphics\Core\RootSignature.h" />
     <ClInclude Include="Src\Graphics\Bindables\Sampler.h" />
     <ClInclude Include="Src\Scene\Scene.h" />
+    <ClInclude Include="Src\Scene\SceneIndexAllocator.h" />
     <ClInclude Include="Src\Graphics\Bindables\Shader.h" />
     <ClInclude Include="Src\Graphics\Bindables\ShaderResourceView.h" />
     <ClInclude Include="Src\Shaders\TargetShaders.h" />
@@ -224,6 +229,9 @@
     <ClInclude Include="Src\Graphics\Profiler\Profiler.h" />
     <ClInclude Include="Src\Graphics\Profiler\StepStatistics.h" />
     <ClInclude Include="Src\Graphics\Bindables\RootSignatureConstants.h" />
+    <ClInclude Include="Src\Graphics\Bindables\InstanceBuffer.h" />
+    <ClInclude Include="Src\Graphics\Bindables\UploadedBuffer.h" />
+    <ClInclude Include="Src\Graphics\Bindables\TransformBuffer.h" />
     <ClInclude Include="Src\Graphics\Resources\QueryHeap.h" />
     <ClInclude Include="Src\Scene\Material.h" />
     <ClInclude Include="Src\Graphics\Bindables\MaterialBindings.h" />

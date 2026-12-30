@@ -27,11 +27,6 @@ RenderJob::RenderJob(JobType type)
 
 }
 
-void RenderJob::GatherBindables()
-{
-
-}
-
 void RenderJob::Initialize(Graphics& graphics, Pipeline& pipeline)
 {
 	

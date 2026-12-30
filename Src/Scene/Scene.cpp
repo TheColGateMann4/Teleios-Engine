@@ -1,6 +1,7 @@
 #include "Scene.h"
 #include "Graphics/Core/Graphics.h"
 #include "Graphics/Core/OcclusionPrimitives.h"
+#include "Graphics/Bindables/TransformBuffer.h"
 #include "Physics/PhysicsWorld.h"
 
 #include "EntityFactory.h"
@@ -29,7 +30,6 @@
 #include "Graphics/Core/Pix.h"
 
 #include <algorithm>
-#include <unordered_set>
 
 Registry& Scene::GetRegistry()
 {
@@ -99,6 +99,9 @@ void Scene::SetParent(Entity child, Entity parent)
 
 	if (!parent.IsNull())
 		m_registry.Get<HierarchyComponent>(parent).children.push_back(child);
+
+	// the world matrix depends on the parent
+	m_registry.Get<TransformComponent>(child).MarkChanged();
 
 	// setting the same parent again still moves the child to the end of its siblings
 	if (!previousParent.IsNull() || !parent.IsNull())
@@ -282,20 +285,18 @@ void Scene::FinishInitialization(Graphics& graphics)
 
 	InitializeNewMaterials(graphics);
 
-	MeshSystem::InitializeNewMeshes(graphics, *this);
+	MeshSystem::InitializeNewMeshes(graphics, *this, m_sceneIndices, m_changedEntities);
 
 	renderer.SubmitPassesJobs();
 
 	renderer.AssignNewJobsToPasses();
 
 	// passes read the active camera while initializing
-	TransformSystem::Update(m_registry);
+	TransformSystem::Update(m_registry, m_changedEntities);
 
 	UpdateCamerasAndLights(graphics);
 
 	renderer.InitializePasses(graphics, *this);
-
-	renderer.GatherJobBindables();
 
 	renderer.InitializeJobs(graphics);
 
@@ -365,7 +366,7 @@ void Scene::Update(Graphics& graphics)
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Transforms");
 
-		TransformSystem::Update(m_registry);
+		TransformSystem::Update(m_registry, m_changedEntities);
 	}
 
 	{
@@ -380,8 +381,6 @@ void Scene::Update(Graphics& graphics)
 		for (const auto& [key, material] : m_materials)
 			material->Update();
 	}
-
-	ResizeTransformBufferIfNeeded(graphics);
 
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Buffers and descriptors");
@@ -422,22 +421,13 @@ void Scene::Update(Graphics& graphics)
 	END_CPU_EVENT();
 }
 
-bool Scene::IsVisible(unsigned int cameraIndex, Entity entity) const
+const std::vector<std::uint8_t>& Scene::GetVisibility(unsigned int cameraIndex) const
 {
-	auto found = m_visibilityData.find(cameraIndex);
+	for (const View& view : m_views)
+		if (view.valid && view.cameraIndex == cameraIndex)
+			return view.visibility;
 
-	THROW_INTERNAL_ERROR_IF("Tried to use invalid camera index", found == m_visibilityData.end());
-
-	const MeshComponent* mesh = m_registry.TryGet<MeshComponent>(entity);
-
-	if (mesh == nullptr)
-		return false;
-
-	const std::vector<bool>& visibilityVector = found->second;
-
-	THROW_INTERNAL_ERROR_IF("Tried to use invalid scene index", mesh->sceneIndex >= visibilityVector.size());
-
-	return visibilityVector.at(mesh->sceneIndex);
+	THROW_INTERNAL_ERROR("Tried to use invalid camera index");
 }
 
 void Scene::InitializeCameraBuffer(Graphics& graphics, Pipeline& pipeline)
@@ -481,19 +471,7 @@ void Scene::InitializeLightBuffer(Graphics& graphics, Pipeline& pipeline)
 
 void Scene::InitializeTransformBuffer(Graphics& graphics, Pipeline& pipeline)
 {
-	const size_t meshCount = m_registry.Count<MeshComponent>();
-
-	while (m_transformCapacity < meshCount)
-		m_transformCapacity *= 2;
-
-	DynamicConstantBuffer::ArrayDataInfo array = {};
-	array.numElements = m_transformCapacity;
-	array.layout.Add<DynamicConstantBuffer::ElementType::Matrix>("transform");
-
-	DynamicConstantBuffer::Layout layout;
-	layout.AddArray("transforms", array);
-
-	m_transformBuffer = std::make_shared<Buffer>(graphics, m_transformCapacity, layout, ResourceTargets{{ShaderVisibilityGraphic::VertexShader, 0}});
+	m_transformBuffer = std::make_shared<TransformBuffer>(graphics);
 
 	pipeline.AddStaticResource("transformBuffer", m_transformBuffer);
 }
@@ -523,7 +501,8 @@ void Scene::RemoveDestroyedEntities(Graphics& graphics)
 
 	// jobs hold raw pointers to steps, so they go first, then the meshes, then the entities
 	{
-		std::unordered_set<const RenderStep*> steps;
+		std::vector<std::uint8_t> removedIndices(m_sceneIndices.GetCount(), 0);
+		std::vector<unsigned int> releasedIndices;
 
 		for (const Entity entity : destroyed)
 		{
@@ -533,17 +512,25 @@ void Scene::RemoveDestroyedEntities(Graphics& graphics)
 				continue;
 
 			for (Mesh& part : mesh->meshes)
-			{
-				for (RenderTechnique& technique : part.GetTechniques())
-					for (RenderGraphicsGeometryStep& step : technique.GetSteps())
-						steps.insert(&step);
-
 				if (part.HasTechnique(RenderJob::JobType::Depth))
 					m_shadowCasterRemoved = true;
-			}
+
+			// meshes which weren't initialized have no index and no jobs
+			if (mesh->sceneIndex == UINT_MAX)
+				continue;
+
+			removedIndices[mesh->sceneIndex] = 1;
+			releasedIndices.push_back(mesh->sceneIndex);
 		}
 
-		graphics.GetRenderer().RemoveRenderData(steps);
+		if (!releasedIndices.empty())
+		{
+			graphics.GetRenderer().RemoveRenderData(removedIndices);
+
+			// only after no job refers to them
+			for (const unsigned int sceneIndex : releasedIndices)
+				m_sceneIndices.Release(sceneIndex);
+		}
 	}
 
 	// GPU may still be using resources of the meshes
@@ -608,24 +595,6 @@ void Scene::UploadCameraAndLightBuffers(Graphics& graphics)
 	m_lightBuffer->Update(graphics);
 }
 
-void Scene::ResizeTransformBufferIfNeeded(Graphics& graphics)
-{
-	const size_t meshCount = m_registry.Count<MeshComponent>();
-
-	if (meshCount <= m_transformCapacity)
-		return;
-
-	while (m_transformCapacity < meshCount)
-		m_transformCapacity *= 2;
-
-	// every transform is written again this frame, so the old ones are not copied
-	m_transformBuffer->Resize(graphics, m_transformCapacity * sizeof(DirectX::XMMATRIX), false);
-
-	// the heap is shared with constant buffers and gets reallocated. Its old content is copied at render time over
-	// uploads made this frame within the old size, so cameras count as changed in the next one and passes upload again
-	m_forceChanged = true;
-}
-
 void Scene::UpdateGraphicResources(Graphics& graphics)
 {
 	graphics.GetGraphicsBufferAllocatorManager()->Update(graphics);
@@ -639,7 +608,7 @@ void Scene::InitializeNewMeshes(Graphics& graphics)
 
 	InitializeNewMaterials(graphics);
 
-	if (!MeshSystem::InitializeNewMeshes(graphics, *this))
+	if (!MeshSystem::InitializeNewMeshes(graphics, *this, m_sceneIndices, m_changedEntities))
 		return;
 
 	renderer.AssignNewJobsToPasses();
@@ -649,28 +618,55 @@ void Scene::InitializeNewMeshes(Graphics& graphics)
 
 void Scene::UpdateTransformBuffer(Graphics& graphics)
 {
-	const bool casterMoved = MeshSystem::AssignSceneIndices(m_registry, m_transforms);
+	const bool casterChanged = MeshSystem::CollectChanges(m_registry, m_changedEntities, m_sceneIndices.GetCount(), m_transforms, m_bounds, m_changedIndices);
+	m_changedEntities.clear();
 
-	m_shadowCastersChanged = casterMoved || m_shadowCasterRemoved;
+	m_shadowCastersChanged = casterChanged || m_shadowCasterRemoved;
 	m_shadowCasterRemoved = false;
 
-	if (!m_transforms.empty())
-		m_transformBuffer->Update(graphics, m_transforms.data(), m_transforms.size() * sizeof(DirectX::XMMATRIX));
+	m_transformBuffer->Update(graphics, graphics.GetRenderer().GetPipeline().GetGraphicCommandList(), m_transforms, m_changedIndices);
 }
 
 void Scene::UpdateVisibility()
 {
-	m_visibilityData.clear();
-
 	{
 		const CameraComponent& camera = GetActiveCameraComponent();
 
-		MeshSystem::UpdateVisibility(m_registry, camera.frustum, m_visibilityData[camera.cameraIndex]);
+		UpdateView(m_views[0], camera.cameraIndex, camera.frustum);
 	}
 
-	if (const PointLightComponent* light = GetShadowLight())
-		for (unsigned int i = 0; i < light->shadowFrustums.size(); i++)
-			MeshSystem::UpdateVisibility(m_registry, light->shadowFrustums[i], m_visibilityData[light->shadowCameraIndex + i]);
+	const PointLightComponent* light = GetShadowLight();
+
+	for (unsigned int i = 1; i < m_views.size(); i++)
+	{
+		if (light == nullptr)
+			m_views[i].valid = false;
+		else
+			UpdateView(m_views[i], light->shadowCameraIndex + i - 1, light->shadowFrustums.at(i - 1));
+	}
+
+	m_changedIndices.clear();
+}
+
+void Scene::UpdateView(View& view, unsigned int cameraIndex, const Frustum& frustum)
+{
+	// camera slots can move without the frustum changing
+	view.cameraIndex = cameraIndex;
+	view.visibility.resize(m_bounds.size());
+
+	if (!view.valid || view.frustum != frustum)
+	{
+		view.frustum = frustum;
+		view.valid = true;
+
+		for (size_t i = 0; i < m_bounds.size(); i++)
+			view.visibility[i] = view.frustum.HasInside(m_bounds[i]);
+	}
+	else
+	{
+		for (const unsigned int i : m_changedIndices)
+			view.visibility[i] = view.frustum.HasInside(m_bounds[i]);
+	}
 }
 
 void Scene::SetValidActiveCamera(Graphics& graphics)

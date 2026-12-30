@@ -1,35 +1,23 @@
 #include "MeshSystem.h"
 
-#include "EntityOrder.h"
-
 #include "Graphics/Core/Graphics.h"
 #include "Graphics/Core/Pipeline.h"
-#include "Graphics/Bindables/RootSignatureConstants.h"
 
 #include "Scene/Scene.h"
 #include "Scene/Material.h"
 #include "Scene/RenderTechnique.h"
+#include "Scene/SceneIndexAllocator.h"
+#include "Scene/Components/IdComponent.h"
 #include "Scene/Components/MaterialComponent.h"
 #include "Scene/Components/MeshComponent.h"
 #include "Scene/Components/TransformComponent.h"
 
 #include "Macros/ErrorMacros.h"
 
+#include <algorithm>
+
 namespace
 {
-	std::shared_ptr<RootSignatureConstants> CreateSceneIndexConstant()
-	{
-		DynamicConstantBuffer::Layout layout;
-		layout.Add<DynamicConstantBuffer::ElementType::Uint>("modelSceneIndex");
-
-		layout.GetFinished(DynamicConstantBuffer::Layout::LayoutType::data);
-
-		DynamicConstantBuffer::Data bufferData(layout);
-		*bufferData.Get<DynamicConstantBuffer::ElementType::Uint>("modelSceneIndex") = 0;
-
-		return std::make_shared<RootSignatureConstants>(bufferData, ResourceTargets{{ShaderVisibilityGraphic::VertexShader, 3}});
-	}
-
 	void SetMaterials(Scene& scene, MeshComponent& mesh, const MaterialComponent& materials)
 	{
 		THROW_INTERNAL_ERROR_IF("Entity needs one material for each mesh", materials.materials.size() != mesh.meshes.size());
@@ -62,23 +50,35 @@ void MeshSystem::UpdateBoundingBox(MeshComponent& mesh)
 		for (RenderTechnique& technique : part.GetTechniques())
 			for (RenderGraphicsGeometryStep& step : technique.GetSteps())
 				mesh.boundingBox.Add(step.GetBoundingBox());
+
+	mesh.boundingBoxChanged = true;
 }
 
-bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene)
+bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneIndexAllocator& sceneIndices, std::vector<Entity>& changed)
 {
 	Registry& registry = scene.GetRegistry();
 	Renderer& renderer = graphics.GetRenderer();
 	Pipeline& pipeline = renderer.GetPipeline();
 
-	bool initializedAny = false;
+	std::vector<std::pair<std::uint64_t, Entity>> newEntities; // id and entity
+
+	registry.ForEach<MeshComponent>([&](Entity entity, const MeshComponent& mesh)
+		{
+			if (!mesh.initialized)
+				newEntities.emplace_back(registry.Get<IdComponent>(entity).id, entity);
+			else if (mesh.boundingBoxChanged)
+				changed.push_back(entity);
+		});
+
+	if (newEntities.empty())
+		return false;
 
 	// oldest first, so jobs are drawn in creation order
-	for (const Entity entity : GetEntitiesByAge<MeshComponent>(registry))
+	std::ranges::sort(newEntities, {}, [](const auto& newEntity) { return newEntity.first; });
+
+	for (const auto& [id, entity] : newEntities)
 	{
 		MeshComponent& mesh = registry.Get<MeshComponent>(entity);
-
-		if (mesh.initialized)
-			continue;
 
 		if (const MaterialComponent* materials = registry.TryGet<MaterialComponent>(entity))
 			SetMaterials(scene, mesh, *materials);
@@ -87,13 +87,13 @@ bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene)
 			part.Initialize(graphics, pipeline);
 
 		// added after Mesh::Initialize, since meshes create implicit techniques there
-		mesh.sceneIndexConstant = CreateSceneIndexConstant();
+		mesh.sceneIndex = sceneIndices.Allocate();
 
 		for (Mesh& part : mesh.meshes)
 		{
 			for (RenderTechnique& technique : part.GetTechniques())
 				for (RenderGraphicsGeometryStep& step : technique.GetSteps())
-					step.AddBindable(mesh.sceneIndexConstant);
+					step.SetSceneIndex(mesh.sceneIndex);
 
 			// jobs keep pointers to steps, so no steps can be added from now on
 			part.SubmitJobs(renderer);
@@ -102,55 +102,45 @@ bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene)
 		UpdateBoundingBox(mesh);
 
 		mesh.initialized = true;
-		initializedAny = true;
+
+		changed.push_back(entity);
 	}
 
-	return initializedAny;
+	return true;
 }
 
-bool MeshSystem::AssignSceneIndices(Registry& registry, std::vector<DirectX::XMMATRIX>& transforms)
+bool MeshSystem::CollectChanges(Registry& registry, const std::vector<Entity>& changed, unsigned int indexCount,
+	std::vector<DirectX::XMMATRIX>& transforms, std::vector<BoundingBox>& bounds, std::vector<unsigned int>& changedIndices)
 {
-	bool shadowCastersMoved = false;
+	bool shadowCastersChanged = false;
 
-	transforms.clear();
+	transforms.resize(indexCount);
+	bounds.resize(indexCount);
 
-	registry.ForEach<MeshComponent, TransformComponent>([&](Entity, MeshComponent& mesh, TransformComponent& transform)
-		{
-			const unsigned int sceneIndex = static_cast<unsigned int>(transforms.size());
-			const DirectX::XMMATRIX worldMatrix = transform.GetWorldTransform();
+	for (const Entity entity : changed)
+	{
+		// null for entities which were destroyed since
+		MeshComponent* mesh = registry.TryGet<MeshComponent>(entity);
+		const TransformComponent* transform = registry.TryGet<TransformComponent>(entity);
 
-			transforms.push_back(worldMatrix);
+		if (mesh == nullptr || transform == nullptr || !mesh->initialized)
+			continue;
 
-			if (mesh.sceneIndexConstant != nullptr)
-			{
-				unsigned int* constantIndex = mesh.sceneIndexConstant->GetData().Get<DynamicConstantBuffer::ElementType::Uint>("modelSceneIndex");
+		THROW_INTERNAL_ERROR_IF("Mesh had no scene index", mesh->sceneIndex >= transforms.size());
 
-				if (*constantIndex != sceneIndex)
-				{
-					*constantIndex = sceneIndex;
-					mesh.sceneIndexConstant->SetUpdated(true);
-				}
-			}
+		const DirectX::XMMATRIX worldMatrix = transform->GetWorldTransform();
 
-			mesh.sceneIndex = sceneIndex;
+		// entities can be listed more than once, the second time nothing differs
+		if (!mesh->boundingBoxChanged && IsEqual(transforms[mesh->sceneIndex], worldMatrix))
+			continue;
 
-			// the matrix of new meshes is zeroed, so they count as moved
-			if (!IsEqual(mesh.lastWorldMatrix, worldMatrix))
-			{
-				shadowCastersMoved = shadowCastersMoved || CastsShadow(mesh);
-				mesh.lastWorldMatrix = worldMatrix;
-			}
-		});
+		transforms[mesh->sceneIndex] = worldMatrix;
+		bounds[mesh->sceneIndex] = mesh->boundingBox.GetTransformed(worldMatrix);
+		changedIndices.push_back(mesh->sceneIndex);
+		mesh->boundingBoxChanged = false;
 
-	return shadowCastersMoved;
-}
+		shadowCastersChanged = shadowCastersChanged || CastsShadow(*mesh);
+	}
 
-void MeshSystem::UpdateVisibility(const Registry& registry, const Frustum& frustum, std::vector<bool>& visibility)
-{
-	visibility.assign(registry.Count<MeshComponent>(), false);
-
-	registry.ForEach<MeshComponent, TransformComponent>([&](Entity, const MeshComponent& mesh, const TransformComponent& transform)
-		{
-			visibility.at(mesh.sceneIndex) = frustum.HasInside(mesh.boundingBox + transform.GetWorldPosition());
-		});
+	return shadowCastersChanged;
 }

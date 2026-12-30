@@ -139,9 +139,12 @@ Replace the `SceneObject` class hierarchy with entities, components and systems.
 
 **Performance follow-up.** With 1,000 objects the CPU time shown by the profiler goes from 0.6 to 3.0 ms. In this order, so the later steps can be measured:
 - [x] Make the CPU counter include `Render`, and add timings per section: the "Performance" window. The 0.6 and 3.0 ms above were measured without `Render`
-- [ ] Only sort meshes when there are new ones. `MeshSystem::InitializeNewMeshes` sorts all of them every frame
+- [x] Only sort meshes when there are new ones. Jobs created together also share root signature and pipeline state lookups
 - [x] Draw only the visible inspector rows, and cache the order
 - [ ] Skip unchanged transforms, and skip shadow visibility when shadows aren't redrawn
+- [x] Instancing: objects with the same mesh, material and pipeline state are automatically drawn with one call per pass. With 100,000 cubes, render CPU time went from 143 to 0.7 ms
+- [ ] Properties for each instance, such as a tint, read by the shader from a per-object buffer with the same index as the transform
+- [ ] Let instanced objects be skinned, once the animation system (item 6) exists: bone matrices of all instances in one shared buffer, so a crowd of the same model can play different animations
 
 **Done when:** the Sandbox scenes run on ECS, and the old hierarchy is gone.
 

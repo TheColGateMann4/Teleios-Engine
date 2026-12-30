@@ -8,6 +8,8 @@
 #include "Graphics/Core/Pix.h"
 
 ShadowPass::ShadowPass(Graphics& graphics)
+	:
+	m_bufferCount(graphics.GetBufferCount())
 {
 	AddBindable(DepthStencilState::GetResource(graphics, DepthStencilStateOptions{}));
 	AddBindable(ViewPort::GetResource(graphics, DirectX::XMFLOAT2(graphics.GetWidth(), graphics.GetWidth())));
@@ -35,10 +37,17 @@ RenderJob::JobType ShadowPass::GetWantedJob() const
 	return RenderJob::JobType::Depth;
 }
 
-void ShadowPass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene)
+size_t ShadowPass::GetMaxInstanceCount() const
 {
+	return faceCount * GeometryPass::GetMaxInstanceCount();
+}
+
+void ShadowPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& scene)
+{
+	m_redraw = false;
+
 	const Entity lightEntity = scene.GetShadowLightEntity();
-	const PointLightComponent* light = scene.GetShadowLight();
+	const PointLightComponent* light = scene.GetRegistry().TryGet<PointLightComponent>(lightEntity);
 
 	if (light == nullptr)
 	{
@@ -50,20 +59,32 @@ void ShadowPass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene
 	m_lastShadowLight = lightEntity;
 
 	if (needsUpdating)
-		m_framesLeftToUpdate = graphics.GetBufferCount();
+		m_framesLeftToUpdate = m_bufferCount;
 
 	if (m_framesLeftToUpdate == 0)
 		return;
 
 	m_framesLeftToUpdate--;
+	m_redraw = true;
 
-	for(int i = 0; i < 6; i++)
+	for (unsigned int i = 0; i < faceCount; i++)
+		AddDraws(instanceBuffer, scene, light->shadowCameraIndex + i, m_faceDraws[i]);
+}
+
+void ShadowPass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene)
+{
+	if (!m_redraw)
+		return;
+
+	const PointLightComponent* light = scene.GetShadowLight();
+
+	for (unsigned int i = 0; i < faceCount; i++)
 	{
 		BEGIN_COMMAND_LIST_EVENT(commandList, std::to_string(i));
 		START_CPU_EVENT(PIX_COLOR(255, 0, 0), std::to_string(i).c_str());
 
 		SetActiveShadowCamera(*light, i);
-		GeometryPass::ExecutePass(graphics, commandList, scene);
+		ExecuteDraws(graphics, commandList, m_faceDraws[i]);
 
 		END_CPU_EVENT();
 		END_COMMAND_LIST_EVENT(commandList);

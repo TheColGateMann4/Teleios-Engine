@@ -48,6 +48,16 @@ Entity RenderGraphicsGeometryStep::GetEntity() const
 	return m_entity;
 }
 
+void RenderGraphicsGeometryStep::SetSceneIndex(unsigned int sceneIndex)
+{
+	m_sceneIndex = sceneIndex;
+}
+
+unsigned int RenderGraphicsGeometryStep::GetSceneIndex() const
+{
+	return m_sceneIndex;
+}
+
 void RenderGraphicsGeometryStep::SetMaterial(std::shared_ptr<Material> material)
 {
 	m_material = std::move(material);
@@ -82,13 +92,14 @@ MaterialBindings* RenderGraphicsGeometryStep::GetMaterialBindings()
 
 void RenderGraphicsGeometryStep::InitializeMaterialBindings()
 {
-	const auto& textureContainer = m_material ? m_material->GetBindableContainer() : GetBindableContainer();
-	const auto& textures = textureContainer.GetTextures();
+	// steps of a material share its bindings, otherwise textured objects could never be instanced
+	if (m_material)
+		m_materialBindings = m_material->GetMaterialBindings();
+	else if (!GetBindableContainer().GetTextures().empty())
+		m_materialBindings = std::make_shared<MaterialBindings>(GetBindableContainer().GetTextures());
 
-	if (textures.empty())
+	if (!m_materialBindings)
 		return;
-
-	m_materialBindings = std::make_shared<MaterialBindings>(textures);
 	
 	AddBindable(m_materialBindings->GetDescriptorHeapBindable());
 	AddBindable(m_materialBindings->GetTextureIndexesConstants());

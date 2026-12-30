@@ -73,7 +73,7 @@ public:
 
 	void Close(Graphics& graphics);
 
-	void DrawIndexed(Graphics& graphics, unsigned int indices, unsigned int baseVertexOffset = 0, unsigned int startIndexOffset = 0);
+	void DrawIndexed(Graphics& graphics, unsigned int indices, unsigned int baseVertexOffset = 0, unsigned int startIndexOffset = 0, unsigned int instanceCount = 1);
 
 	void Dispatch(Graphics& graphics, unsigned int workToProcessX = 1, unsigned int workToProcessY = 1, unsigned int workToProcessZ = 1);
 	
@@ -129,7 +129,8 @@ public:
 
 	void SetGraphicsConstBufferView(Graphics& graphics, ConstantBuffer* constBuffer, const RootBinding& binding);
 
-	void SetGraphicsDescriptor(Graphics& graphics, Buffer* buffer, const RootBinding& binding);
+	// root SRV. Both parameters are the same object, the first one is remembered to skip rebinding
+	void SetGraphicsDescriptor(Graphics& graphics, Bindable* bindable, const RootSignatureBindable& rootBindable, const RootBinding& binding);
 	void SetGraphicsDescriptorTable(Graphics& graphics, DescriptorHeapBindable* descriptorHeapBindable, const RootBinding& binding);
 	void SetGraphicsDescriptorTable(Graphics& graphics, ShaderResourceViewBase* srv, const RootBinding& binding);
 	void SetGraphicsDescriptorTable(Graphics& graphics, UnorderedAccessView* uav, const RootBinding& binding);

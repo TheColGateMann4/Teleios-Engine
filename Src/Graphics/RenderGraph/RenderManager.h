@@ -3,9 +3,6 @@
 #include "Graphics/RenderGraph/RenderJob/RenderJob.h"
 #include "Graphics/RenderGraph/RenderPass/Geometry/GeometryPass.h"
 #include "Graphics/RenderGraph/RenderJob/GraphicsRenderData.h"
-#include <unordered_set>
-
-class RenderStep;
 
 class RenderManager
 {
@@ -17,8 +14,8 @@ public:
 
 	void AssignNewJobsToPasses(const std::vector<GeometryPass*>& renderPasses);
 
-	// forgets render data of steps which are about to be destroyed
-	void RemoveRenderData(const std::unordered_set<const RenderStep*>& steps);
+	// forgets render data which wasn't assigned yet, of steps whose scene index is flagged
+	void RemoveRenderData(const std::vector<std::uint8_t>& removedIndices);
 
 private:
 	RenderManager::PassListByJobType GetWantedDataTypesByPasses(const std::vector<GeometryPass*>& renderPasses) const;
@@ -26,6 +23,5 @@ private:
 	void AssignRenderDataToPasses(const RenderManager::PassListByJobType& wantedJobsToPasses);
 
 private:
-	std::vector<GraphicsRenderData> m_submitedRenderData;
 	std::vector<GraphicsRenderData> m_newRenderData;
 };

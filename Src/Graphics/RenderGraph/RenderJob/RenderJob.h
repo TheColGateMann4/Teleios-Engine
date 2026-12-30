@@ -35,15 +35,13 @@ public:
 	RenderJob(JobType m_type);
 
 public:
-	virtual void GatherBindables();
-
 	virtual void Initialize(Graphics& graphics, Pipeline& pipeline);
 
 	virtual void Update(Graphics& graphics);
 
 	virtual bool IsValid(RenderPass* pass, Scene& scene) const;
 
-	virtual void Execute(Graphics& graphics, CommandList* commandList) const = 0;
+	virtual void Execute(Graphics& graphics, CommandList* commandList, unsigned int instanceCount = 1) const = 0;
 
 	JobType GetType() const;
 

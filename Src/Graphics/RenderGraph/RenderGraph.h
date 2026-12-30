@@ -2,21 +2,18 @@
 #include "Includes/CppIncludes.h"
 #include "RenderPass/RenderPass.h"
 #include "RenderManager.h"
-#include <unordered_set>
 
 class Graphics;
 class Pipeline;
 class Scene;
 class CommandList;
 class GeometryPass;
-class RenderStep;
+class InstanceBuffer;
 
 class RenderGraph
 {
 public:
 	void Initialize(Graphics& graphics);
-
-	void GatherJobBindables();
 
 	void InitializeJobs(Graphics& graphics, Pipeline& pipeline);
 
@@ -29,8 +26,11 @@ public:
 
 	void AssignNewJobsToPasses();
 
-	// drops jobs of steps which are about to be destroyed
-	void RemoveRenderData(const std::unordered_set<const RenderStep*>& steps);
+	// drops instances whose scene index is flagged
+	void RemoveRenderData(const std::vector<std::uint8_t>& removedIndices);
+
+	// builds the instance lists of the frame. Records copies, so it has to be outside of render passes
+	void PrepareDraws(Graphics& graphics, CommandList* commandList, const Scene& scene);
 
 	void Execute(Graphics& graphics, CommandList* commandList, Scene& scene);
 
@@ -43,4 +43,5 @@ private:
 	std::vector<std::shared_ptr<RenderPass>> m_renderPasses;
 	std::vector<GeometryPass*> m_geometryPasses;
 	RenderManager m_renderManager;
+	std::shared_ptr<InstanceBuffer> m_instanceBuffer;
 };

@@ -87,7 +87,7 @@ void Buffer::AddGraphicsRootSignatureParam(RootSignatureParams* rootSignaturePar
 
 void Buffer::BindToCommandListAsRootParam(Graphics& graphics, CommandList* commandList, const RootBinding& binding)
 {
-	commandList->SetGraphicsDescriptor(graphics, this, binding);
+	commandList->SetGraphicsDescriptor(graphics, this, *this, binding);
 }
 
 void Buffer::Update(Graphics& graphics, void* data, size_t size)

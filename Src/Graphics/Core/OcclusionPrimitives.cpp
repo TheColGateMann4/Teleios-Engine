@@ -64,6 +64,32 @@ BoundingBox BoundingBox::operator+(DirectX::XMFLOAT3 offset) const
     return result;
 }
 
+BoundingBox BoundingBox::GetTransformed(const DirectX::XMMATRIX& matrix) const
+{
+    // an empty box has no center
+    if (min.x > max.x || min.y > max.y || min.z > max.z)
+        return BoundingBox();
+
+    const DirectX::XMVECTOR vMin = DirectX::XMLoadFloat3(&min);
+    const DirectX::XMVECTOR vMax = DirectX::XMLoadFloat3(&max);
+
+    DirectX::XMVECTOR center = DirectX::XMVectorScale(DirectX::XMVectorAdd(vMin, vMax), 0.5f);
+    const DirectX::XMVECTOR half = DirectX::XMVectorScale(DirectX::XMVectorSubtract(vMax, vMin), 0.5f);
+
+    center = DirectX::XMVector3Transform(center, matrix);
+
+    // row i of the matrix is the image of axis i
+    DirectX::XMVECTOR newHalf = DirectX::XMVectorMultiply(DirectX::XMVectorSplatX(half), DirectX::XMVectorAbs(matrix.r[0]));
+    newHalf = DirectX::XMVectorMultiplyAdd(DirectX::XMVectorSplatY(half), DirectX::XMVectorAbs(matrix.r[1]), newHalf);
+    newHalf = DirectX::XMVectorMultiplyAdd(DirectX::XMVectorSplatZ(half), DirectX::XMVectorAbs(matrix.r[2]), newHalf);
+
+    BoundingBox result;
+    DirectX::XMStoreFloat3(&result.min, DirectX::XMVectorSubtract(center, newHalf));
+    DirectX::XMStoreFloat3(&result.max, DirectX::XMVectorAdd(center, newHalf));
+
+    return result;
+}
+
 void BoundingBox::Add(const DynamicVertex::DynamicVertex& vertexData)
 {
     int numVertices = vertexData.GetNumVertices();
@@ -127,7 +153,7 @@ void Frustum::Update(DirectX::XMMATRIX viewProjection)
     planes[Far] = MakePlane(m._14 - m._13, m._24 - m._23, m._34 - m._33, m._44 - m._43);
 }
 
-bool Frustum::HasInside(BoundingBox bb) const
+bool Frustum::HasInside(const BoundingBox& bb) const
 {
     for (int i = 0; i < 6; i++)
     {

@@ -91,6 +91,9 @@ namespace
 		RenderTechnique technique(type);
 		RenderGraphicsGeometryStep step(entity);
 
+		// geometry and visibility change at runtime
+		step.SetInstancingAllowed(false);
+
 		DynamicVertex::DynamicVertexLayout vertexLayout;
 		vertexLayout.AddElement<DynamicVertex::ElementType::Position>();
 

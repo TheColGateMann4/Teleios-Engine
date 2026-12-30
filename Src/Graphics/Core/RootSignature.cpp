@@ -139,11 +139,11 @@ void RootSignatureParams::AddDescriptorTableParameter(ShaderResourceViewBase* sr
 	m_AddDescriptorTableParameter(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, target);
 }
 
-void RootSignatureParams::AddDescriptorParameter(Buffer* buffer, const const TargetSlotAndShader& target)
+void RootSignatureParams::AddDescriptorParameter(RootSignatureBindable* bindable, const const TargetSlotAndShader& target)
 {
 	THROW_INTERNAL_ERROR_IF("RootSignatureParams were already finished", m_finished);
 
-	m_layout.AddParam(buffer, RootBinding(target, m_rootSignatureDesc.NumParameters));
+	m_layout.AddParam(bindable, RootBinding(target, m_rootSignatureDesc.NumParameters));
 
 	m_rootSignatureDesc.NumParameters++;
 

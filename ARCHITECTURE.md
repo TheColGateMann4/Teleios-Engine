@@ -80,7 +80,7 @@ Application
 | **Entity** | A handle. What it is depends on its components |
 | **Component** | Plain data attached to an entity |
 | **System** | A function that runs over all entities with certain components |
-| **Job** | A step paired with a pass; owns the resulting PSO and root signature |
+| **Job** | A group of alike steps in one pass, drawn with one instanced draw; owns the resulting PSO and root signature |
 | **Pass** | Targets plus jobs, executed in the order added to `RenderGraph` |
 
 A bindable can implement several capabilities (`Src/Graphics/Bindables/Bindable.h`):
@@ -150,6 +150,15 @@ Consequences:
 - `ShadowPass` redraws when the light's shadow camera changes, or when a mesh with a depth draw moves, is added or is removed (`Scene::HaveShadowCastersChanged`). Without a light it does nothing.
 - `FogRenderPass` and `DepthOfFieldRenderPass` are **entirely commented out** and use an API that no longer exists. The README still lists them. Use `SkyboxPass` as a template, not these.
 
+### Instancing
+
+Automatic: steps with the same vertex and index entries, material, cull mode and bindables (compared by pointer) share one job, and every pass draws a job once per view with all its visible instances.
+
+- "Build instances", before the first pass, writes the scene indices of the visible instances of all passes and views into `InstanceBuffer`. `VS.hlsl` reads `modelTransforms[instanceSceneIndices[firstInstance + SV_InstanceID]]`.
+- **A bindable created for each object prevents instancing.** Share it through `GetResource` or the `Material`, or put the data in a buffer indexed by scene index.
+- Steps that change geometry or are enabled and disabled at runtime need `SetInstancingAllowed(false)` before they are submitted, as light spheres and camera frustum lines do. Other steps throw when that is changed after submission.
+- `ShadowPass` decides in `PrepareDraws` whether to redraw, and builds one list for each cube face.
+
 ### G-buffer layout
 
 | Target | RGB | A |
@@ -169,7 +178,8 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 | VS | `t0` | transforms (`StructuredBuffer`) | `Scene`, `"transformBuffer"` |
 | VS | `b1` | camera matrices array | `Scene`, `"cameraBuffer"` |
 | VS | `b2` | current camera index | `GeometryPass` |
-| VS | `b3` | mesh index into transforms, reassigned every frame | `MeshSystem` |
+| VS | `t1` | scene indices of visible instances | `InstanceBuffer`, `"instanceBuffer"` |
+| VS | `b3` | first instance of the draw in `t1` | `GeometryPass` |
 | PS | `b0` | point lights | `"lightBuffer"` |
 | PS | `b1` | material constants (light index for light spheres, color for debug lines) | `Material` or the mesh builder |
 | PS | `b2` | texture indices | `MaterialBindings` |
@@ -207,7 +217,7 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 - EnTT does not iterate in creation order. Use `GetEntitiesByAge` where order matters. It sorts on every call, so for entities without a parent use `Scene::GetRootEntities`, which is kept sorted.
 - `Scene::GetHierarchyRevision` changes when entities are created, removed or get another parent. The inspector rebuilds its cached rows only then. Change parents only through `Scene::SetParent`, or the revision and root list go stale.
 - Set parents with `Scene::SetParent`. A child's transform is relative to its parent.
-- Transform, camera and light indices are reassigned every frame. Do not store them.
+- Camera and light indices are reassigned every frame. Do not store them. `MeshComponent::sceneIndex` stays the same from the initialization of the mesh until it is removed, then it is reused.
 - Steps may not be added to a mesh after it was initialized, because jobs point to them.
 - The scene always has an active camera: when it is destroyed, the oldest other one takes over, or a new one is created.
 - Capacities are in `SceneLimits.h` and must match the shaders: 10 point lights, 128 camera slots (a camera takes 1, a light 6). Exceeding them throws in `Scene::Update`.
@@ -250,7 +260,7 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | Constant buffer space | Never given back. Use root constants for per-entity data, as the camera frustum lines do. | `ConstantBufferHeap` |
 | `.fbx` files | Accepted and silently ignored. Only `.obj` and `.gltf` load; matching is case-sensitive. | `ModelImporter.cpp` |
 | Vertex count | `DynamicVertex` counts from -1, so `GetNumVertices()` is one less than was added. `ModelMesh` hides this by reading `mNumVertices + 1` vertices, past the end of the assimp array. Fix both together. `PrimitiveMesh` passes the real count. | `DynamicVertex`, `ModelMesh.cpp` |
-| Job sorting | `GeometryPass::SortJobs` is never called. | `GeometryPass.cpp` |
+| Pipeline state cache key | Contains only the path of each shader, not its macros, and only the first render target format. Two states that differ only in those are treated as the same. | `GraphicsPipelineStateParams::CreateIdentifier` |
 | Window resize | Render targets are sized once at startup. | `Graphics` constructor |
 
 ## 10. Recipes

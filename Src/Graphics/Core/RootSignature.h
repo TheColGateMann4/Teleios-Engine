@@ -40,7 +40,7 @@ public:
 	void AddDescriptorTableParameter(DescriptorHeapBindable* descriptorHeapBindable, const TargetSlotAndShader& target);
 	void AddDescriptorTableParameter(ShaderResourceViewBase* srv, const TargetSlotAndShader& target);
 
-	void AddDescriptorParameter(Buffer* buffer, const TargetSlotAndShader& target);
+	void AddDescriptorParameter(RootSignatureBindable* bindable, const TargetSlotAndShader& target);
 
 	void AddUnorderedAccessViewParameter(UnorderedAccessView* uav, const TargetSlotAndShader& target);
 

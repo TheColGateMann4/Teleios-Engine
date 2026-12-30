@@ -4,6 +4,7 @@
 #include "Scene/Components/CameraComponent.h"
 
 #include "Graphics/Bindables/RootSignatureConstants.h"
+#include "Graphics/Bindables/InstanceBuffer.h"
 
 #include "Graphics/RenderGraph/RenderJob/RenderGraphicsGeometryJob.h"
 #include "Graphics/RenderGraph/Steps/RenderGraphicsGeometryStep.h"
@@ -14,6 +15,7 @@ GeometryPass::GeometryPass()
 {
 	AddStaticBindable("cameraBuffer");
 	AddStaticBindable("transformBuffer");
+	AddStaticBindable("instanceBuffer");
 	
 	DynamicConstantBuffer::Layout layout;
 	layout.Add<DynamicConstantBuffer::ElementType::Int>("cameraTransformIndex");
@@ -26,6 +28,20 @@ GeometryPass::GeometryPass()
 	m_cameraRootConstant = std::make_shared<RootSignatureConstants>(bufferData, ResourceTargets{{ShaderVisibilityGraphic::VertexShader, 2}});
 
 	AddBindable(m_cameraRootConstant);
+
+	{
+		DynamicConstantBuffer::Layout instanceLayout;
+		instanceLayout.Add<DynamicConstantBuffer::ElementType::Uint>("firstInstance");
+
+		instanceLayout.GetFinished(DynamicConstantBuffer::Layout::LayoutType::data);
+
+		DynamicConstantBuffer::Data instanceData(instanceLayout);
+		*instanceData.Get<DynamicConstantBuffer::ElementType::Uint>("firstInstance") = 0;
+
+		m_instanceRootConstant = std::make_shared<RootSignatureConstants>(instanceData, ResourceTargets{{ShaderVisibilityGraphic::VertexShader, 3}});
+
+		AddBindable(m_instanceRootConstant);
+	}
 }
 
 void GeometryPass::Initialize(Graphics& graphics, Scene& scene)
@@ -59,18 +75,6 @@ const BindableContainer& GeometryPass::GetBindableContainer() const
 	return m_bindableContainer;
 }
 
-void GeometryPass::SortJobs()
-{
-	std::sort(
-		m_jobs.begin(), m_jobs.end(),
-		[](const std::unique_ptr<RenderGraphicsGeometryJob>& a, const std::unique_ptr<RenderGraphicsGeometryJob>& b)
-		{
-			// currently sorting by pointers, our only goal for now is just grouping the same-material render jobs together
-			return a->GetStep()->GetMaterial() < b->GetStep()->GetMaterial();
-		}
-	);
-}
-
 RenderJob::JobType GeometryPass::GetWantedJob() const
 {
 	return RenderJob::JobType::None;
@@ -80,27 +84,56 @@ void GeometryPass::AssignRenderData(GraphicsRenderData renderData)
 {
 	THROW_INTERNAL_ERROR_IF("Tried to push non-geometry render job to GeometryPass", RenderJob::GetJobGroup(renderData.type) != RenderJob::JobGroup::Geometry);
 
-	m_jobs.push_back(std::make_unique<RenderGraphicsGeometryJob>(renderData, this));
+	m_newRenderData.push_back(renderData);
 }
 
-void GeometryPass::RemoveRenderData(const std::unordered_set<const RenderStep*>& steps)
+void GeometryPass::RemoveRenderData(const std::vector<std::uint8_t>& removedIndices)
 {
+	std::erase_if(m_newRenderData, [&](const GraphicsRenderData& renderData)
+		{
+			return removedIndices[static_cast<RenderGraphicsGeometryStep*>(renderData.step)->GetSceneIndex()] != 0;
+		});
+
 	std::erase_if(m_jobs, [&](const std::unique_ptr<RenderGraphicsGeometryJob>& job)
 		{
-			return steps.contains(job->GetStep());
-		});
-}
+			job->RemoveInstances(removedIndices);
 
-void GeometryPass::GatherJobBindables()
-{
-	for (auto& job : m_jobs)
-		job->GatherBindables();
+			if (!job->GetInstances().empty())
+				return false;
+
+			m_jobsByKey.erase(job->GetGroupKey());
+
+			return true;
+		});
 }
 
 void GeometryPass::InitializeJobs(Graphics& graphics, Pipeline& pipeline)
 {
-	for (auto& job : m_jobs)
-		job->Initialize(graphics, pipeline);
+	GeometryJobCache cache;
+
+	for (const GraphicsRenderData& renderData : m_newRenderData)
+	{
+		RenderGraphicsGeometryStep* step = static_cast<RenderGraphicsGeometryStep*>(renderData.step);
+
+		RenderGraphicsGeometryJob::BuildGroupKey(*step, m_scratchKey);
+
+		const auto found = m_jobsByKey.find(m_scratchKey);
+
+		if (found != m_jobsByKey.end())
+		{
+			found->second->AddInstance(step);
+			continue;
+		}
+
+		// jobs are in the order of first appearance
+		auto job = std::make_unique<RenderGraphicsGeometryJob>(renderData, this, m_scratchKey);
+		job->Initialize(graphics, pipeline, cache);
+
+		m_jobsByKey.emplace(m_scratchKey, job.get());
+		m_jobs.push_back(std::move(job));
+	}
+
+	m_newRenderData.clear();
 }
 
 RenderPassRasterizerStateOptions GeometryPass::GetRasterizerOptions() const
@@ -108,9 +141,50 @@ RenderPassRasterizerStateOptions GeometryPass::GetRasterizerOptions() const
 	return m_rasterizerOptions;
 }
 
-unsigned int GeometryPass::GetActiveCameraIndex() const
+size_t GeometryPass::GetMaxInstanceCount() const
 {
-	return m_currentCameraIndex;
+	size_t count = 0;
+
+	for (const auto& job : m_jobs)
+		count += job->GetInstances().size();
+
+	return count;
+}
+
+void GeometryPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& scene)
+{
+	AddDraws(instanceBuffer, scene, m_currentCameraIndex, m_draws);
+}
+
+void GeometryPass::AddDraws(InstanceBuffer& instanceBuffer, const Scene& scene, unsigned int cameraIndex, std::vector<Draw>& draws) const
+{
+	draws.clear();
+
+	if (m_jobs.empty())
+		return;
+
+	const std::uint8_t* visibility = scene.GetVisibility(cameraIndex).data();
+
+	for (const auto& job : m_jobs)
+	{
+		if (!job->IsInstancingAllowed() && !job->GetStep()->IsEnabled())
+			continue;
+
+		const auto& instances = job->GetInstances();
+
+		instanceBuffer.EnsureSpaceFor(instances.size());
+
+		const unsigned int firstInstance = instanceBuffer.GetWrittenCount();
+
+		for (const RenderGraphicsGeometryJob::Instance& instance : instances)
+			if (visibility[instance.sceneIndex])
+				instanceBuffer.Push(instance.sceneIndex);
+
+		const unsigned int instanceCount = instanceBuffer.GetWrittenCount() - firstInstance;
+
+		if (instanceCount > 0)
+			draws.push_back({ job.get(), firstInstance, instanceCount });
+	}
 }
 
 void GeometryPass::SetCameraTransformIndex(unsigned int cameraIndex)
@@ -126,11 +200,20 @@ void GeometryPass::SetCameraTransformIndex(unsigned int cameraIndex)
 
 void GeometryPass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene)
 {
+	ExecuteDraws(graphics, commandList, m_draws);
+}
+
+void GeometryPass::ExecuteDraws(Graphics& graphics, CommandList* commandList, const std::vector<Draw>& draws)
+{
 	commandList->BeginRenderPass(graphics, this);
 
-	for (auto& job : m_jobs)
-		if(job->IsValid(this, scene))
-			job->Execute(graphics, commandList);
+	for (const Draw& draw : draws)
+	{
+		*m_instanceRootConstant->GetData().Get<DynamicConstantBuffer::ElementType::Uint>("firstInstance") = draw.firstInstance;
+		m_instanceRootConstant->SetUpdated(true);
+
+		draw.job->Execute(graphics, commandList, draw.instanceCount);
+	}
 
 	commandList->EndRenderPass(graphics);
 }

@@ -26,5 +26,7 @@ enum class BindableType
 	bindable_vertexBufferEntry,
 	bindable_viewPort,
 	bindable_rootSignatureConstants,
-	bindable_descriptorHeapBindable
+	bindable_descriptorHeapBindable,
+	bindable_instanceBuffer,
+	bindable_transformBuffer
 };

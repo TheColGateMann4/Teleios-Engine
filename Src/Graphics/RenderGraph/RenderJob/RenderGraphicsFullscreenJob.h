@@ -15,7 +15,7 @@ public:
 
 	void InitializeGraphicResources(Graphics& graphics, Pipeline& pipeline);
 
-	virtual void Execute(Graphics& graphics, CommandList* commandList) const override;
+	virtual void Execute(Graphics& graphics, CommandList* commandList, unsigned int instanceCount = 1) const override;
 
 private:
 	void BuildRootSignature(Graphics& graphics);

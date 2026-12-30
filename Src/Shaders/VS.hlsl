@@ -25,9 +25,12 @@ cbuffer cameraConstants : register(b2)
     int cameraTransformIndex;
 }
 
-cbuffer modelConstants : register(b3)
+// scene indices of the visible instances of all draws
+StructuredBuffer<uint> instanceSceneIndices : register(t1);
+
+cbuffer instanceConstants : register(b3)
 {
-    int modelTransformIndex;
+    uint firstInstance;
 }
 
 struct VSOut
@@ -57,6 +60,7 @@ struct VSOut
 
 VSOut VSMain(
 	float3 position : POSITION
+    , uint instanceID : SV_InstanceID // doesn't include the start instance of the draw
 	
 #ifdef INPUT_TEXCCORDS  
      , float2 textureCoords : TEXCOORDS
@@ -76,7 +80,7 @@ VSOut VSMain(
 
 	)
 {
-    row_major matrix transform = modelTransforms[modelTransformIndex].transform;
+    row_major matrix transform = modelTransforms[instanceSceneIndices[firstInstance + instanceID]].transform;
     
     matrix transformInCameraSpace = mul(transform, cameras[cameraTransformIndex].view);
     matrix transformInCameraView = mul(transformInCameraSpace, cameras[cameraTransformIndex].projection);

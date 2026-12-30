@@ -4,13 +4,12 @@
 #include "Graphics/RenderGraph/RenderJob/RenderGraphicsGeometryJob.h"
 #include "Graphics/Bindables/RasterizerState.h"
 #include "Graphics/Core/BindableContainer.h"
-#include <unordered_set>
 
 class RenderJob;
 class Material;
+class InstanceBuffer;
 
 class RootSignatureConstants;
-class RenderStep;
 
 class GeometryPass : public RenderPass
 {
@@ -26,37 +25,59 @@ public: // Handling for pass specific bindables
 	void AddStaticBindable(const char* staticBindableName);
 	const BindableContainer& GetBindableContainer() const;
 
-public: // job handling
-	// sort jobs so executing them on GPU is more effecient
-	void SortJobs();
-
 public:  // enlisting and pushing jobs
 	// every renderPass that will inherit will return its own wanted jobs, like "Albedo"
 	virtual RenderJob::JobType GetWantedJob() const;
 
 	// called by RenderManager to assign jobs that RenderPass enlisted for
 	void AssignRenderData(GraphicsRenderData renderData);
-	void RemoveRenderData(const std::unordered_set<const RenderStep*>& steps);
+	// drops instances whose scene index is flagged, and jobs which end up empty
+	void RemoveRenderData(const std::vector<std::uint8_t>& removedIndices);
 
-	void GatherJobBindables();
+	// adds steps assigned since the last call to jobs of alike steps, creating jobs where needed
 	void InitializeJobs(Graphics& graphics, Pipeline& pipeline);
 
 	RenderPassRasterizerStateOptions GetRasterizerOptions() const;
 
-	unsigned int GetActiveCameraIndex() const;
+public: // drawing
+	// upper bound of the indices PrepareDraws pushes
+	virtual size_t GetMaxInstanceCount() const;
+
+	// writes visible instances of all jobs into the instance buffer, before any pass of the frame is executed
+	virtual void PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& scene);
 
 protected:
+	struct Draw
+	{
+		const RenderGraphicsGeometryJob* job;
+		unsigned int firstInstance;
+		unsigned int instanceCount;
+	};
+
 	void SetCameraTransformIndex(unsigned int cameraIndex);
+
+	// draws of one view
+	void AddDraws(InstanceBuffer& instanceBuffer, const Scene& scene, unsigned int cameraIndex, std::vector<Draw>& draws) const;
+
+	// begins and ends the render pass even without draws, since that clears the targets
+	void ExecuteDraws(Graphics& graphics, CommandList* commandList, const std::vector<Draw>& draws);
 
 protected:
 	virtual void ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene) override;
 
 protected:
 	std::shared_ptr<RootSignatureConstants> m_cameraRootConstant;
+	std::shared_ptr<RootSignatureConstants> m_instanceRootConstant; // first instance of the current draw
 
 	BindableContainer m_bindableContainer;
 
 	std::vector<std::unique_ptr<RenderGraphicsGeometryJob>> m_jobs;
+
+	// keys hold raw pointers, only unique while a step of the group is alive, so empty jobs are erased at once
+	std::unordered_map<GeometryJobCache::Key, RenderGraphicsGeometryJob*, GeometryJobCache::KeyHash> m_jobsByKey;
+	GeometryJobCache::Key m_scratchKey;
+	std::vector<GraphicsRenderData> m_newRenderData; // assigned, but not in a job yet
+	std::vector<Draw> m_draws;
 
 	unsigned int m_currentCameraIndex = UINT_MAX;
 

@@ -6,28 +6,28 @@ void TransformComponent::SetPosition(DirectX::XMFLOAT3 position)
 {
 	m_position = position;
 
-	m_localTransformChanged = true;
+	m_changed = true;
 }
 
 void TransformComponent::SetQuaternionRotation(DirectX::XMVECTOR rotation)
 {
 	m_rotation = rotation;
 
-	m_localTransformChanged = true;
+	m_changed = true;
 }
 
 void TransformComponent::SetEulerRotation(DirectX::XMFLOAT3 rotation)
 {
 	m_rotation = DirectX::XMQuaternionRotationRollPitchYaw(rotation.x, rotation.y, rotation.z);
 
-	m_localTransformChanged = true;
+	m_changed = true;
 }
 
 void TransformComponent::SetScale(DirectX::XMFLOAT3 scale)
 {
 	m_scale = scale;
 
-	m_localTransformChanged = true;
+	m_changed = true;
 }
 
 void TransformComponent::SetFromMatrix(DirectX::XMMATRIX transform, DirectX::XMFLOAT3 basePosition, float scale)
@@ -82,17 +82,23 @@ DirectX::XMMATRIX TransformComponent::GetWorldTransform() const
 	return m_worldTransform;
 }
 
-void TransformComponent::SetParentTransform(DirectX::XMMATRIX accumulatedParentTransform)
+bool TransformComponent::IsChanged() const
 {
-	m_accumulatedParentTransform = accumulatedParentTransform;
-
-	UpdateWorldTransform();
+	return m_changed;
 }
 
-void TransformComponent::UpdateLocalTransformIfNeeded()
+void TransformComponent::MarkChanged()
 {
-	if (m_localTransformChanged)
+	m_changed = true;
+}
+
+void TransformComponent::UpdateWorldTransform(DirectX::XMMATRIX parentMatrix)
+{
+	if (m_changed)
 		UpdateLocalTransform();
+
+	m_worldTransform = m_localTransform * parentMatrix;
+	m_changed = false;
 }
 
 void TransformComponent::UpdateLocalTransform()
@@ -101,13 +107,4 @@ void TransformComponent::UpdateLocalTransform()
 		DirectX::XMMatrixScaling(m_scale.x, m_scale.y, m_scale.z) *
 		DirectX::XMMatrixRotationQuaternion(m_rotation) *
 		DirectX::XMMatrixTranslation(m_position.x, m_position.y, m_position.z);
-
-	m_localTransformChanged = false;
-
-	UpdateWorldTransform();
-}
-
-void TransformComponent::UpdateWorldTransform()
-{
-	m_worldTransform =  m_localTransform * m_accumulatedParentTransform;
 }

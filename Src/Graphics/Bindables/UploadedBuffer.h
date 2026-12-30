@@ -1,0 +1,41 @@
+#pragma once
+#include "Includes/CppIncludes.h"
+
+#include "Bindable.h"
+#include "Graphics/Resources/GraphicsBuffer.h"
+
+class Graphics;
+class CommandList;
+
+// buffer read by vertex shaders as a root SRV, written through one upload buffer for each frame in flight
+class UploadedBuffer : public Bindable, public RootSignatureBindable
+{
+public:
+	virtual void AddGraphicsRootSignatureParam(RootSignatureParams* rootSignatureParams) override;
+
+	virtual void BindToCommandListAsRootParam(Graphics& graphics, CommandList* commandList, const RootBinding& binding) override;
+
+	virtual RootSignatureBindableType GetRootSignatureBindableType() const override;
+
+	virtual D3D12_GPU_VIRTUAL_ADDRESS GetGPUAddress(Graphics& graphics) const override;
+
+protected:
+	UploadedBuffer(Graphics& graphics, unsigned int slot, unsigned int byteStride, unsigned int initialCapacity);
+
+	// the address changes here, so it has to be called before any draw of the frame. True if the content was lost
+	bool GrowBufferIfNeeded(Graphics& graphics, size_t neededCount);
+
+	// for the upload buffer of the current frame
+	void GrowUploadBufferIfNeeded(Graphics& graphics, size_t neededCount);
+
+	GraphicsBuffer* GetBuffer() const;
+	GraphicsBuffer* GetUploadBuffer(Graphics& graphics) const; // of the current frame
+
+private:
+	bool GrowIfNeeded(Graphics& graphics, std::unique_ptr<GraphicsBuffer>& buffer, size_t neededCount, GraphicsResource::CPUAccess cpuAccess, D3D12_RESOURCE_STATES targetState);
+
+private:
+	unsigned int m_byteStride;
+	std::unique_ptr<GraphicsBuffer> m_buffer;
+	std::vector<std::unique_ptr<GraphicsBuffer>> m_uploadBuffers; // one for each frame in flight
+};

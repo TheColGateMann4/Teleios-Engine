@@ -1,5 +1,7 @@
 #include "RenderManager.h"
 
+#include "Graphics/RenderGraph/Steps/RenderGraphicsGeometryStep.h"
+
 void RenderManager::AddRenderData(GraphicsRenderData renderData)
 {
 	m_newRenderData.push_back(renderData);
@@ -12,15 +14,12 @@ void RenderManager::AssignNewJobsToPasses(const std::vector<GeometryPass*>& rend
 	AssignRenderDataToPasses(wantedDataByPasses);
 }
 
-void RenderManager::RemoveRenderData(const std::unordered_set<const RenderStep*>& steps)
+void RenderManager::RemoveRenderData(const std::vector<std::uint8_t>& removedIndices)
 {
-	auto isRemoved = [&](const GraphicsRenderData& renderData)
+	std::erase_if(m_newRenderData, [&](const GraphicsRenderData& renderData)
 		{
-			return steps.contains(renderData.step);
-		};
-
-	std::erase_if(m_submitedRenderData, isRemoved);
-	std::erase_if(m_newRenderData, isRemoved);
+			return removedIndices[static_cast<RenderGraphicsGeometryStep*>(renderData.step)->GetSceneIndex()] != 0;
+		});
 }
 
 RenderManager::PassListByJobType RenderManager::GetWantedDataTypesByPasses(const std::vector<GeometryPass*>& renderPasses) const
@@ -55,12 +54,5 @@ void RenderManager::AssignRenderDataToPasses(const RenderManager::PassListByJobT
 			targetPass->AssignRenderData(renderData);
 	}
 
-	// setting this data as assigned
-	{
-		m_submitedRenderData.reserve(m_submitedRenderData.size() + m_newRenderData.size());
-
-		std::ranges::move(m_newRenderData, std::back_inserter(m_submitedRenderData));
-
-		m_newRenderData.clear();
-	}
+	m_newRenderData.clear();
 }

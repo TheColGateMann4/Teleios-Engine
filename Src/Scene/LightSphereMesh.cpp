@@ -33,6 +33,9 @@ Mesh LightSphereMesh::Build(Graphics& graphics, Entity entity, const LightSphere
 	RenderTechnique technique(RenderJob::JobType::Emissive);
 	RenderGraphicsGeometryStep step(entity);
 	{
+		// geometry changes at runtime
+		step.SetInstancingAllowed(false);
+
 		DynamicVertex::DynamicVertexLayout vertexLayout;
 		vertexLayout.AddElement<DynamicVertex::ElementType::Position>();
 		vertexLayout.AddElement<DynamicVertex::ElementType::Normal>();

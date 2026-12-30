@@ -1,5 +1,6 @@
 #include "RenderGraph.h"
 #include "Graphics/Core/Graphics.h"
+#include "Graphics/Bindables/InstanceBuffer.h"
 
 #include "RenderPass/Geometry/PreDepthPass.h"
 #include "RenderPass/Geometry/GBufferPass.h"
@@ -104,12 +105,6 @@ void RenderGraph::Initialize(Graphics& graphics)
 	}
 }
 
-void RenderGraph::GatherJobBindables()
-{
-	for (auto& geometryPass : m_geometryPasses)
-		geometryPass->GatherJobBindables();
-}
-
 void RenderGraph::InitializeJobs(Graphics& graphics, Pipeline& pipeline)
 {
 	for (auto& geometryPass : m_geometryPasses)
@@ -118,6 +113,10 @@ void RenderGraph::InitializeJobs(Graphics& graphics, Pipeline& pipeline)
 
 void RenderGraph::InitializePasses(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 {
+	// before passes resolve their static bindables
+	m_instanceBuffer = std::make_shared<InstanceBuffer>(graphics);
+	pipeline.AddStaticResource("instanceBuffer", m_instanceBuffer);
+
 	for (auto& renderPass : m_renderPasses)
 	{
 		renderPass->Initialize(graphics, scene);
@@ -162,12 +161,27 @@ void RenderGraph::Execute(Graphics& graphics, CommandList* commandList, Scene& s
 	}
 }
 
-void RenderGraph::RemoveRenderData(const std::unordered_set<const RenderStep*>& steps)
+void RenderGraph::RemoveRenderData(const std::vector<std::uint8_t>& removedIndices)
 {
 	for (auto& geometryPass : m_geometryPasses)
-		geometryPass->RemoveRenderData(steps);
+		geometryPass->RemoveRenderData(removedIndices);
 
-	m_renderManager.RemoveRenderData(steps);
+	m_renderManager.RemoveRenderData(removedIndices);
+}
+
+void RenderGraph::PrepareDraws(Graphics& graphics, CommandList* commandList, const Scene& scene)
+{
+	size_t maxInstances = 0;
+
+	for (const auto& geometryPass : m_geometryPasses)
+		maxInstances += geometryPass->GetMaxInstanceCount();
+
+	m_instanceBuffer->Begin(graphics, maxInstances);
+
+	for (auto& geometryPass : m_geometryPasses)
+		geometryPass->PrepareDraws(*m_instanceBuffer, scene);
+
+	m_instanceBuffer->End(graphics, commandList);
 }
 
 RenderManager& RenderGraph::GetRenderManager()

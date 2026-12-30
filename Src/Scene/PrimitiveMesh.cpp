@@ -245,15 +245,15 @@ namespace
 		return name;
 	}
 
-	// distance to the furthest vertex, so the bounds hold for every rotation
-	float GetBoundingRadius(const MeshData& mesh)
+	// not built from the position buffer, since DynamicVertex counts one vertex less than was pushed
+	BoundingBox GetBoundingBox(const MeshData& mesh)
 	{
-		float radius = 0.0f;
+		BoundingBox boundingBox;
 
 		for (const Vertex& vertex : mesh.vertices)
-			radius = std::max(radius, DirectX::XMVectorGetX(DirectX::XMVector3Length(DirectX::XMLoadFloat3(&vertex.position))));
+			boundingBox.Add(BoundingBox(vertex.position, vertex.position));
 
-		return radius;
+		return boundingBox;
 	}
 }
 
@@ -315,7 +315,7 @@ Mesh PrimitiveMesh::Build(Graphics& graphics, Entity entity, const PrimitiveDesc
 		std::vector<unsigned int> indices = meshData.indices;
 		step.SetIndexBufferEntry(IndexBufferEntry::GetResource(graphics, meshName + "#IndexBuffer", std::move(indices)));
 
-		step.SetBoundingBox(BoundingBox(GetBoundingRadius(meshData)));
+		step.SetBoundingBox(GetBoundingBox(meshData));
 		step.AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE));
 	}
 	technique.AddStep(std::move(step));

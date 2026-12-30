@@ -78,6 +78,8 @@ void Mesh::CreateDepthTechnique(Graphics& graphics, Pipeline& pipeline)
 		{
 			RenderGraphicsGeometryStep depthStep(geometryStep.GetEntity());
 
+			depthStep.SetInstancingAllowed(geometryStep.IsInstancingAllowed());
+
 			depthStep.SetPositionBufferEntry(geometryBindables.GetPositionVertexBufferEntry());
 			depthStep.SetIndexBufferEntry(geometryBindables.GetIndexBufferEntry());
 

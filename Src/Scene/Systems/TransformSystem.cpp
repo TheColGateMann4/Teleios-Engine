@@ -4,29 +4,47 @@
 #include "Scene/Components/HierarchyComponent.h"
 #include "Scene/Components/TransformComponent.h"
 
+#include <ranges>
+
 namespace
 {
-	void UpdateWorldMatrices(Registry& registry, Entity entity, DirectX::XMMATRIX parentMatrix)
+	void UpdateWorldMatrices(Registry& registry, Entity entity, DirectX::XMMATRIX parentMatrix, std::vector<Entity>& changed)
 	{
 		TransformComponent& transform = registry.Get<TransformComponent>(entity);
 
-		transform.SetParentTransform(parentMatrix);
+		transform.UpdateWorldTransform(parentMatrix);
+		changed.push_back(entity);
 
-		for (const Entity child : registry.Get<HierarchyComponent>(entity).children)
-			UpdateWorldMatrices(registry, child, transform.GetWorldTransform());
+		if (const HierarchyComponent* hierarchy = registry.TryGet<HierarchyComponent>(entity))
+			for (const Entity child : hierarchy->children)
+				UpdateWorldMatrices(registry, child, transform.GetWorldTransform(), changed);
 	}
 }
 
-void TransformSystem::Update(Registry& registry)
+void TransformSystem::Update(Registry& registry, std::vector<Entity>& changed)
 {
-	registry.ForEach<TransformComponent>([](Entity, TransformComponent& transform)
+	std::vector<Entity> outdated;
+
+	registry.ForEach<TransformComponent>([&](Entity entity, const TransformComponent& transform)
 		{
-			transform.UpdateLocalTransformIfNeeded();
+			if (transform.IsChanged())
+				outdated.push_back(entity);
 		});
 
-	registry.ForEach<HierarchyComponent>([&](Entity entity, HierarchyComponent& hierarchy)
-		{
-			if (hierarchy.parent.IsNull())
-				UpdateWorldMatrices(registry, entity, DirectX::XMMatrixIdentity());
-		});
+	// newest entities come first in ForEach, reversed parents mostly come before their children
+	for (const Entity entity : std::views::reverse(outdated))
+	{
+		// already updated together with an ancestor
+		if (!registry.Get<TransformComponent>(entity).IsChanged())
+			continue;
+
+		DirectX::XMMATRIX parentMatrix = DirectX::XMMatrixIdentity();
+
+		// an outdated parent is updated later, which updates this entity again
+		if (const HierarchyComponent* hierarchy = registry.TryGet<HierarchyComponent>(entity))
+			if (!hierarchy->parent.IsNull())
+				parentMatrix = registry.Get<TransformComponent>(hierarchy->parent).GetWorldTransform();
+
+		UpdateWorldMatrices(registry, entity, parentMatrix, changed);
+	}
 }

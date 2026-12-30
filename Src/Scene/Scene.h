@@ -1,6 +1,7 @@
 #pragma once
 #include "Includes/CppIncludes.h"
 #include "Includes/DirectXIncludes.h"
+#include "Graphics/Core/OcclusionPrimitives.h"
 #include "Graphics/Core/Pipeline.h"
 #include "Graphics/Bindables/ConstantBuffer.h"
 
@@ -10,6 +11,7 @@
 
 #include "Material.h"
 #include "SceneInspector.h"
+#include "SceneIndexAllocator.h"
 #include "SceneLimits.h"
 
 class Input;
@@ -18,6 +20,7 @@ class PhysicsWorld;
 struct CameraComponent;
 struct PointLightComponent;
 struct PhysicsComponent;
+class TransformBuffer;
 
 class Scene
 {
@@ -97,8 +100,18 @@ public:
 
 	void Update(Graphics& graphics);
 
-	// only for the active camera and the slots of the shadow light
-	bool IsVisible(unsigned int cameraIndex, Entity entity) const;
+	// indexed by MeshComponent::sceneIndex. Only for the active camera and the slots of the shadow light
+	const std::vector<std::uint8_t>& GetVisibility(unsigned int cameraIndex) const;
+
+private:
+	// what one camera sees, kept between frames
+	struct View
+	{
+		unsigned int cameraIndex = 0;
+		Frustum frustum = {};
+		std::vector<std::uint8_t> visibility; // flag for each scene index
+		bool valid = false;
+	};
 
 private: // initialization
 	void InitializeCameraBuffer(Graphics& graphics, Pipeline& pipeline);
@@ -116,8 +129,6 @@ private: // update
 
 	void UploadCameraAndLightBuffers(Graphics& graphics);
 
-	void ResizeTransformBufferIfNeeded(Graphics& graphics);
-
 	// resources that need to be initialized using compute shaders, eg. mip maps for textures
 	void UpdateGraphicResources(Graphics& graphics);
 
@@ -126,6 +137,9 @@ private: // update
 	void UpdateTransformBuffer(Graphics& graphics);
 
 	void UpdateVisibility();
+
+	// tests everything if the frustum differs from the last one, otherwise only changed objects
+	void UpdateView(View& view, unsigned int cameraIndex, const Frustum& frustum);
 
 private: // helpers
 	void SetValidActiveCamera(Graphics& graphics);
@@ -147,13 +161,19 @@ private:
 	bool m_activeCameraSwitched = false;
 	bool m_forceChanged = true; // cameras and lights count as changed in the next update
 
-	std::unordered_map<unsigned int, std::vector<bool>> m_visibilityData; // mapping: camera slot -> bool for each scene index
+	std::array<View, 7> m_views; // active camera, then the six faces of the shadow light
 
 	std::shared_ptr<CachedConstantBuffer> m_lightBuffer;
 	std::shared_ptr<CachedConstantBuffer> m_cameraBuffer;
-	std::shared_ptr<Buffer> m_transformBuffer;
+	std::shared_ptr<TransformBuffer> m_transformBuffer;
+	SceneIndexAllocator m_sceneIndices; // of meshes, into the transform buffer
+
+	// indexed by scene index
 	std::vector<DirectX::XMMATRIX> m_transforms;
-	unsigned int m_transformCapacity = SceneLimits::initialTransformCapacity;
+	std::vector<BoundingBox> m_bounds; // world space, for culling
+
+	std::vector<Entity> m_changedEntities; // moved or with a new bounding box, until collected
+	std::vector<unsigned int> m_changedIndices; // scene indices written in this update
 
 	bool m_shadowCasterRemoved = false;
 	bool m_shadowCastersChanged = false;

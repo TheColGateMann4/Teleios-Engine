@@ -7,36 +7,142 @@
 #include "Graphics/Core/CommandList.h"
 
 #include "Includes/BindablesInclude.h"
-#include "Scene/Scene.h"
-
 #include "Scene/Material.h"
 
 #include "Graphics/Core/Pix.h"
 
-RenderGraphicsGeometryJob::RenderGraphicsGeometryJob(GraphicsRenderData renderData, GeometryPass* pass)
+RenderGraphicsGeometryJob::RenderGraphicsGeometryJob(GraphicsRenderData renderData, GeometryPass* pass, const GeometryJobCache::Key& groupKey)
 	:
 	GraphicsRenderJob(renderData.type),
-	m_step(static_cast<RenderGraphicsGeometryStep*>(renderData.step)),
+	m_groupKey(groupKey),
+	m_instancingAllowed(static_cast<RenderGraphicsGeometryStep*>(renderData.step)->IsInstancingAllowed()),
 	m_pass(pass)
 {
+	AddInstance(static_cast<RenderGraphicsGeometryStep*>(renderData.step));
+}
 
+void RenderGraphicsGeometryJob::BuildGroupKey(const RenderGraphicsGeometryStep& step, GeometryJobCache::Key& key)
+{
+	const auto& stepBindableContainer = step.GetBindableContainer();
+	const Material* material = step.GetMaterial();
+
+	const auto AddPointer = [&](const void* pointer)
+		{
+			key.push_back(reinterpret_cast<std::uintptr_t>(pointer));
+		};
+
+	const auto AddPointers = [&](const auto& bindables)
+		{
+			key.push_back(bindables.size());
+
+			for (const auto* bindable : bindables)
+				AddPointer(bindable);
+		};
+
+	key.clear();
+
+	// steps which have to stay alone
+	AddPointer(step.IsInstancingAllowed() ? nullptr : &step);
+
+	AddPointer(material);
+
+	key.push_back(static_cast<std::uint64_t>(GetObjectRasterizerOptions(step, material).GetCullMode()));
+
+	// the same vertex entry as Execute uses
+	std::shared_ptr<VertexBufferEntry> vertexBufferEntry = stepBindableContainer.GetAttributeVertexBufferEntry();
+
+	if (!vertexBufferEntry)
+		vertexBufferEntry = stepBindableContainer.GetPositionVertexBufferEntry();
+
+	AddPointer(vertexBufferEntry.get());
+	AddPointer(stepBindableContainer.GetIndexBufferEntry().get());
+
+	AddPointers(stepBindableContainer.GetPipelineStateBindables());
+	AddPointers(stepBindableContainer.GetRootSignatureBindables());
+	AddPointers(stepBindableContainer.GetCommandListBindables());
+}
+
+void RenderGraphicsGeometryJob::AddInstance(RenderGraphicsGeometryStep* step)
+{
+	THROW_INTERNAL_ERROR_IF("Step had no scene index", step->GetSceneIndex() == UINT_MAX);
+
+	m_instances.push_back({ step, step->GetSceneIndex() });
+}
+
+void RenderGraphicsGeometryJob::RemoveInstances(const std::vector<std::uint8_t>& removedIndices)
+{
+	std::erase_if(m_instances, [&](const Instance& instance)
+		{
+			return removedIndices[instance.sceneIndex] != 0;
+		});
+}
+
+const std::vector<RenderGraphicsGeometryJob::Instance>& RenderGraphicsGeometryJob::GetInstances() const
+{
+	return m_instances;
+}
+
+const GeometryJobCache::Key& RenderGraphicsGeometryJob::GetGroupKey() const
+{
+	return m_groupKey;
+}
+
+bool RenderGraphicsGeometryJob::IsInstancingAllowed() const
+{
+	return m_instancingAllowed;
+}
+
+size_t GeometryJobCache::KeyHash::operator()(const Key& key) const
+{
+	size_t hash = key.size();
+
+	for (const std::uint64_t value : key)
+		hash ^= std::hash<std::uint64_t>{}(value) + 0x9e3779b97f4a7c15 + (hash << 6) + (hash >> 2);
+
+	return hash;
 }
 
 void RenderGraphicsGeometryJob::Initialize(Graphics& graphics, Pipeline& pipeline)
+{
+	GeometryJobCache cache;
+
+	Initialize(graphics, pipeline, cache);
+}
+
+void RenderGraphicsGeometryJob::Initialize(Graphics& graphics, Pipeline& pipeline, GeometryJobCache& cache)
 {
 	if (m_initialized)
 		return;
 	m_initialized = true;
 
-	Material* material = m_step->GetMaterial();
+	RenderGraphicsGeometryStep* step = GetStep();
+	Material* material = step->GetMaterial();
 
-	BuildRootSignature(graphics, material);
+	BuildCacheKey(material, cache.scratchKey);
 
-	BuildPipelineState(graphics, material);
+	const auto cached = cache.entries.find(cache.scratchKey);
+
+	if (cached == cache.entries.end())
+	{
+		BuildRootSignature(graphics, material);
+
+		BuildPipelineState(graphics, material);
+
+		cache.entries.emplace(cache.scratchKey, GeometryJobCache::Entry{ m_rootSignature, m_pipelineState, m_rasterizerState });
+	}
+	else
+	{
+		// the layout points to bindables of this job, so it can't be shared
+		m_rootSignatureLayout = BuildRootSignatureParams(graphics, material).GetLayout();
+		m_rootSignature = cached->second.rootSignature;
+
+		m_rasterizerState = cached->second.rasterizerState;
+		m_pipelineState = cached->second.pipelineState;
+	}
 
 	InitializeGraphicResources(graphics, pipeline);
 
-	m_stepLastRevision = m_step->GetBindableContainer().GetRevision();
+	m_stepLastRevision = step->GetBindableContainer().GetRevision();
 
 	if(material)
 		m_materialLastRevision = material->GetBindableContainer().GetRevision();
@@ -66,9 +172,10 @@ void RenderGraphicsGeometryJob::Update(Graphics& graphics)
 	bool psoDirty = false;
 	bool rsDirty = false;
 
-	auto* stepMaterial = m_step->GetMaterial();
+	RenderGraphicsGeometryStep* step = GetStep();
+	auto* stepMaterial = step->GetMaterial();
 
-	HandleRevision(m_step, m_stepLastRevision, rsDirty, psoDirty);
+	HandleRevision(step, m_stepLastRevision, rsDirty, psoDirty);
 	HandleRevision(stepMaterial, m_materialLastRevision, rsDirty, psoDirty);
 	HandleRevision(m_pass, m_passLastRevision, rsDirty, psoDirty);
 
@@ -81,7 +188,7 @@ void RenderGraphicsGeometryJob::Update(Graphics& graphics)
 
 void RenderGraphicsGeometryJob::InitializeGraphicResources(Graphics& graphics, Pipeline& pipeline)
 {
-	const auto& stepBindableContainer = m_step->GetBindableContainer();
+	const auto& stepBindableContainer = GetStep()->GetBindableContainer();
 
 	auto attributeVertexEntry = stepBindableContainer.GetAttributeVertexBufferEntry();
 	auto positionVertexEntry = stepBindableContainer.GetPositionVertexBufferEntry();
@@ -91,17 +198,7 @@ void RenderGraphicsGeometryJob::InitializeGraphicResources(Graphics& graphics, P
 	THROW_INTERNAL_ERROR_IF("Index buffer hasn't been bound", !indexBuffer);
 }
 
-bool RenderGraphicsGeometryJob::IsValid(RenderPass* pass, Scene& scene) const
-{
-	if (!m_step->IsEnabled())
-		return false;
-
-	GeometryPass* geometryPass = static_cast<GeometryPass*>(pass);
-
-	return scene.IsVisible(geometryPass->GetActiveCameraIndex(), m_step->GetEntity());
-}
-
-void RenderGraphicsGeometryJob::Execute(Graphics& graphics, CommandList* commandList) const
+void RenderGraphicsGeometryJob::Execute(Graphics& graphics, CommandList* commandList, unsigned int instanceCount) const
 {
 	START_CPU_EVENT(PIX_COLOR(0, 127, 127), "DrawIndexed");
 
@@ -109,8 +206,8 @@ void RenderGraphicsGeometryJob::Execute(Graphics& graphics, CommandList* command
 
 	commandList->SetGraphicsRootSignature(graphics, m_rootSignature.get());
 
-	const auto& stepBindableContainer = m_step->GetBindableContainer();
-	const Material* material = m_step->GetMaterial();
+	RenderGraphicsGeometryStep* step = GetStep();
+	const auto& stepBindableContainer = step->GetBindableContainer();
 
 	std::shared_ptr<IndexBufferEntry> indexBufferEntry = stepBindableContainer.GetIndexBufferEntry();
 	std::shared_ptr<VertexBufferEntry> vertexBufferEntry;
@@ -129,9 +226,7 @@ void RenderGraphicsGeometryJob::Execute(Graphics& graphics, CommandList* command
 	}
 
 	{
-		auto* material = m_step->GetMaterial();
-
-		if (material)
+		if (auto* material = step->GetMaterial())
 			material->Bind(graphics, commandList);
 	}
 
@@ -145,7 +240,7 @@ void RenderGraphicsGeometryJob::Execute(Graphics& graphics, CommandList* command
 			for (auto& pCommandListBindable : m_pass->GetBindableContainer().GetCommandListBindables())
 				pCommandListBindable->BindToCommandList(graphics, commandList);
 
-		if(material)
+		if(const Material* material = step->GetMaterial())
 			for (auto& pCommandListBindable : material->GetBindableContainer().GetCommandListBindables())
 				pCommandListBindable->BindToCommandList(graphics, commandList);
 
@@ -157,34 +252,84 @@ void RenderGraphicsGeometryJob::Execute(Graphics& graphics, CommandList* command
 	unsigned int baseVertexOffset = vertexBufferEntry->GetEntryInfo()->elementOffset;
 	unsigned int startIndexOffset = indexBufferEntry->GetEntryInfo()->elementOffset;
 
-	commandList->DrawIndexed(graphics, indices, baseVertexOffset, startIndexOffset);
+	commandList->DrawIndexed(graphics, indices, baseVertexOffset, startIndexOffset, instanceCount);
 
 	END_CPU_EVENT();
 }
 
 RenderGraphicsGeometryStep* RenderGraphicsGeometryJob::GetStep() const
 {
-	return m_step;
+	return m_instances.front().step;
 }
 
-RasterizerState* RenderGraphicsGeometryJob::BuildAndGetRasterizerState(Graphics& graphics, Material* material)
+bool RenderGraphicsGeometryJob::IsInitialized() const
 {
-	ObjectRasterizerStateOptions objectRasterizerOptions = material ? material->GetRasterizerOptions() : m_step->GetRasterizerOptions();
-
-	std::shared_ptr<RasterizerState> rasterizerState = RasterizerState::GetResource(graphics, m_pass->GetRasterizerOptions(), objectRasterizerOptions);
-	RasterizerState* pRasterizerState = rasterizerState.get();
-
-	m_step->AddBindable(std::move(rasterizerState));
-
-	return pRasterizerState;
+	return m_initialized;
 }
 
-void RenderGraphicsGeometryJob::BuildRootSignature(Graphics& graphics, Material* material)
+ObjectRasterizerStateOptions RenderGraphicsGeometryJob::GetObjectRasterizerOptions(const RenderGraphicsGeometryStep& step, const Material* material)
+{
+	return material ? material->GetRasterizerOptions() : step.GetRasterizerOptions();
+}
+
+void RenderGraphicsGeometryJob::BuildCacheKey(const Material* material, GeometryJobCache::Key& key) const
+{
+	const auto& stepBindableContainer = GetStep()->GetBindableContainer();
+
+	const auto AddPointer = [&](const void* pointer)
+		{
+			key.push_back(reinterpret_cast<std::uintptr_t>(pointer));
+		};
+
+	key.clear();
+
+	// covers all bindables of the material
+	AddPointer(material);
+
+	key.push_back(static_cast<std::uint64_t>(GetObjectRasterizerOptions(*GetStep(), material).GetCullMode()));
+
+	// these are shared through ResourceList, so equal ones have equal pointers
+	const auto& pipelineStateBindables = stepBindableContainer.GetPipelineStateBindables();
+
+	key.push_back(pipelineStateBindables.size());
+
+	for (const PipelineStateBindable* pipelineStateBindable : pipelineStateBindables)
+		AddPointer(pipelineStateBindable);
+
+	const auto& rootSignatureBindables = stepBindableContainer.GetRootSignatureBindables();
+
+	key.push_back(rootSignatureBindables.size());
+
+	for (const RootSignatureBindable* rootSignatureBindable : rootSignatureBindables)
+	{
+		const RootSignatureBindableType type = rootSignatureBindable->GetRootSignatureBindableType();
+
+		key.push_back(static_cast<std::uint64_t>(type));
+
+		// constants and constant buffers are often per object, only their shape is part of the root signature
+		if (type == RootSignatureBindableType::rootSignature_Constants)
+			key.push_back(static_cast<const RootSignatureConstants*>(rootSignatureBindable)->GetNumValues());
+		else if (type != RootSignatureBindableType::rootSignature_CBV)
+			AddPointer(rootSignatureBindable);
+
+		const ResourceTargets& targets = rootSignatureBindable->GetTargets();
+
+		key.push_back(targets.size());
+
+		for (const TargetSlotAndShader& target : targets)
+		{
+			key.push_back(target.slot);
+			key.push_back(static_cast<std::uint64_t>(target.target));
+		}
+	}
+}
+
+RootSignatureParams RenderGraphicsGeometryJob::BuildRootSignatureParams(Graphics& graphics, Material* material)
 {
 	RootSignatureParams rootParams = {};
 	{
 		{
-			const auto& stepBindableContainer = m_step->GetBindableContainer();
+			const auto& stepBindableContainer = GetStep()->GetBindableContainer();
 
 			for (auto& descriptorBindable : stepBindableContainer.GetDescriptorBindables())
 				descriptorBindable->Initialize(graphics);
@@ -201,6 +346,13 @@ void RenderGraphicsGeometryJob::BuildRootSignature(Graphics& graphics, Material*
 				rootSignatureBindable->AddGraphicsRootSignatureParam(&rootParams);
 	}
 
+	return rootParams;
+}
+
+void RenderGraphicsGeometryJob::BuildRootSignature(Graphics& graphics, Material* material)
+{
+	RootSignatureParams rootParams = BuildRootSignatureParams(graphics, material);
+
 	m_rootSignatureLayout = rootParams.GetLayout();
 	m_rootSignature = RootSignature::GetResource(graphics, std::move(rootParams));
 }
@@ -213,7 +365,7 @@ void RenderGraphicsGeometryJob::BuildPipelineState(Graphics& graphics, Material*
 	GraphicsPipelineStateParams pipelineStateParams = {};
 
 	{
-		for (auto& pPipelineStateBindable : m_step->GetBindableContainer().GetPipelineStateBindables())
+		for (auto& pPipelineStateBindable : GetStep()->GetBindableContainer().GetPipelineStateBindables())
 			pPipelineStateBindable->AddPipelineStateParam(graphics, &pipelineStateParams);
 
 		for (auto& pPipelineStateBindable : m_pass->GetBindableContainer().GetPipelineStateBindables())
@@ -223,7 +375,8 @@ void RenderGraphicsGeometryJob::BuildPipelineState(Graphics& graphics, Material*
 			for (auto& pPipelineStateBindable : material->GetBindableContainer().GetPipelineStateBindables())
 				pPipelineStateBindable->AddPipelineStateParam(graphics, &pipelineStateParams);
 
-		pipelineStateParams.SetRasterizerState(BuildAndGetRasterizerState(graphics, material));
+		m_rasterizerState = RasterizerState::GetResource(graphics, m_pass->GetRasterizerOptions(), GetObjectRasterizerOptions(*GetStep(), material));
+		pipelineStateParams.SetRasterizerState(m_rasterizerState.get());
 
 		pipelineStateParams.SetRootSignature(m_rootSignature.get());
 

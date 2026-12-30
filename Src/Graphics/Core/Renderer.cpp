@@ -5,9 +5,9 @@
 
 #include "Graphics/Core/Pix.h"
 
-void Renderer::RemoveRenderData(const std::unordered_set<const RenderStep*>& steps)
+void Renderer::RemoveRenderData(const std::vector<std::uint8_t>& removedIndices)
 {
-	m_renderGraph.RemoveRenderData(steps);
+	m_renderGraph.RemoveRenderData(removedIndices);
 }
 
 void Renderer::Initialize(Graphics& graphics)
@@ -15,11 +15,6 @@ void Renderer::Initialize(Graphics& graphics)
 	m_pipeline.Initialize(graphics);
 	m_imguiLayer.Initialize(graphics);
 	m_renderGraph.Initialize(graphics);
-}
-
-void Renderer::GatherJobBindables()
-{
-	m_renderGraph.GatherJobBindables();
 }
 
 void Renderer::InitializeJobs(Graphics& graphics)
@@ -74,6 +69,13 @@ void Renderer::Draw(Graphics& graphics, Scene& scene)
 		}
 
 		auto* graphicsCommandList = m_pipeline.GetGraphicCommandList();
+
+		// copies aren't allowed inside render passes, so this happens before all of them
+		{
+			CPUProfilerScope profilerScope(cpuProfiler, "Build instances");
+
+			m_renderGraph.PrepareDraws(graphics, graphicsCommandList, scene);
+		}
 
 		gpuProfiler.EndStep(graphics, graphicsCommandList);
 
