@@ -3,7 +3,6 @@
 #include "Graphics/Core/Pipeline.h"
 #include "Scene/Components/CameraComponent.h"
 #include "Scene/Scene.h"
-#include "Scene/SceneLimits.h"
 
 LightningPass::LightningPass(Graphics& graphics)
 	:
@@ -31,15 +30,14 @@ void LightningPass::Initialize(Graphics& graphics, Scene& scene)
 	for (const auto& bind : m_bindables)
 		m_step->AddBindable(bind);
 
-	// the light buffer always has all slots, unused ones are dark
-	const std::wstring numberOfLights = std::to_wstring(SceneLimits::maxPointLights);
-
 	m_step->SetAttributeBufferEntry(m_vertexBufferEntry);
 	m_step->SetIndexBufferEntry(m_indexBufferEntry);
+	m_step->AddStaticBindable("sceneLighting");
 	m_step->AddStaticBindable("lightBuffer");
+	m_step->AddStaticBindable("spotLightBuffer");
 	m_step->AddBindable(StaticSampler::GetResource(graphics));
 	m_step->AddBindable(BlendState::GetResource(graphics, {}));
-	m_step->AddBindable(Shader::GetResource(graphics, L"PS_Lightning", ShaderType::PixelShader, { { L"NUM_POINTLIGHTS", numberOfLights.c_str()} })); // ps
+	m_step->AddBindable(Shader::GetResource(graphics, L"PS_Lightning", ShaderType::PixelShader)); // ps
 	m_step->AddBindable(Shader::GetResource(graphics, L"VS_Fullscreen", ShaderType::VertexShader)); // vs
 	m_step->AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE)); // topology
 	m_step->AddBindable(ViewPort::GetResource(graphics)); // vp

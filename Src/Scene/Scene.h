@@ -20,6 +20,7 @@
 #include "TimerScheduler.h"
 #include "Coroutine.h"
 #include "CoroutineScheduler.h"
+#include "LightData.h"
 
 class AudioClip;
 class AudioSystem;
@@ -35,6 +36,7 @@ struct AudioReverbVolumeComponent;
 class TransformBuffer;
 class SkinMatrixBuffer;
 class SkinOffsetBuffer;
+class LightBuffer;
 
 class Scene
 {
@@ -77,11 +79,13 @@ public: // cameras and lights
 
 	void UpdateFreeCamera(const Input& input, bool isCursorLocked);
 
-	// oldest living light, the only one which is shaded and casts shadows. Null or nullptr without lights
+	// oldest living point light which casts shadows, the only one with a shadow. Null or nullptr without one
 	Entity GetShadowLightEntity() const;
 	PointLightComponent* GetShadowLight();
 
 	unsigned int GetPointLightCount() const;
+
+	AmbientLight& GetAmbientLight();
 
 public: // assets
 	void AddMaterial(std::string name, std::shared_ptr<Material> material);
@@ -189,7 +193,7 @@ private:
 private: // initialization
 	void InitializeCameraBuffer(Graphics& graphics, Pipeline& pipeline);
 
-	void InitializeLightBuffer(Graphics& graphics, Pipeline& pipeline);
+	void InitializeLightBuffers(Graphics& graphics, Pipeline& pipeline);
 
 	void InitializeTransformBuffer(Graphics& graphics, Pipeline& pipeline);
 
@@ -245,7 +249,11 @@ private:
 
 	std::array<View, 7> m_views; // active camera, then the six faces of the shadow light
 
-	std::shared_ptr<CachedConstantBuffer> m_lightBuffer;
+	AmbientLight m_ambientLight;
+	LightingData m_lighting; // kept to reuse the memory
+	std::shared_ptr<LightBuffer> m_sceneLightingBuffer;
+	std::shared_ptr<LightBuffer> m_pointLightBuffer;
+	std::shared_ptr<LightBuffer> m_spotLightBuffer;
 	std::shared_ptr<CachedConstantBuffer> m_cameraBuffer;
 	std::shared_ptr<TransformBuffer> m_transformBuffer;
 	SceneIndexAllocator m_sceneIndices; // of meshes, into the transform buffer

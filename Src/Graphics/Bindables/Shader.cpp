@@ -266,13 +266,23 @@ Microsoft::WRL::ComPtr<IDxcResult> Shader::CompileBlob(Graphics& graphics, IDxcC
 {
 	HRESULT hr;
 	Microsoft::WRL::ComPtr<IDxcCompilerArgs> pCompilerArgs;
+	Microsoft::WRL::ComPtr<IDxcIncludeHandler> pIncludeHandler;
+
+	THROW_ERROR(dxUtils->CreateDefaultIncludeHandler(&pIncludeHandler));
+
+	// includes are searched in the shader folder
+	const std::wstring shaderFolder = ContentPaths::ResolveShader(L"");
+
+	std::vector<const wchar_t*> args = pArgs;
+	args.push_back(L"-I");
+	args.push_back(shaderFolder.c_str());
 
 	THROW_ERROR(dxUtils->BuildArguments(
 		m_name.c_str(),
 		m_entryPoint.c_str(),
 		GetShaderVersion(m_type).c_str(),
-		pArgs.data(),
-		pArgs.size(),
+		args.data(),
+		args.size(),
 		m_shaderMacros.data(),
 		m_shaderMacros.size(),
 		&pCompilerArgs)
@@ -285,7 +295,7 @@ Microsoft::WRL::ComPtr<IDxcResult> Shader::CompileBlob(Graphics& graphics, IDxcC
 		mainSourceBuffer,
 		pCompilerArgs->GetArguments(),
 		pCompilerArgs->GetCount(),
-		nullptr,
+		pIncludeHandler.Get(),
 		IID_PPV_ARGS(&pCompilerResult))
 	);
 

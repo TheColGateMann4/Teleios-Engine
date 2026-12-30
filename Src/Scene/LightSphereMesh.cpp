@@ -5,7 +5,6 @@
 #include "Graphics/Data/DynamicVertex.h"
 #include "Graphics/RenderGraph/Steps/RenderGraphicsGeometryStep.h"
 #include "Scene/RenderTechnique.h"
-#include "Scene/SceneLimits.h"
 
 #include "Macros/ErrorMacros.h"
 
@@ -43,9 +42,7 @@ Mesh LightSphereMesh::Build(Graphics& graphics, Entity entity, const LightSphere
 
 		step.AddBindable(InputLayout::GetResource(graphics, vertexLayout));
 
-		const std::wstring numberOfLights = std::to_wstring(SceneLimits::maxPointLights);
-
-		step.AddBindable(Shader::GetResource(graphics, L"PS_LightSource", ShaderType::PixelShader, { { L"NUM_POINTLIGHTS", numberOfLights.c_str() } }));
+		step.AddBindable(Shader::GetResource(graphics, L"PS_LightSource", ShaderType::PixelShader));
 		step.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader));
 		step.AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE));
 		step.AddStaticBindable("lightBuffer");

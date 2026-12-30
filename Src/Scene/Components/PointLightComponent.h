@@ -10,6 +10,8 @@ struct PointLightComponent
 	float attenuationQuadratic = 0.2f;
 	float attenuationLinear = 0.04f;
 	float attenuationConstant = 0.07f;
+	float range = 400.0f; // the light fades out to nothing at this distance
+	bool castsShadows = true; // only the oldest light which does so has a shadow for now
 
 	// runtime data
 	unsigned int lightIndex = 0; // slot in the light buffer, assigned every frame

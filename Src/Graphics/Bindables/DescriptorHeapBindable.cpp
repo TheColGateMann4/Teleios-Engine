@@ -26,6 +26,8 @@ std::string DescriptorHeapBindable::GetIdentifier(ResourceTargets targets)
 	{
 		result += std::to_string(target.slot);
 		result += std::to_string(static_cast<unsigned int>(target.target));
+		result += ",";
+		result += std::to_string(target.space);
 		result += "#";
 	}
 

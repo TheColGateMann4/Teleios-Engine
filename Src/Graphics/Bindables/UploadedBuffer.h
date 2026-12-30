@@ -8,7 +8,7 @@
 class Graphics;
 class CommandList;
 
-// buffer read by vertex shaders as a root SRV, written through one upload buffer for each frame in flight
+// buffer read by shaders as a root SRV, written through one upload buffer for each frame in flight
 class UploadedBuffer : public Bindable, public RootSignatureBindable
 {
 public:
@@ -21,7 +21,7 @@ public:
 	virtual D3D12_GPU_VIRTUAL_ADDRESS GetGPUAddress(Graphics& graphics) const override;
 
 protected:
-	UploadedBuffer(Graphics& graphics, unsigned int slot, unsigned int byteStride, unsigned int initialCapacity);
+	UploadedBuffer(Graphics& graphics, TargetSlotAndShader target, unsigned int byteStride, unsigned int initialCapacity);
 
 	// the address changes here, so it has to be called before any draw of the frame. True if the content was lost
 	bool GrowBufferIfNeeded(Graphics& graphics, size_t neededCount);
@@ -41,6 +41,7 @@ private:
 
 private:
 	unsigned int m_byteStride;
+	D3D12_RESOURCE_STATES m_shaderState; // of the buffer, by the stage which reads it
 	std::unique_ptr<GraphicsBuffer> m_buffer;
 	std::vector<std::unique_ptr<GraphicsBuffer>> m_uploadBuffers; // one for each frame in flight
 };

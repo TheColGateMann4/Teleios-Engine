@@ -221,6 +221,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Graphics\Bindables\UploadedBuffer.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\SkinBuffers.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\TransformBuffer.cpp" />
+    <ClCompile Include="Src\Graphics\Bindables\LightBuffer.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ShadowPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\EmissivePass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\LightningPass.cpp" />
@@ -337,6 +338,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Scene\Systems\TransformSystem.cpp" />
     <ClCompile Include="Src\Scene\AudioDebugWindow.cpp" />
     <ClCompile Include="Src\Scene\SceneInspector.cpp" />
+    <ClCompile Include="Src\Scene\LightInspector.cpp" />
     <ClCompile Include="Src\Scene\PrimitiveMesh.cpp" />
     <ClCompile Include="Src\Scene\LightSphereMesh.cpp" />
     <ClCompile Include="Src\Scene\ModelMesh.cpp" />
@@ -391,6 +393,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Graphics\Bindables\UploadedBuffer.h" />
     <ClInclude Include="Src\Graphics\Bindables\SkinBuffers.h" />
     <ClInclude Include="Src\Graphics\Bindables\TransformBuffer.h" />
+    <ClInclude Include="Src\Graphics\Bindables\LightBuffer.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ShadowPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\EmissivePass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\LightningPass.h" />
@@ -520,6 +523,8 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Scene\Components\NameComponent.h" />
     <ClInclude Include="Src\Scene\Components\PhysicsComponent.h" />
     <ClInclude Include="Src\Scene\Components\PointLightComponent.h" />
+    <ClInclude Include="Src\Scene\Components\SpotLightComponent.h" />
+    <ClInclude Include="Src\Scene\Components\DirectionalLightComponent.h" />
     <ClInclude Include="Src\Scene\Components\PrimitiveComponent.h" />
     <ClInclude Include="Src\Scene\Components\TransformComponent.h" />
     <ClInclude Include="Src\Scene\Systems\CameraSystem.h" />
@@ -546,6 +551,8 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Scene\SceneLimits.h" />
     <ClInclude Include="Src\Scene\AudioDebugWindow.h" />
     <ClInclude Include="Src\Scene\SceneInspector.h" />
+    <ClInclude Include="Src\Scene\LightInspector.h" />
+    <ClInclude Include="Src\Scene\LightData.h" />
     <ClInclude Include="Src\Scene\PrimitiveMesh.h" />
     <ClInclude Include="Src\Scene\LightSphereMesh.h" />
     <ClInclude Include="Src\Scene\ModelMesh.h" />
@@ -727,6 +734,18 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="Src\Shaders\PS_Lightning.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\Lighting.hlsli">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>

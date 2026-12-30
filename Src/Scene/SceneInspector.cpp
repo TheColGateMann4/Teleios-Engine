@@ -2,6 +2,7 @@
 
 #include "Scene.h"
 #include "LightSphereMesh.h"
+#include "LightInspector.h"
 #include "RenderTechnique.h"
 
 #include "Components/AnimatorComponent.h"
@@ -453,14 +454,7 @@ void SceneInspector::DrawAdditionalProperties(Graphics& graphics, Scene& scene, 
 		ImGui::SliderFloat("FarZ", &settings.farZ, settings.nearZ + 0.01f, 800.0f);
 	}
 
-	if (PointLightComponent* light = registry.TryGet<PointLightComponent>(entity))
-	{
-		// light colors go far above 1. The picker is disabled, since it would limit them to that
-		ImGui::ColorEdit3("diffuseColor", &light->color.x, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoPicker);
-		ImGui::SliderFloat("attenuationQuadratic", &light->attenuationQuadratic, 0.001f, 1.8f, "%.3f");
-		ImGui::SliderFloat("attenuationLinear", &light->attenuationLinear, 0.0001f, 1.0f, "%.5f");
-		ImGui::SliderFloat("attenuationConstant", &light->attenuationConstant, 0.000001f, 1.0f, "%.6f");
-	}
+	LightInspector::Draw(registry, entity);
 
 	if (LightSphereComponent* lightSphere = registry.TryGet<LightSphereComponent>(entity))
 	{

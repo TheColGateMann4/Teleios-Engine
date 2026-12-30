@@ -29,9 +29,6 @@ namespace
 	constexpr float massCreationDuration = 100.5f;
 	constexpr unsigned int massCreationCount = 100000;
 
-	// cameras above this would leave too few slots for the maximum number of lights
-	constexpr unsigned int maxCameraCount = SceneLimits::maxCameraSlots - 6 * SceneLimits::maxPointLights;
-
 	const DirectX::XMFLOAT3 fountainPosition = { 6.0f, 0.6f, 1.0f };
 	const DirectX::XMFLOAT3 mainLightPosition = { -3.0f, 9.0f, -8.0f };
 	const DirectX::XMFLOAT3 mainLightColor = { 110.0f, 103.0f, 95.0f };
@@ -278,7 +275,7 @@ void EcsSampleApplication::AddLight()
 	if (scene.GetPointLightCount() >= SceneLimits::maxPointLights)
 		return;
 
-	// only the oldest light is shaded, so the first one has to light the whole scene
+	// only the oldest light casts shadows, the first one lights the whole scene
 	if (scene.GetPointLightCount() == 0)
 	{
 		EntityFactory::CreatePointLight(graphics, scene, mainLightPosition, mainLightColor);
@@ -311,7 +308,7 @@ void EcsSampleApplication::RemoveNewestLight()
 
 void EcsSampleApplication::AddCamera()
 {
-	if (scene.GetRegistry().Count<CameraComponent>() >= maxCameraCount)
+	if (scene.GetRegistry().Count<CameraComponent>() >= SceneLimits::maxCameras)
 		return;
 
 	const unsigned int i = m_addedCameraCount++;

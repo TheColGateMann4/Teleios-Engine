@@ -14,7 +14,7 @@ namespace
 
 InstanceBuffer::InstanceBuffer(Graphics& graphics)
 	:
-	UploadedBuffer(graphics, 1, static_cast<unsigned int>(sizeof(unsigned int)), initialCapacity)
+	UploadedBuffer(graphics, { ShaderVisibilityGraphic::VertexShader, 1 }, static_cast<unsigned int>(sizeof(unsigned int)), initialCapacity)
 {
 
 }

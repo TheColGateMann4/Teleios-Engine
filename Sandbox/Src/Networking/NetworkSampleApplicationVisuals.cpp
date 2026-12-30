@@ -187,7 +187,7 @@ void NetworkSampleApplicationVisuals::OnEntityCreated(Scene& scene, Entity entit
 
 		case NetworkSampleObjectKind::Lamp:
 		{
-			// only the oldest light is shaded by the engine, this one is stored in the buffers but doesn't light anything yet
+			// peers can bring more lamps than the light buffer holds
 			if (scene.GetPointLightCount() < SceneLimits::maxPointLights)
 				scene.GetRegistry().Add<PointLightComponent>(entity).color = { lampIntensity * object.color.x, lampIntensity * object.color.y, lampIntensity * object.color.z };
 

@@ -319,6 +319,7 @@ void RenderGraphicsGeometryJob::BuildCacheKey(const Material* material, Geometry
 		for (const TargetSlotAndShader& target : targets)
 		{
 			key.push_back(target.slot);
+			key.push_back(target.space);
 			key.push_back(static_cast<std::uint64_t>(target.target));
 		}
 	}

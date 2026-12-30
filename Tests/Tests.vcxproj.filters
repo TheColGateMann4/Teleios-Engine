@@ -22,6 +22,7 @@
     <ClCompile Include="Src\TextureCacheTests.cpp" />
     <ClCompile Include="Src\AnimationTests.cpp" />
     <ClCompile Include="Src\ContentPathsTests.cpp" />
+    <ClCompile Include="Src\LightTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\NetworkTestTools.h" />

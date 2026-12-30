@@ -20,6 +20,11 @@ public: // cameras and lights
 
 	static Entity CreatePointLight(Graphics& graphics, Scene& scene, DirectX::XMFLOAT3 position = { -1.5f, 1.0f, -1.5f }, DirectX::XMFLOAT3 color = { 1.0f, 1.0f, 1.0f });
 
+	// without a mesh. Rotation is pitch, yaw and roll, the light shines along +Z
+	static Entity CreateSpotLight(Scene& scene, DirectX::XMFLOAT3 position, DirectX::XMFLOAT3 rotation, DirectX::XMFLOAT3 color = { 1.0f, 1.0f, 1.0f });
+
+	static Entity CreateDirectionalLight(Scene& scene, DirectX::XMFLOAT3 rotation, DirectX::XMFLOAT3 color = { 1.0f, 1.0f, 1.0f });
+
 public: // lit objects with a generated mesh
 	static Entity CreatePrimitive(Graphics& graphics, Scene& scene, const std::string& material, const PrimitiveDescription& description, DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation = noRotation, std::string name = "Primitive");
 

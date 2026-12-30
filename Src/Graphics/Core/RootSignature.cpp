@@ -112,7 +112,7 @@ void RootSignatureParams::AddConstBufferViewParameter(ConstantBuffer* constantBu
 	rootParameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
 	rootParameter.Descriptor = {};
 	rootParameter.Descriptor.ShaderRegister = target.slot;
-	rootParameter.Descriptor.RegisterSpace = 0;
+	rootParameter.Descriptor.RegisterSpace = target.space;
 	rootParameter.ShaderVisibility = static_cast<D3D12_SHADER_VISIBILITY>(target.target);
 
 	m_rootParameters.push_back(rootParameter);
@@ -151,7 +151,7 @@ void RootSignatureParams::AddDescriptorParameter(RootSignatureBindable* bindable
 	rootParameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
 	rootParameter.Descriptor = {};
 	rootParameter.Descriptor.ShaderRegister = target.slot;
-	rootParameter.Descriptor.RegisterSpace = 0;
+	rootParameter.Descriptor.RegisterSpace = target.space;
 	rootParameter.Descriptor.Flags = {};
 	rootParameter.ShaderVisibility = static_cast<D3D12_SHADER_VISIBILITY>(target.target);
 
@@ -179,7 +179,7 @@ void RootSignatureParams::SetGraphicsRootConstants(RootSignatureConstants* const
 	rootParameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
 	rootParameter.Constants = {};
 	rootParameter.Constants.ShaderRegister = target.slot;
-	rootParameter.Constants.RegisterSpace = 0;
+	rootParameter.Constants.RegisterSpace = target.space;
 	rootParameter.Constants.Num32BitValues = constants->GetNumValues();
 	rootParameter.ShaderVisibility = static_cast<D3D12_SHADER_VISIBILITY>(target.target);
 
@@ -216,7 +216,7 @@ void RootSignatureParams::m_AddDescriptorTableParameter(D3D12_DESCRIPTOR_RANGE_T
 		descriptorRange.RangeType = descriptorType;
 		descriptorRange.NumDescriptors = numDescriptors;
 		descriptorRange.BaseShaderRegister = target.slot;
-		descriptorRange.RegisterSpace = 0;
+		descriptorRange.RegisterSpace = target.space;
 		descriptorRange.Flags = flags;
 		descriptorRange.OffsetInDescriptorsFromTableStart = 0;
 
@@ -244,6 +244,7 @@ void RootSignatureParams::m_AddStaticSampler(StaticSampler* staticSampler, const
 	m_staticSamplers.push_back(staticSampler->Get());
 
 	m_staticSamplers.back().ShaderRegister = target.slot;
+	m_staticSamplers.back().RegisterSpace = target.space;
 	m_staticSamplers.back().ShaderVisibility = static_cast<D3D12_SHADER_VISIBILITY>(target.target);
 
 	m_rootSignatureDesc.pStaticSamplers = m_staticSamplers.data();

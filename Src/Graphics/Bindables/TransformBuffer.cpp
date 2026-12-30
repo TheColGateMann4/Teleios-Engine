@@ -21,7 +21,7 @@ namespace
 
 TransformBuffer::TransformBuffer(Graphics& graphics)
 	:
-	UploadedBuffer(graphics, 0, stride, SceneLimits::initialTransformCapacity)
+	UploadedBuffer(graphics, { ShaderVisibilityGraphic::VertexShader, 0 }, stride, SceneLimits::initialTransformCapacity)
 {
 
 }

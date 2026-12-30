@@ -12,6 +12,8 @@
 #include "Scene/Components/MaterialComponent.h"
 #include "Scene/Components/MeshComponent.h"
 #include "Scene/Components/PointLightComponent.h"
+#include "Scene/Components/SpotLightComponent.h"
+#include "Scene/Components/DirectionalLightComponent.h"
 #include "Scene/Components/TransformComponent.h"
 
 #include "Macros/ErrorMacros.h"
@@ -64,6 +66,31 @@ Entity EntityFactory::CreatePointLight(Graphics& graphics, Scene& scene, DirectX
 	MeshComponent mesh;
 	mesh.meshes.push_back(LightSphereMesh::Build(graphics, entity, lightSphere));
 	registry.Add<MeshComponent>(entity, std::move(mesh));
+
+	return entity;
+}
+
+Entity EntityFactory::CreateSpotLight(Scene& scene, DirectX::XMFLOAT3 position, DirectX::XMFLOAT3 rotation, DirectX::XMFLOAT3 color)
+{
+	const Entity entity = scene.CreateEntity("SpotLight");
+	Registry& registry = scene.GetRegistry();
+
+	TransformComponent& transform = registry.Get<TransformComponent>(entity);
+	transform.SetPosition(position);
+	transform.SetEulerRotation(rotation);
+
+	registry.Add<SpotLightComponent>(entity).color = color;
+
+	return entity;
+}
+
+Entity EntityFactory::CreateDirectionalLight(Scene& scene, DirectX::XMFLOAT3 rotation, DirectX::XMFLOAT3 color)
+{
+	const Entity entity = scene.CreateEntity("DirectionalLight");
+	Registry& registry = scene.GetRegistry();
+
+	registry.Get<TransformComponent>(entity).SetEulerRotation(rotation);
+	registry.Add<DirectionalLightComponent>(entity).color = color;
 
 	return entity;
 }

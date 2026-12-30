@@ -125,6 +125,7 @@
     <ClCompile Include="Src\Graphics\Bindables\UploadedBuffer.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\SkinBuffers.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\TransformBuffer.cpp" />
+    <ClCompile Include="Src\Graphics\Bindables\LightBuffer.cpp" />
     <ClCompile Include="Src\Graphics\Resources\QueryHeap.cpp" />
     <ClCompile Include="Src\Scene\Material.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\MaterialBindings.cpp" />
@@ -155,6 +156,7 @@
     <ClCompile Include="Src\Scene\Systems\TransformSystem.cpp" />
     <ClCompile Include="Src\Scene\AudioDebugWindow.cpp" />
     <ClCompile Include="Src\Scene\SceneInspector.cpp" />
+    <ClCompile Include="Src\Scene\LightInspector.cpp" />
     <ClCompile Include="Src\Scene\PrimitiveMesh.cpp" />
     <ClCompile Include="Src\Scene\LightSphereMesh.cpp" />
     <ClCompile Include="Src\Scene\ModelMesh.cpp" />
@@ -303,6 +305,7 @@
     <ClInclude Include="Src\Graphics\Bindables\UploadedBuffer.h" />
     <ClInclude Include="Src\Graphics\Bindables\SkinBuffers.h" />
     <ClInclude Include="Src\Graphics\Bindables\TransformBuffer.h" />
+    <ClInclude Include="Src\Graphics\Bindables\LightBuffer.h" />
     <ClInclude Include="Src\Graphics\Resources\QueryHeap.h" />
     <ClInclude Include="Src\Scene\Material.h" />
     <ClInclude Include="Src\Graphics\Bindables\MaterialBindings.h" />
@@ -336,6 +339,8 @@
     <ClInclude Include="Src\Scene\Components\NameComponent.h" />
     <ClInclude Include="Src\Scene\Components\PhysicsComponent.h" />
     <ClInclude Include="Src\Scene\Components\PointLightComponent.h" />
+    <ClInclude Include="Src\Scene\Components\SpotLightComponent.h" />
+    <ClInclude Include="Src\Scene\Components\DirectionalLightComponent.h" />
     <ClInclude Include="Src\Scene\Components\PrimitiveComponent.h" />
     <ClInclude Include="Src\Scene\Components\TransformComponent.h" />
     <ClInclude Include="Src\Scene\Systems\CameraSystem.h" />
@@ -362,6 +367,8 @@
     <ClInclude Include="Src\Scene\SceneLimits.h" />
     <ClInclude Include="Src\Scene\AudioDebugWindow.h" />
     <ClInclude Include="Src\Scene\SceneInspector.h" />
+    <ClInclude Include="Src\Scene\LightInspector.h" />
+    <ClInclude Include="Src\Scene\LightData.h" />
     <ClInclude Include="Src\Scene\PrimitiveMesh.h" />
     <ClInclude Include="Src\Scene\LightSphereMesh.h" />
     <ClInclude Include="Src\Scene\ModelMesh.h" />
@@ -386,6 +393,7 @@
     <CopyFileToFolders Include="Src\Shaders\PS_Depth.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_GBuffer.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_Lightning.hlsl" />
+    <CopyFileToFolders Include="Src\Shaders\Lighting.hlsli" />
     <CopyFileToFolders Include="ThirdParty\agilitysdk\bin\x64\D3D12Core.dll" />
     <CopyFileToFolders Include="ThirdParty\agilitysdk\bin\x64\d3d12SDKLayers.dll" />
     <CopyFileToFolders Include="Src\Shaders\PS_Fullscreen.hlsl" />

@@ -11,20 +11,19 @@
 
 namespace
 {
-	constexpr D3D12_RESOURCE_STATES shaderState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
-
 	// copying a few unchanged elements is cheaper than another copy
 	constexpr unsigned int maxClosedGap = 16;
 	constexpr size_t maxRanges = 64;
 }
 
-UploadedBuffer::UploadedBuffer(Graphics& graphics, unsigned int slot, unsigned int byteStride, unsigned int initialCapacity)
+UploadedBuffer::UploadedBuffer(Graphics& graphics, TargetSlotAndShader target, unsigned int byteStride, unsigned int initialCapacity)
 	:
-	RootSignatureBindable({ { ShaderVisibilityGraphic::VertexShader, slot } }),
+	RootSignatureBindable({ target }),
 	m_byteStride(byteStride),
+	m_shaderState(target.target == ShaderVisibilityGraphic::PixelShader ? D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE : D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
 	m_uploadBuffers(graphics.GetBufferCount())
 {
-	m_buffer = std::make_unique<GraphicsBuffer>(graphics, initialCapacity, m_byteStride, GraphicsResource::CPUAccess::notavailable, shaderState);
+	m_buffer = std::make_unique<GraphicsBuffer>(graphics, initialCapacity, m_byteStride, GraphicsResource::CPUAccess::notavailable, m_shaderState);
 
 	for (auto& uploadBuffer : m_uploadBuffers)
 		uploadBuffer = std::make_unique<GraphicsBuffer>(graphics, initialCapacity, m_byteStride, GraphicsResource::CPUAccess::write);
@@ -53,7 +52,7 @@ D3D12_GPU_VIRTUAL_ADDRESS UploadedBuffer::GetGPUAddress(Graphics& graphics) cons
 
 bool UploadedBuffer::GrowBufferIfNeeded(Graphics& graphics, size_t neededCount)
 {
-	return GrowIfNeeded(graphics, m_buffer, neededCount, GraphicsResource::CPUAccess::notavailable, shaderState);
+	return GrowIfNeeded(graphics, m_buffer, neededCount, GraphicsResource::CPUAccess::notavailable, m_shaderState);
 }
 
 void UploadedBuffer::GrowUploadBufferIfNeeded(Graphics& graphics, size_t neededCount)

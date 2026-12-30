@@ -130,7 +130,7 @@ unsigned int CameraSystem::Update(Graphics& graphics, Registry& registry, Entity
 
 	for (const Entity entity : GetEntitiesByAge<CameraComponent>(registry))
 	{
-		THROW_INTERNAL_ERROR_IF("There were more cameras than the camera buffer has slots", slot >= SceneLimits::maxCameraSlots);
+		THROW_INTERNAL_ERROR_IF("There were more cameras than the camera buffer has slots", slot >= SceneLimits::maxCameras);
 
 		CameraComponent& camera = registry.Get<CameraComponent>(entity);
 		const CameraSettings& settings = camera.settings;

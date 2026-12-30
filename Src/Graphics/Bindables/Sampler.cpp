@@ -17,7 +17,7 @@ StaticSampler::StaticSampler(Graphics& graphics, D3D12_FILTER filter, D3D12_TEXT
 	m_staticSamplerDesc.BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK;
 	m_staticSamplerDesc.MinLOD = 0;
 	m_staticSamplerDesc.MaxLOD = D3D12_FLOAT32_MAX;
-	m_staticSamplerDesc.RegisterSpace = 0;
+	m_staticSamplerDesc.RegisterSpace = GetTargets().empty() ? 0 : GetTargets().front().space;
 }
 
 std::shared_ptr<StaticSampler> StaticSampler::GetResource(Graphics& graphics, D3D12_FILTER filter, D3D12_TEXTURE_ADDRESS_MODE overlappingMode, ResourceTargets targets)
@@ -38,6 +38,9 @@ std::string StaticSampler::GetIdentifier(D3D12_FILTER filter, D3D12_TEXTURE_ADDR
 	for (const auto target : targets)
 	{
 		resultString += target.slot;
+		resultString += '#';
+
+		resultString += std::to_string(target.space);
 		resultString += '#';
 
 		resultString += std::to_string(size_t(target.target));

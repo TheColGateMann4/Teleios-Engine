@@ -9,7 +9,7 @@ namespace
 
 SkinMatrixBuffer::SkinMatrixBuffer(Graphics& graphics)
 	:
-	UploadedBuffer(graphics, 2, static_cast<unsigned int>(sizeof(DirectX::XMMATRIX)), initialMatrixCapacity)
+	UploadedBuffer(graphics, { ShaderVisibilityGraphic::VertexShader, 2 }, static_cast<unsigned int>(sizeof(DirectX::XMMATRIX)), initialMatrixCapacity)
 {
 
 }
@@ -26,7 +26,7 @@ void SkinMatrixBuffer::Update(Graphics& graphics, CommandList* commandList, cons
 
 SkinOffsetBuffer::SkinOffsetBuffer(Graphics& graphics)
 	:
-	UploadedBuffer(graphics, 3, static_cast<unsigned int>(sizeof(unsigned int)), SceneLimits::initialTransformCapacity)
+	UploadedBuffer(graphics, { ShaderVisibilityGraphic::VertexShader, 3 }, static_cast<unsigned int>(sizeof(unsigned int)), SceneLimits::initialTransformCapacity)
 {
 
 }

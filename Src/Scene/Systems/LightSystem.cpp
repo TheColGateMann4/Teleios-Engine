@@ -6,8 +6,11 @@
 
 #include "Scene/SceneLimits.h"
 #include "Scene/Components/CameraComponent.h"
+#include "Scene/Components/DestroyedComponent.h"
+#include "Scene/Components/DirectionalLightComponent.h"
 #include "Scene/Components/LightSphereComponent.h"
 #include "Scene/Components/PointLightComponent.h"
+#include "Scene/Components/SpotLightComponent.h"
 #include "Scene/Components/TransformComponent.h"
 
 #include "Macros/ErrorMacros.h"
@@ -58,25 +61,70 @@ namespace
 
 		light.shadowChanged = changed;
 	}
+
+	DirectX::XMFLOAT3 ToView(DirectX::XMFLOAT3 position, DirectX::XMMATRIX view)
+	{
+		DirectX::XMFLOAT3 result;
+		DirectX::XMStoreFloat3(&result, DirectX::XMVector3Transform(DirectX::XMLoadFloat3(&position), view));
+
+		return result;
+	}
+
+	// the +Z of the entity in the view space
+	DirectX::XMFLOAT3 GetViewDirection(const TransformComponent& transform, DirectX::XMMATRIX view)
+	{
+		DirectX::XMVECTOR direction = DirectX::XMVector3TransformNormal(DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f), transform.GetWorldTransform());
+		direction = DirectX::XMVector3Normalize(DirectX::XMVector3TransformNormal(direction, view));
+
+		DirectX::XMFLOAT3 result;
+		DirectX::XMStoreFloat3(&result, direction);
+
+		return result;
+	}
 }
 
-void LightSystem::Update(Registry& registry, unsigned int firstCameraSlot, bool forceChanged)
+Entity LightSystem::GetShadowLight(const Registry& registry)
 {
-	const std::vector<Entity> lights = GetEntitiesByAge<PointLightComponent>(registry);
+	for (const Entity entity : GetEntitiesByAge<PointLightComponent>(registry))
+		if (!registry.Has<DestroyedComponent>(entity) && registry.Get<PointLightComponent>(entity).castsShadows)
+			return entity;
 
-	THROW_INTERNAL_ERROR_IF("There were more point lights than the light buffer has slots", lights.size() > SceneLimits::maxPointLights);
-	THROW_INTERNAL_ERROR_IF("Cameras and point lights need more slots than the camera buffer has", firstCameraSlot + 6 * lights.size() > SceneLimits::maxCameraSlots);
+	return {};
+}
 
-	for (unsigned int i = 0; i < lights.size(); i++)
+void LightSystem::Update(Registry& registry, bool forceChanged)
+{
+	const std::vector<Entity> pointLights = GetEntitiesByAge<PointLightComponent>(registry);
+	const std::vector<Entity> spotLights = GetEntitiesByAge<SpotLightComponent>(registry);
+	const std::vector<Entity> directionalLights = GetEntitiesByAge<DirectionalLightComponent>(registry);
+
+	THROW_INTERNAL_ERROR_IF("There were more point lights than the light buffer has slots", pointLights.size() > SceneLimits::maxPointLights);
+	THROW_INTERNAL_ERROR_IF("There were more spot lights than the light buffer has slots", spotLights.size() > SceneLimits::maxSpotLights);
+	THROW_INTERNAL_ERROR_IF("There were more directional lights than the scene supports", directionalLights.size() > SceneLimits::maxDirectionalLights);
+
+	for (unsigned int i = 0; i < spotLights.size(); i++)
+		registry.Get<SpotLightComponent>(spotLights[i]).lightIndex = i;
+
+	for (unsigned int i = 0; i < directionalLights.size(); i++)
+		registry.Get<DirectionalLightComponent>(directionalLights[i]).lightIndex = i;
+
+	const Entity shadowLight = GetShadowLight(registry);
+
+	for (unsigned int i = 0; i < pointLights.size(); i++)
 	{
-		PointLightComponent& light = registry.Get<PointLightComponent>(lights[i]);
+		PointLightComponent& light = registry.Get<PointLightComponent>(pointLights[i]);
 
 		light.lightIndex = i;
-		light.shadowCameraIndex = firstCameraSlot + 6 * i;
+		light.shadowChanged = false;
 
-		UpdateShadowViews(light, registry.Get<TransformComponent>(lights[i]).GetWorldPosition(), forceChanged);
+		if (pointLights[i] == shadowLight)
+		{
+			light.shadowCameraIndex = SceneLimits::maxCameras;
 
-		const LightSphereComponent* lightSphere = registry.TryGet<LightSphereComponent>(lights[i]);
+			UpdateShadowViews(light, registry.Get<TransformComponent>(pointLights[i]).GetWorldPosition(), forceChanged);
+		}
+
+		const LightSphereComponent* lightSphere = registry.TryGet<LightSphereComponent>(pointLights[i]);
 
 		if (lightSphere == nullptr || lightSphere->lightIndexConstant == nullptr)
 			continue;
@@ -91,40 +139,78 @@ void LightSystem::Update(Registry& registry, unsigned int firstCameraSlot, bool 
 	}
 }
 
-void LightSystem::WriteBuffers(const Registry& registry, Entity activeCamera, DynamicConstantBuffer::ArrayData& lightArray, DynamicConstantBuffer::ArrayData& cameraArray)
+void LightSystem::WriteLighting(const Registry& registry, Entity activeCamera, const AmbientLight& ambient, LightingData& lighting)
 {
-	// attenuation of 1 and valid planes, so a slot without a light stays dark instead of dividing by zero
-	for (unsigned int i = 0; i < SceneLimits::maxPointLights; i++)
-	{
-		*lightArray.Get<DynamicConstantBuffer::ElementType::Float3>(i, "lightPosition") = { 0.0f, 0.0f, 0.0f };
-		*lightArray.Get<DynamicConstantBuffer::ElementType::Float3>(i, "diffuseColor") = { 0.0f, 0.0f, 0.0f };
-		*lightArray.Get<DynamicConstantBuffer::ElementType::Float>(i, "attenuationQuadratic") = 0.0f;
-		*lightArray.Get<DynamicConstantBuffer::ElementType::Float>(i, "attenuationLinear") = 0.0f;
-		*lightArray.Get<DynamicConstantBuffer::ElementType::Float>(i, "attenuationConstant") = 1.0f;
-		*lightArray.Get<DynamicConstantBuffer::ElementType::Float>(i, "nearZ") = shadowNearZ;
-		*lightArray.Get<DynamicConstantBuffer::ElementType::Float>(i, "farZ") = shadowFarZ;
-	}
+	const DirectX::XMMATRIX view = registry.Get<CameraComponent>(activeCamera).view;
 
-	const DirectX::XMMATRIX activeView = registry.Get<CameraComponent>(activeCamera).view;
+	SceneLightingData& scene = lighting.scene;
 
-	registry.ForEach<PointLightComponent, TransformComponent>([&](Entity, const PointLightComponent& light, const TransformComponent& transform)
+	scene = {};
+	scene.ambientSky = ambient.sky;
+	scene.ambientGround = ambient.ground;
+	// shaders read matrices by columns, so these need no transpose
+	DirectX::XMStoreFloat4x4(&scene.inverseView, DirectX::XMMatrixInverse(nullptr, view));
+
+	lighting.pointLights.assign(registry.Count<PointLightComponent>(), {});
+	lighting.spotLights.assign(registry.Count<SpotLightComponent>(), {});
+
+	scene.pointLightCount = static_cast<std::uint32_t>(lighting.pointLights.size());
+	scene.spotLightCount = static_cast<std::uint32_t>(lighting.spotLights.size());
+	scene.directionalLightCount = static_cast<std::uint32_t>(registry.Count<DirectionalLightComponent>());
+
+	const Entity shadowLight = GetShadowLight(registry);
+
+	registry.ForEach<PointLightComponent, TransformComponent>([&](Entity entity, const PointLightComponent& light, const TransformComponent& transform)
 		{
-			const unsigned int i = light.lightIndex;
-			const DirectX::XMFLOAT3 position = transform.GetWorldPosition();
+			PointLightData& data = lighting.pointLights.at(light.lightIndex);
 
-			DirectX::XMFLOAT3 viewPosition;
-			DirectX::XMStoreFloat3(&viewPosition, DirectX::XMVector3Transform(DirectX::XMLoadFloat3(&position), activeView));
+			data.position = ToView(transform.GetWorldPosition(), view);
+			data.range = light.range;
+			data.color = light.color;
+			data.attenuationQuadratic = light.attenuationQuadratic;
+			data.attenuationLinear = light.attenuationLinear;
+			data.attenuationConstant = light.attenuationConstant;
+			data.nearZ = shadowNearZ;
+			data.farZ = shadowFarZ;
 
-			*lightArray.Get<DynamicConstantBuffer::ElementType::Float3>(i, "lightPosition") = viewPosition;
-			*lightArray.Get<DynamicConstantBuffer::ElementType::Float3>(i, "diffuseColor") = light.color;
-			*lightArray.Get<DynamicConstantBuffer::ElementType::Float>(i, "attenuationQuadratic") = light.attenuationQuadratic;
-			*lightArray.Get<DynamicConstantBuffer::ElementType::Float>(i, "attenuationLinear") = light.attenuationLinear;
-			*lightArray.Get<DynamicConstantBuffer::ElementType::Float>(i, "attenuationConstant") = light.attenuationConstant;
-
-			for (unsigned int face = 0; face < light.shadowViews.size(); face++)
-			{
-				*cameraArray.Get<DynamicConstantBuffer::ElementType::Matrix>(light.shadowCameraIndex + face, "view") = light.shadowViews[face];
-				*cameraArray.Get<DynamicConstantBuffer::ElementType::Matrix>(light.shadowCameraIndex + face, "projection") = light.shadowProjection;
-			}
+			if (entity == shadowLight)
+				scene.shadowPointLightIndex = static_cast<std::int32_t>(light.lightIndex);
 		});
+
+	registry.ForEach<SpotLightComponent, TransformComponent>([&](Entity, const SpotLightComponent& light, const TransformComponent& transform)
+		{
+			SpotLightData& data = lighting.spotLights.at(light.lightIndex);
+
+			data.position = ToView(transform.GetWorldPosition(), view);
+			data.range = light.range;
+			data.color = light.color;
+			data.attenuationQuadratic = light.attenuationQuadratic;
+			data.direction = GetViewDirection(transform, view);
+			data.attenuationLinear = light.attenuationLinear;
+			data.attenuationConstant = light.attenuationConstant;
+			data.cosInnerAngle = std::cos(light.innerAngle);
+			data.cosOuterAngle = std::cos(light.outerAngle);
+		});
+
+	registry.ForEach<DirectionalLightComponent, TransformComponent>([&](Entity, const DirectionalLightComponent& light, const TransformComponent& transform)
+		{
+			DirectionalLightData& data = scene.directionalLights.at(light.lightIndex);
+
+			data.direction = GetViewDirection(transform, view);
+			data.color = light.color;
+		});
+}
+
+void LightSystem::WriteShadowCameras(const Registry& registry, DynamicConstantBuffer::ArrayData& cameraArray)
+{
+	const PointLightComponent* light = registry.TryGet<PointLightComponent>(GetShadowLight(registry));
+
+	if (light == nullptr)
+		return;
+
+	for (unsigned int face = 0; face < light->shadowViews.size(); face++)
+	{
+		*cameraArray.Get<DynamicConstantBuffer::ElementType::Matrix>(light->shadowCameraIndex + face, "view") = light->shadowViews[face];
+		*cameraArray.Get<DynamicConstantBuffer::ElementType::Matrix>(light->shadowCameraIndex + face, "projection") = light->shadowProjection;
+	}
 }

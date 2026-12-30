@@ -2,6 +2,7 @@
 #include "Graphics/Core/Graphics.h"
 #include "Graphics/Core/OcclusionPrimitives.h"
 #include "Graphics/Bindables/TransformBuffer.h"
+#include "Graphics/Bindables/LightBuffer.h"
 #include "Graphics/Bindables/SkinBuffers.h"
 #include "Physics/PhysicsWorld.h"
 #include "Audio/AudioSystem.h"
@@ -220,11 +221,7 @@ void Scene::UpdateFreeCamera(const Input& input, bool isCursorLocked)
 
 Entity Scene::GetShadowLightEntity() const
 {
-	for (const Entity entity : GetEntitiesByAge<PointLightComponent>(m_registry))
-		if (IsAlive(entity))
-			return entity;
-
-	return {};
+	return LightSystem::GetShadowLight(m_registry);
 }
 
 PointLightComponent* Scene::GetShadowLight()
@@ -243,6 +240,11 @@ unsigned int Scene::GetPointLightCount() const
 		});
 
 	return count;
+}
+
+AmbientLight& Scene::GetAmbientLight()
+{
+	return m_ambientLight;
 }
 
 void Scene::AddMaterial(std::string name, std::shared_ptr<Material> material)
@@ -296,7 +298,7 @@ void Scene::FinishInitialization(Graphics& graphics)
 
 	SetValidActiveCamera(&graphics);
 
-	InitializeLightBuffer(graphics, pipeline);
+	InitializeLightBuffers(graphics, pipeline);
 
 	InitializeCameraBuffer(graphics, pipeline);
 
@@ -717,26 +719,16 @@ void Scene::InitializeCameraBuffer(Graphics& graphics, Pipeline& pipeline)
 	pipeline.AddStaticResource("cameraBuffer", m_cameraBuffer);
 }
 
-void Scene::InitializeLightBuffer(Graphics& graphics, Pipeline& pipeline)
+void Scene::InitializeLightBuffers(Graphics& graphics, Pipeline& pipeline)
 {
-	DynamicConstantBuffer::ArrayDataInfo array = {};
-	array.numElements = SceneLimits::maxPointLights;
-	array.layout.Add<DynamicConstantBuffer::ElementType::Float3>("lightPosition", DynamicConstantBuffer::ImguiColorData{ false });
-	array.layout.Add<DynamicConstantBuffer::ElementType::Float3>("diffuseColor");
-	array.layout.Add<DynamicConstantBuffer::ElementType::Float>("attenuationQuadratic");
-	array.layout.Add<DynamicConstantBuffer::ElementType::Float>("attenuationLinear");
-	array.layout.Add<DynamicConstantBuffer::ElementType::Float>("attenuationConstant");
-	array.layout.Add<DynamicConstantBuffer::ElementType::Float>("nearZ");
-	array.layout.Add<DynamicConstantBuffer::ElementType::Float>("farZ");
+	// the slots are the registers in space 1 of Lighting.hlsli
+	m_sceneLightingBuffer = std::make_shared<LightBuffer>(graphics, 0, static_cast<unsigned int>(sizeof(SceneLightingData)), 1);
+	m_pointLightBuffer = std::make_shared<LightBuffer>(graphics, 1, static_cast<unsigned int>(sizeof(PointLightData)), SceneLimits::maxPointLights);
+	m_spotLightBuffer = std::make_shared<LightBuffer>(graphics, 2, static_cast<unsigned int>(sizeof(SpotLightData)), SceneLimits::maxSpotLights);
 
-	DynamicConstantBuffer::Layout layout;
-	layout.AddArray("lightBuffers", array);
-
-	DynamicConstantBuffer::Data bufferData(layout);
-
-	m_lightBuffer = std::make_shared<CachedConstantBuffer>(graphics, bufferData, ResourceTargets{{ShaderVisibilityGraphic::PixelShader, 0}}, true);
-
-	pipeline.AddStaticResource("lightBuffer", m_lightBuffer);
+	pipeline.AddStaticResource("sceneLighting", m_sceneLightingBuffer);
+	pipeline.AddStaticResource("lightBuffer", m_pointLightBuffer);
+	pipeline.AddStaticResource("spotLightBuffer", m_spotLightBuffer);
 }
 
 void Scene::InitializeTransformBuffer(Graphics& graphics, Pipeline& pipeline)
@@ -857,9 +849,9 @@ void Scene::RemoveDestroyedEntities(Graphics* graphics)
 
 void Scene::UpdateCamerasAndLights(Graphics& graphics)
 {
-	const unsigned int firstShadowSlot = CameraSystem::Update(graphics, m_registry, m_activeCamera, m_inspector.GetSelected(), m_activeCameraSwitched, m_forceChanged);
+	CameraSystem::Update(graphics, m_registry, m_activeCamera, m_inspector.GetSelected(), m_activeCameraSwitched, m_forceChanged);
 
-	LightSystem::Update(m_registry, firstShadowSlot, m_forceChanged);
+	LightSystem::Update(m_registry, m_forceChanged);
 
 	m_activeCameraSwitched = false;
 	m_forceChanged = false;
@@ -868,13 +860,18 @@ void Scene::UpdateCamerasAndLights(Graphics& graphics)
 void Scene::UploadCameraAndLightBuffers(Graphics& graphics)
 {
 	DynamicConstantBuffer::ArrayData cameraArray = m_cameraBuffer->GetData().GetArrayData("cameraBuffers");
-	DynamicConstantBuffer::ArrayData lightArray = m_lightBuffer->GetData().GetArrayData("lightBuffers");
 
 	CameraSystem::WriteCameraBuffer(m_registry, cameraArray);
-	LightSystem::WriteBuffers(m_registry, m_activeCamera, lightArray, cameraArray);
+	LightSystem::WriteShadowCameras(m_registry, cameraArray);
+	LightSystem::WriteLighting(m_registry, m_activeCamera, m_ambientLight, m_lighting);
 
 	m_cameraBuffer->Update(graphics);
-	m_lightBuffer->Update(graphics);
+
+	CommandList* commandList = graphics.GetRenderer().GetPipeline().GetGraphicCommandList();
+
+	m_sceneLightingBuffer->Update(graphics, commandList, &m_lighting.scene, 1);
+	m_pointLightBuffer->Update(graphics, commandList, m_lighting.pointLights.data(), m_lighting.pointLights.size());
+	m_spotLightBuffer->Update(graphics, commandList, m_lighting.spotLights.data(), m_lighting.spotLights.size());
 }
 
 void Scene::UpdateGraphicResources(Graphics& graphics)

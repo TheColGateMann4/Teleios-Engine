@@ -17,6 +17,7 @@ struct TargetSlotAndShader
 {
 	ShaderVisibilityGraphic target;
 	UINT slot;
+	UINT space = 0;
 };
 
 struct RootBinding
