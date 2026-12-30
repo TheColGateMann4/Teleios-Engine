@@ -73,6 +73,9 @@ void Scene::DestroyEntity(Entity entity)
 
 	m_registry.Add<DestroyedComponent>(entity);
 
+	m_timerScheduler.CancelAll(entity);
+	m_coroutineScheduler.StopAll(entity);
+
 	for (const Entity child : m_registry.Get<HierarchyComponent>(entity).children)
 		DestroyEntity(child);
 }
@@ -434,6 +437,140 @@ void Scene::UpdateAudio(AudioSystem& audio, float deltaTime)
 void Scene::TeleportListener()
 {
 	m_isListenerTeleported = true;
+}
+
+void Scene::SetTimeScale(float timeScale)
+{
+	THROW_INTERNAL_ERROR_IF("Time scale must be finite and non-negative", timeScale < 0.0f || !std::isfinite(timeScale));
+
+	m_timeScale = timeScale;
+}
+
+float Scene::GetTimeScale() const noexcept
+{
+	return m_timeScale;
+}
+
+TimerHandle Scene::SetTimeout(float delay, std::move_only_function<void()> callback, bool isRealtime)
+{
+	return m_timerScheduler.SetTimeout(delay, std::move(callback), isRealtime);
+}
+
+TimerHandle Scene::SetTimeout(Entity owner, float delay, std::move_only_function<void()> callback, bool isRealtime)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to set a timeout on a destroyed entity", !IsAlive(owner));
+
+	return m_timerScheduler.SetTimeout(owner, delay, std::move(callback), isRealtime);
+}
+
+TimerHandle Scene::SetInterval(float interval, std::move_only_function<void()> callback, bool isRealtime)
+{
+	return m_timerScheduler.SetInterval(interval, std::move(callback), isRealtime);
+}
+
+TimerHandle Scene::SetInterval(Entity owner, float interval, std::move_only_function<void()> callback, bool isRealtime)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to set an interval on a destroyed entity", !IsAlive(owner));
+
+	return m_timerScheduler.SetInterval(owner, interval, std::move(callback), isRealtime);
+}
+
+bool Scene::CancelTimer(TimerHandle handle)
+{
+	return m_timerScheduler.Cancel(handle);
+}
+
+void Scene::CancelTimers(Entity owner)
+{
+	m_timerScheduler.CancelAll(owner);
+}
+
+void Scene::CancelAllTimers()
+{
+	m_timerScheduler.CancelAll();
+}
+
+bool Scene::IsTimerActive(TimerHandle handle) const
+{
+	return m_timerScheduler.IsActive(handle);
+}
+
+TimerHandle Scene::DestroyAfter(Entity entity, float delay, bool isRealtime)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to schedule destruction of a destroyed entity", !IsAlive(entity));
+
+	return SetTimeout(entity, delay, [this, entity]()
+		{
+			DestroyEntity(entity);
+		}, isRealtime);
+}
+
+CoroutineHandle Scene::StartCoroutine(Coroutine coroutine)
+{
+	return m_coroutineScheduler.Start(std::move(coroutine));
+}
+
+CoroutineHandle Scene::StartCoroutine(Entity owner, Coroutine coroutine)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to start a coroutine on a destroyed entity", !IsAlive(owner));
+
+	return m_coroutineScheduler.Start(owner, std::move(coroutine));
+}
+
+bool Scene::StopCoroutine(CoroutineHandle handle)
+{
+	return m_coroutineScheduler.Stop(handle);
+}
+
+void Scene::StopCoroutines(Entity owner)
+{
+	m_coroutineScheduler.StopAll(owner);
+}
+
+void Scene::StopAllCoroutines()
+{
+	m_coroutineScheduler.StopAll();
+}
+
+bool Scene::IsCoroutineRunning(CoroutineHandle handle) const
+{
+	return m_coroutineScheduler.IsRunning(handle);
+}
+
+TimerScheduler& Scene::GetTimerScheduler()
+{
+	return m_timerScheduler;
+}
+
+const TimerScheduler& Scene::GetTimerScheduler() const
+{
+	return m_timerScheduler;
+}
+
+CoroutineScheduler& Scene::GetCoroutineScheduler()
+{
+	return m_coroutineScheduler;
+}
+
+const CoroutineScheduler& Scene::GetCoroutineScheduler() const
+{
+	return m_coroutineScheduler;
+}
+
+void Scene::UpdateFixedCoroutines(float fixedDeltaTime)
+{
+	m_coroutineScheduler.UpdateFixed(fixedDeltaTime);
+}
+
+void Scene::UpdateTimersAndCoroutines(float deltaTime)
+{
+	m_timerScheduler.Update(deltaTime * m_timeScale, deltaTime);
+	m_coroutineScheduler.UpdateNormal(deltaTime * m_timeScale, deltaTime);
+}
+
+void Scene::UpdateEndOfFrameCoroutines()
+{
+	m_coroutineScheduler.UpdateEndOfFrame();
 }
 
 bool Scene::HaveShadowCastersChanged() const

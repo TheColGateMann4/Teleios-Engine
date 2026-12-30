@@ -44,6 +44,8 @@ void HeadlessApplication::Step(float deltaTime)
 
 			scene.RunSystems(UpdateStage::Fixed, fixedDeltaTime);
 
+			scene.UpdateFixedCoroutines(fixedDeltaTime);
+
 			OnFixedUpdate(fixedDeltaTime);
 		});
 
@@ -51,11 +53,15 @@ void HeadlessApplication::Step(float deltaTime)
 
 	scene.RunSystems(UpdateStage::Normal, deltaTime);
 
+	scene.UpdateTimersAndCoroutines(deltaTime);
+
 	OnUpdate(deltaTime);
 
 	scene.RunSystems(UpdateStage::Late, deltaTime);
 
 	OnLateUpdate(deltaTime);
+
+	scene.UpdateEndOfFrameCoroutines();
 
 	scene.UpdateHeadless();
 

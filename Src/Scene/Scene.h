@@ -16,6 +16,9 @@
 #include "SceneInspector.h"
 #include "SceneIndexAllocator.h"
 #include "SceneLimits.h"
+#include "TimerScheduler.h"
+#include "Coroutine.h"
+#include "CoroutineScheduler.h"
 
 class AudioClip;
 class AudioSystem;
@@ -118,6 +121,36 @@ public: // audio
 	// the next UpdateAudio moves the listener without Doppler, for a jump of the active camera. Switching cameras does that by itself
 	void TeleportListener();
 
+public: // timers and coroutines
+	void SetTimeScale(float timeScale);
+	float GetTimeScale() const noexcept;
+
+	TimerHandle SetTimeout(float delay, std::move_only_function<void()> callback, bool isRealtime = false);
+	TimerHandle SetTimeout(Entity owner, float delay, std::move_only_function<void()> callback, bool isRealtime = false);
+	TimerHandle SetInterval(float interval, std::move_only_function<void()> callback, bool isRealtime = false);
+	TimerHandle SetInterval(Entity owner, float interval, std::move_only_function<void()> callback, bool isRealtime = false);
+	bool CancelTimer(TimerHandle handle);
+	void CancelTimers(Entity owner);
+	void CancelAllTimers();
+	bool IsTimerActive(TimerHandle handle) const;
+	TimerHandle DestroyAfter(Entity entity, float delay, bool isRealtime = false);
+
+	CoroutineHandle StartCoroutine(Coroutine coroutine);
+	CoroutineHandle StartCoroutine(Entity owner, Coroutine coroutine);
+	bool StopCoroutine(CoroutineHandle handle);
+	void StopCoroutines(Entity owner);
+	void StopAllCoroutines();
+	bool IsCoroutineRunning(CoroutineHandle handle) const;
+
+	TimerScheduler& GetTimerScheduler();
+	const TimerScheduler& GetTimerScheduler() const;
+	CoroutineScheduler& GetCoroutineScheduler();
+	const CoroutineScheduler& GetCoroutineScheduler() const;
+
+	void UpdateFixedCoroutines(float fixedDeltaTime);
+	void UpdateTimersAndCoroutines(float deltaTime);
+	void UpdateEndOfFrameCoroutines();
+
 public:
 	// true when a mesh which can cast a shadow moved, was added or removed during last update
 	bool HaveShadowCastersChanged() const;
@@ -213,4 +246,8 @@ private:
 
 	std::unordered_map<std::string, std::shared_ptr<Material>> m_materials;
 	size_t m_initializedMaterialCount = 0;
+
+	float m_timeScale = 1.0f;
+	TimerScheduler m_timerScheduler;
+	CoroutineScheduler m_coroutineScheduler;
 };

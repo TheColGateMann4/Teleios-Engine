@@ -155,6 +155,12 @@ void Application::Update()
 				}
 
 				{
+					CPUProfilerScope stepScope(cpuProfiler, "Fixed coroutines");
+
+					scene.UpdateFixedCoroutines(fixedDeltaTime);
+				}
+
+				{
 					CPUProfilerScope stepScope(cpuProfiler, "OnFixedUpdate");
 
 					OnFixedUpdate(fixedDeltaTime);
@@ -175,6 +181,12 @@ void Application::Update()
 	}
 
 	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Timers and coroutines");
+
+		scene.UpdateTimersAndCoroutines(deltaTime);
+	}
+
+	{
 		CPUProfilerScope profilerScope(cpuProfiler, "OnUpdate");
 
 		OnUpdate(deltaTime);
@@ -190,6 +202,12 @@ void Application::Update()
 		CPUProfilerScope profilerScope(cpuProfiler, "OnLateUpdate");
 
 		OnLateUpdate(deltaTime);
+	}
+
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "End of frame coroutines");
+
+		scene.UpdateEndOfFrameCoroutines();
 	}
 
 	{

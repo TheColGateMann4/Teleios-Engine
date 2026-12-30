@@ -353,6 +353,8 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Scene\ModelMesh.cpp" />
     <ClCompile Include="Src\Scene\CameraFrustumMesh.cpp" />
     <ClCompile Include="Src\Scene\EntityFactory.cpp" />
+    <ClCompile Include="Src\Scene\TimerScheduler.cpp" />
+    <ClCompile Include="Src\Scene\CoroutineScheduler.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\Networking\NetworkClient.h" />
@@ -543,6 +545,9 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Scene\CameraFrustumMesh.h" />
     <ClInclude Include="Src\Scene\EntityFactory.h" />
     <ClInclude Include="Src\Graphics\Core\DescriptorAllocator.h" />
+    <ClInclude Include="Src\Scene\TimerScheduler.h" />
+    <ClInclude Include="Src\Scene\Coroutine.h" />
+    <ClInclude Include="Src\Scene\CoroutineScheduler.h" />
   </ItemGroup>
   <ItemGroup>
     <CopyFileToFolders Include="Src\Shaders\CS_GetMiddleDepth.hlsl">

@@ -109,6 +109,7 @@
     <ClCompile Include="Src\HeadlessTests.cpp" />
     <ClCompile Include="Src\PhysicsTests.cpp" />
     <ClCompile Include="Src\DescriptorAllocatorTests.cpp" />
+    <ClCompile Include="Src\TimerCoroutineTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\NetworkTestTools.h" />
