@@ -1,6 +1,6 @@
 # Work only on changed objects
 
-Status: in progress (implementation)
+Status: done
 
 **Goal.** Objects that didn't move cost next to nothing in `Scene::Update`. Measured before (Release, 100,000 cubes that stand still, about 30 other objects of which some move): Transforms 2.9 ms, Upload transforms 2.1 ms, Visibility 7.0 ms of a 15 ms frame. The picture must not change.
 
@@ -60,5 +60,9 @@ Requested by the user, done after sections 1 to 5 were checked against the old p
 ## Not included
 The scan for new meshes and the scan for changed flags stay.
 
-## Left to do
-- Review, build, compare pictures and timings, update `ARCHITECTURE.md` and `ROADMAP.md`.
+## Result
+- 100,000 still cubes, Release: CPU 15 -> about 2.5 ms. All 100,000 moving: 19.0 -> 14.6 ms (upload 4.5 -> 3.0), one run each.
+- Random test (move, turn, scale, reparent, create, destroy, cameras, lights) against a direct calculation: before the second step 34,329 of 1.6 million checks wrongly culled, afterwards 0 of 1.8 million in Release and 0 in Debug with validation. World matrices always right.
+- Rewriting all transforms does not change the picture. Chess scene unchanged. Mass removal, last light removed and new light work.
+- Lost uploads: fixed by ordering, the fault itself was never reproduced on screen.
+- Open: `m_selfCopy` entries in `GraphicsBufferSuballocator` can go stale if a chunk is resized with its content kept and the buffer does not grow. Nothing does that today (only the unused `Buffer`).

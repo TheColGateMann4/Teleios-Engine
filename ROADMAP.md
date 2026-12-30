@@ -38,9 +38,11 @@ These can stop or reshape the project, so settle them before milestone 6.
 
 ### 1. Solid ground for a game
 Fix the limits in [ARCHITECTURE.md, section 9](ARCHITECTURE.md) that a game would hit first.
-- Create **and destroy** objects, lights and cameras at runtime
-- Repair descriptor heap growth, remove the 10-camera limit, handle window resize
-- An entity and component model (next work, item 1) with ordered update stages (fixed, normal, late), timers, and an answer for the game's coroutines
+- Done: create **and destroy** objects, lights and cameras at runtime
+- Done: the 10-camera limit is gone (128 camera slots, of which a light takes 6)
+- Repair descriptor heap growth, handle window resize
+- Done: an entity and component model (next work, item 1) with ordered update stages (fixed, normal, late)
+- Timers, and an answer for the game's coroutines
 - A headless mode with no window or GPU: needed for the dedicated server and for automated tests
 - An automated test project
 
@@ -129,19 +131,21 @@ Remaining content and menus, the map editor, performance, and mod support as dec
 
 Engine features chosen to be done next. They cut across the milestones above.
 
-### 1. ECS
+### 1. ECS (done)
+**Status:** done and checked in Debug and Release, see [the ECS task](.ai/tasks/2026-12-30-ecs.md). Two follow-ups below stay open. Audio components come with item 2.
+
 Replace the `SceneObject` class hierarchy with entities, components and systems. First by decision, because audio, serialization, the editor and animation all attach to scene objects.
 - Components for transform, hierarchy, mesh, material, light, camera, physics and audio, each of them serializable
 - Entities can be created and destroyed at any time. Today an object's index is fixed at startup and baked into its root constant
 - Replaces the separate lists in `Scene` (objects, cameras, lights, visibility) and the link from a physics body back to its object
 - Ordered update stages (fixed, normal, late), as in milestone 1
-- To decide: our own implementation or a library such as EnTT behind engine headers
+- Decided: EnTT, behind `Src/Ecs/Registry.h`
 
 **Performance follow-up.** With 1,000 objects the CPU time shown by the profiler goes from 0.6 to 3.0 ms. In this order, so the later steps can be measured:
 - [x] Make the CPU counter include `Render`, and add timings per section: the "Performance" window. The 0.6 and 3.0 ms above were measured without `Render`
 - [x] Only sort meshes when there are new ones. Jobs created together also share root signature and pipeline state lookups
 - [x] Draw only the visible inspector rows, and cache the order
-- [ ] Skip unchanged transforms, and skip shadow visibility when shadows aren't redrawn
+- [x] Skip unchanged transforms, and skip shadow visibility when shadows aren't redrawn. With 100,000 cubes standing still, CPU time went from 15 to 2.5 ms
 - [x] Instancing: objects with the same mesh, material and pipeline state are automatically drawn with one call per pass. With 100,000 cubes, render CPU time went from 143 to 0.7 ms
 - [ ] Properties for each instance, such as a tint, read by the shader from a per-object buffer with the same index as the transform
 - [ ] Let instanced objects be skinned, once the animation system (item 6) exists: bone matrices of all instances in one shared buffer, so a crowd of the same model can play different animations
@@ -235,4 +239,4 @@ Do not carry over these Velox problems:
 - The editor (4) needs serialization (3), and FBX animations (6) need FBX import (5)
 - Networking (7) depends on none of the others and can be done at any time
 
-After that, continue with what is left of milestone 1 (object removal, headless mode), the standalone game code of milestone 2, and the character controller of milestone 3.
+After that, continue with what is left of milestone 1 (headless mode, descriptor heap growth, window resize), the standalone game code of milestone 2, and the character controller of milestone 3.
