@@ -7,6 +7,7 @@
 #include "RenderPass/Geometry/GBufferPass.h"
 #include "RenderPass/Geometry/EmissivePass.h"
 #include "RenderPass/Geometry/ShadowPass.h"
+#include "RenderPass/Geometry/TransparentPass.h"
 #include "RenderPass/Fullscreen/FullscreenPlaceholderPass.h"
 #include "RenderPass/Fullscreen/LightningPass.h"
 #include "RenderPass/Fullscreen/SkyBoxPass.h"
@@ -83,6 +84,18 @@ void RenderGraph::Initialize(Graphics& graphics)
 		skyBoxPass->AddRenderTarget(graphics.GetBackBuffer());
 		skyBoxPass->SetDepthStencilView(graphics.GetDepthStencil());
 		AddRenderPass(skyBoxPass);
+	}
+
+	// after the sky, which transparent surfaces are blended over. The shadow maps are still readable from LightningPass
+	{
+		std::shared_ptr<TransparentPass> transparentPass = std::make_shared<TransparentPass>(graphics);
+		transparentPass->AddRenderTarget(graphics.GetBackBuffer());
+		transparentPass->SetDepthStencilView(graphics.GetDepthStencil());
+		transparentPass->AddBindable(cascadeShadowsSrv);
+		transparentPass->AddBindable(spotShadowsSrv);
+		transparentPass->AddBindable(std::make_shared<ShaderResourceView>(graphics, pointShadows->GetResource(graphics), 0, 5, TextureViewType::CubeArray, 1));
+
+		AddRenderPass(transparentPass);
 	}
 
 	{

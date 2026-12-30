@@ -25,6 +25,7 @@
     <ClCompile Include="Src\LightTests.cpp" />
     <ClCompile Include="Src\DayNightTests.cpp" />
     <ClCompile Include="Src\ShadowTests.cpp" />
+    <ClCompile Include="Src\TransparentSortingTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\NetworkTestTools.h" />

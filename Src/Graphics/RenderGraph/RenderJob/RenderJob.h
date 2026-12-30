@@ -18,6 +18,7 @@ public:
 		Emissive,
 		VisibleDebug,
 		OccludedDebug,
+		Transparent,
 
 		Count
 	};

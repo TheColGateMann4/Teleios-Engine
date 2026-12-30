@@ -90,6 +90,15 @@ float GetFlagData(uint flags)
     return flags / 255.0f;
 }
 
+#ifdef FORWARD_LIT
+#include "Lighting.hlsli"
+
+// premultiplied by the alpha, except the specular light
+struct PSOut
+{
+    float4 color : SV_TARGET;
+};
+#else
 // rt0 RGB: diffuse, A: roughness
 // rt1 RGB: reflectivity, A: metalness
 // rt2 RGB: normal A: flags
@@ -100,8 +109,13 @@ struct PSOut
     float4 rt1 : SV_TARGET1;
     float4 rt2 : SV_TARGET2;
 };
+#endif
 
 PSOut PSMain(
+#ifdef FORWARD_LIT
+    float3 viewPosition : CAMERAPOSITION, // has to be in the order of VSOut
+#endif
+
 #ifdef INPUT_TEXCCORDS  
     float2 textureCoords : TEXCOORDS,
 #endif
@@ -230,8 +244,41 @@ PSOut PSMain(
     
     PSOut psout;
     
+#ifdef FORWARD_LIT
+#if defined(TEXTURE_DIFFUSE) && !defined(IGNORE_DIFFUSE_ALPHA)
+    // cut away texels keep no specular light either
+    clip(textureOpacity - 0.5f / 255.0f);
+    const float alpha = saturate(opacity * textureOpacity);
+#else
+    const float alpha = saturate(opacity);
+#endif
     
+    Surface surface;
+    surface.viewPosition = viewPosition;
+    surface.N = normalize(normal);
+    surface.V = normalize(-viewPosition);
+    surface.diffuse = saturate(diffuse);
     
+    // the same values as PS_Lightning reads from the G-buffer
+#if defined(METALNESS_PIPELINE)
+    surface.metalness = metalness;
+    surface.roughness = max(roughness, 0.045f);
+    surface.F0 = lerp(float3(0.04f, 0.04f, 0.04f), surface.diffuse, metalness) * saturate(reflectivity);
+#elif defined (SPECULAR_PIPELINE)
+    surface.metalness = 0.0f;
+    surface.roughness = max(1.0f - saturate(glosiness), 0.045f);
+    surface.F0 = saturate(specular);
+#else
+    surface.metalness = 0.0f;
+    surface.roughness = 1.0f;
+    surface.F0 = float3(0.0f, 0.0f, 0.0f);
+#endif
+    
+    const ReflectedLight light = ShadeLights(surface);
+    const float3 color = saturate(light.diffuse * alpha + light.specular);
+    
+    psout.color = float4(ApplyFog(color, viewPosition, alpha), alpha);
+#else
 #if defined(METALNESS_PIPELINE)
     psout.rt0 = float4(diffuse, roughness);
     psout.rt1 = float4(reflectivity, metalness);
@@ -245,6 +292,7 @@ PSOut PSMain(
     
     // lighting pass decodes this from 0..1
     psout.rt2 = float4(normalize(normal) * 0.5f + 0.5f, GetFlagData(flags));
+#endif
     
     return psout;
 }

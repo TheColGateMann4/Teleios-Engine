@@ -13,6 +13,7 @@ RenderJob::JobGroup RenderJob::GetJobGroup(JobType jobType)
 		case JobType::Emissive:
 		case JobType::VisibleDebug:
 		case JobType::OccludedDebug:
+		case JobType::Transparent:
 			return JobGroup::Geometry;
 
 		default:

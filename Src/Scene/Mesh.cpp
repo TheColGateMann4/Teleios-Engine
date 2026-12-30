@@ -62,7 +62,21 @@ void Mesh::SubmitJobs(Renderer& renderer)
 
 void Mesh::CreateImplicitTechniques(Graphics& graphics, Pipeline& pipeline)
 {
-	if(HasTechnique(RenderJob::JobType::GBuffer) && !HasTechnique(RenderJob::JobType::Depth))
+	RenderTechnique* geometryTechnique = m_GetTechnique(RenderJob::JobType::GBuffer);
+
+	if (geometryTechnique == nullptr)
+		return;
+
+	const Material* material = geometryTechnique->GetStep(0).GetMaterial();
+
+	// transparent surfaces are blended over the lit scene, so they are in neither the depth buffer nor the shadow maps
+	if (material && material->IsTransparent())
+	{
+		geometryTechnique->SetType(RenderJob::JobType::Transparent);
+		return;
+	}
+
+	if (!HasTechnique(RenderJob::JobType::Depth))
 		CreateDepthTechnique(graphics, pipeline);
 }
 

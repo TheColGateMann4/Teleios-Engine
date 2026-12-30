@@ -180,6 +180,9 @@ public:
 	// indexed by MeshComponent::sceneIndex. Only for the active camera and the slots of the shadow views
 	const std::vector<std::uint8_t>& GetVisibility(unsigned int cameraIndex) const;
 
+	// world space boxes of the meshes, indexed like the visibility
+	const std::vector<BoundingBox>& GetWorldBounds() const;
+
 private:
 	// what one camera sees, kept between frames
 	struct View

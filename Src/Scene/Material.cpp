@@ -181,7 +181,18 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 
 	shaderMacros.push_back({ L"INPUT_NORMAL" }); // model objects will always have normals since we will generate them with assimp if they do not
 
-	m_bindableContainer.AddBindable(Shader::GetResource(graphics, L"PS_GBuffer", ShaderType::PixelShader, shaderMacros));
+	// transparent surfaces are shaded at once, by the lights of the pass
+	{
+		std::vector<ShaderMacro> pixelMacros = shaderMacros;
+
+		if (m_properties.isTransparent)
+			pixelMacros.push_back({ L"FORWARD_LIT" });
+
+		m_bindableContainer.AddBindable(Shader::GetResource(graphics, L"PS_GBuffer", ShaderType::PixelShader, pixelMacros));
+	}
+
+	if (m_properties.isTransparent)
+		shaderMacros.push_back({ L"OUTPUT_CAMAERAPOS" });
 
 	if (isSkinned)
 		shaderMacros.push_back({ L"INPUT_SKINNING" });
@@ -189,9 +200,11 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 	m_bindableContainer.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader, shaderMacros));
 }
 
-std::shared_ptr<Material> Material::CreateColored(Graphics& graphics, DirectX::XMFLOAT3 albedo, float roughness, float metalness)
+std::shared_ptr<Material> Material::CreateColored(Graphics& graphics, DirectX::XMFLOAT3 albedo, float roughness, float metalness, float opacity)
 {
 	MaterialProperties::MaterialProperties properties;
+	properties.opacity = opacity;
+	properties.isTransparent = opacity < 1.0f;
 	properties.albedo = albedo;
 	properties.roughness = roughness;
 	properties.metalness = metalness;

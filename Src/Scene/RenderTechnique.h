@@ -13,6 +13,9 @@ public:
 public:
 	RenderJob::JobType GetType() const;
 
+	// which passes draw the steps, only until they are submitted
+	void SetType(RenderJob::JobType type);
+
 public:
 	void AddStep(RenderGraphicsGeometryStep&& step);
 

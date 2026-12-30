@@ -67,14 +67,14 @@ public:
 	Material(Graphics& graphics, std::string filePath, MaterialProperties::MaterialProperties properties, bool isSkinned = false);
 
 	// metalness roughness materials for objects made in code. Register them with Scene::AddMaterial
-	static std::shared_ptr<Material> CreateColored(Graphics& graphics, DirectX::XMFLOAT3 albedo, float roughness, float metalness);
+	static std::shared_ptr<Material> CreateColored(Graphics& graphics, DirectX::XMFLOAT3 albedo, float roughness, float metalness, float opacity = 1.0f); // transparent below an opacity of 1
 	static std::shared_ptr<Material> CreateTextured(Graphics& graphics, const std::string& albedoPath, float roughness, float metalness); // path relative to the root, like "Assets/Images/brickwall.jpg"
 
 public:	
 	const MaterialProperties::MaterialProperties& GetProperties() const;
 	const MeshBindableContainer& GetBindableContainer() const;
 
-	// blended with what is behind it. Nothing draws it that way yet
+	// blended with what is behind it, by TransparentPass
 	bool IsTransparent() const;
 
 	void Bind(Graphics& graphics, CommandList* commandList);

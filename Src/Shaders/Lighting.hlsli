@@ -110,6 +110,19 @@ struct Surface
     float metalness;
 };
 
+// reflected light, apart since transparent surfaces only dim the diffuse part
+struct ReflectedLight
+{
+    float3 diffuse;
+    float3 specular;
+};
+
+void AddLight(inout ReflectedLight result, ReflectedLight light)
+{
+    result.diffuse += light.diffuse;
+    result.specular += light.specular;
+}
+
 static const float _pi = 3.14159265358979f;
 
 // density integrated along a ray from the camera. 'rise' is the y of its direction in the world
@@ -134,8 +147,9 @@ float GetCameraHeight()
     return mul(t_sceneLighting[0].inverseView, float4(0.0f, 0.0f, 0.0f, 1.0f)).y;
 }
 
-// exponential fog by distance, thinner higher up in the world
-float3 ApplyFog(float3 color, float3 viewPosition)
+// exponential fog by distance, thinner higher up in the world. 'coverage' is the alpha of premultiplied colors,
+// which get only that much of the fog
+float3 ApplyFog(float3 color, float3 viewPosition, float coverage)
 {
     if (t_sceneLighting[0].fogDensity <= 0.0f)
         return color;
@@ -143,7 +157,12 @@ float3 ApplyFog(float3 color, float3 viewPosition)
     const float rayLength = length(viewPosition);
     const float rise = mul((float3x3)t_sceneLighting[0].inverseView, viewPosition).y / max(rayLength, 0.0001f);
 
-    return lerp(t_sceneLighting[0].fogColor, color, exp(-GetFogDepth(GetCameraHeight(), rise, rayLength)));
+    return lerp(t_sceneLighting[0].fogColor * coverage, color, exp(-GetFogDepth(GetCameraHeight(), rise, rayLength)));
+}
+
+float3 ApplyFog(float3 color, float3 viewPosition)
+{
+    return ApplyFog(color, viewPosition, 1.0f);
 }
 
 float NormalDistribution(float alpha, float NdotH)
@@ -181,7 +200,7 @@ float GetAttenuation(float constant, float linearFactor, float quadratic, float 
 }
 
 // light arriving from direction L with the given radiance
-float3 ShadeDirection(Surface surface, float3 L, float3 radiance)
+ReflectedLight ShadeDirection(Surface surface, float3 L, float3 radiance)
 {
     const float alpha = surface.roughness * surface.roughness;
     const float3 lambert = surface.diffuse / _pi;
@@ -203,7 +222,11 @@ float3 ShadeDirection(Surface surface, float3 L, float3 radiance)
     const float3 DiffuseBRDF = Kd * lambert;
     const float3 SpecularBRDF = cookTorrance;
 
-    return (DiffuseBRDF + SpecularBRDF) * NdotL * radiance;
+    ReflectedLight result;
+    result.diffuse = DiffuseBRDF * NdotL * radiance;
+    result.specular = SpecularBRDF * NdotL * radiance;
+
+    return result;
 }
 
 // 3x3 filter over a slice of a 2D shadow map, 1 where nothing is in the way. Levels are given, since derivatives are not defined inside the light loops
@@ -312,11 +335,11 @@ float GetPointShadow(PointLightData light, Surface surface)
     return result / 4.0f;
 }
 
-float3 ShadePointLights(Surface surface)
+ReflectedLight ShadePointLights(Surface surface)
 {
     const uint count = t_sceneLighting[0].pointLightCount;
 
-    float3 result = float3(0.0f, 0.0f, 0.0f);
+    ReflectedLight result = (ReflectedLight)0;
 
     for (uint i = 0; i < count; i++)
     {
@@ -336,17 +359,17 @@ float3 ShadePointLights(Surface surface)
 
         const float attenuation = GetAttenuation(light.attenuationConstant, light.attenuationLinear, light.attenuationQuadratic, light.range, distanceToLight);
 
-        result += ShadeDirection(surface, L, light.color * (attenuation * shadow));
+        AddLight(result, ShadeDirection(surface, L, light.color * (attenuation * shadow)));
     }
 
     return result;
 }
 
-float3 ShadeSpotLights(Surface surface)
+ReflectedLight ShadeSpotLights(Surface surface)
 {
     const uint count = t_sceneLighting[0].spotLightCount;
 
-    float3 result = float3(0.0f, 0.0f, 0.0f);
+    ReflectedLight result = (ReflectedLight)0;
 
     for (uint i = 0; i < count; i++)
     {
@@ -371,17 +394,17 @@ float3 ShadeSpotLights(Surface surface)
 
         const float attenuation = GetAttenuation(light.attenuationConstant, light.attenuationLinear, light.attenuationQuadratic, light.range, distanceToLight);
 
-        result += ShadeDirection(surface, L, light.color * (attenuation * cone * cone * shadow));
+        AddLight(result, ShadeDirection(surface, L, light.color * (attenuation * cone * cone * shadow)));
     }
 
     return result;
 }
 
-float3 ShadeDirectionalLights(Surface surface)
+ReflectedLight ShadeDirectionalLights(Surface surface)
 {
     const uint count = t_sceneLighting[0].directionalLightCount;
 
-    float3 result = float3(0.0f, 0.0f, 0.0f);
+    ReflectedLight result = (ReflectedLight)0;
 
     for (uint i = 0; i < count; i++)
     {
@@ -389,7 +412,7 @@ float3 ShadeDirectionalLights(Surface surface)
 
         const float shadow = light.shadowIndex >= 0 && dot(surface.N, -light.direction) > 0.0f ? GetDirectionalShadow(surface) : 1.0f;
 
-        result += ShadeDirection(surface, -light.direction, light.color * shadow);
+        AddLight(result, ShadeDirection(surface, -light.direction, light.color * shadow));
     }
 
     return result;
@@ -403,7 +426,13 @@ float3 ShadeAmbient(Surface surface)
     return lerp(t_sceneLighting[0].ambientGround, t_sceneLighting[0].ambientSky, saturate(worldNormal.y * 0.5f + 0.5f)) * surface.diffuse;
 }
 
-float3 ShadeLights(Surface surface)
+// the ambient light is part of the diffuse one
+ReflectedLight ShadeLights(Surface surface)
 {
-    return ShadePointLights(surface) + ShadeSpotLights(surface) + ShadeDirectionalLights(surface) + ShadeAmbient(surface);
+    ReflectedLight result = ShadePointLights(surface);
+    AddLight(result, ShadeSpotLights(surface));
+    AddLight(result, ShadeDirectionalLights(surface));
+    result.diffuse += ShadeAmbient(surface);
+
+    return result;
 }

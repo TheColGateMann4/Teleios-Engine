@@ -926,6 +926,11 @@ void Scene::UpdateSkinBuffers(Graphics& graphics)
 	m_skins.ClearChanges();
 }
 
+const std::vector<BoundingBox>& Scene::GetWorldBounds() const
+{
+	return m_bounds;
+}
+
 void Scene::UpdateVisibility()
 {
 	m_views.resize(1 + m_shadowViews.size());

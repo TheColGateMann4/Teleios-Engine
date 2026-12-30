@@ -13,6 +13,11 @@ RenderJob::JobType RenderTechnique::GetType() const
 	return m_type;
 }
 
+void RenderTechnique::SetType(RenderJob::JobType type)
+{
+	m_type = type;
+}
+
 void RenderTechnique::AddStep(RenderGraphicsGeometryStep&& step)
 {
 	m_steps.push_back(std::move(step));
