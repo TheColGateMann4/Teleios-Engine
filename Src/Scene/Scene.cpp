@@ -10,6 +10,7 @@
 #include "RenderTechnique.h"
 
 #include "Components/AudioGeometryComponent.h"
+#include "Components/AudioReverbVolumeComponent.h"
 #include "Components/AudioSourceComponent.h"
 #include "Components/CameraComponent.h"
 #include "Components/DestroyedComponent.h"
@@ -374,6 +375,21 @@ AudioGeometryComponent& Scene::AddAudioGeometry(Entity entity, AudioSystem& audi
 	component.appliedPose = description.pose;
 
 	return m_registry.Add<AudioGeometryComponent>(entity, std::move(component));
+}
+
+AudioReverbVolumeComponent& Scene::AddAudioReverbVolume(Entity entity, AudioSystem& audio, AudioReverbVolumeDescription description)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to add an audio reverb volume to a destroyed entity", !IsAlive(entity));
+	THROW_OBJECT_STATE_ERROR_IF("Entity already has an audio reverb volume", m_registry.Has<AudioReverbVolumeComponent>(entity));
+
+	description.pose = AudioSceneSystem::GetPose(TransformSystem::CalculateWorldMatrix(m_registry, entity));
+
+	AudioReverbVolumeComponent component;
+	component.description = description;
+	component.volume = audio.CreateReverbVolume(description);
+	component.appliedPose = component.volume->GetPose();
+
+	return m_registry.Add<AudioReverbVolumeComponent>(entity, std::move(component));
 }
 
 void Scene::UpdateAudio(AudioSystem& audio, float deltaTime)

@@ -121,6 +121,7 @@
     <ClCompile Include="Src\Scene\Systems\PhysicsSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\AudioSceneSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\TransformSystem.cpp" />
+    <ClCompile Include="Src\Scene\AudioDebugWindow.cpp" />
     <ClCompile Include="Src\Scene\SceneInspector.cpp" />
     <ClCompile Include="Src\Scene\PrimitiveMesh.cpp" />
     <ClCompile Include="Src\Scene\LightSphereMesh.cpp" />
@@ -260,6 +261,7 @@
     <ClInclude Include="Src\Ecs\SystemScheduler.h" />
     <ClInclude Include="Src\Scene\Components\CameraComponent.h" />
     <ClInclude Include="Src\Scene\Components\AudioGeometryComponent.h" />
+    <ClInclude Include="Src\Scene\Components\AudioReverbVolumeComponent.h" />
     <ClInclude Include="Src\Scene\Components\AudioSourceComponent.h" />
     <ClInclude Include="Src\Scene\Components\DestroyedComponent.h" />
     <ClInclude Include="Src\Scene\Components\FreeCameraComponent.h" />
@@ -282,6 +284,7 @@
     <ClInclude Include="Src\Scene\Systems\AudioSceneSystem.h" />
     <ClInclude Include="Src\Scene\Systems\TransformSystem.h" />
     <ClInclude Include="Src\Scene\SceneLimits.h" />
+    <ClInclude Include="Src\Scene\AudioDebugWindow.h" />
     <ClInclude Include="Src\Scene\SceneInspector.h" />
     <ClInclude Include="Src\Scene\PrimitiveMesh.h" />
     <ClInclude Include="Src\Scene\LightSphereMesh.h" />

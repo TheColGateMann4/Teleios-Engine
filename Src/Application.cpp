@@ -1,5 +1,6 @@
 #include "Application.h"
 #include "Macros/ErrorMacros.h"
+#include "Scene/AudioDebugWindow.h"
 
 Application::Application(unsigned int width, unsigned int height, const char* name)
 	:
@@ -109,6 +110,7 @@ void Application::Update()
 			graphics.GetRenderer().DrawImguiWindow(graphics);
 			imguiLayer.DrawDemoWindow();
 			graphics.GetProfiler().Draw(imguiLayer.IsVisible());
+			AudioDebugWindow::Draw(*audio, imguiLayer.IsVisible());
 		}
 	}
 

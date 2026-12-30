@@ -9,6 +9,7 @@
 #include "Ecs/SystemScheduler.h"
 #include "Physics/PhysicsTypes.h"
 #include "Audio/AudioGeometry.h"
+#include "Audio/AudioReverbVolume.h"
 #include "Audio/AudioSource.h"
 
 #include "Material.h"
@@ -26,6 +27,7 @@ struct PointLightComponent;
 struct PhysicsComponent;
 struct AudioSourceComponent;
 struct AudioGeometryComponent;
+struct AudioReverbVolumeComponent;
 class TransformBuffer;
 
 class Scene
@@ -104,6 +106,9 @@ public: // audio
 
 	// vertices are in the space of the entity. The pose is taken from the entity, later changes of scale don't affect the geometry
 	AudioGeometryComponent& AddAudioGeometry(Entity entity, AudioSystem& audio, AudioMeshDescription description);
+
+	// pose is taken from the entity, scale is ignored
+	AudioReverbVolumeComponent& AddAudioReverbVolume(Entity entity, AudioSystem& audio, AudioReverbVolumeDescription description = {});
 
 	// moves the listener to the active camera and audio objects to their entities, then updates the system. Needs updated transforms
 	void UpdateAudio(AudioSystem& audio, float deltaTime);

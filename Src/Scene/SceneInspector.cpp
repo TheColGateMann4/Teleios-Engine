@@ -5,6 +5,8 @@
 #include "RenderTechnique.h"
 
 #include "Components/AudioSourceComponent.h"
+#include "Scene/Components/AudioGeometryComponent.h"
+#include "Scene/Components/AudioReverbVolumeComponent.h"
 #include "Components/CameraComponent.h"
 #include "Components/FreeCameraComponent.h"
 #include "Components/HierarchyComponent.h"
@@ -253,26 +255,121 @@ void SceneInspector::DrawPhysicsProperties(Scene& scene, Entity entity)
 
 void SceneInspector::DrawAudioProperties(Scene& scene, Entity entity)
 {
-	AudioSourceComponent* audio = scene.GetRegistry().TryGet<AudioSourceComponent>(entity);
+	Registry& registry = scene.GetRegistry();
 
-	if (audio == nullptr)
-		return;
-
-	AudioSource& source = *audio->source;
-
-	ImGui::NewLine();
-	ImGui::Text("Audio source: %s", source.IsPlaying() ? "playing" : "not playing");
-
-	float volume = source.GetVolume();
-
-	// clamped, since typed values could be negative, which the source doesn't accept
-	if (ImGui::SliderFloat("Volume", &volume, 0.0f, 2.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp))
+	if (AudioSourceComponent* audio = registry.TryGet<AudioSourceComponent>(entity))
 	{
-		source.SetVolume(volume);
-		audio->description.volume = volume;
+		AudioSource& source = *audio->source;
+
+		ImGui::NewLine();
+		ImGui::PushID("AudioSource");
+		ImGui::Text("Audio source: %s", source.IsPlaying() ? "playing" : "not playing");
+
+		float volume = source.GetVolume();
+
+		// clamped, since typed values could be negative, which the source doesn't accept
+		if (ImGui::SliderFloat("Volume", &volume, 0.0f, 2.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp))
+		{
+			source.SetVolume(volume);
+			audio->description.volume = volume;
+		}
+
+		ImGui::Text("Occlusion: %.2f", source.GetOcclusion());
+		ImGui::Text("Path level: %.2f", source.GetPathLevel());
+
+		int priority = source.GetPriority();
+		if (ImGui::InputInt("Priority", &priority))
+		{
+			source.SetPriority(priority);
+			audio->description.priority = priority;
+		}
+
+		ImGui::Text("Virtualized: %s", source.IsVirtualized() ? "yes" : "no");
+		ImGui::Text("Spatial mode: %s", source.IsUsingCheapSpatial() ? "cheap (panning)" : "full");
+		ImGui::PopID();
 	}
 
-	ImGui::Text("Occlusion: %.2f", source.GetOcclusion());
+	if (const AudioGeometryComponent* geometry = registry.TryGet<AudioGeometryComponent>(entity))
+	{
+		ImGui::NewLine();
+		ImGui::Text("Audio geometry");
+		ImGui::Text("Movable: %s", geometry->isMovable ? "yes" : "no");
+		ImGui::Text(
+			"Absorption (L/M/H): %.2f / %.2f / %.2f",
+			geometry->material.absorption.x,
+			geometry->material.absorption.y,
+			geometry->material.absorption.z
+		);
+		ImGui::Text(
+			"Transmission (L/M/H): %.3f / %.3f / %.3f",
+			geometry->material.transmission.x,
+			geometry->material.transmission.y,
+			geometry->material.transmission.z
+		);
+	}
+
+	if (AudioReverbVolumeComponent* reverb = registry.TryGet<AudioReverbVolumeComponent>(entity))
+	{
+		ImGui::NewLine();
+		ImGui::PushID("AudioReverbVolume");
+		ImGui::Text("Audio reverb volume");
+
+		bool isEnabled = reverb->volume != nullptr ? reverb->volume->IsEnabled() : reverb->description.isEnabled;
+		if (ImGui::Checkbox("Enabled", &isEnabled))
+		{
+			reverb->description.isEnabled = isEnabled;
+
+			if (reverb->volume != nullptr)
+				reverb->volume->SetEnabled(isEnabled);
+		}
+
+		float decayTime = reverb->volume != nullptr ? reverb->volume->GetDecayTime() : reverb->description.decayTime;
+		if (ImGui::SliderFloat("Decay time", &decayTime, 0.05f, 15.0f, "%.2f s", ImGuiSliderFlags_AlwaysClamp))
+		{
+			reverb->description.decayTime = decayTime;
+
+			if (reverb->volume != nullptr)
+				reverb->volume->SetDecayTime(decayTime);
+		}
+
+		float damping = reverb->volume != nullptr ? reverb->volume->GetDamping() : reverb->description.damping;
+		if (ImGui::SliderFloat("Damping", &damping, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp))
+		{
+			reverb->description.damping = damping;
+
+			if (reverb->volume != nullptr)
+				reverb->volume->SetDamping(damping);
+		}
+
+		float wetMix = reverb->volume != nullptr ? reverb->volume->GetWetMix() : reverb->description.wetMix;
+		if (ImGui::SliderFloat("Wet mix", &wetMix, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp))
+		{
+			reverb->description.wetMix = wetMix;
+
+			if (reverb->volume != nullptr)
+				reverb->volume->SetWetMix(wetMix);
+		}
+
+		float reflectionsScale = reverb->volume != nullptr ? reverb->volume->GetReflectionsScale() : reverb->description.reflectionsScale;
+		if (ImGui::SliderFloat("Reflections scale", &reflectionsScale, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp))
+		{
+			reverb->description.reflectionsScale = reflectionsScale;
+
+			if (reverb->volume != nullptr)
+				reverb->volume->SetReflectionsScale(reflectionsScale);
+		}
+
+		int priority = reverb->volume != nullptr ? reverb->volume->GetPriority() : reverb->description.priority;
+		if (ImGui::InputInt("Priority", &priority))
+		{
+			reverb->description.priority = priority;
+
+			if (reverb->volume != nullptr)
+				reverb->volume->SetPriority(priority);
+		}
+
+		ImGui::PopID();
+	}
 }
 
 void SceneInspector::DrawAdditionalProperties(Graphics& graphics, Scene& scene, Entity entity)

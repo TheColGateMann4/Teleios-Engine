@@ -2,6 +2,7 @@
 
 #include "Ecs/Registry.h"
 #include "Scene/Components/AudioGeometryComponent.h"
+#include "Scene/Components/AudioReverbVolumeComponent.h"
 #include "Scene/Components/AudioSourceComponent.h"
 #include "Scene/Components/TransformComponent.h"
 
@@ -77,6 +78,17 @@ void AudioSceneSystem::ApplyPoses(Registry& registry)
 				return;
 
 			audio.geometry->SetPose(pose);
+			audio.appliedPose = pose;
+		});
+
+	registry.ForEach<AudioReverbVolumeComponent, TransformComponent>([](Entity, AudioReverbVolumeComponent& audio, const TransformComponent& transform)
+		{
+			const AudioPose pose = GetPose(transform);
+
+			if (IsSamePose(pose, audio.appliedPose))
+				return;
+
+			audio.volume->SetPose(pose);
 			audio.appliedPose = pose;
 		});
 }
