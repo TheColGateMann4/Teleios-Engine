@@ -76,7 +76,8 @@ public:
 	std::shared_ptr<BufferAllocatorChunk> Push(Graphics& graphics, void* data, size_t size, unsigned int stride);
 	void Free(BufferAllocatorChunk* chunkInfo);
 	void Write(Graphics& graphics, BufferAllocatorChunk* chunkInfo, void* data, size_t size, size_t offset);
-	std::shared_ptr<BufferAllocatorChunk> Resize(Graphics& graphics, std::shared_ptr<BufferAllocatorChunk>& chunkInfo, size_t newSize, unsigned int stride);
+	// without keepContent the content of a moved chunk is undefined, for chunks which are rewritten completely
+	std::shared_ptr<BufferAllocatorChunk> Resize(Graphics& graphics, std::shared_ptr<BufferAllocatorChunk>& chunkInfo, size_t newSize, unsigned int stride, bool keepContent = true);
 
 	// takes all upload buffers and reallocates main data if needed
 	void Update(Graphics& graphics);

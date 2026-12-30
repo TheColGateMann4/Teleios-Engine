@@ -16,6 +16,10 @@ VertexBuffer::VertexBuffer(Graphics& graphics, const DynamicVertex::DynamicVerte
 
 	m_buffer = graphics.GetGraphicsBufferAllocatorManager()->RequestBufferAllocator(graphics, 0, layout.GetSize(), D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER, BufferType::Static);
 	m_buffer->RegisterForUpdates(this);
+
+	// the allocator may already have its buffer, when an earlier user of it was released
+	if (m_buffer->GetResource() != nullptr)
+		UpdateCallback();
 }
 
 VertexBuffer::~VertexBuffer()

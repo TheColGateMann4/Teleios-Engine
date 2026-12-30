@@ -1,27 +1,71 @@
 #pragma once
 #include "Includes/CppIncludes.h"
+#include "Includes/DirectXIncludes.h"
 #include "Graphics/Core/Pipeline.h"
-#include "Graphics/Imgui/ImguiLayer.h"
+#include "Graphics/Bindables/ConstantBuffer.h"
+
+#include "Ecs/Registry.h"
+#include "Ecs/SystemScheduler.h"
+#include "Physics/PhysicsTypes.h"
 
 #include "Material.h"
-#include "Graphics/Bindables/ConstantBuffer.h"
+#include "SceneInspector.h"
+#include "SceneLimits.h"
 
 class Input;
 class Graphics;
-class SceneObject;
-class CameraBase;
-class Camera;
-class PointLight;
-class Model;
+class PhysicsWorld;
+struct CameraComponent;
+struct PointLightComponent;
+struct PhysicsComponent;
 
 class Scene
 {
-public:
-	void AddSceneObjectFromFile(Graphics& graphics, const char* path, float scale = 1.0f);
+public: // entities
+	Registry& GetRegistry();
+	const Registry& GetRegistry() const;
 
-	void AddSceneObject(std::shared_ptr<SceneObject> sceneObject);
+	// with name, transform and hierarchy
+	Entity CreateEntity(std::string name);
 
+	// marks the entity and its children, they are removed at the start of the next Update
+	void DestroyEntity(Entity entity);
+
+	// false from the moment of destroying
+	bool IsAlive(Entity entity) const;
+
+	// null parent detaches
+	void SetParent(Entity child, Entity parent);
+
+	std::string GetDisplayName(Entity entity) const;
+
+	// oldest entity with the display name, null if there is none
+	Entity FindEntity(const std::string& name) const;
+
+public: // systems
+	void AddSystem(UpdateStage stage, std::string name, std::function<void(Scene&, float)> function);
+	void RunSystems(UpdateStage stage, float deltaTime);
+	const SystemScheduler& GetSystemScheduler() const;
+
+public: // cameras and lights
+	Entity GetActiveCamera() const;
+	CameraComponent& GetActiveCameraComponent();
+	void SetActiveCamera(Entity camera);
+
+	void UpdateFreeCamera(const Input& input, bool isCursorLocked);
+
+	// oldest living light, the only one which is shaded and casts shadows. Null or nullptr without lights
+	Entity GetShadowLightEntity() const;
+	PointLightComponent* GetShadowLight();
+
+	unsigned int GetPointLightCount() const;
+
+public: // assets
 	void AddMaterial(std::string name, std::shared_ptr<Material> material);
+	std::shared_ptr<Material> GetMaterial(const std::string& name);
+
+	// returns the root entity of the model, null for .fbx files
+	Entity AddModelFromFile(Graphics& graphics, const char* path, float scale = 1.0f);
 
 public:
 	// starts initialization state in pipeline, allows copying GPU resources and performing GPU operations
@@ -30,93 +74,79 @@ public:
 	// ends initialization state in pipeline
 	void FinishInitialization(Graphics& graphics);
 
-private:
+public: // physics
+	// position, rotation and user data of the description are taken from the entity. Transform scale does not affect the collider
+	PhysicsComponent& AddPhysicsBody(Entity entity, PhysicsWorld& world, PhysicsBodyDescription description);
+
+	void StorePhysicsPoses();
+
+	// writes poses of bodies into transforms of their entities, alpha interpolates between the last two steps
+	void ApplyPhysicsPoses(float alpha);
+
+public:
+	// true when a mesh which can cast a shadow moved, was added or removed during last update
+	bool HaveShadowCastersChanged() const;
+
+	void DrawObjectInspector(Graphics& graphics);
+
+	void Update(Graphics& graphics);
+
+	// only for the active camera and the slots of the shadow light
+	bool IsVisible(unsigned int cameraIndex, Entity entity) const;
+
+private: // initialization
 	void InitializeCameraBuffer(Graphics& graphics, Pipeline& pipeline);
 
 	void InitializeLightBuffer(Graphics& graphics, Pipeline& pipeline);
 
 	void InitializeTransformBuffer(Graphics& graphics, Pipeline& pipeline);
 
-	void InitializeMaterials(Graphics& graphics, Pipeline& pipeline);
+	void InitializeNewMaterials(Graphics& graphics);
+
+private: // update
+	void RemoveDestroyedEntities(Graphics& graphics);
+
+	void UpdateCamerasAndLights(Graphics& graphics);
+
+	void UploadCameraAndLightBuffers(Graphics& graphics);
 
 	void ResizeTransformBufferIfNeeded(Graphics& graphics);
-
-	void UpdateTransformBuffer(Graphics& graphics);
-
-	void AssignJobs(Graphics& graphics);
-
-	void ResolveStaticBindables(Graphics& graphics);
-
-	void InitializeSceneObjects(Graphics& graphics);
 
 	// resources that need to be initialized using compute shaders, eg. mip maps for textures
 	void UpdateGraphicResources(Graphics& graphics);
 
-public: // physics
-	void StorePhysicsPoses();
+	void InitializeNewMeshes(Graphics& graphics);
 
-	// writes poses of bodies into transforms of their objects, alpha interpolates between the last two steps
-	void ApplyPhysicsPoses(float alpha);
-
-public:
-	// true when an object which can cast a shadow moved or was added during last update
-	bool HaveShadowCastersChanged() const;
-
-	void DrawObjectInspector(Graphics& graphics);
-
-	void Update(Graphics& graphics, const Input& input, bool isCursorLocked);
+	void UpdateTransformBuffer(Graphics& graphics);
 
 	void UpdateVisibility();
 
-	bool IsVisible(unsigned int cameraIndex, unsigned int sceneIndex);
+private: // helpers
+	void SetValidActiveCamera(Graphics& graphics);
 
 private:
-	void UpdateBuffersIfNeeded(Graphics& graphics);
+	Registry m_registry;
+	SystemScheduler m_systemScheduler;
+	SceneInspector m_inspector;
 
-	void InitializeNewObjects(Graphics& graphics);
+	std::uint64_t m_nextId = 0;
+	std::unordered_map<std::string, unsigned int> m_nameCounters; // entities ever created with the name
 
-public:
-	std::vector<std::shared_ptr<SceneObject>>& GetObjects();
+	Entity m_activeCamera;
+	bool m_activeCameraSwitched = false;
+	bool m_forceChanged = true; // cameras and lights count as changed in the next update
 
-	const std::vector<PointLight*>& GetPointLights();
+	std::unordered_map<unsigned int, std::vector<bool>> m_visibilityData; // mapping: camera slot -> bool for each scene index
 
-	Camera* GetCurrentCamera() const;
-
-	void SetActiveCamera(Camera* camera);
-
-	std::shared_ptr<Material> GetMaterial(const std::string& name);
-
-private:
-	void SetValidCameraAfterInitization(Graphics& graphics);
-
-	unsigned int GetOriginalNameIndex(std::string name);
-
-	void UpdateObjectMatrices(Graphics& graphics);
-
-	void m_SetActiveCamera(Camera* camera);
-
-	void AddCamera(SceneObject* pSceneObject);
-
-	void AddPointLight(SceneObject* pSceneObject);
-
-private:
-	using NameBucket = std::vector<SceneObject*>;
-	std::unordered_map<std::string, NameBucket> m_nameRegistry;
-	std::vector<std::shared_ptr<SceneObject>> m_sceneObjects = {};
-
-	SceneObject* m_objectSelectedInHierarchy = nullptr;
-
-	std::vector<CameraBase*> m_cameras;
-	Camera* m_activeCamera = nullptr;
-	unsigned int m_cameraBufferSize = 0;
-
-	std::unordered_map<unsigned int, std::vector<bool>> m_visibilityData; // mapping: cameraID -> vector of bools, bool for each SceneObject
-
-	std::vector<PointLight*> m_pointlights;
 	std::shared_ptr<CachedConstantBuffer> m_lightBuffer;
 	std::shared_ptr<CachedConstantBuffer> m_cameraBuffer;
 	std::shared_ptr<Buffer> m_transformBuffer;
+	std::vector<DirectX::XMMATRIX> m_transforms;
+	unsigned int m_transformCapacity = SceneLimits::initialTransformCapacity;
+
+	bool m_shadowCasterRemoved = false;
 	bool m_shadowCastersChanged = false;
 
 	std::unordered_map<std::string, std::shared_ptr<Material>> m_materials;
+	size_t m_initializedMaterialCount = 0;
 };

@@ -10,14 +10,16 @@ Described at commit `7e2b4b1` ("Added skybox (#12)"). If the code and this file 
 | --- | --- |
 | Test scene, entry point | `Sandbox/Src/` |
 | Main loop, generic hotkeys, application hooks | `Src/Application.cpp` |
-| Physics | `Src/Physics/` (interface), `Src/Physics/PhysX/` (implementation), `Src/Scene/PhysicsComponent.cpp` (link to objects) |
-| Basic shapes: cube, sphere, pyramid, capsule, quad | `Src/Scene/Objects/Primitive.cpp` |
+| Physics | `Src/Physics/` (interface), `Src/Physics/PhysX/` (implementation), `Src/Scene/Systems/PhysicsSystem.cpp` (link to entities) |
+| Entities, components, update stages | `Src/Ecs/`, `Src/Scene/Components/`, `Src/Scene/Systems/` |
+| Creating cameras, lights and basic shapes | `Src/Scene/EntityFactory.cpp`, `Src/Scene/PrimitiveMesh.cpp` |
+| Hierarchy and inspector window | `Src/Scene/SceneInspector.cpp` |
 | Pass order, render targets, pass inputs | `Src/Graphics/RenderGraph/RenderGraph.cpp` (`Initialize`) |
 | A fullscreen effect | `Src/Graphics/RenderGraph/RenderPass/Fullscreen/` (`SkyboxPass` is the best template) |
 | A pass that draws scene meshes | `Src/Graphics/RenderGraph/RenderPass/Geometry/` |
 | How one draw is recorded, PSO / root signature building | `Src/Graphics/RenderGraph/RenderJob/` |
-| Scene objects, lights, cameras | `Src/Scene/Objects/`, `Src/Scene/Scene.cpp` |
-| Model loading and material properties | `Src/Scene/ModelImporter.cpp`, `Src/Scene/Material.cpp` |
+| Order of the scene update, runtime creation and destruction | `Src/Scene/Scene.cpp` |
+| Model loading and material properties | `Src/Scene/ModelImporter.cpp`, `Src/Scene/ModelMesh.cpp`, `Src/Scene/Material.cpp` |
 | Texture indices passed to shaders | `Src/Graphics/Bindables/MaterialBindings.cpp` |
 | Texture loading, mips, compression, DDS cache | `Src/Graphics/Bindables/Texture.cpp` |
 | Shader compilation | `Src/Graphics/Bindables/Shader.cpp` |
@@ -32,11 +34,12 @@ The solution has two projects. `Teleios Engine` is a **static library** (`Teleio
 
 An application derives from `Application` and overrides:
 
-- `InitializeScene()`: add objects. Called once, between `Scene::BeginInitialization` and `Scene::FinishInitialization`.
+- `InitializeScene()`: create entities and add systems. Called once, between `Scene::BeginInitialization` and `Scene::FinishInitialization`.
 - `OnFixedUpdate(float fixedDeltaTime)`: called before every physics step, so zero or many times per frame. Apply forces and move kinematic bodies here.
-- `OnUpdate(float deltaTime)`: per-frame logic. Called after physics and before `Scene::Update`.
+- `OnUpdate(float deltaTime)`: per-frame logic. Called after physics and the `Normal` systems.
+- `OnLateUpdate(float deltaTime)`: called after the `Late` systems, right before `Scene::Update`. For work that follows other objects.
 
-Sandbox starts `PhysicsSampleApplication` by default. `Sandbox.exe -models` starts `SandboxApplication`, the model scene.
+Sandbox starts `PhysicsSampleApplication` by default. `Sandbox.exe -models` starts `SandboxApplication`, the model scene. `Sandbox.exe -ecs` starts `EcsSampleApplication`, which shows the entity component system.
 
 `Application` in the tree below means that derived object.
 
@@ -56,7 +59,7 @@ Application
 │  ├─ Profiler
 │  └─ swap chain buffers, back buffer, depth stencil, one Fence per frame
 ├─ PhysicsWorld                  # abstract, created by PhysicsWorld::Create. Independent of Graphics and Scene. Declared before Scene, must outlive it
-└─ Scene                         # objects (and their PhysicsComponent), materials, cameras, lights, shared buffers
+└─ Scene                         # Registry (all entities and components), SystemScheduler, materials, shared buffers
 ```
 
 - Two frames in flight, but always use `graphics.GetBufferCount()`, never a literal.
@@ -72,7 +75,10 @@ Application
 | **Static resource** | A bindable registered by name in `Pipeline`: `"cameraBuffer"`, `"lightBuffer"`, `"transformBuffer"` |
 | **Step** | The bindables, vertex/index buffers and material for one draw |
 | **Technique** | A list of steps tagged with a `JobType` |
-| **Mesh** | A list of techniques, owned by a `SceneObject` |
+| **Mesh** | A list of techniques, held by a `MeshComponent` |
+| **Entity** | A handle. What it is depends on its components |
+| **Component** | Plain data attached to an entity |
+| **System** | A function that runs over all entities with certain components |
 | **Job** | A step paired with a pass; owns the resulting PSO and root signature |
 | **Pass** | Targets plus jobs, executed in the order added to `RenderGraph` |
 
@@ -96,8 +102,8 @@ Root signatures are **built from the bindables**, never written by hand. A C++ s
    1. pick the active camera (creates one if there is none)
    2. create the light, camera and transform buffers and register them as static resources
    3. `Graphics::FinishInitialization` (ImGui, buffer allocation)
-   4. materials, then static bindables, then `SceneObject::InternalInitialize`
-   5. `AssignJobs`: steps become jobs on every pass that wants their `JobType`
+   4. materials, then `MeshSystem::InitializeNewMeshes`, which also submits steps
+   5. steps become jobs on every pass that wants their `JobType`; transforms, cameras and lights are updated once, because passes read the camera
    6. `InitializePasses`: for each pass `Initialize`, then `InitializePassResources`
    7. `InitializeJobs`: builds root signatures and PSOs
    8. close and execute the command list, wait for the GPU
@@ -105,8 +111,8 @@ Root signatures are **built from the bindables**, never written by hand. A C++ s
 ### Every frame (`Application::Update`)
 
 1. `Graphics::BeginFrame`: starts the ImGui frame, **opens the command list**, updates buffer allocators.
-2. UI drawing and hotkeys, then `PhysicsWorld::Update` (before each step: `Scene::StorePhysicsPoses`, then `OnFixedUpdate`), then `Scene::ApplyPhysicsPoses`, then the application's `OnUpdate`.
-3. `Scene::Update`: cameras, lights, objects, materials, buffer and descriptor growth, light/camera uploads, `UpdatePasses`, initialization of newly added objects, transforms, frustum visibility.
+2. UI drawing and hotkeys, free camera input, then `PhysicsWorld::Update` (before each step: `Scene::StorePhysicsPoses`, `Fixed` systems, `OnFixedUpdate`), `Scene::ApplyPhysicsPoses`, `Normal` systems, `OnUpdate`, `Late` systems, `OnLateUpdate`.
+3. `Scene::Update`: remove destroyed entities, transforms, cameras, lights, materials, buffer and descriptor growth, light and camera uploads, `UpdatePasses`, initialization of new meshes, transform upload, frustum visibility.
 4. `Graphics::Render`: queued copies, bind the descriptor heap, execute passes in order, transition to present, execute.
 5. `Graphics::FinishFrame`: present, release retired resources, `ResourceList::ClearUnusedResources`, wait for the next frame's fence.
 
@@ -131,7 +137,7 @@ Consequences:
 
 - The G-buffer tests depth with `Equal`, so **every G-buffer mesh needs a matching depth draw**. `Mesh::CreateDepthTechnique` creates it automatically. A change to vertex transforms in `VS.hlsl` must affect both.
 - Passes 4 to 8 draw to the offscreen back buffer; pass 9 copies it to the swap chain. New scene effects go before pass 9.
-- `ShadowPass` redraws when the light's shadow camera changes, or when any object except a camera moves or is added (`Scene::HaveShadowCastersChanged`).
+- `ShadowPass` redraws when the light's shadow camera changes, or when a mesh with a depth draw moves, is added or is removed (`Scene::HaveShadowCastersChanged`). Without a light it does nothing.
 - `FogRenderPass` and `DepthOfFieldRenderPass` are **entirely commented out** and use an API that no longer exists. The README still lists them. Use `SkyboxPass` as a template, not these.
 
 ### G-buffer layout
@@ -153,9 +159,9 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 | VS | `t0` | transforms (`StructuredBuffer`) | `Scene`, `"transformBuffer"` |
 | VS | `b1` | camera matrices array | `Scene`, `"cameraBuffer"` |
 | VS | `b2` | current camera index | `GeometryPass` |
-| VS | `b3` | object index into transforms | `SceneObject` |
+| VS | `b3` | mesh index into transforms, reassigned every frame | `MeshSystem` |
 | PS | `b0` | point lights | `"lightBuffer"` |
-| PS | `b1` | material constants (light index for `Sphere`, color for debug lines) | `Material` or the object |
+| PS | `b1` | material constants (light index for light spheres, color for debug lines) | `Material` or the mesh builder |
 | PS | `b2` | texture indices | `MaterialBindings` |
 | PS | `t0` | bindless `t_textures[]` | `DescriptorHeapBindable` |
 | PS | `s0` | static sampler | `StaticSampler` |
@@ -180,6 +186,21 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 - **Descriptors.** Call `RequestMoreSpace()` in the constructor and `GetNextHandle()` at initialization. The heap starts at 4096 entries; see limits below before relying on growth.
 - **Textures.** Processed textures are cached as `.dds` under `Textures/` in the working directory (`Build/Debug/Textures`). The cache key is the path only, not flags or type. After changing mip, compression or format logic, the matching cached file must be regenerated.
 
+## Entities (`Src/Ecs/`, `Src/Scene/`)
+
+- `Registry` wraps EnTT, and `Src/Ecs/Registry.h` is the only file that may include it. Everything else uses `Entity` and `Registry`.
+- Components are plain data in `Src/Scene/Components/`, with saved data apart from runtime data. Behaviour is in `Src/Scene/Systems/` or in systems added by the application.
+- **Keep an `Entity`, not a reference or pointer to a component.** Components move when others are added or removed. Check a kept handle with `Scene::IsAlive`.
+- `Scene::CreateEntity` gives every entity an id, name, transform and hierarchy. `EntityFactory` builds cameras, lights and shapes. Both work at any time, also inside `ForEach`.
+- `Scene::DestroyEntity` only marks the entity and its children. They are removed at the start of `Scene::Update`: first their render jobs, then the meshes (through `FrameResourceDeleter`), then the entities. Never call `Registry::Destroy` on an entity of the scene.
+- `Scene::AddSystem(stage, name, function)` adds a system to the `Fixed`, `Normal` or `Late` stage. Systems run in the order they were added.
+- EnTT does not iterate in creation order. Use `GetEntitiesByAge` where order matters.
+- Set parents with `Scene::SetParent`. A child's transform is relative to its parent.
+- Transform, camera and light indices are reassigned every frame. Do not store them.
+- Steps may not be added to a mesh after it was initialized, because jobs point to them.
+- The scene always has an active camera: when it is destroyed, the oldest other one takes over, or a new one is created.
+- Capacities are in `SceneLimits.h` and must match the shaders: 10 point lights, 128 camera slots (a camera takes 1, a light 6). Exceeding them throws in `Scene::Update`.
+
 ## Physics (`Src/Physics/`)
 
 - `PhysicsWorld`, `PhysicsBody` and `PhysicsShape` are abstract, and are all that engine and game code use. The implementation is NVIDIA PhysX 5.5 on the CPU, in `Src/Physics/PhysX/`. Only `PhysicsWorld.cpp`, which holds the factory `PhysicsWorld::Create`, may include from that folder.
@@ -190,10 +211,10 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 - Each body has one shape (`PhysicsBoxShape`, `PhysicsSphereShape`, `PhysicsCapsuleShape`, `PhysicsPyramidShape`) and a layer from 0 to 31. `SetLayerCollision` controls which layers collide; queries take their own layer mask and skip triggers by default.
 - PhysX errors are collected by a callback and thrown after the call returns, never from inside it. An error while destroying a body is thrown by the next physics call instead.
 - `AddForce` lasts for one fixed step. Call it from `OnFixedUpdate`: from `OnUpdate` the result depends on the frame rate.
-- `SceneObject::AddPhysicsComponent(*physics, description)` links an object to a body. Position, rotation and user data come from the object. The object owns the `PhysicsComponent`, which owns the body (`GetBody()`), and dynamic and kinematic bodies then drive its transform, interpolated between steps.
-- Move such an object with `PhysicsComponent::Teleport` or `PhysicsBody::SetKinematicTarget`, not through its transform, which is overwritten. Child objects cannot have a body, and transform scale does not change the collider.
-- `Primitive::GetPhysicsShape()` gives the collider that matches a shape's mesh. `Quad` has none: use a thin box.
-- `PhysicsComponent::GetSceneObject` turns a query hit back into its object.
+- `Scene::AddPhysicsBody(entity, *physics, description)` links an entity to a body. Position, rotation and user data come from the entity. Its `PhysicsComponent` owns the body, and dynamic and kinematic bodies then drive its transform, interpolated between steps.
+- Move such an entity with `PhysicsSystem::Teleport` or `PhysicsBody::SetKinematicTarget`, not through its transform, which is overwritten. Child entities cannot have a body, and transform scale does not change the collider.
+- `PrimitiveMesh::GetPhysicsShape(description)` gives the collider that matches a shape's mesh. A quad has none: use a thin box.
+- `Entity::FromUserData(body->GetUserData())` turns a query hit back into its entity.
 - `PhysX_64.dll` delay-loads `PhysXCommon_64.dll`, so vcpkg does not copy that DLL by itself. A call in the `PhysXFoundation` constructor makes the application import it: do not remove it.
 - `PxFoundation` is one per process and is shared by all worlds through `PhysXFoundation::GetShared`.
 - Not there yet: contact and trigger events, character controller, vehicles, joints, mesh and heightfield shapes. See [ROADMAP.md](ROADMAP.md).
@@ -211,15 +232,13 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | Area | Current behaviour | Where |
 | --- | --- | --- |
 | Descriptor heap growth | Broken: after growing, the **new** heaps are moved into the deleter, leaving null pointers. Descriptors are also written only to the visible heap, never the master copy. Stay under 4096. | `DescriptorHeap::Update` |
-| Cameras | `VS.hlsl` has room for 10 (`NUM_CAMERAS`). A camera uses 1 slot, a point light 6. The default scene uses 9 before any cameras or lights from model files. | `VS.hlsl`, `Scene::AddCamera` |
-| Lights and cameras at runtime | Their buffers are sized once at startup. Only models and materials can be added later. | `Scene::Initialize*Buffer` |
-| Multiple lights | Only the first light is shaded (`pointLightIndex < 1`) and only the first casts shadows. At least one is required or startup throws. | `PS_Lightning.hlsl`, `ShadowPass` |
+| Multiple lights | Only the oldest light is shaded (`pointLightIndex < 1`) and casts shadows. | `PS_Lightning.hlsl`, `ShadowPass` |
 | Specular/glossiness materials | Glossiness texture index is never filled in, and the lighting shader reads glossiness from `rt1.g` although it is stored in `rt0.a`. | `MaterialBindings.cpp`, `PS_Lightning.hlsl` |
 | Changing PSO or root signature state at runtime | Revision tracking exists, but nothing calls `RenderGraphicsGeometryJob::Update`, so jobs never rebuild. | `GeometryPass::Update` |
 | `RootSignatureConstants::SetUpdated(bool)` | Hides the base `SetUpdated()`. It re-uploads the constants but does not bump the revision. | `RootSignatureConstants.h` |
-| Removing objects | No API. An object's index is fixed in its root constant at initialization, so order must not change. | `Scene`, `SceneObject` |
+| Constant buffer space | Never given back. Use root constants for per-entity data, as the camera frustum lines do. | `ConstantBufferHeap` |
 | `.fbx` files | Accepted and silently ignored. Only `.obj` and `.gltf` load; matching is case-sensitive. | `ModelImporter.cpp` |
-| Vertex count | `DynamicVertex` counts from -1, so `GetNumVertices()` is one less than was added. `Model` hides this by reading `mNumVertices + 1` vertices, past the end of the assimp array. Fix both together. `Primitive` passes the real count. | `DynamicVertex`, `Model.cpp` |
+| Vertex count | `DynamicVertex` counts from -1, so `GetNumVertices()` is one less than was added. `ModelMesh` hides this by reading `mNumVertices + 1` vertices, past the end of the assimp array. Fix both together. `PrimitiveMesh` passes the real count. | `DynamicVertex`, `ModelMesh.cpp` |
 | Job sorting | `GeometryPass::SortJobs` is never called. | `GeometryPass.cpp` |
 | Window resize | Render targets are sized once at startup. | `Graphics` constructor |
 
@@ -247,27 +266,42 @@ If you override `Initialize` or `Update`, call the `GeometryPass` version: it se
 ### Add a basic shape with physics
 
 ```cpp
-std::shared_ptr<Material> material = Material::CreateColored(graphics, { 0.8f, 0.1f, 0.1f }, 0.7f, 0.0f); // or CreateTextured
-scene.AddMaterial("red", material);
+scene.AddMaterial("red", Material::CreateColored(graphics, { 0.8f, 0.1f, 0.1f }, 0.7f, 0.0f)); // or CreateTextured
 
-auto cube = std::make_shared<Cube>(graphics, material, DirectX::XMFLOAT3{ 1.0f, 1.0f, 1.0f }, DirectX::XMFLOAT3{ 0.0f, 3.0f, 0.0f });
-scene.AddSceneObject(cube);
+const Entity cube = EntityFactory::CreateCube(graphics, scene, "red", { 1.0f, 1.0f, 1.0f }, { 0.0f, 3.0f, 0.0f });
 
 PhysicsBodyDescription description;
-description.shape = cube->GetPhysicsShape();
+description.shape = PrimitiveMesh::GetPhysicsShape(scene.GetRegistry().Get<PrimitiveComponent>(cube).description);
 description.motionType = PhysicsMotionType::Dynamic;
-cube->AddPhysicsComponent(*physics, description);
+scene.AddPhysicsBody(cube, *physics, description);
 ```
 
-`Cube`, `Sphere`, `Pyramid`, `Capsule` and `Quad` are thin classes over `Primitive` and use the same PBR `Material` and passes as models. The material must be registered with `Scene::AddMaterial`. `LightSphere` is the unlit ball drawn at a point light.
+Shapes use the same PBR `Material` and passes as models. Materials are referred to by name and must be registered with `Scene::AddMaterial` before the next `Scene::Update`.
 
-### Add a scene object
+### Add a component and a system
 
-1. Derive from `SceneObject`; build meshes, techniques and steps in the constructor, call `SetName`.
-2. Use `RenderJob::JobType::GBuffer` for lit geometry, `Emissive` for unlit.
-3. Put pass-level state (blend, depth, viewport) on the pass, not the object.
-4. Override the protected `Initialize` / `Update`, not `InternalInitialize` / `InternalUpdate`.
-5. Add it with `scene.AddSceneObject(std::make_shared<...>(...))`.
+```cpp
+struct SpinComponent { float speed = 1.0f; float angle = 0.0f; };
+
+scene.GetRegistry().Add<SpinComponent>(cube).speed = 2.0f;
+
+scene.AddSystem(UpdateStage::Normal, "Spin", [](Scene& scene, float deltaTime)
+	{
+		scene.GetRegistry().ForEach<SpinComponent, TransformComponent>([&](Entity, SpinComponent& spin, TransformComponent& transform)
+			{
+				spin.angle += spin.speed * deltaTime;
+				transform.SetEulerRotation({ 0.0f, spin.angle, 0.0f });
+			});
+	});
+```
+
+Engine components go in `Src/Scene/Components/`, one per file. `EcsSampleApplication` has more examples.
+
+### Add a new kind of drawn entity
+
+1. Write a mesh builder like `PrimitiveMesh` that returns a `Mesh` with techniques and steps.
+2. Use `RenderJob::JobType::GBuffer` for lit geometry, `Emissive` for unlit. Put pass-level state (blend, depth, viewport) on the pass.
+3. Add a function to `EntityFactory` that adds the `MeshComponent`, and a `MaterialComponent` with one name for each mesh if it is lit.
 
 ### Add a material texture
 

@@ -76,11 +76,11 @@ void BufferHeapBase::ResizeResource(Graphics& graphics, TempBufferIndex bufferIn
 	THROW_INTERNAL_ERROR("Temp buffers currently unsupported");
 }
 
-void BufferHeapBase::ResizeResource(Graphics& graphics, DynamicBufferIndex bufferIndex, size_t size)
+void BufferHeapBase::ResizeResource(Graphics& graphics, DynamicBufferIndex bufferIndex, size_t size, bool keepContent)
 {
 	auto& chunk = m_dynamicHeap.buffers.at(bufferIndex.GetIndex());
 
-	auto reallocated = m_dynamicHeap.heap->Resize(graphics, chunk, size * graphics.GetBufferCount(), chunk->stride);
+	auto reallocated = m_dynamicHeap.heap->Resize(graphics, chunk, size * graphics.GetBufferCount(), chunk->stride, keepContent);
 
 	m_dynamicHeap.buffers.at(bufferIndex.GetIndex()) = std::move(reallocated);
 }

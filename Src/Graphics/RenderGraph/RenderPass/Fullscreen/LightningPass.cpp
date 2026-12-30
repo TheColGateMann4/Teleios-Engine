@@ -1,8 +1,9 @@
 #include "LightningPass.h"
 
 #include "Graphics/Core/Pipeline.h"
-#include "Scene/Objects/Camera.h"
+#include "Scene/Components/CameraComponent.h"
 #include "Scene/Scene.h"
+#include "Scene/SceneLimits.h"
 
 LightningPass::LightningPass(Graphics& graphics)
 	:
@@ -30,17 +31,15 @@ void LightningPass::Initialize(Graphics& graphics, Scene& scene)
 	for (const auto& bind : m_bindables)
 		m_step->AddBindable(bind);
 
-	unsigned int numberOfLightsOnScene = scene.GetPointLights().size();
-	std::wstring strNumberOfLightsOnScene = std::to_wstring(numberOfLightsOnScene);
-
-	THROW_INTERNAL_ERROR_IF("There were no lights on the scene", numberOfLightsOnScene == 0);
+	// the light buffer always has all slots, unused ones are dark
+	const std::wstring numberOfLights = std::to_wstring(SceneLimits::maxPointLights);
 
 	m_step->SetAttributeBufferEntry(m_vertexBufferEntry);
 	m_step->SetIndexBufferEntry(m_indexBufferEntry);
 	m_step->AddStaticBindable("lightBuffer");
 	m_step->AddBindable(StaticSampler::GetResource(graphics));
 	m_step->AddBindable(BlendState::GetResource(graphics, {}));
-	m_step->AddBindable(Shader::GetResource(graphics, L"PS_Lightning", ShaderType::PixelShader, { { L"NUM_POINTLIGHTS", strNumberOfLightsOnScene.c_str()} })); // ps
+	m_step->AddBindable(Shader::GetResource(graphics, L"PS_Lightning", ShaderType::PixelShader, { { L"NUM_POINTLIGHTS", numberOfLights.c_str()} })); // ps
 	m_step->AddBindable(Shader::GetResource(graphics, L"VS_Fullscreen", ShaderType::VertexShader)); // vs
 	m_step->AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE)); // topology
 	m_step->AddBindable(ViewPort::GetResource(graphics)); // vp
@@ -76,9 +75,9 @@ void LightningPass::InitializeFullscreenResources(Graphics& graphics, Pipeline& 
 
 void LightningPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 {
-	Camera* currentCamera = scene.GetCurrentCamera();
+	const CameraComponent& camera = scene.GetActiveCameraComponent();
 
-	if (currentCamera->PerspectiveChanged())
+	if (camera.viewChanged || camera.projectionChanged)
 		UpdateInverseProjectionMatrix(graphics, scene);
 }
 
@@ -100,11 +99,10 @@ void LightningPass::PostDraw(Graphics& graphics, CommandList* commandList)
 
 void LightningPass::UpdateInverseProjectionMatrix(Graphics& graphics, Scene& scene)
 {
-	Camera* currentCamera = scene.GetCurrentCamera();
-	const Camera::Settings* currentCameraSettings = currentCamera->GetSettings();
+	const CameraComponent& camera = scene.GetActiveCameraComponent();
 
-	DirectX::XMMATRIX inverseProjection = DirectX::XMMatrixInverse(nullptr, currentCamera->GetPerspectiveMatrix());
-	DirectX::XMMATRIX inverseView = DirectX::XMMatrixInverse(nullptr, currentCamera->GetViewMatrix());
+	DirectX::XMMATRIX inverseProjection = DirectX::XMMatrixInverse(nullptr, camera.projection);
+	DirectX::XMMATRIX inverseView = DirectX::XMMatrixInverse(nullptr, camera.view);
 
 	DynamicConstantBuffer::Data& cameraData = m_pInverseMatriesBuffer->GetData();
 	*cameraData.Get<DynamicConstantBuffer::ElementType::Matrix>("inverseProjection") = inverseProjection;

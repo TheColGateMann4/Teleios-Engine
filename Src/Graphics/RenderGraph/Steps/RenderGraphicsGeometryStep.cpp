@@ -9,18 +9,18 @@
 #include "Graphics/Bindables/Texture.h"
 #include "Scene/Material.h"
 
-RenderGraphicsGeometryStep::RenderGraphicsGeometryStep(SceneObject* sceneObject, const std::string& name)
+RenderGraphicsGeometryStep::RenderGraphicsGeometryStep(Entity entity, const std::string& name)
 	:
 	RenderGraphicsStep(name),
-	m_sceneObject(sceneObject)
+	m_entity(entity)
 {
 
 }
 
-RenderGraphicsGeometryStep::RenderGraphicsGeometryStep(SceneObject* sceneObject)
+RenderGraphicsGeometryStep::RenderGraphicsGeometryStep(Entity entity)
 	:
 	RenderGraphicsStep(),
-	m_sceneObject(sceneObject)
+	m_entity(entity)
 {
 
 }
@@ -43,9 +43,9 @@ const BoundingBox& RenderGraphicsGeometryStep::GetBoundingBox() const
 	return m_boundingBox;
 }
 
-SceneObject* RenderGraphicsGeometryStep::GetSceneObject() const
+Entity RenderGraphicsGeometryStep::GetEntity() const
 {
-	return m_sceneObject;
+	return m_entity;
 }
 
 void RenderGraphicsGeometryStep::SetMaterial(std::shared_ptr<Material> material)

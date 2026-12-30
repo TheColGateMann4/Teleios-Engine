@@ -4,11 +4,13 @@
 #include "Graphics/RenderGraph/RenderJob/RenderGraphicsGeometryJob.h"
 #include "Graphics/Bindables/RasterizerState.h"
 #include "Graphics/Core/BindableContainer.h"
+#include <unordered_set>
 
 class RenderJob;
 class Material;
 
 class RootSignatureConstants;
+class RenderStep;
 
 class GeometryPass : public RenderPass
 {
@@ -34,6 +36,7 @@ public:  // enlisting and pushing jobs
 
 	// called by RenderManager to assign jobs that RenderPass enlisted for
 	void AssignRenderData(GraphicsRenderData renderData);
+	void RemoveRenderData(const std::unordered_set<const RenderStep*>& steps);
 
 	void GatherJobBindables();
 	void InitializeJobs(Graphics& graphics, Pipeline& pipeline);

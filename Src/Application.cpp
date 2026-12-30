@@ -56,6 +56,11 @@ void Application::OnUpdate(float deltaTime)
 
 }
 
+void Application::OnLateUpdate(float deltaTime)
+{
+
+}
+
 void Application::Update()
 {
 	const float deltaTime = time.Mark();
@@ -86,18 +91,28 @@ void Application::Update()
 	imguiLayer.DrawDemoWindow();
 	graphics.GetProfiler().Draw();
 
+	scene.UpdateFreeCamera(window.input, window.GetCursorLocked());
+
 	physics->Update(deltaTime, [this](float fixedDeltaTime)
 		{
 			scene.StorePhysicsPoses();
+
+			scene.RunSystems(UpdateStage::Fixed, fixedDeltaTime);
 
 			OnFixedUpdate(fixedDeltaTime);
 		});
 
 	scene.ApplyPhysicsPoses(physics->GetInterpolationAlpha());
 
+	scene.RunSystems(UpdateStage::Normal, deltaTime);
+
 	OnUpdate(deltaTime);
 
-	scene.Update(graphics, window.input, window.GetCursorLocked());
+	scene.RunSystems(UpdateStage::Late, deltaTime);
+
+	OnLateUpdate(deltaTime);
+
+	scene.Update(graphics);
 
 	graphics.Render(scene, time.Peek());
 

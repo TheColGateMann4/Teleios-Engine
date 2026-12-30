@@ -1,12 +1,13 @@
 #include "Mesh.h"
 #include "Graphics/Core/Graphics.h"
 #include "Graphics/Core/Pipeline.h"
-#include "Scene/Objects/Camera.h"
 #include "Graphics/RenderGraph/RenderJob/RenderGraphicsGeometryJob.h"
 
 #include "Includes/BindablesInclude.h"
 
 #include "Scene/Material.h"
+
+#include <algorithm>
 
 void Mesh::Initialize(Graphics& graphics, Pipeline& pipeline)
 {
@@ -75,7 +76,7 @@ void Mesh::CreateDepthTechnique(Graphics& graphics, Pipeline& pipeline)
 		RenderTechnique depthTechnique(RenderJob::JobType::Depth);
 
 		{
-			RenderGraphicsGeometryStep depthStep(geometryStep.GetSceneObject());
+			RenderGraphicsGeometryStep depthStep(geometryStep.GetEntity());
 
 			depthStep.SetPositionBufferEntry(geometryBindables.GetPositionVertexBufferEntry());
 			depthStep.SetIndexBufferEntry(geometryBindables.GetIndexBufferEntry());

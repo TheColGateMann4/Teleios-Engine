@@ -13,7 +13,7 @@ Milestones are in dependency order. Each ends with something that can be run and
 ## The size of the job
 
 - The U3 SDK is about 439,000 lines of C# in total. The main game assembly is about 375,000.
-- Today Teleios is a renderer. It has no animation, audio, terrain, networking or game UI, and physics is only starting.
+- Today Teleios is a renderer. It has no animation, terrain, networking or game UI, physics is only starting, and the audio module is written but not yet connected to the engine.
 - So the engine grows **alongside** the port: build a system, port the game code that needs it, and check it against the original.
 
 ## Decisions to make early
@@ -23,7 +23,7 @@ These can stop or reshape the project, so settle them before milestone 6.
 1. **License.** The U3 SDK license allows a modified game ("Mod") only free of charge and non-commercially, on Windows, macOS and Linux, with its license and notices included. It bans console, mobile and cloud versions, even as a reimplementation. A C++ translation most likely counts as such a modification. Asking Smartly Dressed Games before publishing anything is the safe route. Until then, the port stays in its own repository and no game code enters this one.
 2. **Game content.** The original models, textures and sounds are stored in Unity's own bundle format. Because Teleios stays separate from Unity, the engine gets its own asset format, filled from standard files: glTF, PNG, DDS, WAV, OGG. The consequence is that original art does not load by itself. It needs either new content or a standalone extraction tool outside the engine, and the license question applies to both the art and the tool.
 3. **Mods.** The original loads C# modules and Unity bundles made by the community. Teleios will not run them. Decide whether the port gets its own mod system.
-4. **Multiplayer.** The plan uses our own protocol, built on the Velox networking code (milestone 9). The port therefore cannot join original servers.
+4. **Multiplayer.** The plan uses our own protocol, built on the engine's networking module (next work, item 7). The port therefore cannot join original servers.
 
 ## Milestones
 
@@ -40,7 +40,7 @@ These can stop or reshape the project, so settle them before milestone 6.
 Fix the limits in [ARCHITECTURE.md, section 9](ARCHITECTURE.md) that a game would hit first.
 - Create **and destroy** objects, lights and cameras at runtime
 - Repair descriptor heap growth, remove the 10-camera limit, handle window resize
-- An entity and component model with ordered update stages (fixed, normal, late), timers, and an answer for the game's coroutines
+- An entity and component model (next work, item 1) with ordered update stages (fixed, normal, late), timers, and an answer for the game's coroutines
 - A headless mode with no window or GPU: needed for the dedicated server and for automated tests
 - An automated test project
 
@@ -71,6 +71,8 @@ Built on PhysX, behind our own `PhysicsWorld` API.
 **Done when:** the terrain of an original map loads and can be flown over at a steady frame rate.
 
 ### 5. Audio
+**Status:** the engine module exists in `Src/Audio/`. What is left is in next work, item 2.
+
 High-quality positional sound and environment effects are a priority of the project. This milestone can start as soon as milestone 1 is done, but its environment effects need collision geometry from milestones 3 and 4.
 
 **Libraries (decided):** [Steam Audio](https://valvesoftware.github.io/steam-audio/doc/capi/index.html) for spatial sound and acoustics, and miniaudio for devices, decoding and mixing. Both are in vcpkg at the version this repository pins (4.8.1 and 0.11.25), under Apache 2.0 and public domain / MIT-0 terms.
@@ -90,7 +92,7 @@ Steps: device, mixer and basic 3D sources; then HRTF; then occlusion and materia
 ### 6. Content, characters and effects
 - Our own asset format with stable IDs, background loading and reusable object templates
 - An offline importer from glTF, PNG, DDS, WAV and OGG
-- Skinned meshes and animation: layers, blending, per-bone masks, and bone changes from code. ozz-animation is a candidate library
+- Skinned meshes and animation, on top of next work, item 6: layers, blending, per-bone masks, and bone changes from code. ozz-animation is a candidate library
 - Particles, and separate cameras for the first-person view and weapon scopes
 - Bloom, ambient occlusion, color grading, vignette
 
@@ -108,21 +110,11 @@ Steps: device, mixer and basic 3D sources; then HRTF; then occlusion and materia
 
 **Done when:** you can load one map, survive, loot, build, fight and drive, then save and reload.
 
-### 9. Multiplayer (postponed)
-**Postponed by decision.** These notes are kept for when it starts.
+### 9. Multiplayer
+The general networking module is no longer postponed: it is next work, item 7. The game's multiplayer below stays **postponed by decision** and is built on that module.
 
-Base: the **Velox networking files**, `C:\Projects\Velox\src\lib` (`Networking.h`, `Networking.cpp`; read at Velox commit `0402d88`). They already have TCP and UDP client and server classes for Windows and Linux, message framing and TCP heartbeats.
-
-Copy them into `Src/Networking/` and adapt them to the engine's error macros and style. Fix or add these first:
-- **Bug, split TCP messages:** `HandlePacketBuffering` stores an incomplete message *after* its header was removed, so the next read takes message bytes for a header. Any message that arrives in pieces is corrupted
-- **No size limit:** the length sent by the other side is trusted, so one bad client can make the server buffer data without end
-- Overlapping `memcpy` when removing the header; it must be `memmove`
-- A normal disconnect is noticed only through the heartbeat timeout, and `TCP_Server_Networking::Listen` blocks until someone connects
-- UDP has no reliability, ordering, splitting of large messages or connection handshake, and is IPv4 only
-- No encryption or authentication in these classes
-
-Then, on top:
-- Reliable and unreliable channels over UDP for gameplay; TCP for login and large transfers
+- Reliable and unreliable channels over UDP for gameplay, with ordering, splitting of large messages and a connection handshake; TCP for login and large transfers
+- Encryption and authentication
 - Movement prediction, interpolation and server-side checks
 - Voice chat through the audio engine, positioned in the world
 - The dedicated server, using headless mode
@@ -133,8 +125,111 @@ Then, on top:
 ### 10. The rest of the game
 Remaining content and menus, the map editor, performance, and mod support as decided.
 
-## What to do next
+## Next work
 
-1. Milestone 1, starting with object removal and headless mode, because everything after it depends on them.
-2. Milestone 2 can run in parallel. It is the cheapest way to learn how well the port works.
-3. Then the character controller (milestone 3) and the first audio step (milestone 5), which do not depend on each other.
+Engine features chosen to be done next. They cut across the milestones above.
+
+### 1. ECS
+Replace the `SceneObject` class hierarchy with entities, components and systems. First by decision, because audio, serialization, the editor and animation all attach to scene objects.
+- Components for transform, hierarchy, mesh, material, light, camera, physics and audio, each of them serializable
+- Entities can be created and destroyed at any time. Today an object's index is fixed at startup and baked into its root constant
+- Replaces the separate lists in `Scene` (objects, cameras, lights, visibility) and the link from a physics body back to its object
+- Ordered update stages (fixed, normal, late), as in milestone 1
+- To decide: our own implementation or a library such as EnTT behind engine headers
+
+**Performance follow-up.** With 1,000 objects the CPU time shown by the profiler goes from 0.6 to 3.0 ms. In this order, so the later steps can be measured:
+- [ ] Make the CPU counter include `Render`, and add timings per section. Today it stops before draws are recorded
+- [ ] Only sort meshes when there are new ones. `MeshSystem::InitializeNewMeshes` sorts all of them every frame
+- [ ] Draw only the visible inspector rows, and cache the order
+- [ ] Skip unchanged transforms, and skip shadow visibility when shadows aren't redrawn
+
+**Done when:** the Sandbox scenes run on ECS, and the old hierarchy is gone.
+
+### 2. Fix the remaining audio issues
+The module in `Src/Audio/` (Steam Audio and miniaudio) is written, but nothing outside that folder uses it. Plan and decisions: [the audio task](.ai/tasks/2026-12-29-audio.md).
+- Connect it: `AudioSystem` in `Application`, the listener on the active camera, sources and acoustic geometry as components
+- `Sandbox.exe -audio` sample and offline tests, to confirm by ear and by numbers that HRTF, occlusion and reflections are right
+- Reflections run at ambisonics order 0, so they carry no direction. Order 1 crashes Release builds inside the vcpkg build of Steam Audio 4.8.1 (misaligned load); find a fix or a workaround
+- Missing from milestone 5: ducking, a voice limit with priorities, reverb override volumes, sound paths around corners, underwater and deafened presets, cheap fallbacks for distant sounds, the ImGui debug panel
+- Small cleanup: distance attenuation is requested from Steam Audio but its result is never used
+- Describe the module in `ARCHITECTURE.md`
+
+**Done when:** the audio sample passes the milestone 5 listening test, except for features moved to a later step on purpose.
+
+### 3. Scene serialization
+Part of the engine itself, so every application and the editor use the same code.
+- Save a scene to a file and load a scene from a file, with a format version and stable object IDs
+- A **default scene** file, loaded when the application does not ask for another one
+- Covers entities and their hierarchy, transforms, models, basic shapes, materials, lights, cameras, physics bodies and audio sources
+- Keep the source data that is lost today: a model's file path and import scale, the folder of a material's textures, and the description a physics body was created from
+- Store entities as lists of components, as the ECS (item 1) holds them
+- To decide: the file format. No JSON or serialization library is in `vcpkg.json` yet
+
+**Done when:** the Sandbox scene is loaded from a file instead of being built in code, and saving then loading it gives the same scene.
+
+### 4. Scene editor
+Built on item 3: it opens, edits and saves the same scene files.
+- Object tree, inspector, picking in the viewport, move / rotate / scale gizmos
+- Create, duplicate and delete objects, with undo and redo
+- Play and stop, returning to the saved state
+- An application of its own that links the engine, like Sandbox. ImGui is fine here, since this is a tool
+- Needs object, light and camera creation and removal at runtime (milestone 1)
+
+**Done when:** a new scene can be built, saved and opened in Sandbox without writing code.
+
+### 5. FBX support
+With [ufbx](https://github.com/ufbx/ufbx) (MIT or public domain), in a workflow like the current assimp one: `ModelImporter` reads the file, adds cameras, lights and materials to the scene, then walks the nodes and creates a model for each. Today `.fbx` files are accepted and silently ignored.
+- `Model` takes assimp types in its constructor. Put engine-side mesh and node data in between, so both importers feed the same code
+- ufbx converts to left-handed axes and metres and fills in missing normals through its load options. Triangulation and index buffers are separate calls. Tangents and merging of small meshes are left to us
+- Embedded textures, and the skin and animation data that item 6 needs
+- assimp stays for `.obj` and `.gltf`
+- ufbx has no vcpkg port. It is one `.h` and one `.c` file, so add it through an overlay port in this repository, or as copied sources
+
+**Done when:** the same model exported as glTF and as FBX looks the same in Sandbox.
+
+### 6. Animation system
+Reads animations from model files and plays them. Nothing exists yet: vertices have no bone data and the importer skips bones and animations.
+- Read skeletons, skin weights and animation clips from glTF (assimp) and FBX (item 5) into one engine format
+- Skinning on the GPU, applied in the depth, shadow and G-buffer passes alike, because the G-buffer tests depth with `Equal`
+- Play, pause, loop, speed and cross-fade, as an ECS component
+- Layers, bone masks and bone changes from code follow in milestone 6
+
+**Done when:** a skinned character from a glTF file and one from an FBX file play and blend two animations, with correct shadows.
+
+### 7. Networking
+Abstract networking in `Src/Networking/`, structured like physics and audio: engine and game code see only engine types, never sockets.
+
+**Reference:** the Velox files [`Networking.h`](https://github.com/TheColGateMann4/Velox/tree/master/src/lib/Networking.h) and [`Networking.cpp`](https://github.com/TheColGateMann4/Velox/tree/master/src/lib/Networking.cpp) (read at commit `0402d88`). Keep their design: small client and server classes for TCP and UDP with `Connect`, `Listen`, `Send` and `Receive`, message framing and heartbeats, on Windows and Linux.
+
+**Client and server are decoupled** into two files that do not include each other. The little they share (packet header, message types, framing, socket wrapper) goes into a common file.
+
+**Message types**, new compared with Velox:
+
+| Type | Meaning | Answer |
+| --- | --- | --- |
+| Indication | One-way notice | None |
+| Request | Asks the other side for something | Exactly one Confirmation or Rejection |
+| Confirmation | The request succeeded, with result data | None |
+| Rejection | The request was refused, with a reason | None |
+
+- Both client and server can send all four
+- Every request has an ID, repeated in its answer, so several can be open at once. A request without an answer ends in a timeout, and a lost connection ends all open ones
+- Typed packets with a handler per packet type, on top of the raw bytes that Velox sends
+- Requests need reliable delivery, so they start on TCP. UDP carries indications until it has a reliable channel (milestone 9)
+
+Do not carry over these Velox problems:
+- **Split TCP messages:** `HandlePacketBuffering` stores an incomplete message *after* its header was removed, so the next read takes message bytes for a header. Any message that arrives in pieces is corrupted
+- **No size limit:** the length sent by the other side is trusted, so one bad client can make the server buffer data without end
+- Overlapping `memcpy` when removing the header; it must be `memmove`
+- A normal disconnect is noticed only through the heartbeat timeout, and `TCP_Server_Networking::Listen` blocks until someone connects
+- UDP is IPv4 only
+
+**Done when:** a server without a window and two clients exchange all four message types, including a rejected and a timed-out request, and messages split into pieces arrive intact.
+
+### Order
+
+- ECS (1) comes first, so the work after it is not written twice
+- The editor (4) needs serialization (3), and FBX animations (6) need FBX import (5)
+- Networking (7) depends on none of the others and can be done at any time
+
+After that, continue with what is left of milestone 1 (object removal, headless mode), the standalone game code of milestone 2, and the character controller of milestone 3.

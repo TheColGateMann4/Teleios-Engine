@@ -1,5 +1,5 @@
 #include "FullscreenPlaceholderPass.h"
-#include "Scene/Objects/Camera.h"
+#include "Scene/Components/CameraComponent.h"
 #include "Scene/Scene.h"
 #include "Graphics/Core/Graphics.h"
 
@@ -7,7 +7,7 @@ FullscreenPlaceholderPass::FullscreenPlaceholderPass(Graphics& graphics)
 	:
 	FullscreenPass(graphics)
 {
-	const Camera::Settings defaultCameraSettings = Camera::Settings{};
+	const CameraSettings defaultCameraSettings = CameraSettings{};
 
 	// camera data
 	{
@@ -16,8 +16,8 @@ FullscreenPlaceholderPass::FullscreenPlaceholderPass(Graphics& graphics)
 		layout.Add<DynamicConstantBuffer::ElementType::Float>("farPlane");
 
 		DynamicConstantBuffer::Data bufferData(layout);
-		*bufferData.Get<DynamicConstantBuffer::ElementType::Float>("nearPlane") = defaultCameraSettings.NearZ;
-		*bufferData.Get<DynamicConstantBuffer::ElementType::Float>("farPlane") = defaultCameraSettings.FarZ;
+		*bufferData.Get<DynamicConstantBuffer::ElementType::Float>("nearPlane") = defaultCameraSettings.nearZ;
+		*bufferData.Get<DynamicConstantBuffer::ElementType::Float>("farPlane") = defaultCameraSettings.farZ;
 
 		m_pCameraData = std::make_shared<CachedConstantBuffer>(graphics, bufferData, ResourceTargets{ {ShaderVisibilityGraphic::PixelShader, 0} }, true);
 	}
@@ -30,16 +30,7 @@ void FullscreenPlaceholderPass::Initialize(Graphics& graphics, Scene& scene)
 
 	{
 		// Updating camera data
-		{
-			Camera* currentCamera = scene.GetCurrentCamera();
-			const Camera::Settings* currentCameraSettings = currentCamera->GetSettings();
-
-			DynamicConstantBuffer::Data& cameraData = m_pCameraData->GetData();
-			*cameraData.Get<DynamicConstantBuffer::ElementType::Float>("nearPlane") = currentCameraSettings->NearZ;
-			*cameraData.Get<DynamicConstantBuffer::ElementType::Float>("farPlane") = currentCameraSettings->FarZ;
-
-			m_pCameraData->Update(graphics);
-		}
+		UpdateCameraData(graphics, scene);
 	}
 
 	{
@@ -62,9 +53,9 @@ void FullscreenPlaceholderPass::Initialize(Graphics& graphics, Scene& scene)
 
 void FullscreenPlaceholderPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 {
-	Camera* currentCamera = scene.GetCurrentCamera();
+	const CameraComponent& camera = scene.GetActiveCameraComponent();
 
-	if (currentCamera->PerspectiveChanged())
+	if (camera.viewChanged || camera.projectionChanged)
 		UpdateCameraData(graphics, scene);
 }
 
@@ -84,13 +75,11 @@ void FullscreenPlaceholderPass::PostDraw(Graphics& graphics, CommandList* comman
 
 void FullscreenPlaceholderPass::UpdateCameraData(Graphics& graphics, Scene& scene)
 {
-	Camera* currentCamera = scene.GetCurrentCamera();
-
-	const Camera::Settings* currentCameraSettings = currentCamera->GetSettings();
+	const CameraSettings& settings = scene.GetActiveCameraComponent().settings;
 
 	DynamicConstantBuffer::Data& cameraData = m_pCameraData->GetData();
-	*cameraData.Get<DynamicConstantBuffer::ElementType::Float>("nearPlane") = currentCameraSettings->NearZ;
-	*cameraData.Get<DynamicConstantBuffer::ElementType::Float>("farPlane") = currentCameraSettings->FarZ;
+	*cameraData.Get<DynamicConstantBuffer::ElementType::Float>("nearPlane") = settings.nearZ;
+	*cameraData.Get<DynamicConstantBuffer::ElementType::Float>("farPlane") = settings.farZ;
 
 	m_pCameraData->Update(graphics);
 }

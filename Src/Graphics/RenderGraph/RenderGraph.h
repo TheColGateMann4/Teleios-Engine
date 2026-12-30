@@ -2,12 +2,14 @@
 #include "Includes/CppIncludes.h"
 #include "RenderPass/RenderPass.h"
 #include "RenderManager.h"
+#include <unordered_set>
 
 class Graphics;
 class Pipeline;
 class Scene;
 class CommandList;
 class GeometryPass;
+class RenderStep;
 
 class RenderGraph
 {
@@ -26,6 +28,9 @@ public:
 	void SubmitPassesJobs();
 
 	void AssignNewJobsToPasses();
+
+	// drops jobs of steps which are about to be destroyed
+	void RemoveRenderData(const std::unordered_set<const RenderStep*>& steps);
 
 	void Execute(Graphics& graphics, CommandList* commandList, Scene& scene);
 

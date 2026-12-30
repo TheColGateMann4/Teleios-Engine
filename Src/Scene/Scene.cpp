@@ -1,46 +1,209 @@
 #include "Scene.h"
 #include "Graphics/Core/Graphics.h"
-#include "System/Window.h"
-#include "SceneObject.h"
-#include "PhysicsComponent.h"
-#include "Objects/Camera.h"
-#include "Objects/PointLight.h"
-#include "Objects/Model.h"
 #include "Graphics/Core/OcclusionPrimitives.h"
+#include "Physics/PhysicsWorld.h"
 
+#include "EntityFactory.h"
 #include "ModelImporter.h"
+#include "RenderTechnique.h"
 
-#include <imgui.h>
+#include "Components/CameraComponent.h"
+#include "Components/DestroyedComponent.h"
+#include "Components/HierarchyComponent.h"
+#include "Components/IdComponent.h"
+#include "Components/MeshComponent.h"
+#include "Components/NameComponent.h"
+#include "Components/PhysicsComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/TransformComponent.h"
+
+#include "Systems/CameraSystem.h"
+#include "Systems/EntityOrder.h"
+#include "Systems/LightSystem.h"
+#include "Systems/MeshSystem.h"
+#include "Systems/PhysicsSystem.h"
+#include "Systems/TransformSystem.h"
+
+#include "Macros/ErrorMacros.h"
 
 #include "Graphics/Core/Pix.h"
 
-void Scene::AddSceneObjectFromFile(Graphics& graphics, const char* path, float scale)
+#include <unordered_set>
+
+Registry& Scene::GetRegistry()
 {
-	ModelImporter::AddSceneObjectFromFile(graphics, path, scale, *this);
+	return m_registry;
 }
 
-void Scene::AddSceneObject(std::shared_ptr<SceneObject> sceneObject)
+const Registry& Scene::GetRegistry() const
 {
-	SceneObjectType objectType = sceneObject->GetSceneObjectType();
-	SceneObject* pSceneObject = sceneObject.get();
+	return m_registry;
+}
 
-	if (objectType == SceneObjectType::camera)
-		AddCamera(pSceneObject);
-	else if (objectType == SceneObjectType::pointlight)
-		AddPointLight(pSceneObject);
+Entity Scene::CreateEntity(std::string name)
+{
+	const Entity entity = m_registry.Create();
 
-	m_sceneObjects.push_back(sceneObject);
-	m_nameRegistry[sceneObject->GetName()].push_back(pSceneObject);
+	m_registry.Add<IdComponent>(entity).id = m_nextId++;
 
-	unsigned int objectSceneID = m_sceneObjects.size() - 1;
-	pSceneObject->SetSceneIndex(objectSceneID);
+	NameComponent& nameComponent = m_registry.Add<NameComponent>(entity);
+	nameComponent.index = m_nameCounters[name]++;
+	nameComponent.name = std::move(name);
 
-	sceneObject->SetNameIndex(GetOriginalNameIndex(sceneObject->GetName()));
+	m_registry.Add<TransformComponent>(entity);
+	m_registry.Add<HierarchyComponent>(entity);
+
+	return entity;
+}
+
+void Scene::DestroyEntity(Entity entity)
+{
+	if (!IsAlive(entity))
+		return;
+
+	m_registry.Add<DestroyedComponent>(entity);
+
+	for (const Entity child : m_registry.Get<HierarchyComponent>(entity).children)
+		DestroyEntity(child);
+}
+
+bool Scene::IsAlive(Entity entity) const
+{
+	return m_registry.IsValid(entity) && !m_registry.Has<DestroyedComponent>(entity);
+}
+
+void Scene::SetParent(Entity child, Entity parent)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to change parent of a destroyed entity", !IsAlive(child));
+	THROW_INTERNAL_ERROR_IF("Parent was destroyed", !parent.IsNull() && !IsAlive(parent));
+	THROW_OBJECT_STATE_ERROR_IF("Entity with a physics body can't become a child", !parent.IsNull() && m_registry.Has<PhysicsComponent>(child));
+
+	for (Entity ancestor = parent; !ancestor.IsNull(); ancestor = m_registry.Get<HierarchyComponent>(ancestor).parent)
+	{
+		THROW_INTERNAL_ERROR_IF("Entity can't become a child of itself or of its descendants", ancestor == child);
+	}
+
+	HierarchyComponent& hierarchy = m_registry.Get<HierarchyComponent>(child);
+
+	if (!hierarchy.parent.IsNull())
+		std::erase(m_registry.Get<HierarchyComponent>(hierarchy.parent).children, child);
+
+	hierarchy.parent = parent;
+
+	if (!parent.IsNull())
+		m_registry.Get<HierarchyComponent>(parent).children.push_back(child);
+}
+
+std::string Scene::GetDisplayName(Entity entity) const
+{
+	const NameComponent& nameComponent = m_registry.Get<NameComponent>(entity);
+
+	std::string displayName = nameComponent.name;
+
+	if (nameComponent.index > 0)
+	{
+		displayName += " (";
+		displayName += std::to_string(nameComponent.index);
+		displayName += ")";
+	}
+
+	return displayName;
+}
+
+Entity Scene::FindEntity(const std::string& name) const
+{
+	for (const Entity entity : GetEntitiesByAge<NameComponent>(m_registry))
+		if (IsAlive(entity) && GetDisplayName(entity) == name)
+			return entity;
+
+	return {};
+}
+
+void Scene::AddSystem(UpdateStage stage, std::string name, std::function<void(Scene&, float)> function)
+{
+	m_systemScheduler.AddSystem(stage, std::move(name), std::move(function));
+}
+
+void Scene::RunSystems(UpdateStage stage, float deltaTime)
+{
+	m_systemScheduler.Run(stage, *this, deltaTime);
+}
+
+const SystemScheduler& Scene::GetSystemScheduler() const
+{
+	return m_systemScheduler;
+}
+
+Entity Scene::GetActiveCamera() const
+{
+	return m_activeCamera;
+}
+
+CameraComponent& Scene::GetActiveCameraComponent()
+{
+	return m_registry.Get<CameraComponent>(m_activeCamera);
+}
+
+void Scene::SetActiveCamera(Entity camera)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to activate an entity which isn't a living camera", !IsAlive(camera) || !m_registry.Has<CameraComponent>(camera));
+
+	if (camera == m_activeCamera)
+		return;
+
+	m_activeCamera = camera;
+	m_activeCameraSwitched = true;
+}
+
+void Scene::UpdateFreeCamera(const Input& input, bool isCursorLocked)
+{
+	CameraSystem::UpdateInput(m_registry, m_activeCamera, input, isCursorLocked);
+}
+
+Entity Scene::GetShadowLightEntity() const
+{
+	for (const Entity entity : GetEntitiesByAge<PointLightComponent>(m_registry))
+		if (IsAlive(entity))
+			return entity;
+
+	return {};
+}
+
+PointLightComponent* Scene::GetShadowLight()
+{
+	return m_registry.TryGet<PointLightComponent>(GetShadowLightEntity());
+}
+
+unsigned int Scene::GetPointLightCount() const
+{
+	unsigned int count = 0;
+
+	m_registry.ForEach<PointLightComponent>([&](Entity entity, const PointLightComponent&)
+		{
+			if (IsAlive(entity))
+				count++;
+		});
+
+	return count;
 }
 
 void Scene::AddMaterial(std::string name, std::shared_ptr<Material> material)
 {
 	m_materials.try_emplace(std::move(name), std::move(material));
+}
+
+std::shared_ptr<Material> Scene::GetMaterial(const std::string& name)
+{
+	auto found = m_materials.find(name);
+
+	THROW_INTERNAL_ERROR_IF("Failed to find material by name", found == m_materials.end());
+
+	return found->second;
+}
+
+Entity Scene::AddModelFromFile(Graphics& graphics, const char* path, float scale)
+{
+	return ModelImporter::AddModelFromFile(graphics, path, scale, *this);
 }
 
 void Scene::BeginInitialization(Graphics& graphics)
@@ -60,7 +223,10 @@ void Scene::FinishInitialization(Graphics& graphics)
 
 	START_CPU_EVENT(PIX_COLOR(255, 255, 0), "Finishing Initialization");
 
-	SetValidCameraAfterInitization(graphics);
+	// entities destroyed by the application during its initialization
+	RemoveDestroyedEntities(graphics);
+
+	SetValidActiveCamera(graphics);
 
 	InitializeLightBuffer(graphics, pipeline);
 
@@ -70,15 +236,19 @@ void Scene::FinishInitialization(Graphics& graphics)
 
 	graphics.FinishInitialization();
 
-	InitializeMaterials(graphics, pipeline);
+	InitializeNewMaterials(graphics);
 
-	ResolveStaticBindables(graphics);
+	MeshSystem::InitializeNewMeshes(graphics, *this);
 
-	InitializeSceneObjects(graphics);
+	renderer.SubmitPassesJobs();
 
-	AssignJobs(graphics);
+	renderer.AssignNewJobsToPasses();
 
-	 
+	// passes read the active camera while initializing
+	TransformSystem::Update(m_registry);
+
+	UpdateCamerasAndLights(graphics);
+
 	renderer.InitializePasses(graphics, *this);
 
 	renderer.GatherJobBindables();
@@ -87,15 +257,108 @@ void Scene::FinishInitialization(Graphics& graphics)
 
 	renderer.FinishInitialization(graphics);
 
+	// the first update treats cameras and lights as changed
+	m_forceChanged = true;
+
 	END_CPU_EVENT();
 
 	graphics.WaitForGPU();
 }
 
+PhysicsComponent& Scene::AddPhysicsBody(Entity entity, PhysicsWorld& world, PhysicsBodyDescription description)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to add a physics body to a destroyed entity", !IsAlive(entity));
+	THROW_OBJECT_STATE_ERROR_IF("Child entities can't have a physics body", !m_registry.Get<HierarchyComponent>(entity).parent.IsNull());
+	THROW_OBJECT_STATE_ERROR_IF("Entity already has a physics body", m_registry.Has<PhysicsComponent>(entity));
+
+	const TransformComponent& transform = m_registry.Get<TransformComponent>(entity);
+
+	description.position = transform.GetPosition();
+	DirectX::XMStoreFloat4(&description.rotation, transform.GetQuaternionRotation());
+	description.userData = entity.ToUserData();
+
+	PhysicsComponent component;
+	component.description = description;
+	component.body = world.CreateBody(description);
+	component.previousPose = component.body->GetPose();
+	component.appliedPose = component.previousPose;
+
+	return m_registry.Add<PhysicsComponent>(entity, std::move(component));
+}
+
+void Scene::StorePhysicsPoses()
+{
+	PhysicsSystem::StorePreviousPoses(m_registry);
+}
+
+void Scene::ApplyPhysicsPoses(float alpha)
+{
+	PhysicsSystem::ApplyPoses(m_registry, alpha);
+}
+
+bool Scene::HaveShadowCastersChanged() const
+{
+	return m_shadowCastersChanged;
+}
+
+void Scene::DrawObjectInspector(Graphics& graphics)
+{
+	m_inspector.Draw(graphics, *this);
+}
+
+void Scene::Update(Graphics& graphics)
+{
+	START_CPU_EVENT(PIX_COLOR(0, 0, 255), "Update");
+
+	RemoveDestroyedEntities(graphics);
+
+	TransformSystem::Update(m_registry);
+
+	UpdateCamerasAndLights(graphics);
+
+	for (const auto& [key, material] : m_materials)
+		material->Update();
+
+	ResizeTransformBufferIfNeeded(graphics);
+
+	UpdateGraphicResources(graphics);
+
+	UploadCameraAndLightBuffers(graphics);
+
+	// Updating passes
+	graphics.GetRenderer().UpdatePasses(graphics, *this);
+
+	InitializeNewMeshes(graphics);
+
+	UpdateTransformBuffer(graphics);
+
+	UpdateVisibility();
+
+	END_CPU_EVENT();
+}
+
+bool Scene::IsVisible(unsigned int cameraIndex, Entity entity) const
+{
+	auto found = m_visibilityData.find(cameraIndex);
+
+	THROW_INTERNAL_ERROR_IF("Tried to use invalid camera index", found == m_visibilityData.end());
+
+	const MeshComponent* mesh = m_registry.TryGet<MeshComponent>(entity);
+
+	if (mesh == nullptr)
+		return false;
+
+	const std::vector<bool>& visibilityVector = found->second;
+
+	THROW_INTERNAL_ERROR_IF("Tried to use invalid scene index", mesh->sceneIndex >= visibilityVector.size());
+
+	return visibilityVector.at(mesh->sceneIndex);
+}
+
 void Scene::InitializeCameraBuffer(Graphics& graphics, Pipeline& pipeline)
 {
 	DynamicConstantBuffer::ArrayDataInfo array = {};
-	array.numElements = m_cameraBufferSize;
+	array.numElements = SceneLimits::maxCameraSlots;
 	array.layout.Add<DynamicConstantBuffer::ElementType::Matrix>("view");
 	array.layout.Add<DynamicConstantBuffer::ElementType::Matrix>("projection");
 
@@ -112,14 +375,14 @@ void Scene::InitializeCameraBuffer(Graphics& graphics, Pipeline& pipeline)
 void Scene::InitializeLightBuffer(Graphics& graphics, Pipeline& pipeline)
 {
 	DynamicConstantBuffer::ArrayDataInfo array = {};
-	array.numElements = m_pointlights.size();
+	array.numElements = SceneLimits::maxPointLights;
 	array.layout.Add<DynamicConstantBuffer::ElementType::Float3>("lightPosition", DynamicConstantBuffer::ImguiColorData{ false });
 	array.layout.Add<DynamicConstantBuffer::ElementType::Float3>("diffuseColor");
-	array.layout.Add<DynamicConstantBuffer::ElementType::Float>("attenuationQuadratic", DynamicConstantBuffer::ImguiFloatData{ true, 0.001f, 1.8f, "%.3f" });
-	array.layout.Add<DynamicConstantBuffer::ElementType::Float>("attenuationLinear", DynamicConstantBuffer::ImguiFloatData{ true, 0.0001f, 1.0f, "%.5f" });
-	array.layout.Add<DynamicConstantBuffer::ElementType::Float>("attenuationConstant", DynamicConstantBuffer::ImguiFloatData{ true, 0.000001f, 1.0f, "%.6f" });
-	array.layout.Add<DynamicConstantBuffer::ElementType::Float>("nearZ", DynamicConstantBuffer::ImguiFloatData{ false });
-	array.layout.Add<DynamicConstantBuffer::ElementType::Float>("farZ", DynamicConstantBuffer::ImguiFloatData{ false });
+	array.layout.Add<DynamicConstantBuffer::ElementType::Float>("attenuationQuadratic");
+	array.layout.Add<DynamicConstantBuffer::ElementType::Float>("attenuationLinear");
+	array.layout.Add<DynamicConstantBuffer::ElementType::Float>("attenuationConstant");
+	array.layout.Add<DynamicConstantBuffer::ElementType::Float>("nearZ");
+	array.layout.Add<DynamicConstantBuffer::ElementType::Float>("farZ");
 
 	DynamicConstantBuffer::Layout layout;
 	layout.AddArray("lightBuffers", array);
@@ -133,92 +396,130 @@ void Scene::InitializeLightBuffer(Graphics& graphics, Pipeline& pipeline)
 
 void Scene::InitializeTransformBuffer(Graphics& graphics, Pipeline& pipeline)
 {
-	unsigned int numElements = m_sceneObjects.size();
+	const size_t meshCount = m_registry.Count<MeshComponent>();
+
+	while (m_transformCapacity < meshCount)
+		m_transformCapacity *= 2;
 
 	DynamicConstantBuffer::ArrayDataInfo array = {};
-	array.numElements = numElements;
+	array.numElements = m_transformCapacity;
 	array.layout.Add<DynamicConstantBuffer::ElementType::Matrix>("transform");
 
 	DynamicConstantBuffer::Layout layout;
 	layout.AddArray("transforms", array);
 
-	m_transformBuffer = std::make_shared<Buffer>(graphics, numElements, layout, ResourceTargets{{ShaderVisibilityGraphic::VertexShader, 0}});
+	m_transformBuffer = std::make_shared<Buffer>(graphics, m_transformCapacity, layout, ResourceTargets{{ShaderVisibilityGraphic::VertexShader, 0}});
 
 	pipeline.AddStaticResource("transformBuffer", m_transformBuffer);
 }
 
-void Scene::InitializeMaterials(Graphics& graphics, Pipeline& pipeline)
+void Scene::InitializeNewMaterials(Graphics& graphics)
 {
+	if (m_materials.size() == m_initializedMaterialCount)
+		return;
+
 	for (const auto& [key, material] : m_materials)
-		material->InitializeGraphicResources(graphics, pipeline);
+		material->InitializeGraphicResources(graphics, graphics.GetRenderer().GetPipeline());
+
+	m_initializedMaterialCount = m_materials.size();
+}
+
+void Scene::RemoveDestroyedEntities(Graphics& graphics)
+{
+	std::vector<Entity> destroyed;
+
+	m_registry.ForEach<DestroyedComponent>([&](Entity entity)
+		{
+			destroyed.push_back(entity);
+		});
+
+	if (destroyed.empty())
+		return;
+
+	// jobs hold raw pointers to steps, so they go first, then the meshes, then the entities
+	{
+		std::unordered_set<const RenderStep*> steps;
+
+		for (const Entity entity : destroyed)
+		{
+			MeshComponent* mesh = m_registry.TryGet<MeshComponent>(entity);
+
+			if (mesh == nullptr)
+				continue;
+
+			for (Mesh& part : mesh->meshes)
+			{
+				for (RenderTechnique& technique : part.GetTechniques())
+					for (RenderGraphicsGeometryStep& step : technique.GetSteps())
+						steps.insert(&step);
+
+				if (part.HasTechnique(RenderJob::JobType::Depth))
+					m_shadowCasterRemoved = true;
+			}
+		}
+
+		graphics.GetRenderer().RemoveRenderData(steps);
+	}
+
+	// GPU may still be using resources of the meshes
+	for (const Entity entity : destroyed)
+		if (MeshComponent* mesh = m_registry.TryGet<MeshComponent>(entity))
+			graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(*mesh));
+
+	for (const Entity entity : destroyed)
+	{
+		const Entity parent = m_registry.Get<HierarchyComponent>(entity).parent;
+
+		if (IsAlive(parent))
+			std::erase(m_registry.Get<HierarchyComponent>(parent).children, entity);
+	}
+
+	for (const Entity entity : destroyed)
+		m_registry.Destroy(entity);
+
+	// before initialization is finished there may be no active camera yet
+	if (!m_activeCamera.IsNull() && !IsAlive(m_activeCamera))
+		SetValidActiveCamera(graphics);
+}
+
+void Scene::UpdateCamerasAndLights(Graphics& graphics)
+{
+	const unsigned int firstShadowSlot = CameraSystem::Update(graphics, m_registry, m_activeCamera, m_inspector.GetSelected(), m_activeCameraSwitched, m_forceChanged);
+
+	LightSystem::Update(m_registry, firstShadowSlot, m_forceChanged);
+
+	m_activeCameraSwitched = false;
+	m_forceChanged = false;
+}
+
+void Scene::UploadCameraAndLightBuffers(Graphics& graphics)
+{
+	DynamicConstantBuffer::ArrayData cameraArray = m_cameraBuffer->GetData().GetArrayData("cameraBuffers");
+	DynamicConstantBuffer::ArrayData lightArray = m_lightBuffer->GetData().GetArrayData("lightBuffers");
+
+	CameraSystem::WriteCameraBuffer(m_registry, cameraArray);
+	LightSystem::WriteBuffers(m_registry, m_activeCamera, lightArray, cameraArray);
+
+	m_cameraBuffer->Update(graphics);
+	m_lightBuffer->Update(graphics);
 }
 
 void Scene::ResizeTransformBufferIfNeeded(Graphics& graphics)
 {
-	size_t sceneObjectNum = m_sceneObjects.size();
-	static size_t prevSceneObjectNum = sceneObjectNum;
+	const size_t meshCount = m_registry.Count<MeshComponent>();
 
-	if (prevSceneObjectNum < sceneObjectNum)
-	{
-		prevSceneObjectNum = sceneObjectNum;
+	if (meshCount <= m_transformCapacity)
+		return;
 
-		m_transformBuffer->Resize(graphics, sceneObjectNum * sizeof(DirectX::XMMATRIX));
-	}
-}
+	while (m_transformCapacity < meshCount)
+		m_transformCapacity *= 2;
 
-void Scene::UpdateTransformBuffer(Graphics& graphics)
-{
-	static std::vector<DirectX::XMMATRIX> m_currentFrameMatrices(m_sceneObjects.size(), {});
+	// every transform is written again this frame, so the old ones are not copied
+	m_transformBuffer->Resize(graphics, m_transformCapacity * sizeof(DirectX::XMMATRIX), false);
 
-	if (m_currentFrameMatrices.size() != m_sceneObjects.size())
-		m_currentFrameMatrices.resize(m_sceneObjects.size());
-
-	m_shadowCastersChanged = false;
-
-	for (size_t i = 0; i < m_sceneObjects.size(); i++)
-	{
-		auto& sceneObject = m_sceneObjects.at(i);
-
-		sceneObject->SetSceneIndex(i);
-
-		const DirectX::XMMATRIX worldTransform = sceneObject->GetTransform()->GetWorldTransform();
-
-		// cameras don't cast shadows. Entries of new objects are zeroed, so they count as changed
-		if (sceneObject->GetSceneObjectType() != SceneObjectType::camera && !IsEqual(m_currentFrameMatrices.at(i), worldTransform))
-			m_shadowCastersChanged = true;
-
-		m_currentFrameMatrices.at(i) = worldTransform;
-	}
-
-	m_transformBuffer->Update(graphics, m_currentFrameMatrices.data(), m_currentFrameMatrices.size() * sizeof(m_currentFrameMatrices.front()));
-}
-
-void Scene::AssignJobs(Graphics& graphics)
-{
-	for (auto& sceneObject : m_sceneObjects)
-		sceneObject->SubmitJobs(graphics.GetRenderer());
-
-	graphics.GetRenderer().SubmitPassesJobs();
-
-	graphics.GetRenderer().AssignNewJobsToPasses();
-}
-
-void Scene::ResolveStaticBindables(Graphics& graphics)
-{
-	Pipeline& pipeline = graphics.GetRenderer().GetPipeline();
-
-	// adding static resources to scene first
-	for (auto& sceneObject : m_sceneObjects)
-		sceneObject->InternalAddStaticResources(pipeline);
-}
-
-void Scene::InitializeSceneObjects(Graphics& graphics)
-{
-	Pipeline& pipeline = graphics.GetRenderer().GetPipeline();
-
-	// after we created descriptor heap we are making objects use this to make SRV's
-	for (auto& sceneObject : m_sceneObjects)
-		sceneObject->InternalInitialize(graphics, pipeline);
+	// the heap is shared with constant buffers and gets reallocated. Its old content is copied at render time over
+	// uploads made this frame within the old size, so cameras count as changed in the next one and passes upload again
+	m_forceChanged = true;
 }
 
 void Scene::UpdateGraphicResources(Graphics& graphics)
@@ -228,343 +529,59 @@ void Scene::UpdateGraphicResources(Graphics& graphics)
 	graphics.GetDescriptorHeap().Update(graphics);
 }
 
-void Scene::StorePhysicsPoses()
+void Scene::InitializeNewMeshes(Graphics& graphics)
 {
-	for (auto& sceneObject : m_sceneObjects)
-		if (PhysicsComponent* pComponent = sceneObject->GetPhysicsComponent())
-			pComponent->StorePreviousPose();
-}
+	Renderer& renderer = graphics.GetRenderer();
 
-void Scene::ApplyPhysicsPoses(float alpha)
-{
-	for (auto& sceneObject : m_sceneObjects)
-		if (PhysicsComponent* pComponent = sceneObject->GetPhysicsComponent())
-			pComponent->ApplyToTransform(alpha);
-}
+	InitializeNewMaterials(graphics);
 
-bool Scene::HaveShadowCastersChanged() const
-{
-	return m_shadowCastersChanged;
-}
-
-void Scene::DrawObjectInspector(Graphics& graphics)
-{
-	if (!graphics.GetRenderer().GetImguiLayer().IsVisible())
+	if (!MeshSystem::InitializeNewMeshes(graphics, *this))
 		return;
 
-	START_CPU_EVENT(PIX_COLOR(0, 0, 255), "Scene hierarchy");
+	renderer.AssignNewJobsToPasses();
 
-	if(ImGui::Begin("Scene Inspector"))
-	{
-		if(ImGui::BeginTable("SceneInspectorTable", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
-		{
-			ImGui::TableNextColumn();
-			ImGui::BeginChild("Hierarchy", ImVec2(0, 0), false);
-			{
-				for (auto& sceneObject : m_sceneObjects)
-					if (!sceneObject->isChild())
-						sceneObject->DrawHierarchy(&m_objectSelectedInHierarchy);
-			}
-			ImGui::EndChild();
-
-			ImGui::TableNextColumn();
-			ImGui::BeginChild("Inspector", ImVec2(0, 0), false);
-			{
-				if (m_objectSelectedInHierarchy != nullptr)
-				{
-					m_objectSelectedInHierarchy->DrawTransformPropeties(*this);
-
-					if (const PhysicsComponent* pComponent = m_objectSelectedInHierarchy->GetPhysicsComponent())
-					{
-						const PhysicsBody& body = pComponent->GetBody();
-
-						static constexpr const char* motionTypeNames[] = { "Static", "Kinematic", "Dynamic" };
-
-						const DirectX::XMFLOAT3 velocity = body.GetLinearVelocity();
-						const float speed = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z);
-
-						ImGui::NewLine();
-						ImGui::Text("Physics body: %s", motionTypeNames[static_cast<int>(body.GetMotionType())]);
-						ImGui::Text("Linear speed: %.2f m/s", speed);
-						ImGui::Text("Layer: %u", body.GetLayer());
-					}
-
-					ImGui::NewLine();
-
-					m_objectSelectedInHierarchy->DrawAdditionalPropeties(graphics, graphics.GetRenderer().GetPipeline());
-
-					ImGui::NewLine();
-
-					m_objectSelectedInHierarchy->DrawConstantBuffers(graphics);
-				}
-			}
-			ImGui::EndChild();
-
-			ImGui::EndTable();
-		}
-	}
-
-	ImGui::End();
-
-	END_CPU_EVENT();
+	renderer.InitializeJobs(graphics);
 }
 
-void Scene::Update(Graphics& graphics, const Input& input, bool isCursorLocked)
+void Scene::UpdateTransformBuffer(Graphics& graphics)
 {
-	START_CPU_EVENT(PIX_COLOR(0, 0, 255), "Update");
+	const bool casterMoved = MeshSystem::AssignSceneIndices(m_registry, m_transforms);
 
-	// updating importatnt data that other objects depend on
-	{
-		// camera position and rotation so all objects can update their matrices in the same frame
-		for (auto& camera : m_cameras)
-		{
-			if (!camera->IsShadowCamera())
-				static_cast<Camera*>(camera)->UpdateCamera(input, isCursorLocked);
-			else 
-				static_cast<ShadowCamera*>(camera)->UpdateCamera();
-			
-			camera->UpdateCameraBuffer();
-		}
+	m_shadowCastersChanged = casterMoved || m_shadowCasterRemoved;
+	m_shadowCasterRemoved = false;
 
-		// light position and data
-		for (auto& pointlight : m_pointlights)
-			pointlight->UpdateLight(graphics, *this);
-	}
-
-	for (auto& sceneObject : m_sceneObjects)
-		sceneObject->InternalUpdate(graphics, graphics.GetRenderer().GetPipeline());
-
-	for (const auto& [key, material] : m_materials)
-		material->Update();
-
-	ResizeTransformBufferIfNeeded(graphics);
-
-	UpdateGraphicResources(graphics);
-
-	UpdateBuffersIfNeeded(graphics);
-
-	// Updating passes
-	graphics.GetRenderer().UpdatePasses(graphics, *this);
-
-	InitializeNewObjects(graphics);
-
-	UpdateObjectMatrices(graphics);
-
-	UpdateVisibility();
-
-	END_CPU_EVENT();
+	if (!m_transforms.empty())
+		m_transformBuffer->Update(graphics, m_transforms.data(), m_transforms.size() * sizeof(DirectX::XMMATRIX));
 }
 
 void Scene::UpdateVisibility()
 {
-	auto HandleFrustum = [&](const auto& cameraFrustum, unsigned int cameraIndex)
-		{
-			auto& visibilityVector = m_visibilityData[cameraIndex];
-			visibilityVector.resize(m_sceneObjects.size());
-
-			for (auto& sceneObject : m_sceneObjects)
-			{
-				bool visible = cameraFrustum.HasInside(sceneObject->GetBoundingBox() + sceneObject->GetTransform()->GetWorldPosition());
-
-				visibilityVector.at(sceneObject->GetSceneIndex()) = visible;
-			}
-		};
-
-	for (auto& cameraBase : m_cameras)
-	{
-		if (cameraBase->IsShadowCamera())
-		{
-			ShadowCamera* shadowCamera = static_cast<ShadowCamera*>(cameraBase);
-
-			for (int i = 0; i < 6; i++)
-				HandleFrustum(shadowCamera->GetFrustum(i), shadowCamera->GetCameraIndex() + i);
-		}
-		else
-		{
-			Camera* camera = static_cast<Camera*>(cameraBase);
-
-			if(camera->IsActive())
-				HandleFrustum(camera->GetFrustum(), camera->GetCameraIndex());
-		}
-	}
-}
-
-bool Scene::IsVisible(unsigned int cameraIndex, unsigned int sceneIndex)
-{
-	auto found = m_visibilityData.find(cameraIndex);
-
-	THROW_INTERNAL_ERROR_IF("Tried to use invalid camera index", found == m_visibilityData.end());
-
-	const auto& visibilityVector = found->second;
-
-	THROW_INTERNAL_ERROR_IF("Tried to use invalid scene object index", visibilityVector.size() < sceneIndex);
-
-	return visibilityVector.at(sceneIndex);
-}
-
-void Scene::UpdateBuffersIfNeeded(Graphics& graphics)
-{
-	{	
-		//bool lightBufferShouldUpdate = false;
-		//for (const auto& light : m_pointlights)
-		//	if (light->BufferChanged();)
-		//		lightBufferShouldUpdate = true;
-		//
-		//if (lightBufferShouldUpdate)
-			m_lightBuffer->Update(graphics);
-	}
+	m_visibilityData.clear();
 
 	{
-		bool cameraBufferShouldUpdate = false;
-		for (const auto& camera : m_cameras)
-			if (camera->ViewChanged() || camera->PerspectiveChanged())
-				cameraBufferShouldUpdate = true;
+		const CameraComponent& camera = GetActiveCameraComponent();
 
-		if (cameraBufferShouldUpdate)
-			m_cameraBuffer->Update(graphics);
+		MeshSystem::UpdateVisibility(m_registry, camera.frustum, m_visibilityData[camera.cameraIndex]);
 	}
+
+	if (const PointLightComponent* light = GetShadowLight())
+		for (unsigned int i = 0; i < light->shadowFrustums.size(); i++)
+			MeshSystem::UpdateVisibility(m_registry, light->shadowFrustums[i], m_visibilityData[light->shadowCameraIndex + i]);
 }
 
-void Scene::InitializeNewObjects(Graphics& graphics)
+void Scene::SetValidActiveCamera(Graphics& graphics)
 {
-	auto& renderer = graphics.GetRenderer();
+	if (IsAlive(m_activeCamera))
+		return;
 
-	// updating new scene objects
-	{
-		size_t materialsNum = m_materials.size();
-		static size_t prevMaterialsNum = materialsNum;
+	m_activeCamera = {};
 
-		if (materialsNum != prevMaterialsNum)
+	for (const Entity entity : GetEntitiesByAge<CameraComponent>(m_registry))
+		if (IsAlive(entity))
 		{
-			prevMaterialsNum = materialsNum;
-
-			InitializeMaterials(graphics, renderer.GetPipeline());
-		}
-	}
-
-	// updating new materials
-	{
-		size_t sceneObjectNum = m_sceneObjects.size();
-		static size_t prevSceneObjectNum = sceneObjectNum;
-
-		if (sceneObjectNum != prevSceneObjectNum)
-		{
-			prevSceneObjectNum = sceneObjectNum;
-
-			InitializeSceneObjects(graphics);
-
-			AssignJobs(graphics);
-
-			renderer.AssignNewJobsToPasses();
-
-			renderer.InitializeJobs(graphics);
+			SetActiveCamera(entity);
+			return;
 		}
 
-	}
-}
-
-std::vector<std::shared_ptr<SceneObject>>& Scene::GetObjects()
-{
-	return m_sceneObjects;
-}
-
-const std::vector<PointLight*>& Scene::GetPointLights()
-{
-	return m_pointlights;
-}
-
-Camera* Scene::GetCurrentCamera() const
-{
-	return m_activeCamera;
-}
-
-void Scene::SetActiveCamera(Camera* camera)
-{
-	m_SetActiveCamera(camera);
-}
-
-std::shared_ptr<Material> Scene::GetMaterial(const std::string& name)
-{
-	auto found = m_materials.find(name);
-	
-	THROW_INTERNAL_ERROR_IF("Failed to find material by name", found == m_materials.end());
-
-	return found->second;
-}
-
-void Scene::SetValidCameraAfterInitization(Graphics& graphics)
-{
-	CameraBase* validCamera = nullptr;
-
-	for (CameraBase* camera : m_cameras)
-		if (!camera->IsShadowCamera())
-		{
-			validCamera = camera;
-			break;
-		}
-
-	if (validCamera == nullptr)
-	{
-		std::shared_ptr<Camera> cameraobj = std::make_shared<Camera>(graphics);
-		validCamera = cameraobj.get();
-
-		AddSceneObject(std::move(cameraobj));
-	}
-
-	m_SetActiveCamera(static_cast<Camera*>(validCamera));
-}
-
-unsigned int Scene::GetOriginalNameIndex(std::string name)
-{
-	auto found = m_nameRegistry.find(name);
-
-	// we assume that object that is trying to get its index previously was pushed to name registry
-	THROW_INTERNAL_ERROR_IF("Failed to find name bucket of scene object", found == m_nameRegistry.end());
-
-	return found->second.size() - 1; // substracting 1 because our object is already in the registry
-}
-
-void Scene::UpdateObjectMatrices(Graphics& graphics)
-{
-	// calculating transform matrix for each object that needs it
-	for (auto& sceneObject : m_sceneObjects)
-		sceneObject->UpdateLocalTransformIfNeeded();
-
-	// passing calculated matrix down the object hierarchy
-	for (auto& sceneObject : m_sceneObjects)
-		if (!sceneObject->isChild())
-			sceneObject->UpdateParentMatrix();
-
-	UpdateTransformBuffer(graphics);
-}
-
-void Scene::m_SetActiveCamera(Camera* camera)
-{
-	THROW_INTERNAL_ERROR_IF("camera was null", camera == nullptr);
-
-	if(m_activeCamera)
-		m_activeCamera->SetActive(false);
-
-	m_activeCamera = camera;
-	m_activeCamera->SetActive(true);
-}
-
-void Scene::AddCamera(SceneObject* pSceneObject)
-{
-	Camera* pCamera = static_cast<Camera*>(pSceneObject);
-
-	m_cameras.push_back(pCamera);
-	m_cameras.back()->SetCameraBufferIndex(m_cameraBufferSize);
-
-	m_cameraBufferSize += pCamera->IsShadowCamera() ? 6 : 1;
-}
-
-void Scene::AddPointLight(SceneObject* pSceneObject)
-{
-	PointLight* pLight = static_cast<PointLight*>(pSceneObject);
-
-	m_pointlights.push_back(pLight);
-	pLight->SetLightIndex(m_pointlights.size() - 1);
-
-	AddCamera(pLight->GetShadowCamera());
+	SetActiveCamera(EntityFactory::CreateCamera(graphics, *this));
 }
