@@ -13,7 +13,6 @@
 #include "Components/PointLightComponent.h"
 #include "Components/TransformComponent.h"
 
-#include "Systems/EntityOrder.h"
 #include "Systems/MeshSystem.h"
 #include "Systems/PhysicsSystem.h"
 
@@ -36,11 +35,7 @@ void SceneInspector::Draw(Graphics& graphics, Scene& scene)
 			ImGui::TableNextColumn();
 			ImGui::BeginChild("Hierarchy", ImVec2(0, 0), false);
 			{
-				const Registry& registry = scene.GetRegistry();
-
-				for (const Entity entity : GetEntitiesByAge<HierarchyComponent>(registry))
-					if (registry.Get<HierarchyComponent>(entity).parent.IsNull())
-						DrawHierarchy(scene, entity);
+				DrawHierarchy(scene);
 			}
 			ImGui::EndChild();
 
@@ -78,42 +73,95 @@ Entity SceneInspector::GetSelected() const
 	return m_selected;
 }
 
-void SceneInspector::DrawHierarchy(Scene& scene, Entity entity)
+void SceneInspector::DrawHierarchy(Scene& scene)
 {
-	if (!scene.IsAlive(entity))
+	if (m_rowsOutdated || m_rowsRevision != scene.GetHierarchyRevision())
+		RebuildRows(scene);
+
+	const Registry& registry = scene.GetRegistry();
+	const float indentSpacing = ImGui::GetStyle().IndentSpacing; // the same as a tree push indents by
+
+	ImGuiListClipper clipper;
+	clipper.Begin(static_cast<int>(m_rows.size()));
+
+	while (clipper.Step())
+		for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
+		{
+			const HierarchyRow row = m_rows[static_cast<size_t>(i)];
+			const Entity entity = row.entity;
+			const bool isLeaf = registry.Get<HierarchyComponent>(entity).children.empty();
+			const bool isExpanded = m_expanded.contains(entity);
+
+			// rows are not nested in each other, so nothing is pushed which would have to be popped
+			ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_NoTreePushOnOpen;
+
+			if (m_selected == entity)
+				flags |= ImGuiTreeNodeFlags_Selected;
+
+			if (isLeaf)
+				flags |= ImGuiTreeNodeFlags_Leaf;
+
+			std::string label = scene.GetDisplayName(entity);
+
+			if (scene.GetActiveCamera() == entity)
+				label += " (Active)";
+
+			const float indent = indentSpacing * static_cast<float>(row.depth);
+
+			// ImGui indents by the default spacing when given 0
+			if (row.depth > 0)
+				ImGui::Indent(indent);
+
+			ImGui::PushID(static_cast<int>(entity.GetHandle()));
+
+			ImGui::SetNextItemOpen(isExpanded);
+			ImGui::TreeNodeEx(label.c_str(), flags);
+
+			if (ImGui::IsItemClicked())
+				m_selected = m_selected == entity ? Entity{} : entity;
+
+			// rows are rebuilt in the next frame, since the clipper is iterating over them now
+			if (!isLeaf && ImGui::IsItemToggledOpen())
+			{
+				if (isExpanded)
+					m_expanded.erase(entity);
+				else
+					m_expanded.insert(entity);
+
+				m_rowsOutdated = true;
+			}
+
+			ImGui::PopID();
+
+			if (row.depth > 0)
+				ImGui::Unindent(indent);
+		}
+}
+
+void SceneInspector::RebuildRows(Scene& scene)
+{
+	const Registry& registry = scene.GetRegistry();
+
+	std::erase_if(m_expanded, [&](Entity entity) { return !registry.IsValid(entity); });
+
+	m_rows.clear();
+
+	for (const Entity root : scene.GetRootEntities())
+		AppendRows(scene, root, 0);
+
+	m_rowsRevision = scene.GetHierarchyRevision();
+	m_rowsOutdated = false;
+}
+
+void SceneInspector::AppendRows(Scene& scene, Entity entity, unsigned int depth)
+{
+	m_rows.push_back({ entity, depth });
+
+	if (!m_expanded.contains(entity))
 		return;
 
-	const std::vector<Entity>& children = scene.GetRegistry().Get<HierarchyComponent>(entity).children;
-
-	ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_None;
-
-	if (m_selected == entity)
-		flags |= ImGuiTreeNodeFlags_Selected;
-
-	if (children.empty())
-		flags |= ImGuiTreeNodeFlags_Leaf;
-
-	std::string label = scene.GetDisplayName(entity);
-
-	if (scene.GetActiveCamera() == entity)
-		label += " (Active)";
-
-	ImGui::PushID(static_cast<int>(entity.GetHandle()));
-
-	const bool nodeExpanded = ImGui::TreeNodeEx(label.c_str(), flags);
-
-	if (ImGui::IsItemClicked())
-		m_selected = m_selected == entity ? Entity{} : entity;
-
-	if (nodeExpanded)
-	{
-		for (const Entity child : children)
-			DrawHierarchy(scene, child);
-
-		ImGui::TreePop();
-	}
-
-	ImGui::PopID();
+	for (const Entity child : scene.GetRegistry().Get<HierarchyComponent>(entity).children)
+		AppendRows(scene, child, depth + 1);
 }
 
 void SceneInspector::DrawTransformProperties(Scene& scene, Entity entity)

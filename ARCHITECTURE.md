@@ -204,7 +204,8 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 - `Scene::CreateEntity` gives every entity an id, name, transform and hierarchy. `EntityFactory` builds cameras, lights and shapes. Both work at any time, also inside `ForEach`.
 - `Scene::DestroyEntity` only marks the entity and its children. They are removed at the start of `Scene::Update`: first their render jobs, then the meshes (through `FrameResourceDeleter`), then the entities. Never call `Registry::Destroy` on an entity of the scene.
 - `Scene::AddSystem(stage, name, function)` adds a system to the `Fixed`, `Normal` or `Late` stage. Systems run in the order they were added.
-- EnTT does not iterate in creation order. Use `GetEntitiesByAge` where order matters.
+- EnTT does not iterate in creation order. Use `GetEntitiesByAge` where order matters. It sorts on every call, so for entities without a parent use `Scene::GetRootEntities`, which is kept sorted.
+- `Scene::GetHierarchyRevision` changes when entities are created, removed or get another parent. The inspector rebuilds its cached rows only then. Change parents only through `Scene::SetParent`, or the revision and root list go stale.
 - Set parents with `Scene::SetParent`. A child's transform is relative to its parent.
 - Transform, camera and light indices are reassigned every frame. Do not store them.
 - Steps may not be added to a mesh after it was initialized, because jobs point to them.

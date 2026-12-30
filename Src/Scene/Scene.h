@@ -37,6 +37,12 @@ public: // entities
 	// null parent detaches
 	void SetParent(Entity child, Entity parent);
 
+	// entities without parent, oldest first. May include entities marked as destroyed until the next Update
+	const std::vector<Entity>& GetRootEntities();
+
+	// changes when entities are created, removed or get another parent
+	std::uint64_t GetHierarchyRevision() const;
+
 	std::string GetDisplayName(Entity entity) const;
 
 	// oldest entity with the display name, null if there is none
@@ -131,6 +137,11 @@ private:
 
 	std::uint64_t m_nextId = 0;
 	std::unordered_map<std::string, unsigned int> m_nameCounters; // entities ever created with the name
+
+	// kept up to date, since finding and sorting the roots is too slow to do every frame
+	std::vector<Entity> m_rootEntities; // entities without parent, oldest first
+	bool m_rootOrderOutdated = false;
+	std::uint64_t m_hierarchyRevision = 0;
 
 	Entity m_activeCamera;
 	bool m_activeCameraSwitched = false;

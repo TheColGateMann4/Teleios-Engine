@@ -28,6 +28,7 @@
 
 #include "Graphics/Core/Pix.h"
 
+#include <algorithm>
 #include <unordered_set>
 
 Registry& Scene::GetRegistry()
@@ -52,6 +53,10 @@ Entity Scene::CreateEntity(std::string name)
 
 	m_registry.Add<TransformComponent>(entity);
 	m_registry.Add<HierarchyComponent>(entity);
+
+	// ids only grow, so the roots stay sorted
+	m_rootEntities.push_back(entity);
+	m_hierarchyRevision++;
 
 	return entity;
 }
@@ -85,13 +90,52 @@ void Scene::SetParent(Entity child, Entity parent)
 
 	HierarchyComponent& hierarchy = m_registry.Get<HierarchyComponent>(child);
 
-	if (!hierarchy.parent.IsNull())
-		std::erase(m_registry.Get<HierarchyComponent>(hierarchy.parent).children, child);
+	const Entity previousParent = hierarchy.parent;
+
+	if (!previousParent.IsNull())
+		std::erase(m_registry.Get<HierarchyComponent>(previousParent).children, child);
 
 	hierarchy.parent = parent;
 
 	if (!parent.IsNull())
 		m_registry.Get<HierarchyComponent>(parent).children.push_back(child);
+
+	// setting the same parent again still moves the child to the end of its siblings
+	if (!previousParent.IsNull() || !parent.IsNull())
+		m_hierarchyRevision++;
+
+	if (previousParent.IsNull() != parent.IsNull())
+		m_rootOrderOutdated = true;
+}
+
+const std::vector<Entity>& Scene::GetRootEntities()
+{
+	if (!m_rootOrderOutdated)
+		return m_rootEntities;
+
+	std::vector<std::pair<std::uint64_t, Entity>> roots; // id and entity
+
+	m_registry.ForEach<HierarchyComponent>([&](Entity entity, const HierarchyComponent& hierarchy)
+		{
+			if (hierarchy.parent.IsNull())
+				roots.emplace_back(m_registry.Get<IdComponent>(entity).id, entity);
+		});
+
+	std::ranges::sort(roots, {}, [](const auto& root) { return root.first; });
+
+	m_rootEntities.clear();
+
+	for (const auto& [id, entity] : roots)
+		m_rootEntities.push_back(entity);
+
+	m_rootOrderOutdated = false;
+
+	return m_rootEntities;
+}
+
+std::uint64_t Scene::GetHierarchyRevision() const
+{
+	return m_hierarchyRevision;
 }
 
 std::string Scene::GetDisplayName(Entity entity) const
@@ -503,13 +547,26 @@ void Scene::RemoveDestroyedEntities(Graphics& graphics)
 	}
 
 	// GPU may still be using resources of the meshes
-	for (const Entity entity : destroyed)
-		if (MeshComponent* mesh = m_registry.TryGet<MeshComponent>(entity))
-			graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(*mesh));
+	{
+		std::vector<MeshComponent> removedMeshes;
+		removedMeshes.reserve(destroyed.size());
+
+		for (const Entity entity : destroyed)
+			if (MeshComponent* mesh = m_registry.TryGet<MeshComponent>(entity))
+				removedMeshes.push_back(std::move(*mesh));
+
+		if (!removedMeshes.empty())
+			graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(removedMeshes));
+	}
+
+	bool removesRoot = false;
 
 	for (const Entity entity : destroyed)
 	{
 		const Entity parent = m_registry.Get<HierarchyComponent>(entity).parent;
+
+		if (parent.IsNull())
+			removesRoot = true;
 
 		if (IsAlive(parent))
 			std::erase(m_registry.Get<HierarchyComponent>(parent).children, entity);
@@ -517,6 +574,12 @@ void Scene::RemoveDestroyedEntities(Graphics& graphics)
 
 	for (const Entity entity : destroyed)
 		m_registry.Destroy(entity);
+
+	// one pass over all roots, erasing them one by one is too slow with many entities
+	if (removesRoot)
+		std::erase_if(m_rootEntities, [&](Entity entity) { return !m_registry.IsValid(entity); });
+
+	m_hierarchyRevision++;
 
 	// before initialization is finished there may be no active camera yet
 	if (!m_activeCamera.IsNull() && !IsAlive(m_activeCamera))
