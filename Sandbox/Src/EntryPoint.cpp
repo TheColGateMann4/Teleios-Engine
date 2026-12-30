@@ -4,6 +4,7 @@
 #include "EcsSampleApplication.h"
 #include "AudioSampleApplication.h"
 #include "AnimationSampleApplication.h"
+#include "OutdoorSampleApplication.h"
 #include "Networking/NetworkSampleHeadless.h"
 #include "Error/ErrorHandler.h"
 #include "System/ContentPaths.h"
@@ -40,7 +41,7 @@ int WINAPI WinMain
 
 		std::unique_ptr<Application> app;
 
-		// physics sample is the default, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample
+		// physics sample is the default, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample
 		if (std::string_view(commandLine).find("-models") != std::string_view::npos)
 			app = std::make_unique<SandboxApplication>(screenWidth, screenHeight, "Teleios Engine");
 		else if (std::string_view(commandLine).find("-ecs") != std::string_view::npos)
@@ -49,6 +50,8 @@ int WINAPI WinMain
 			app = std::make_unique<AudioSampleApplication>(screenWidth, screenHeight, "Teleios Engine");
 		else if (std::string_view(commandLine).find("-animation") != std::string_view::npos)
 			app = std::make_unique<AnimationSampleApplication>(screenWidth, screenHeight, "Teleios Engine", std::nullopt);
+		else if (std::string_view(commandLine).find("-outdoor") != std::string_view::npos)
+			app = std::make_unique<OutdoorSampleApplication>(screenWidth, screenHeight, "Teleios Engine", commandLine);
 		else
 			app = std::make_unique<PhysicsSampleApplication>(screenWidth, screenHeight, "Teleios Engine");
 
