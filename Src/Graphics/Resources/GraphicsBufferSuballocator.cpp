@@ -167,28 +167,25 @@ void GraphicsBufferSuballocator::Update(Graphics& graphics)
 	if (m_buffer && m_usedSpace <= m_buffer->GetByteSize() || m_usedSpace == 0)
 		return;
 	
-	Pipeline& pipeline = graphics.GetRenderer().GetPipeline();
+	// copies are recorded right away, so writes made later to the new buffer aren't overwritten by old content
+	CommandList* commandList = graphics.GetRenderer().GetPipeline().GetGraphicCommandList();
 
 	{
 		unsigned int numElements = m_usedSpace / m_stride;
 		std::unique_ptr<GraphicsBuffer> newBuffer = std::make_unique<GraphicsBuffer>(graphics, numElements, m_stride, GraphicsResource::CPUAccess::notavailable);
 
-		for (auto& selfCopies : m_selfCopy)
-		{
-			pipeline.AddBufferRegionToCopyPipeline(
-				DestinationBufferRegionCopyData{ newBuffer.get(), selfCopies.first.offset },
-				SourceBufferRegionCopyData{ m_buffer.get(), selfCopies.second.offset, selfCopies.second.size }
-			);
-		}
-
-		m_selfCopy.clear();
-
 		if (m_buffer)
 		{
-			pipeline.AddBufferRegionToCopyPipeline(DestinationBufferRegionCopyData{ newBuffer.get(), 0 }, SourceBufferRegionCopyData{ m_buffer.get(), 0, m_buffer->GetByteSize() });
+			m_buffer->CopyPartiallyTo(graphics, commandList, 0, m_buffer->GetByteSize(), newBuffer.get(), 0);
+
+			// after the whole content, since a chunk may have moved into a block which was free
+			for (auto& selfCopies : m_selfCopy)
+				m_buffer->CopyPartiallyTo(graphics, commandList, selfCopies.second.offset, selfCopies.second.size, newBuffer.get(), selfCopies.first.offset);
 
 			graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(m_buffer));
 		}
+
+		m_selfCopy.clear();
 
 		m_buffer = std::move(newBuffer);
 
@@ -198,10 +195,7 @@ void GraphicsBufferSuballocator::Update(Graphics& graphics)
 
 	for (auto& uploadBuffer : m_pendingUploadBuffers)
 	{
-		pipeline.AddBufferRegionToCopyPipeline(
-			DestinationBufferRegionCopyData{ m_buffer.get(), uploadBuffer.dstoffset }, 
-			SourceBufferRegionCopyData{ uploadBuffer.buffer.get(), 0, uploadBuffer.buffer->GetByteSize() }
-		);
+		uploadBuffer.buffer->CopyPartiallyTo(graphics, commandList, 0, uploadBuffer.buffer->GetByteSize(), m_buffer.get(), uploadBuffer.dstoffset);
 
 		graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(uploadBuffer));
 	}
