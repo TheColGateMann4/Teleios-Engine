@@ -3,6 +3,7 @@
 #include "PhysicsSampleApplication.h"
 #include "EcsSampleApplication.h"
 #include "AudioSampleApplication.h"
+#include "AnimationSampleApplication.h"
 #include "Networking/NetworkSampleHeadless.h"
 #include "Error/ErrorHandler.h"
 
@@ -18,6 +19,10 @@ int WINAPI WinMain
 	if (IsNetworkSampleCommandLine(commandLine))
 		return RunNetworkSample(commandLine);
 
+	// a scripted animation run prints to the standard output, which the debug console would take over
+	if (std::string_view(commandLine).find("-animation") != std::string_view::npos && std::string_view(commandLine).find("-duration") != std::string_view::npos)
+		return RunScriptedAnimationSample(commandLine);
+
 	CONSOLE_HANDLE;
 	INITIALIZE_CONSOLE;
 
@@ -28,13 +33,15 @@ int WINAPI WinMain
 
 		std::unique_ptr<Application> app;
 
-		// physics sample is the default, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample
+		// physics sample is the default, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample
 		if (std::string_view(commandLine).find("-models") != std::string_view::npos)
 			app = std::make_unique<SandboxApplication>(screenWidth, screenHeight, "Teleios Engine");
 		else if (std::string_view(commandLine).find("-ecs") != std::string_view::npos)
 			app = std::make_unique<EcsSampleApplication>(screenWidth, screenHeight, "Teleios Engine");
 		else if (std::string_view(commandLine).find("-audio") != std::string_view::npos)
 			app = std::make_unique<AudioSampleApplication>(screenWidth, screenHeight, "Teleios Engine");
+		else if (std::string_view(commandLine).find("-animation") != std::string_view::npos)
+			app = std::make_unique<AnimationSampleApplication>(screenWidth, screenHeight, "Teleios Engine", std::nullopt);
 		else
 			app = std::make_unique<PhysicsSampleApplication>(screenWidth, screenHeight, "Teleios Engine");
 
