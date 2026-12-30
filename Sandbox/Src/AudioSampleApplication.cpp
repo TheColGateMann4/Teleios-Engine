@@ -318,6 +318,18 @@ void AudioSampleApplication::CreateTunnel()
 	AddBlock("Tunnel left wall", "audioConcrete", { thickness, wallHeight, tunnelLength }, { tunnelX - wallOffset, wallHeight / 2.0f, centerZ }, concrete);
 	AddBlock("Tunnel right wall", "audioConcrete", { thickness, wallHeight, tunnelLength }, { tunnelX + wallOffset, wallHeight / 2.0f, centerZ }, concrete);
 	AddBlock("Tunnel roof", "audioConcrete", { outerWidth, thickness, tunnelLength }, { tunnelX, wallHeight + thickness / 2.0f, centerZ }, concrete);
+
+	AudioReverbVolumeDescription reverbDescription;
+	reverbDescription.halfExtents = { tunnelWidth / 2.0f, tunnelHeight / 2.0f, tunnelLength / 2.0f };
+	reverbDescription.pose.position = { tunnelX, floorThickness + tunnelHeight / 2.0f, centerZ };
+	reverbDescription.decayTime = 2.5f;
+	reverbDescription.damping = 0.35f;
+	reverbDescription.wetMix = 0.6f;
+	reverbDescription.fadeDistance = 2.0f;
+	reverbDescription.reflectionsScale = 0.0f;
+	reverbDescription.isEnabled = false;
+
+	m_tunnelReverbVolume = audio->CreateReverbVolume(reverbDescription);
 }
 
 void AudioSampleApplication::CreateRoom()
@@ -661,6 +673,49 @@ void AudioSampleApplication::DrawPanel()
 		if (ImGui::SliderFloat("Reflections##volume", &reflectionsVolume, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp))
 			audio->SetReflectionsVolume(reflectionsVolume);
 
+		AudioBus& masterBus = audio->GetMasterBus();
+		const AudioBusPreset currentPreset = masterBus.GetPreset();
+
+		ImGui::Text("Bus preset (master)");
+
+		struct PresetOption
+		{
+			const char* label;
+			AudioBusPreset preset;
+		};
+
+		constexpr PresetOption presetOptions[] =
+		{
+			{ "None", AudioBusPreset::None },
+			{ "Underwater", AudioBusPreset::Underwater },
+			{ "Deafened", AudioBusPreset::Deafened }
+		};
+
+		for (size_t i = 0; i < std::size(presetOptions); i++)
+		{
+			if (i > 0)
+				ImGui::SameLine();
+
+			if (ImGui::RadioButton(presetOptions[i].label, currentPreset == presetOptions[i].preset))
+				masterBus.SetPreset(presetOptions[i].preset);
+		}
+
+		if (ImGui::Checkbox("Duck music under effects", &m_duckMusic))
+		{
+			if (m_duckMusic)
+				m_musicBus->SetDucking(*m_effectsBus, AudioDuckingDescription{});
+			else
+				m_musicBus->RemoveDucking(*m_effectsBus);
+		}
+
+		if (m_tunnelReverbVolume != nullptr)
+		{
+			bool isEnabled = m_tunnelReverbVolume->IsEnabled();
+
+			if (ImGui::Checkbox("Tunnel reverb override", &isEnabled))
+				m_tunnelReverbVolume->SetEnabled(isEnabled);
+		}
+
 		ImGui::SeparatorText("Sounds");
 
 		const DirectX::XMFLOAT3 camera = scene.GetRegistry().Get<TransformComponent>(scene.GetActiveCamera()).GetPosition();
@@ -684,7 +739,7 @@ void AudioSampleApplication::DrawPanel()
 			const float distance = DirectX::XMVectorGetX(DirectX::XMVector3Length(
 				DirectX::XMVectorSubtract(DirectX::XMLoadFloat3(&position), DirectX::XMLoadFloat3(&camera))));
 
-			ImGui::Text("    distance %5.1f m    occlusion %.2f (1 is free)", distance, source->GetOcclusion());
+			ImGui::Text("    distance %5.1f m    occlusion %.2f (1 is free)    path %.2f", distance, source->GetOcclusion(), source->GetPathLevel());
 
 			ImGui::PopID();
 		}

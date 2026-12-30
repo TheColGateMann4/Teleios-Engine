@@ -2,6 +2,7 @@
 #include "Application.h"
 #include "Audio/AudioBus.h"
 #include "Audio/AudioEffect.h"
+#include "Audio/AudioReverbVolume.h"
 
 // positional audio to hear and see. Every wall which is drawn also blocks and reflects sound
 class AudioSampleApplication : public Application
@@ -87,6 +88,7 @@ private:
 	// members are destroyed before the audio system, sources of destroyed buses move to the master bus
 	std::unique_ptr<AudioBus> m_effectsBus;
 	std::unique_ptr<AudioBus> m_musicBus;
+	std::unique_ptr<AudioReverbVolume> m_tunnelReverbVolume;
 
 	std::shared_ptr<AudioLowPassEffect> m_lowPass;
 	std::shared_ptr<AudioHighPassEffect> m_highPass;
@@ -110,4 +112,5 @@ private:
 	float m_wallProgress = 0.0f; // 0 in front of the sound, 1 moved away
 	bool m_isWallAway = false;
 	bool m_hasReflections = true;
+	bool m_duckMusic = false;
 };
