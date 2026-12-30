@@ -4,6 +4,7 @@
 #include "LightSphereMesh.h"
 #include "RenderTechnique.h"
 
+#include "Components/AudioSourceComponent.h"
 #include "Components/CameraComponent.h"
 #include "Components/FreeCameraComponent.h"
 #include "Components/HierarchyComponent.h"
@@ -47,6 +48,8 @@ void SceneInspector::Draw(Graphics& graphics, Scene& scene)
 					DrawTransformProperties(scene, m_selected);
 
 					DrawPhysicsProperties(scene, m_selected);
+
+					DrawAudioProperties(scene, m_selected);
 
 					ImGui::NewLine();
 
@@ -246,6 +249,30 @@ void SceneInspector::DrawPhysicsProperties(Scene& scene, Entity entity)
 	ImGui::Text("Physics body: %s", motionTypeNames[static_cast<int>(body.GetMotionType())]);
 	ImGui::Text("Linear speed: %.2f m/s", speed);
 	ImGui::Text("Layer: %u", body.GetLayer());
+}
+
+void SceneInspector::DrawAudioProperties(Scene& scene, Entity entity)
+{
+	AudioSourceComponent* audio = scene.GetRegistry().TryGet<AudioSourceComponent>(entity);
+
+	if (audio == nullptr)
+		return;
+
+	AudioSource& source = *audio->source;
+
+	ImGui::NewLine();
+	ImGui::Text("Audio source: %s", source.IsPlaying() ? "playing" : "not playing");
+
+	float volume = source.GetVolume();
+
+	// clamped, since typed values could be negative, which the source doesn't accept
+	if (ImGui::SliderFloat("Volume", &volume, 0.0f, 2.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp))
+	{
+		source.SetVolume(volume);
+		audio->description.volume = volume;
+	}
+
+	ImGui::Text("Occlusion: %.2f", source.GetOcclusion());
 }
 
 void SceneInspector::DrawAdditionalProperties(Graphics& graphics, Scene& scene, Entity entity)

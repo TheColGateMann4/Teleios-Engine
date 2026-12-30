@@ -66,15 +66,21 @@ struct SteamAudioVoiceParameters
 	float airAbsorption[3] = { 1.0f, 1.0f, 1.0f };
 	float doppler = 1.0f;
 	float reflectionsGain = 0.0f; // zero unless this source is one of the reflecting ones
+	bool isReflectionsPending = false; // the source has no current reflections, but some are on their way
+	unsigned int restart = 0; // set by SteamAudioVoice::SetParameters, the play they belong to
+	float reflectionsLevel = 1.0f; // gain of the reflections which come out, also of those already ringing
 	IPLReflectionEffectIR reflectionsIr = nullptr;
 	IPLCoordinateSpace3 listener = {};
+	float pathGain = 0.0f; // of the sound coming around walls, added to the direct one
+	float pathBands[3] = { 1.0f, 1.0f, 1.0f }; // relative to pathGain
+	IPLVector3 pathDirection = { 0.0f, 0.0f, -1.0f };
 };
 
 // audio side of a source: reads its clip, places it in space and applies its effects
 class SteamAudioVoice : public SteamAudioNode
 {
 public:
-	SteamAudioVoice(const SteamAudioVoiceContext& context, std::shared_ptr<SteamAudioClip> clip, bool isLooping, bool isSpatial, bool hasReflections, bool hasOcclusion, bool hasTransmission, bool hasAirAbsorption);
+	SteamAudioVoice(const SteamAudioVoiceContext& context, std::shared_ptr<SteamAudioClip> clip, bool isLooping, bool isSpatial, bool hasReflections, bool hasOcclusion, bool hasTransmission, bool hasAirAbsorption, bool hasPaths);
 	virtual ~SteamAudioVoice() override;
 
 public: // game thread
@@ -122,7 +128,18 @@ private:
 	unsigned int ReadSource(float* output, unsigned int frameCount, bool& isEnd) noexcept;
 
 	void Spatialize(const SteamAudioVoiceParameters& parameters, float* output, unsigned int frameCount, bool isAudible) noexcept;
-	void AddReflections(const SteamAudioVoiceParameters& parameters, float* output, unsigned int frameCount) noexcept;
+	void AddPath(const SteamAudioVoiceParameters& parameters, float* output, unsigned int frameCount, AudioOutputMode outputMode, bool isStarting, bool isSwitching) noexcept;
+	void AddReflections(const SteamAudioVoiceParameters& parameters, float* output, unsigned int frameCount, AudioOutputMode outputMode, bool isSwitching) noexcept;
+
+	// keeps m_mono for reflections which are not there yet, and notices when they arrive
+	void UpdateHistory(const SteamAudioVoiceParameters& parameters, bool isFed) noexcept;
+
+	// effects of a spatial source, on m_mono
+	void ApplyEffects(unsigned int frameCount) noexcept;
+
+	// mixes m_fadePlanar, the output of the heard mode, into m_planar, the output of the wanted one
+	// it is a fade to the wanted mode when switching, otherwise only the heard mode stays
+	void BlendModes(unsigned int frameCount, bool isSwitching) noexcept;
 
 private:
 	const SteamAudioVoiceContext m_context;
@@ -132,12 +149,14 @@ private:
 	const bool m_hasOcclusion;
 	const bool m_hasTransmission;
 	const bool m_hasAirAbsorption;
+	const bool m_hasPaths;
 
 	SteamAudioEffectChain m_effects;
 
 	// written by the game thread
 	std::atomic<bool> m_playRequested = false;
 	std::atomic<unsigned int> m_restart = 1; // changes whenever playback has to start over
+	std::atomic<unsigned int> m_stops = 0;
 	std::atomic<VolumeCommand> m_volumeCommand = VolumeCommand{ 1.0f, 0.0f };
 	std::atomic<unsigned int> m_volumeRevision = 0;
 	std::atomic<float> m_pitch = 1.0f;
@@ -170,6 +189,7 @@ private: // used by the audio thread only
 
 	// playback
 	unsigned int m_currentRestart = 1;
+	unsigned int m_currentStops = 0;
 	unsigned int m_currentVolumeRevision = 0;
 	float m_volume = 1.0f;
 	float m_volumeTarget = 1.0f;
@@ -182,17 +202,38 @@ private: // used by the audio thread only
 	IPLBinauralEffect m_binauralEffect = nullptr;
 	IPLPanningEffect m_panningEffect = nullptr;
 	IPLReflectionEffect m_reflectionEffect = nullptr;
-	IPLAmbisonicsDecodeEffect m_decodeEffect = nullptr;
+	IPLAmbisonicsDecodeEffect m_decodeEffects[2] = {}; // one for each output mode, since they hold state
+
+	// a second direction for the way around walls, with its own filter
+	IPLDirectEffect m_pathFilter = nullptr;
+	IPLBinauralEffect m_pathBinauralEffect = nullptr;
+	IPLPanningEffect m_pathPanningEffect = nullptr;
+	std::vector<float> m_pathInput;
+	std::vector<float> m_pathFiltered;
+	float m_pathGain = 0.0f; // applied at the end of the last block
+	bool m_isPathActive = false; // the effects hold sound
 
 	std::vector<float> m_mono;
+	std::vector<float> m_effectSamples; // m_mono on two channels, which effects work on
 	std::vector<float> m_direct;
 	std::vector<float> m_reflectionsInput;
 	std::vector<float> m_ambisonics;
 	std::vector<float> m_planar; // two channels
+	std::vector<float> m_fadePlanar; // the same, for the heard mode while another one is wanted
+
+	// input from before the first reflections, a ring of blocks. They go through the effect when those arrive,
+	// so the tail is in time and only what was due before that is missing. The voice stays alive while it holds any
+	std::vector<float> m_history;
+	unsigned int m_historyStart = 0;
+	unsigned int m_historyCount = 0;
+	unsigned int m_maxWaitBlocks = 0;
+	unsigned int m_waitBlocks = 0; // left until waiting is given up, after the input has ended
 
 	float m_reflectionsSend = 0.0f;
+	float m_reflectionsLevel = -1.0f; // negative: nothing was heard yet
 	bool m_isReflecting = false; // the reflection effect holds sound
 	bool m_areEffectsReset = true;
 	float m_lastDistanceGain = 0.0f;
+	bool m_isWarmingUp = false; // the effects of the wanted mode have run unheard for a block
 	AudioOutputMode m_lastOutputMode = AudioOutputMode::Headphones;
 };

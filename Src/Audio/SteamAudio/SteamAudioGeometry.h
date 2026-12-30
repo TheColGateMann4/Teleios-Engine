@@ -22,4 +22,5 @@ public: // used by the system
 private:
 	SteamAudioSystem* m_pSystem = nullptr;
 	SteamAudioSimulation::Mesh* m_pMesh = nullptr;
+	std::optional<unsigned int> m_pathMesh; // the same mesh as the search around walls knows it
 };

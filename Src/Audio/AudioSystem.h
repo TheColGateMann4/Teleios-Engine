@@ -19,6 +19,8 @@ public:
 	float GetReflectionDuration() const;
 	unsigned int GetMaxReflectingSources() const;
 	unsigned int GetSimulationThreadCount() const;
+	float GetReflectionsVolume() const;
+	bool ArePathsEnabled() const;
 
 public:
 	void SetSampleRate(unsigned int sampleRate);
@@ -30,6 +32,8 @@ public:
 	void SetReflectionDuration(float duration); // in seconds
 	void SetMaxReflectingSources(unsigned int maxReflectingSources); // 0 turns reflections off
 	void SetSimulationThreadCount(unsigned int threadCount);
+	void SetReflectionsVolume(float volume); // of all reflections, multiplied with the volume of each source
+	void SetPathsEnabled(bool isEnabled); // sound going around walls and through openings
 
 private:
 	unsigned int m_sampleRate = 48000;
@@ -41,6 +45,8 @@ private:
 	float m_reflectionDuration = 1.5f;
 	unsigned int m_maxReflectingSources = 16;
 	unsigned int m_simulationThreadCount = 2;
+	float m_reflectionsVolume = 0.25f; // higher drowns the direct sound, which gives the direction
+	bool m_arePathsEnabled = true;
 };
 
 // every method has to be called from one thread
@@ -58,8 +64,11 @@ public:
 public: // once per frame, after objects moved
 	virtual void Update(float deltaTime) = 0;
 	virtual void SetListener(const AudioPose& pose) = 0;
+	virtual void TeleportListener(const AudioPose& pose) = 0; // moves without Doppler
 	virtual void SetOutputMode(AudioOutputMode mode) = 0;
 	virtual AudioOutputMode GetOutputMode() const = 0;
+	virtual void SetReflectionsVolume(float volume) = 0; // live, also for what is ringing
+	virtual float GetReflectionsVolume() const = 0;
 
 public: // clips
 	// throws if the file is missing or can't be decoded

@@ -1,4 +1,5 @@
 #include "SteamAudioSource.h"
+#include "Audio/AudioPathfinder.h"
 #include "Audio/SteamAudio/SteamAudioBus.h"
 #include "Audio/SteamAudio/SteamAudioClip.h"
 #include "Audio/SteamAudio/SteamAudioConversions.h"
@@ -11,6 +12,8 @@ namespace
 {
 	constexpr float speedOfSound = 343.0f;
 	constexpr float dopplerSmoothingTime = 0.05f;
+	constexpr float pathSmoothingTime = 0.15f;
+	constexpr float freeOcclusion = 0.999f; // from here the straight line counts as free
 
 	float CheckVolume(float volume)
 	{
@@ -52,7 +55,8 @@ SteamAudioSource::SteamAudioSource(SteamAudioSystem& system, std::shared_ptr<Ste
 	m_previousPosition = m_pose.position;
 
 	m_voice = std::make_unique<SteamAudioVoice>(system.GetVoiceContext(), std::move(clip), description.isLooping, description.isSpatial,
-		description.hasReflections && system.HasReflections(), description.hasOcclusion, description.hasTransmission, description.hasAirAbsorption);
+		description.hasReflections && system.HasReflections(), description.hasOcclusion, description.hasTransmission, description.hasAirAbsorption,
+		description.hasPaths && description.hasOcclusion && system.GetPathfinder() != nullptr);
 
 	m_voice->FadeTo(description.volume, 0.0f);
 	m_voice->SetPitch(description.pitch);
@@ -233,16 +237,7 @@ void SteamAudioSource::UpdateSpatial(const Listener& listener, float deltaTime)
 
 	m_distance = XMVectorGetX(XMVector3Length(toSource));
 
-	// 1 / distance, faded out over the last quarter of the range
-	{
-		const float minDistance = m_description.minDistance;
-		const float maxDistance = m_description.maxDistance;
-		const float fadeStart = minDistance + (maxDistance - minDistance) * 0.75f;
-		const float t = std::clamp((m_distance - fadeStart) / (maxDistance - fadeStart), 0.0f, 1.0f);
-
-		m_distanceFade = 1.0f - t * t * (3.0f - 2.0f * t);
-		m_distanceGain = std::min(1.0f, minDistance / std::max(m_distance, minDistance)) * m_distanceFade;
-	}
+	m_distanceGain = GetDistanceCurve(m_distance, &m_distanceFade);
 
 	// Doppler, a call without time keeps the old positions for the next one
 	if (deltaTime > 0.0f)
@@ -266,14 +261,127 @@ void SteamAudioSource::UpdateSpatial(const Listener& listener, float deltaTime)
 	}
 }
 
+// 1 / distance, faded out over the last quarter of the range
+float SteamAudioSource::GetDistanceCurve(float distance, float* pFade) const
+{
+	const float minDistance = m_description.minDistance;
+	const float maxDistance = m_description.maxDistance;
+	const float fadeStart = minDistance + (maxDistance - minDistance) * 0.75f;
+	const float t = std::clamp((distance - fadeStart) / (maxDistance - fadeStart), 0.0f, 1.0f);
+	const float fade = 1.0f - t * t * (3.0f - 2.0f * t);
+
+	if (pFade != nullptr)
+		*pFade = fade;
+
+	return std::min(1.0f, minDistance / std::max(distance, minDistance)) * fade;
+}
+
+// how much of the sound gets through, apart from its distance: straight through what is in the way, or around it
+float SteamAudioSource::GetAudibility() const
+{
+	if (!m_description.hasOcclusion)
+		return 1.0f;
+
+	const float transmission = m_description.hasTransmission ? std::max({ m_transmission[0], m_transmission[1], m_transmission[2] }) : 0.0f;
+
+	return m_occlusion + (1.0f - m_occlusion) * std::max(transmission, m_pathLoss);
+}
+
+bool SteamAudioSource::NeedsPaths() const
+{
+	return m_pEmitter != nullptr && m_description.hasPaths && m_description.hasOcclusion && m_occlusion < freeOcclusion
+		&& m_distance < m_description.maxDistance && m_voice->IsSounding();
+}
+
+void SteamAudioSource::UpdatePaths(const AudioPathfinder& pathfinder, const Listener& listener, float deltaTime)
+{
+	using namespace DirectX;
+
+	if (m_pEmitter == nullptr || !m_description.hasPaths || !m_description.hasOcclusion)
+		return;
+
+	const XMVECTOR toSource = XMVectorSubtract(XMLoadFloat3(&m_pose.position), XMLoadFloat3(&listener.pose.position));
+	const XMVECTOR direct = XMVectorScale(toSource, 1.0f / std::max(m_distance, 0.001f));
+
+	float bands[3] = {};
+	float loss = 0.0f;
+	XMVECTOR direction = XMLoadFloat3(&m_pathDirection);
+	const bool isFree = m_occlusion >= freeOcclusion;
+
+	// a free line is a way without bends. Its share is zero, and when the line gets blocked the way around
+	// starts from here
+	if (isFree)
+	{
+		const float curve = GetDistanceCurve(m_distance);
+
+		bands[0] = bands[1] = bands[2] = curve;
+		loss = 1.0f;
+		direction = direct;
+	}
+	else if (NeedsPaths())
+	{
+		const AudioPathResult result = pathfinder.Find(listener.pose.position, m_pose.position);
+		XMVECTOR sum = XMVectorZero();
+
+		for (unsigned int i = 0; i < result.count; i++)
+		{
+			const AudioPathWay& way = result.ways[i];
+			float fade = 1.0f;
+			const float curve = GetDistanceCurve(way.length, &fade);
+
+			for (int band = 0; band < 3; band++)
+				bands[band] = std::max(bands[band], curve * AudioPathLoss::GetGain(way.bend, band));
+
+			loss = std::max(loss, fade * AudioPathLoss::GetGain(way.bend, 0));
+
+			// the direction goes between the ways, strongly towards the louder one
+			const float level = curve * AudioPathLoss::GetGain(way.bend, 1);
+			sum = XMVectorAdd(sum, XMVectorScale(XMLoadFloat3(&way.direction), level * level * level * level));
+		}
+
+		if (XMVectorGetX(XMVector3LengthSq(sum)) > 0.0f)
+			direction = XMVector3Normalize(sum);
+	}
+
+	const float blend = !m_hasPathState || isFree ? 1.0f : 1.0f - std::exp(-deltaTime / pathSmoothingTime);
+
+	for (int band = 0; band < 3; band++)
+		m_pathBands[band] += (bands[band] - m_pathBands[band]) * blend;
+
+	// a way which appears has its direction from the start
+	const bool wasSilent = m_pathLoss < 0.001f;
+	m_pathLoss += (loss - m_pathLoss) * blend;
+
+	if (loss > 0.0f)
+	{
+		const XMVECTOR old = XMLoadFloat3(&m_pathDirection);
+		const XMVECTOR next = wasSilent ? direction : XMVectorAdd(old, XMVectorScale(XMVectorSubtract(direction, old), blend));
+
+		if (XMVectorGetX(XMVector3LengthSq(next)) > 1.0e-6f)
+			XMStoreFloat3(&m_pathDirection, XMVector3Normalize(next));
+		else
+			XMStoreFloat3(&m_pathDirection, direction);
+	}
+
+	// the values of a source which was silent are of no use when it starts again
+	m_hasPathState = m_voice->IsSounding();
+}
+
+float SteamAudioSource::GetPathLevel() const
+{
+	CheckAttached();
+
+	return (1.0f - m_occlusion) * m_pathBands[1];
+}
+
 bool SteamAudioSource::NeedsDirectSimulation() const
 {
 	return m_pEmitter != nullptr && m_distanceGain > 0.0f;
 }
 
-bool SteamAudioSource::CanReflect() const
+bool SteamAudioSource::WantsReflections() const
 {
-	return m_pEmitter != nullptr && m_pEmitter->reflectionsSource != nullptr && m_pEmitter->isReflectionsAdded
+	return m_pEmitter != nullptr && m_pEmitter->reflectionsSource != nullptr
 		&& m_distanceFade > 0.0f && m_description.reflectionsVolume > 0.0f && m_voice->IsSounding();
 }
 
@@ -289,7 +397,8 @@ SteamAudioSimulation::Emitter* SteamAudioSource::GetEmitter() const
 
 IPLSimulationInputs SteamAudioSource::GetSimulationInputs() const
 {
-	int flags = IPL_DIRECTSIMULATIONFLAGS_DISTANCEATTENUATION;
+	// distance attenuation is not simulated, the curve of the engine from UpdateSpatial is used instead
+	int flags = 0;
 
 	if (m_description.hasAirAbsorption)
 		flags |= IPL_DIRECTSIMULATIONFLAGS_AIRABSORPTION;
@@ -368,10 +477,39 @@ void SteamAudioSource::Publish(const Listener& listener, bool isReady)
 			parameters.airAbsorption[band] = m_airAbsorption[band];
 		}
 
+		// the way around walls, for what the occlusion does not let through
+		{
+			float bands[3];
+
+			for (int band = 0; band < 3; band++)
+				bands[band] = m_pathBands[band] * (1.0f - m_occlusion) * m_airAbsorption[band];
+
+			const float gain = std::max({ bands[0], bands[1], bands[2] });
+
+			if (gain > 0.00001f)
+			{
+				parameters.pathGain = gain;
+
+				for (int band = 0; band < 3; band++)
+					parameters.pathBands[band] = bands[band] / gain;
+
+				XMFLOAT3 local;
+				XMStoreFloat3(&local, XMVector3InverseRotate(XMLoadFloat3(&m_pathDirection), XMLoadFloat4(&listener.pose.rotation)));
+
+				parameters.pathDirection = SteamAudioConversions::ToIpl(local);
+			}
+		}
+
 		parameters.reflectionsIr = m_pEmitter->reflectionsIr;
+		// an emitter which was left out for a while still has the handle of its old results
+		const bool hasResults = m_pEmitter->hasCurrentIr && m_pEmitter->reflectionsIr != nullptr;
+		parameters.isReflectionsPending = m_pEmitter->isExpected && !hasResults && m_pSystem->GetSimulation().HasGeometry();
 
 		if (m_pEmitter->isSelected && m_pEmitter->hasCurrentIr && m_pSystem->GetSimulation().HasGeometry())
-			parameters.reflectionsGain = m_description.reflectionsVolume * m_distanceFade;
+			parameters.reflectionsGain = m_description.reflectionsVolume;
+
+		// reflections are as audible as the sound itself
+		parameters.reflectionsLevel = GetAudibility() * m_distanceFade * m_pSystem->GetReflectionsVolume();
 	}
 
 	m_voice->SetParameters(parameters);

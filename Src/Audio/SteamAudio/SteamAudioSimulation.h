@@ -17,9 +17,9 @@
 class SteamAudioSimulation
 {
 public:
-	// ambisonics order of the reflections. Has to stay 0: Steam Audio 4.8.1 as built by vcpkg (without AVX) does an aligned load
-	// on misaligned data in ArrayMath::multiplyAccumulate, which crashes Release builds on every channel after the first
-	static constexpr int reflectionsOrder = 0;
+	// ambisonics order of the reflections, 1 gives them a direction. Anything above 0 needs the patched port in VcpkgPorts:
+	// the unpatched Steam Audio 4.8.1 does an aligned load on misaligned data in ArrayMath::multiplyAccumulate, which crashes Release builds
+	static constexpr int reflectionsOrder = 1;
 	static constexpr int reflectionsChannelCount = (reflectionsOrder + 1) * (reflectionsOrder + 1);
 
 	// a source as the simulators know it
@@ -32,6 +32,7 @@ public:
 		bool isDestroyed = false;
 		bool isInRun = false; // part of the reflections run which was started last
 		bool isSelected = false; // wants to be part of the next run
+		bool isExpected = false; // near enough to be selected, once the simulator has it
 
 		IPLReflectionEffectIR reflectionsIr = nullptr; // valid for the life of the source once set
 		bool hasCurrentIr = false; // the last finished run simulated this source
@@ -72,6 +73,9 @@ public: // direct sound, on the game thread
 public: // reflections
 	// true when the worker is not simulating, only then the calls below are allowed
 	bool IsIdle() const;
+
+	// for tests: offline there is no worker, this makes reflections behave as if it were busy
+	void HoldWorker(bool isHeld);
 
 	// takes the results of a finished run, then applies queued changes
 	void Synchronize();

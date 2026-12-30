@@ -19,7 +19,8 @@ public:
 	virtual void SetMuted(bool muted) = 0;
 	virtual bool IsMuted() const = 0;
 
-	// effects run in the order they were added
+	// effects run in the order they were added, on the mix. Echo and reverb here don't follow single sources,
+	// their tails keep their place when a source moves away or is blocked. Add them to the source for that
 	virtual void AddEffect(std::shared_ptr<AudioEffect> effect) = 0;
 	virtual void RemoveEffect(const AudioEffect& effect) = 0;
 

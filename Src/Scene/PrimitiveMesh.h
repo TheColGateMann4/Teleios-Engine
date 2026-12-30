@@ -3,6 +3,7 @@
 #include "Ecs/Entity.h"
 #include "Scene/Mesh.h"
 #include "Scene/Components/PrimitiveComponent.h"
+#include "Audio/AudioGeometry.h"
 
 class Graphics;
 class PhysicsShape;
@@ -15,4 +16,7 @@ namespace PrimitiveMesh
 
 	// collision shape matching the mesh. Plane has none, give it a thin box if it has to collide
 	std::shared_ptr<const PhysicsShape> GetPhysicsShape(const PrimitiveDescription& description);
+
+	// triangles of the mesh for Scene::AddAudioGeometry
+	AudioMeshDescription GetAudioMesh(const PrimitiveDescription& description, const AudioMaterial& material);
 }

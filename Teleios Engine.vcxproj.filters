@@ -3,6 +3,7 @@
   <ItemGroup>
     <ClCompile Include="Src\Application.cpp" />
     <ClCompile Include="Src\Audio\AudioEffect.cpp" />
+    <ClCompile Include="Src\Audio\AudioPathfinder.cpp" />
     <ClCompile Include="Src\Audio\AudioSystem.cpp" />
     <ClCompile Include="Src\Audio\AudioTypes.cpp" />
     <ClCompile Include="Src\Audio\SteamAudio\MiniaudioImplementation.cpp" />
@@ -116,6 +117,7 @@
     <ClCompile Include="Src\Scene\Systems\LightSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\MeshSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\PhysicsSystem.cpp" />
+    <ClCompile Include="Src\Scene\Systems\AudioSceneSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\TransformSystem.cpp" />
     <ClCompile Include="Src\Scene\SceneInspector.cpp" />
     <ClCompile Include="Src\Scene\PrimitiveMesh.cpp" />
@@ -129,6 +131,7 @@
     <ClInclude Include="Src\Audio\AudioBus.h" />
     <ClInclude Include="Src\Audio\AudioClip.h" />
     <ClInclude Include="Src\Audio\AudioEffect.h" />
+    <ClInclude Include="Src\Audio\AudioPathfinder.h" />
     <ClInclude Include="Src\Audio\AudioGeometry.h" />
     <ClInclude Include="Src\Audio\AudioSource.h" />
     <ClInclude Include="Src\Audio\AudioSystem.h" />
@@ -251,6 +254,8 @@
     <ClInclude Include="Src\Ecs\Registry.h" />
     <ClInclude Include="Src\Ecs\SystemScheduler.h" />
     <ClInclude Include="Src\Scene\Components\CameraComponent.h" />
+    <ClInclude Include="Src\Scene\Components\AudioGeometryComponent.h" />
+    <ClInclude Include="Src\Scene\Components\AudioSourceComponent.h" />
     <ClInclude Include="Src\Scene\Components\DestroyedComponent.h" />
     <ClInclude Include="Src\Scene\Components\FreeCameraComponent.h" />
     <ClInclude Include="Src\Scene\Components\HierarchyComponent.h" />
@@ -269,6 +274,7 @@
     <ClInclude Include="Src\Scene\Systems\LightSystem.h" />
     <ClInclude Include="Src\Scene\Systems\MeshSystem.h" />
     <ClInclude Include="Src\Scene\Systems\PhysicsSystem.h" />
+    <ClInclude Include="Src\Scene\Systems\AudioSceneSystem.h" />
     <ClInclude Include="Src\Scene\Systems\TransformSystem.h" />
     <ClInclude Include="Src\Scene\SceneLimits.h" />
     <ClInclude Include="Src\Scene\SceneInspector.h" />

@@ -324,6 +324,21 @@ Mesh PrimitiveMesh::Build(Graphics& graphics, Entity entity, const PrimitiveDesc
 	return mesh;
 }
 
+AudioMeshDescription PrimitiveMesh::GetAudioMesh(const PrimitiveDescription& description, const AudioMaterial& material)
+{
+	MeshData meshData = BuildMesh(description);
+
+	AudioMeshDescription audioMesh;
+	audioMesh.material = material;
+	audioMesh.indices = std::move(meshData.indices);
+	audioMesh.vertices.reserve(meshData.vertices.size());
+
+	for (const Vertex& vertex : meshData.vertices)
+		audioMesh.vertices.push_back(vertex.position);
+
+	return audioMesh;
+}
+
 std::shared_ptr<const PhysicsShape> PrimitiveMesh::GetPhysicsShape(const PrimitiveDescription& description)
 {
 	switch (description.type)

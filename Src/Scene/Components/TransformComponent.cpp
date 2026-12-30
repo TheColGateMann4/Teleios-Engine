@@ -95,15 +95,15 @@ void TransformComponent::MarkChanged()
 void TransformComponent::UpdateWorldTransform(DirectX::XMMATRIX parentMatrix)
 {
 	if (m_changed)
-		UpdateLocalTransform();
+		m_localTransform = CalculateLocalTransform();
 
 	m_worldTransform = m_localTransform * parentMatrix;
 	m_changed = false;
 }
 
-void TransformComponent::UpdateLocalTransform()
+DirectX::XMMATRIX TransformComponent::CalculateLocalTransform() const
 {
-	m_localTransform =
+	return
 		DirectX::XMMatrixScaling(m_scale.x, m_scale.y, m_scale.z) *
 		DirectX::XMMatrixRotationQuaternion(m_rotation) *
 		DirectX::XMMatrixTranslation(m_position.x, m_position.y, m_position.z);

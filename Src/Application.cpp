@@ -7,6 +7,7 @@ Application::Application(unsigned int width, unsigned int height, const char* na
 	window(width, height, m_name),
 	graphics(window.GetHWnd(), DXGI_FORMAT_R8G8B8A8_UNORM),
 	physics(PhysicsWorld::Create()),
+	audio(AudioSystem::Create()),
 	scene()
 {
 	window.SetFunctionCallback(graphics.GetImguiManager()->HandleMessages);
@@ -172,6 +173,12 @@ void Application::Update()
 		CPUProfilerScope profilerScope(cpuProfiler, "Scene update");
 
 		scene.Update(graphics);
+	}
+
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Audio");
+
+		scene.UpdateAudio(*audio, deltaTime);
 	}
 
 	{

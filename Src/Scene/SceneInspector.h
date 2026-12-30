@@ -31,6 +31,7 @@ private:
 	void AppendRows(Scene& scene, Entity entity, unsigned int depth);
 	void DrawTransformProperties(Scene& scene, Entity entity);
 	void DrawPhysicsProperties(Scene& scene, Entity entity);
+	void DrawAudioProperties(Scene& scene, Entity entity);
 	void DrawAdditionalProperties(Graphics& graphics, Scene& scene, Entity entity);
 	void DrawConstantBuffers(Graphics& graphics, Scene& scene, Entity entity);
 

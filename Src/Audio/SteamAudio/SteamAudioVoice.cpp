@@ -10,6 +10,13 @@ namespace
 	constexpr unsigned int windowCapacity = 2048;
 	constexpr unsigned int stopRampFrames = 128;
 
+	constexpr float reflectionsWaitTime = 0.5f; // longest wait for the first reflections after the input ended
+	constexpr unsigned int historyMarginBlocks = 8; // so a short sound is still whole at the end of the wait
+	constexpr float reflectionsLevelTime = 0.15f; // a change from silent to full takes this long, so a pillar does not click
+
+	// the decoder for speakers is this much louder against panned direct sound than the one for headphones against HRTF
+	constexpr float speakerReflectionsGain = 0.316f; // -10 dB
+
 	// Catmull-Rom, returns the second sample exactly at fraction 0
 	float Interpolate(float previous, float current, float next, float after, float fraction) noexcept
 	{
@@ -27,7 +34,7 @@ namespace
 	}
 }
 
-SteamAudioVoice::SteamAudioVoice(const SteamAudioVoiceContext& context, std::shared_ptr<SteamAudioClip> clip, bool isLooping, bool isSpatial, bool hasReflections, bool hasOcclusion, bool hasTransmission, bool hasAirAbsorption)
+SteamAudioVoice::SteamAudioVoice(const SteamAudioVoiceContext& context, std::shared_ptr<SteamAudioClip> clip, bool isLooping, bool isSpatial, bool hasReflections, bool hasOcclusion, bool hasTransmission, bool hasAirAbsorption, bool hasPaths)
 	:
 	m_context(context),
 	m_clip(std::move(clip)),
@@ -36,6 +43,7 @@ SteamAudioVoice::SteamAudioVoice(const SteamAudioVoiceContext& context, std::sha
 	m_hasOcclusion(hasOcclusion),
 	m_hasTransmission(hasOcclusion && hasTransmission),
 	m_hasAirAbsorption(hasAirAbsorption),
+	m_hasPaths(isSpatial && hasPaths),
 	m_effects(*context.pClock, static_cast<unsigned int>(context.audioSettings.samplingRate), static_cast<unsigned int>(context.audioSettings.frameSize))
 {
 	const size_t frameSize = static_cast<size_t>(m_context.audioSettings.frameSize);
@@ -94,8 +102,10 @@ void SteamAudioVoice::CreateEffects()
 	IPLAudioSettings audioSettings = m_context.audioSettings;
 
 	m_mono.resize(frameSize);
+	m_effectSamples.resize(frameSize * 2);
 	m_direct.resize(frameSize);
 	m_planar.resize(frameSize * 2);
+	m_fadePlanar.resize(frameSize * 2);
 
 	IPLDirectEffectSettings directSettings = { 1 };
 	SteamAudioConversions::CheckStatus(iplDirectEffectCreate(m_context.context, &audioSettings, &directSettings, &m_directEffect), "Failed to create audio direct effect");
@@ -109,9 +119,21 @@ void SteamAudioVoice::CreateEffects()
 	IPLPanningEffectSettings panningSettings = { stereo };
 	SteamAudioConversions::CheckStatus(iplPanningEffectCreate(m_context.context, &audioSettings, &panningSettings, &m_panningEffect), "Failed to create audio panning effect");
 
+	if (m_hasPaths)
+	{
+		m_pathInput.resize(frameSize);
+		m_pathFiltered.resize(frameSize);
+
+		SteamAudioConversions::CheckStatus(iplDirectEffectCreate(m_context.context, &audioSettings, &directSettings, &m_pathFilter), "Failed to create audio path filter");
+		SteamAudioConversions::CheckStatus(iplBinauralEffectCreate(m_context.context, &audioSettings, &binauralSettings, &m_pathBinauralEffect), "Failed to create audio binaural effect");
+		SteamAudioConversions::CheckStatus(iplPanningEffectCreate(m_context.context, &audioSettings, &panningSettings, &m_pathPanningEffect), "Failed to create audio panning effect");
+	}
+
 	if (!m_hasReflections)
 		return;
 
+	m_maxWaitBlocks = static_cast<unsigned int>(std::ceil(reflectionsWaitTime * static_cast<float>(audioSettings.samplingRate) / static_cast<float>(audioSettings.frameSize)));
+	m_history.resize(frameSize * (m_maxWaitBlocks + historyMarginBlocks));
 	m_reflectionsInput.resize(frameSize);
 	m_ambisonics.resize(frameSize * SteamAudioSimulation::reflectionsChannelCount);
 
@@ -125,7 +147,9 @@ void SteamAudioVoice::CreateEffects()
 	decodeSettings.speakerLayout = stereo;
 	decodeSettings.hrtf = m_context.hrtf;
 	decodeSettings.maxOrder = SteamAudioSimulation::reflectionsOrder;
-	SteamAudioConversions::CheckStatus(iplAmbisonicsDecodeEffectCreate(m_context.context, &audioSettings, &decodeSettings, &m_decodeEffect), "Failed to create audio ambisonics effect");
+
+	for (IPLAmbisonicsDecodeEffect& decodeEffect : m_decodeEffects)
+		SteamAudioConversions::CheckStatus(iplAmbisonicsDecodeEffectCreate(m_context.context, &audioSettings, &decodeSettings, &decodeEffect), "Failed to create audio ambisonics effect");
 }
 
 void SteamAudioVoice::Release() noexcept
@@ -140,8 +164,13 @@ void SteamAudioVoice::Release() noexcept
 	iplDirectEffectRelease(&m_directEffect);
 	iplBinauralEffectRelease(&m_binauralEffect);
 	iplPanningEffectRelease(&m_panningEffect);
+	iplDirectEffectRelease(&m_pathFilter);
+	iplBinauralEffectRelease(&m_pathBinauralEffect);
+	iplPanningEffectRelease(&m_pathPanningEffect);
 	iplReflectionEffectRelease(&m_reflectionEffect);
-	iplAmbisonicsDecodeEffectRelease(&m_decodeEffect);
+
+	for (IPLAmbisonicsDecodeEffect& decodeEffect : m_decodeEffects)
+		iplAmbisonicsDecodeEffectRelease(&decodeEffect);
 }
 
 void SteamAudioVoice::Play()
@@ -160,6 +189,7 @@ void SteamAudioVoice::Pause()
 void SteamAudioVoice::Stop()
 {
 	m_playRequested = false;
+	m_stops++; // before the restart, so both are seen together
 	m_restart++;
 }
 
@@ -196,7 +226,10 @@ void SteamAudioVoice::SetLooping(bool looping)
 
 void SteamAudioVoice::SetParameters(const SteamAudioVoiceParameters& parameters)
 {
-	m_parameters.Write(parameters);
+	SteamAudioVoiceParameters published = parameters;
+	published.restart = m_restart;
+
+	m_parameters.Write(published);
 }
 
 SteamAudioEffectChain& SteamAudioVoice::GetEffects()
@@ -216,7 +249,20 @@ void SteamAudioVoice::Process(const float* input, float* output, unsigned int fr
 
 	const bool playRequested = m_playRequested;
 	const unsigned int restart = m_restart;
+	const unsigned int stops = m_stops;
 	bool isRestarting = restart != m_currentRestart;
+
+	// pages of a stream which has not started yet are decoded again when looping changes
+	if (m_isStreamInitialized && m_isAtStart && m_isLooping != m_isStreamLooping)
+		Rewind();
+
+	// an ended sound which is played again keeps what still rings of it, only Stop cuts that
+	if (isRestarting && stops == m_currentStops && (m_tail > 0 || m_historyCount > 0))
+	{
+		Rewind();
+		m_currentRestart = restart;
+		isRestarting = false;
+	}
 
 	// a sound which is heard fades out over this block before it starts over
 	if (isRestarting && m_appliedGain <= 0.0f && m_tail <= 0)
@@ -224,6 +270,7 @@ void SteamAudioVoice::Process(const float* input, float* output, unsigned int fr
 		ResetProcessing();
 		Rewind();
 		m_currentRestart = restart;
+		m_currentStops = stops;
 		isRestarting = false;
 	}
 
@@ -231,7 +278,7 @@ void SteamAudioVoice::Process(const float* input, float* output, unsigned int fr
 
 	UpdateVolume(frameCount);
 
-	if (!isPlaying && !isRestarting && m_appliedGain <= 0.0f && m_tail <= 0)
+	if (!isPlaying && !isRestarting && m_appliedGain <= 0.0f && m_tail <= 0 && m_historyCount == 0)
 	{
 		m_isSounding = false;
 		return;
@@ -286,13 +333,15 @@ void SteamAudioVoice::Process(const float* input, float* output, unsigned int fr
 	else
 		std::fill(m_frames.begin(), m_frames.end(), 0.0f);
 
-	const bool isAudible = !m_isSpatial || parameters.distanceGain > 0.0f || m_lastDistanceGain > 0.0f || m_isReflecting || parameters.reflectionsGain > 0.0f;
+	const bool isAudible = !m_isSpatial || parameters.distanceGain > 0.0f || m_lastDistanceGain > 0.0f || m_isReflecting || parameters.reflectionsGain > 0.0f || m_historyCount > 0
+		|| parameters.pathGain > 0.0f || m_isPathActive;
 
 	// tail
 	{
 		long long tail = m_tail - frameCount;
 
-		if (isFed && isAudible)
+		// also when nothing is heard: effects keep what they got, which is heard once the source can be again
+		if (isFed)
 		{
 			long long fedTail = m_effects.GetTailFrames();
 
@@ -320,6 +369,12 @@ void SteamAudioVoice::Process(const float* input, float* output, unsigned int fr
 			m_mono[frame] = sum / static_cast<float>(channelCount);
 		}
 
+		// before the source is placed in space, so tails of effects have its position and everything which blocks it
+		ApplyEffects(frameCount);
+
+		if (m_reflectionEffect != nullptr)
+			UpdateHistory(parameters, isFed);
+
 		Spatialize(parameters, output, frameCount, isAudible);
 	}
 	else if (channelCount == 1)
@@ -332,7 +387,8 @@ void SteamAudioVoice::Process(const float* input, float* output, unsigned int fr
 	else
 		ma_channel_converter_process_pcm_frames(&m_channelConverter, output, m_frames.data(), frameCount);
 
-	m_effects.Process(output, frameCount);
+	if (!m_isSpatial)
+		m_effects.Process(output, frameCount);
 
 	if (isRestarting)
 	{
@@ -348,12 +404,13 @@ void SteamAudioVoice::Process(const float* input, float* output, unsigned int fr
 		ResetProcessing();
 		Rewind();
 		m_currentRestart = restart;
+		m_currentStops = stops;
 		m_isSounding = false;
 
 		return;
 	}
 
-	const bool isOver = (!isPlaying || m_isEnded) && m_tail <= 0 && m_appliedGain <= 0.0f;
+	const bool isOver = (!isPlaying || m_isEnded) && m_tail <= 0 && m_appliedGain <= 0.0f && m_historyCount == 0;
 
 	if (isOver)
 	{
@@ -397,7 +454,20 @@ void SteamAudioVoice::UpdateVolume(unsigned int frameCount) noexcept
 
 void SteamAudioVoice::Rewind() noexcept
 {
-	if (m_isStreamInitialized && !m_isAtStart)
+	const bool isLooping = m_isLooping;
+	const bool isLoopingChanged = m_isStreamInitialized && isLooping != m_isStreamLooping;
+
+	// pages are decoded with the looping of that moment, so it has to be set before the seek
+	if (isLoopingChanged)
+	{
+		ma_data_source_set_looping(&m_stream, isLooping);
+		m_isStreamLooping = isLooping;
+
+		// seeking to the current position does nothing, moving away first makes the pages be decoded again
+		ma_data_source_seek_to_pcm_frame(&m_stream, 1);
+	}
+
+	if (m_isStreamInitialized && (!m_isAtStart || isLoopingChanged))
 	{
 		ma_data_source_seek_to_pcm_frame(&m_stream, 0);
 
@@ -417,11 +487,16 @@ void SteamAudioVoice::Rewind() noexcept
 
 void SteamAudioVoice::ResetProcessing() noexcept
 {
+	m_isWarmingUp = false;
 	m_appliedGain = 0.0f;
 	m_tail = 0;
+	m_historyCount = 0;
+	m_waitBlocks = 0;
 	m_reflectionsSend = 0.0f;
+	m_reflectionsLevel = -1.0f;
 	m_isReflecting = false;
 	m_lastDistanceGain = 0.0f;
+	m_pathGain = 0.0f;
 
 	m_effects.Reset();
 
@@ -432,10 +507,20 @@ void SteamAudioVoice::ResetProcessing() noexcept
 	iplBinauralEffectReset(m_binauralEffect);
 	iplPanningEffectReset(m_panningEffect);
 
+	if (m_hasPaths)
+	{
+		iplDirectEffectReset(m_pathFilter);
+		iplBinauralEffectReset(m_pathBinauralEffect);
+		iplPanningEffectReset(m_pathPanningEffect);
+		m_isPathActive = false;
+	}
+
 	if (m_reflectionEffect != nullptr)
 	{
 		iplReflectionEffectReset(m_reflectionEffect);
-		iplAmbisonicsDecodeEffectReset(m_decodeEffect);
+
+		for (IPLAmbisonicsDecodeEffect decodeEffect : m_decodeEffects)
+			iplAmbisonicsDecodeEffectReset(decodeEffect);
 	}
 
 	m_areEffectsReset = true;
@@ -600,7 +685,19 @@ void SteamAudioVoice::Spatialize(const SteamAudioVoiceParameters& parameters, fl
 	if (!isAudible)
 		return;
 
+	// effects which hold nothing can just start in the wanted mode
+	const bool isStarting = m_areEffectsReset;
 	m_areEffectsReset = false;
+
+	if (isStarting)
+		m_lastOutputMode = outputMode;
+
+	// the effects of a new mode run unheard for one block, so they hold the sound from before when the fade to them starts
+	const bool isChanged = outputMode != m_lastOutputMode;
+	const bool isSwitching = isChanged && m_isWarmingUp;
+	const bool isWarmingUp = isChanged && !m_isWarmingUp;
+	const bool isAbandoned = !isChanged && m_isWarmingUp; // changed back before the fade
+	m_isWarmingUp = isWarmingUp;
 
 	float* monoChannels[] = { m_mono.data() };
 	float* directChannels[] = { m_direct.data() };
@@ -636,30 +733,48 @@ void SteamAudioVoice::Spatialize(const SteamAudioVoiceParameters& parameters, fl
 
 		iplDirectEffectApply(m_directEffect, &params, &mono, &direct);
 
-		m_lastDistanceGain = parameters.distanceGain;
+		// the effect goes a quarter of the way to a new gain in each block. A source which left its range
+		// is processed until that has faded out, stopping earlier would click
+		m_lastDistanceGain = parameters.distanceGain + (m_lastDistanceGain - parameters.distanceGain) * 0.75f;
+
+		if (m_lastDistanceGain < 0.0001f)
+			m_lastDistanceGain = 0.0f;
+
+		m_lastDistanceGain = std::max(m_lastDistanceGain, parameters.distanceGain);
 	}
 
-	if (outputMode != m_lastOutputMode)
-	{
-		iplBinauralEffectReset(m_binauralEffect);
-		iplPanningEffectReset(m_panningEffect);
-		m_lastOutputMode = outputMode;
-	}
+	const auto apply = [&](AudioOutputMode mode, IPLAudioBuffer& target)
+		{
+			if (mode == AudioOutputMode::Headphones)
+			{
+				IPLBinauralEffectParams params = {};
+				params.direction = parameters.direction;
+				params.interpolation = IPL_HRTFINTERPOLATION_BILINEAR;
+				params.spatialBlend = 1.0f;
+				params.hrtf = m_context.hrtf;
 
-	if (outputMode == AudioOutputMode::Headphones)
-	{
-		IPLBinauralEffectParams params = {};
-		params.direction = parameters.direction;
-		params.interpolation = IPL_HRTFINTERPOLATION_BILINEAR;
-		params.spatialBlend = 1.0f;
-		params.hrtf = m_context.hrtf;
+				iplBinauralEffectApply(m_binauralEffect, &params, &direct, &target);
+			}
+			else
+			{
+				IPLPanningEffectParams params = { parameters.direction };
+				iplPanningEffectApply(m_panningEffect, &params, &direct, &target);
+			}
+		};
 
-		iplBinauralEffectApply(m_binauralEffect, &params, &direct, &stereo);
-	}
-	else
+	// a panner ramps from the direction of the block before. One which holds none would start in the middle, so it is given it first
+	if ((isStarting || isWarmingUp) && outputMode == AudioOutputMode::Speakers)
+		apply(outputMode, stereo);
+
+	apply(outputMode, stereo);
+
+	if (isChanged)
 	{
-		IPLPanningEffectParams params = { parameters.direction };
-		iplPanningEffectApply(m_panningEffect, &params, &direct, &stereo);
+		float* fadeChannels[] = { m_fadePlanar.data(), m_fadePlanar.data() + frameCount };
+		IPLAudioBuffer fade = { 2, static_cast<IPLint32>(frameCount), fadeChannels };
+
+		apply(m_lastOutputMode, fade);
+		BlendModes(frameCount, isSwitching);
 	}
 
 	for (unsigned int frame = 0; frame < frameCount; frame++)
@@ -668,30 +783,193 @@ void SteamAudioVoice::Spatialize(const SteamAudioVoiceParameters& parameters, fl
 		output[frame * 2 + 1] = stereoChannels[1][frame];
 	}
 
+	if (m_hasPaths)
+		AddPath(parameters, output, frameCount, outputMode, isStarting, isSwitching);
+
 	if (m_reflectionEffect != nullptr)
-		AddReflections(parameters, output, frameCount);
+		AddReflections(parameters, output, frameCount, outputMode, isSwitching);
+
+	// effects which are not used any more start clean the next time
+	if (isSwitching || isAbandoned)
+	{
+		const AudioOutputMode unused = isSwitching ? m_lastOutputMode
+			: outputMode == AudioOutputMode::Headphones ? AudioOutputMode::Speakers : AudioOutputMode::Headphones;
+
+		if (unused == AudioOutputMode::Headphones)
+			iplBinauralEffectReset(m_binauralEffect);
+		else
+			iplPanningEffectReset(m_panningEffect);
+
+		if (m_hasPaths)
+		{
+			if (unused == AudioOutputMode::Headphones)
+				iplBinauralEffectReset(m_pathBinauralEffect);
+			else
+				iplPanningEffectReset(m_pathPanningEffect);
+		}
+
+		if (m_reflectionEffect != nullptr)
+			iplAmbisonicsDecodeEffectReset(m_decodeEffects[static_cast<size_t>(unused)]);
+
+		m_lastOutputMode = outputMode;
+	}
 }
 
-void SteamAudioVoice::AddReflections(const SteamAudioVoiceParameters& parameters, float* output, unsigned int frameCount) noexcept
+// uses m_planar and m_fadePlanar, after the direct sound was taken out of them
+void SteamAudioVoice::AddPath(const SteamAudioVoiceParameters& parameters, float* output, unsigned int frameCount, AudioOutputMode outputMode, bool isStarting, bool isSwitching) noexcept
+{
+	const float target = parameters.pathGain;
+
+	// a sound which starts has its way from the start, one which gets or loses it while it sounds is faded
+	if (isStarting)
+		m_pathGain = target;
+
+	if (target <= 0.0f && m_pathGain <= 0.0f)
+	{
+		if (m_isPathActive)
+		{
+			iplDirectEffectReset(m_pathFilter);
+			iplBinauralEffectReset(m_pathBinauralEffect);
+			iplPanningEffectReset(m_pathPanningEffect);
+			m_isPathActive = false;
+		}
+
+		return;
+	}
+
+	const float step = (target - m_pathGain) / static_cast<float>(frameCount);
+
+	for (unsigned int frame = 0; frame < frameCount; frame++)
+		m_pathInput[frame] = m_mono[frame] * (m_pathGain + step * static_cast<float>(frame + 1));
+
+	const bool isNew = !m_isPathActive;
+	m_pathGain = target;
+	m_isPathActive = true;
+
+	float* inputChannels[] = { m_pathInput.data() };
+	float* filteredChannels[] = { m_pathFiltered.data() };
+	float* stereoChannels[] = { m_planar.data(), m_planar.data() + frameCount };
+
+	IPLAudioBuffer input = { 1, static_cast<IPLint32>(frameCount), inputChannels };
+	IPLAudioBuffer filtered = { 1, static_cast<IPLint32>(frameCount), filteredChannels };
+	IPLAudioBuffer stereo = { 2, static_cast<IPLint32>(frameCount), stereoChannels };
+
+	// the direct effect serves as a filter of three bands
+	{
+		IPLDirectEffectParams params = {};
+		params.flags = IPL_DIRECTEFFECTFLAGS_APPLYAIRABSORPTION;
+
+		for (int band = 0; band < 3; band++)
+			params.airAbsorption[band] = parameters.pathBands[band];
+
+		iplDirectEffectApply(m_pathFilter, &params, &input, &filtered);
+	}
+
+	const auto apply = [&](AudioOutputMode mode, IPLAudioBuffer& destination)
+		{
+			if (mode == AudioOutputMode::Headphones)
+			{
+				IPLBinauralEffectParams params = {};
+				params.direction = parameters.pathDirection;
+				params.interpolation = IPL_HRTFINTERPOLATION_BILINEAR;
+				params.spatialBlend = 1.0f;
+				params.hrtf = m_context.hrtf;
+
+				iplBinauralEffectApply(m_pathBinauralEffect, &params, &filtered, &destination);
+			}
+			else
+			{
+				IPLPanningEffectParams params = { parameters.pathDirection };
+				iplPanningEffectApply(m_pathPanningEffect, &params, &filtered, &destination);
+			}
+		};
+
+	// as for the direct sound, a panner is given the direction before it is heard
+	if (isNew && outputMode == AudioOutputMode::Speakers)
+		apply(outputMode, stereo);
+
+	apply(outputMode, stereo);
+
+	if (outputMode != m_lastOutputMode)
+	{
+		float* fadeChannels[] = { m_fadePlanar.data(), m_fadePlanar.data() + frameCount };
+		IPLAudioBuffer fade = { 2, static_cast<IPLint32>(frameCount), fadeChannels };
+
+		apply(m_lastOutputMode, fade);
+		BlendModes(frameCount, isSwitching);
+	}
+
+	for (unsigned int frame = 0; frame < frameCount; frame++)
+	{
+		output[frame * 2] += stereoChannels[0][frame];
+		output[frame * 2 + 1] += stereoChannels[1][frame];
+	}
+}
+
+void SteamAudioVoice::BlendModes(unsigned int frameCount, bool isSwitching) noexcept
+{
+	for (unsigned int channel = 0; channel < 2; channel++)
+		for (unsigned int frame = 0; frame < frameCount; frame++)
+		{
+			const size_t index = static_cast<size_t>(channel) * frameCount + frame;
+			const float weight = isSwitching ? static_cast<float>(frame + 1) / static_cast<float>(frameCount) : 0.0f;
+
+			m_planar[index] = m_fadePlanar[index] + (m_planar[index] - m_fadePlanar[index]) * weight;
+		}
+}
+
+void SteamAudioVoice::ApplyEffects(unsigned int frameCount) noexcept
+{
+	for (unsigned int frame = 0; frame < frameCount; frame++)
+		m_effectSamples[frame * 2] = m_effectSamples[frame * 2 + 1] = m_mono[frame];
+
+	m_effects.Process(m_effectSamples.data(), frameCount);
+
+	for (unsigned int frame = 0; frame < frameCount; frame++)
+		m_mono[frame] = 0.5f * (m_effectSamples[frame * 2] + m_effectSamples[frame * 2 + 1]);
+}
+
+void SteamAudioVoice::UpdateHistory(const SteamAudioVoiceParameters& parameters, bool isFed) noexcept
+{
+	if (isFed)
+		m_waitBlocks = m_maxWaitBlocks;
+	else if (m_waitBlocks > 0)
+		m_waitBlocks--;
+
+	// parameters from before this play say nothing about it yet
+	const bool isPending = parameters.isReflectionsPending || parameters.restart != m_currentRestart;
+	const bool hasArrived = parameters.reflectionsIr != nullptr && parameters.reflectionsGain > 0.0f && m_historyCount > 0;
+
+	if (!hasArrived)
+	{
+		// only an effect which holds nothing can be given the input later, a ringing one goes on as it is
+		if (!isPending || m_isReflecting || m_waitBlocks == 0)
+		{
+			m_historyCount = 0;
+			return;
+		}
+
+		if (!isFed && m_historyCount == 0)
+			return; // silence in front is not needed
+	}
+
+	const size_t frameSize = m_mono.size();
+	const size_t capacity = m_history.size() / frameSize;
+	const size_t index = (m_historyStart + m_historyCount) % capacity;
+
+	std::copy(m_mono.begin(), m_mono.end(), m_history.begin() + static_cast<ptrdiff_t>(index * frameSize));
+
+	// the oldest block makes place when it is full
+	if (m_historyCount < capacity)
+		m_historyCount++;
+	else
+		m_historyStart = static_cast<unsigned int>((m_historyStart + 1) % capacity);
+}
+
+void SteamAudioVoice::AddReflections(const SteamAudioVoiceParameters& parameters, float* output, unsigned int frameCount, AudioOutputMode outputMode, bool isSwitching) noexcept
 {
 	if (parameters.reflectionsIr == nullptr)
 		return;
-
-	// the input is ramped, so joining or leaving the reflecting sources does not click
-	const float sendStart = m_reflectionsSend;
-	const float sendEnd = parameters.reflectionsGain;
-	m_reflectionsSend = sendEnd;
-
-	if (sendStart > 0.0f || sendEnd > 0.0f)
-		m_isReflecting = true;
-
-	if (!m_isReflecting)
-		return;
-
-	const float sendStep = (sendEnd - sendStart) / static_cast<float>(frameCount);
-
-	for (unsigned int frame = 0; frame < frameCount; frame++)
-		m_reflectionsInput[frame] = m_mono[frame] * (sendStart + sendStep * static_cast<float>(frame + 1));
 
 	float* inputChannels[] = { m_reflectionsInput.data() };
 	constexpr int channelCount = SteamAudioSimulation::reflectionsChannelCount;
@@ -712,19 +990,103 @@ void SteamAudioVoice::AddReflections(const SteamAudioVoiceParameters& parameters
 	reflectionParams.numChannels = channelCount;
 	reflectionParams.irSize = m_context.reflectionIrSize;
 
-	iplReflectionEffectApply(m_reflectionEffect, &reflectionParams, &input, &ambisonics, nullptr);
-
 	IPLAmbisonicsDecodeEffectParams decodeParams = {};
 	decodeParams.order = SteamAudioSimulation::reflectionsOrder;
 	decodeParams.hrtf = m_context.hrtf;
 	decodeParams.orientation = parameters.listener;
-	decodeParams.binaural = m_lastOutputMode == AudioOutputMode::Headphones ? IPL_TRUE : IPL_FALSE;
 
-	iplAmbisonicsDecodeEffectApply(m_decodeEffect, &decodeParams, &ambisonics, &stereo);
+	const auto decode = [&](AudioOutputMode mode, IPLAudioBuffer& target)
+		{
+			decodeParams.binaural = mode == AudioOutputMode::Headphones ? IPL_TRUE : IPL_FALSE;
+			iplAmbisonicsDecodeEffectApply(m_decodeEffects[static_cast<size_t>(mode)], &decodeParams, &ambisonics, &target);
+
+			if (mode == AudioOutputMode::Speakers)
+				for (unsigned int channel = 0; channel < 2; channel++)
+					for (unsigned int frame = 0; frame < frameCount; frame++)
+						target.data[channel][frame] *= speakerReflectionsGain;
+		};
+
+	bool isJoining = false;
+
+	// the reflections have arrived late. The input from before goes through without being heard, all at once
+	if (m_historyCount > 0 && parameters.reflectionsGain > 0.0f)
+	{
+		const size_t capacity = m_history.size() / frameCount;
+
+		// the last block of the history is the present one, which is processed below
+		for (; m_historyCount > 1; m_historyCount--)
+		{
+			const float* block = m_history.data() + static_cast<size_t>(m_historyStart) * frameCount;
+
+			for (unsigned int frame = 0; frame < frameCount; frame++)
+				m_reflectionsInput[frame] = block[frame] * parameters.reflectionsGain;
+
+			// without channels to process the effect only remembers the input, which costs next to nothing
+			// the decoder holds sound too, the block before the first heard one is made in full for it
+			const bool isLast = m_historyCount == 2;
+			reflectionParams.numChannels = isLast ? channelCount : 0;
+
+			iplReflectionEffectApply(m_reflectionEffect, &reflectionParams, &input, &ambisonics, nullptr);
+
+			if (isLast)
+				decode(outputMode, stereo);
+
+			m_historyStart = static_cast<unsigned int>((m_historyStart + 1) % capacity);
+		}
+
+		reflectionParams.numChannels = channelCount;
+		m_historyCount = 0;
+		m_reflectionsSend = parameters.reflectionsGain;
+		isJoining = true;
+
+		m_tail = std::max(m_tail, static_cast<long long>(m_context.reflectionIrSize) + 2 * static_cast<long long>(frameCount) + m_effects.GetTailFrames());
+	}
+
+	// the input is ramped, so joining or leaving the reflecting sources does not click
+	const float sendStart = m_reflectionsSend;
+	const float sendEnd = parameters.reflectionsGain;
+	m_reflectionsSend = sendEnd;
+
+	if (sendStart > 0.0f || sendEnd > 0.0f)
+		m_isReflecting = true;
+
+	if (!m_isReflecting)
+		return;
+
+	const float sendStep = (sendEnd - sendStart) / static_cast<float>(frameCount);
+
+	for (unsigned int frame = 0; frame < frameCount; frame++)
+		m_reflectionsInput[frame] = m_mono[frame] * (sendStart + sendStep * static_cast<float>(frame + 1));
+
+	iplReflectionEffectApply(m_reflectionEffect, &reflectionParams, &input, &ambisonics, nullptr);
+
+	decode(outputMode, stereo);
+
+	if (outputMode != m_lastOutputMode)
+	{
+		float* fadeChannels[] = { m_fadePlanar.data(), m_fadePlanar.data() + frameCount };
+		IPLAudioBuffer fade = { 2, static_cast<IPLint32>(frameCount), fadeChannels };
+
+		decode(m_lastOutputMode, fade);
+		BlendModes(frameCount, isSwitching);
+	}
+
+	// the level follows how well the source is heard, which also reaches what is already ringing
+	if (m_reflectionsLevel < 0.0f)
+		m_reflectionsLevel = parameters.reflectionsLevel;
+
+	const float levelStart = m_reflectionsLevel;
+	const float levelChange = static_cast<float>(frameCount) / (reflectionsLevelTime * static_cast<float>(m_context.audioSettings.samplingRate));
+	m_reflectionsLevel = std::clamp(parameters.reflectionsLevel, levelStart - levelChange, levelStart + levelChange);
 
 	for (unsigned int frame = 0; frame < frameCount; frame++)
 	{
-		output[frame * 2] += stereoChannels[0][frame];
-		output[frame * 2 + 1] += stereoChannels[1][frame];
+		const float progress = static_cast<float>(frame + 1) / static_cast<float>(frameCount);
+
+		// reflections which arrive late are faded in
+		const float gain = (levelStart + (m_reflectionsLevel - levelStart) * progress) * (isJoining ? progress : 1.0f);
+
+		output[frame * 2] += stereoChannels[0][frame] * gain;
+		output[frame * 2 + 1] += stereoChannels[1][frame] * gain;
 	}
 }

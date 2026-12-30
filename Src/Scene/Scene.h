@@ -8,18 +8,24 @@
 #include "Ecs/Registry.h"
 #include "Ecs/SystemScheduler.h"
 #include "Physics/PhysicsTypes.h"
+#include "Audio/AudioGeometry.h"
+#include "Audio/AudioSource.h"
 
 #include "Material.h"
 #include "SceneInspector.h"
 #include "SceneIndexAllocator.h"
 #include "SceneLimits.h"
 
+class AudioClip;
+class AudioSystem;
 class Input;
 class Graphics;
 class PhysicsWorld;
 struct CameraComponent;
 struct PointLightComponent;
 struct PhysicsComponent;
+struct AudioSourceComponent;
+struct AudioGeometryComponent;
 class TransformBuffer;
 
 class Scene
@@ -92,6 +98,19 @@ public: // physics
 	// writes poses of bodies into transforms of their entities, alpha interpolates between the last two steps
 	void ApplyPhysicsPoses(float alpha);
 
+public: // audio
+	// one source per entity. The pose of the source is taken from the entity, it is not started
+	AudioSourceComponent& AddAudioSource(Entity entity, AudioSystem& audio, std::shared_ptr<AudioClip> clip, const AudioSourceDescription& description = {});
+
+	// vertices are in the space of the entity. The pose is taken from the entity, later changes of scale don't affect the geometry
+	AudioGeometryComponent& AddAudioGeometry(Entity entity, AudioSystem& audio, AudioMeshDescription description);
+
+	// moves the listener to the active camera and audio objects to their entities, then updates the system. Needs updated transforms
+	void UpdateAudio(AudioSystem& audio, float deltaTime);
+
+	// the next UpdateAudio moves the listener without Doppler, for a jump of the active camera. Switching cameras does that by itself
+	void TeleportListener();
+
 public:
 	// true when a mesh which can cast a shadow moved, was added or removed during last update
 	bool HaveShadowCastersChanged() const;
@@ -159,6 +178,8 @@ private:
 
 	Entity m_activeCamera;
 	bool m_activeCameraSwitched = false;
+	Entity m_listenerCamera; // the camera the listener was at during the last UpdateAudio
+	bool m_isListenerTeleported = false;
 	bool m_forceChanged = true; // cameras and lights count as changed in the next update
 
 	std::array<View, 7> m_views; // active camera, then the six faces of the shadow light

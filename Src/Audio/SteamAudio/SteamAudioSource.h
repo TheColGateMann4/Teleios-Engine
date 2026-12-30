@@ -4,6 +4,7 @@
 #include "Audio/SteamAudio/SteamAudioSimulation.h"
 #include "Audio/SteamAudio/SteamAudioVoice.h"
 
+class AudioPathfinder;
 class SteamAudioBus;
 class SteamAudioSystem;
 
@@ -45,6 +46,7 @@ public: // space
 
 	virtual void SetReflectionsVolume(float volume) override;
 	virtual float GetOcclusion() const override;
+	virtual float GetPathLevel() const override;
 
 public: // effects
 	virtual void AddEffect(std::shared_ptr<AudioEffect> effect) override;
@@ -60,8 +62,12 @@ public: // used by the system
 
 	// false when nothing of the source can be heard or simulated
 	bool NeedsDirectSimulation() const;
-	bool CanReflect() const;
+	bool WantsReflections() const; // also true while the source is not in the simulator yet
 	float GetDistance() const;
+
+	// true when the search around walls is needed for this source
+	bool NeedsPaths() const;
+	void UpdatePaths(const AudioPathfinder& pathfinder, const Listener& listener, float deltaTime);
 	SteamAudioSimulation::Emitter* GetEmitter() const;
 
 	IPLSimulationInputs GetSimulationInputs() const;
@@ -75,6 +81,9 @@ public: // used by the system
 
 private:
 	void CheckAttached() const;
+	float GetAudibility() const;
+	// 1 / distance curve with the fade before the maximal distance
+	float GetDistanceCurve(float distance, float* pFade = nullptr) const;
 
 private:
 	SteamAudioSystem* m_pSystem = nullptr;
@@ -93,4 +102,10 @@ private:
 	float m_occlusion = 1.0f;
 	float m_transmission[3] = { 1.0f, 1.0f, 1.0f };
 	float m_airAbsorption[3] = { 1.0f, 1.0f, 1.0f };
+
+	// the way around walls, smoothed. Its share of what is heard is what the occlusion leaves
+	float m_pathBands[3] = {}; // gains of low, middle and high frequencies with the distance
+	float m_pathLoss = 0.0f; // the same without distance, for reflections
+	DirectX::XMFLOAT3 m_pathDirection{}; // from the listener, in the world
+	bool m_hasPathState = false; // false: the next values are taken at once
 };

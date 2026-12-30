@@ -20,6 +20,9 @@ public:
 public:
 	DirectX::XMMATRIX GetWorldTransform() const;
 
+	// from the current position, rotation and scale, also when the matrices are outdated
+	DirectX::XMMATRIX CalculateLocalTransform() const;
+
 public: // change tracking
 	// true when the world matrix is outdated
 	bool IsChanged() const;
@@ -29,9 +32,6 @@ public: // change tracking
 
 	// rebuilds the local matrix if it changed, then the world matrix
 	void UpdateWorldTransform(DirectX::XMMATRIX parentMatrix);
-
-private:
-	void UpdateLocalTransform();
 
 private:
 	DirectX::XMFLOAT3 m_position = {0.0f, 0.0f, 0.0f};

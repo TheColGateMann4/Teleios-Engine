@@ -48,3 +48,13 @@ void TransformSystem::Update(Registry& registry, std::vector<Entity>& changed)
 		UpdateWorldMatrices(registry, entity, parentMatrix, changed);
 	}
 }
+
+DirectX::XMMATRIX TransformSystem::CalculateWorldMatrix(const Registry& registry, Entity entity)
+{
+	DirectX::XMMATRIX worldMatrix = registry.Get<TransformComponent>(entity).CalculateLocalTransform();
+
+	for (Entity parent = registry.Get<HierarchyComponent>(entity).parent; !parent.IsNull(); parent = registry.Get<HierarchyComponent>(parent).parent)
+		worldMatrix = worldMatrix * registry.Get<TransformComponent>(parent).CalculateLocalTransform();
+
+	return worldMatrix;
+}

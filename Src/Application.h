@@ -6,6 +6,7 @@
 #include "Scene/Scene.h"
 #include "Graphics/Core/Pipeline.h"
 #include "Physics/PhysicsWorld.h"
+#include "Audio/AudioSystem.h"
 
 class Application
 {
@@ -42,5 +43,6 @@ protected:
 	Window window;
 	Graphics graphics;
 	std::unique_ptr<PhysicsWorld> physics; // has to outlive the scene, whose entities own bodies
+	std::unique_ptr<AudioSystem> audio; // has to outlive the scene, whose entities own sources and geometry
 	Scene scene;
 };

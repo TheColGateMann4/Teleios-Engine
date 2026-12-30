@@ -1,4 +1,5 @@
 #include "SteamAudioSystem.h"
+#include "Audio/AudioPathfinder.h"
 #include "Audio/SteamAudio/SteamAudioClip.h"
 #include "Audio/SteamAudio/SteamAudioConversions.h"
 #include "Audio/SteamAudio/SteamAudioGeometry.h"
@@ -25,6 +26,7 @@ namespace
 		THROW_INTERNAL_ERROR_IF("Reflection bounce count has to be in range from 1 to 64", options.GetReflectionBounceCount() < 1 || options.GetReflectionBounceCount() > 64);
 		THROW_INTERNAL_ERROR_IF("Reflection duration has to be in range from 0.1 to 10 seconds", !(options.GetReflectionDuration() >= 0.1f && options.GetReflectionDuration() <= 10.0f));
 		THROW_INTERNAL_ERROR_IF("Reflecting source limit has to be at most 256", options.GetMaxReflectingSources() > 256);
+		THROW_INTERNAL_ERROR_IF("Reflections volume has to be zero or positive", !(options.GetReflectionsVolume() >= 0.0f) || !std::isfinite(options.GetReflectionsVolume()));
 		THROW_INTERNAL_ERROR_IF("Simulation thread count has to be in range from 1 to 64", options.GetSimulationThreadCount() < 1 || options.GetSimulationThreadCount() > 64);
 	}
 }
@@ -57,7 +59,8 @@ SteamAudioSystem::Device::~Device()
 SteamAudioSystem::SteamAudioSystem(const AudioSystemOptions& options)
 	:
 	m_options(options),
-	m_outputMode(options.GetOutputMode())
+	m_outputMode(options.GetOutputMode()),
+	m_reflectionsVolume(options.GetReflectionsVolume())
 {
 	CheckOptions(options);
 
@@ -65,6 +68,9 @@ SteamAudioSystem::SteamAudioSystem(const AudioSystemOptions& options)
 	CreateMixer();
 
 	m_simulation = std::make_unique<SteamAudioSimulation>(m_context.context, options);
+
+	if (options.ArePathsEnabled())
+		m_pathfinder = std::make_unique<AudioPathfinder>();
 
 	m_voiceContext.pGraph = ma_engine_get_node_graph(&m_mixer.engine);
 	m_voiceContext.pResourceManager = &m_mixer.resourceManager;
@@ -263,13 +269,23 @@ void SteamAudioSystem::Update(float deltaTime)
 				pSource->SetDirectResults(m_simulation->GetDirectOutputs(*pSource->GetEmitter()));
 	}
 
+	// ways around walls for sources which are blocked
+	if (m_pathfinder != nullptr)
+	{
+		if (std::any_of(m_sources.begin(), m_sources.end(), [](const SteamAudioSource* pSource) { return pSource->NeedsPaths(); }))
+			m_pathfinder->Update(listener.pose.position);
+
+		for (SteamAudioSource* pSource : m_sources)
+			pSource->UpdatePaths(*m_pathfinder, listener, deltaTime);
+	}
+
 	// the closest sources get reflections
 	if (HasReflections())
 	{
 		std::vector<std::pair<float, SteamAudioSource*>> candidates;
 
 		for (SteamAudioSource* pSource : m_sources)
-			if (pSource->CanReflect())
+			if (pSource->WantsReflections())
 			{
 				// a small advantage for the ones which have them, so two sources do not swap back and forth
 				const float distance = pSource->GetDistance() * (pSource->GetEmitter()->isSelected ? 0.9f : 1.0f);
@@ -281,12 +297,26 @@ void SteamAudioSystem::Update(float deltaTime)
 
 		for (SteamAudioSource* pSource : m_sources)
 			if (pSource->GetEmitter() != nullptr)
+			{
 				pSource->GetEmitter()->isSelected = false;
+				pSource->GetEmitter()->isExpected = false;
+			}
 
-		const size_t count = std::min<size_t>(candidates.size(), m_options.GetMaxReflectingSources());
+		size_t selectedCount = 0;
 
-		for (size_t i = 0; i < count; i++)
-			candidates[i].second->GetEmitter()->isSelected = true;
+		// sources which the simulator does not have yet are not selected, but expect to be
+		for (size_t i = 0; i < candidates.size(); i++)
+		{
+			SteamAudioSimulation::Emitter& emitter = *candidates[i].second->GetEmitter();
+
+			emitter.isExpected = i < m_options.GetMaxReflectingSources();
+
+			if (emitter.isReflectionsAdded && selectedCount < m_options.GetMaxReflectingSources())
+			{
+				emitter.isSelected = true;
+				selectedCount++;
+			}
+		}
 
 		if (m_simulation->IsIdle() && m_simulation->HasGeometry())
 		{
@@ -318,6 +348,27 @@ void SteamAudioSystem::Update(float deltaTime)
 void SteamAudioSystem::SetListener(const AudioPose& pose)
 {
 	m_listenerPose = SteamAudioConversions::CheckPose(pose);
+}
+
+void SteamAudioSystem::TeleportListener(const AudioPose& pose)
+{
+	SetListener(pose);
+
+	m_previousListenerPosition = m_listenerPose.position;
+	m_hasPreviousListenerPosition = true;
+	m_listenerVelocity = {};
+}
+
+void SteamAudioSystem::SetReflectionsVolume(float volume)
+{
+	THROW_INTERNAL_ERROR_IF("Audio volume has to be zero or positive", !(volume >= 0.0f) || !std::isfinite(volume));
+
+	m_reflectionsVolume = volume;
+}
+
+float SteamAudioSystem::GetReflectionsVolume() const
+{
+	return m_reflectionsVolume;
 }
 
 void SteamAudioSystem::SetOutputMode(AudioOutputMode mode)
@@ -421,6 +472,11 @@ SteamAudioSimulation& SteamAudioSystem::GetSimulation()
 bool SteamAudioSystem::HasReflections() const
 {
 	return m_options.GetMaxReflectingSources() > 0;
+}
+
+AudioPathfinder* SteamAudioSystem::GetPathfinder()
+{
+	return m_pathfinder.get();
 }
 
 std::unique_ptr<SteamAudioBusNode> SteamAudioSystem::CreateBusNode(bool isMaster)

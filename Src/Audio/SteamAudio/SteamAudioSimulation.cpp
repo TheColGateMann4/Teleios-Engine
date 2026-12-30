@@ -302,6 +302,13 @@ bool SteamAudioSimulation::IsIdle() const
 	return !m_isBusy;
 }
 
+void SteamAudioSimulation::HoldWorker(bool isHeld)
+{
+	THROW_OBJECT_STATE_ERROR_IF("The audio worker can be held only in offline mode", !m_isOffline);
+
+	m_isBusy = isHeld;
+}
+
 void SteamAudioSimulation::Synchronize()
 {
 	if (!IsIdle())
@@ -428,8 +435,8 @@ void SteamAudioSimulation::RunReflections(const IPLCoordinateSpace3& listener, s
 	if (m_reflectionsSimulator == nullptr || !IsIdle())
 		return;
 
-	// Steam Audio does not repeat its results when the same simulation is run again,
-	// so offline the previous ones are kept until something changes
+	// the random generator of a simulator advances, so running the same simulation again gives other results.
+	// offline the previous ones are kept until something changes
 	if (m_isOffline && HasSameInputs(listener, sources))
 		return;
 

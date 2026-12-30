@@ -3,11 +3,14 @@
 #include "Graphics/Core/OcclusionPrimitives.h"
 #include "Graphics/Bindables/TransformBuffer.h"
 #include "Physics/PhysicsWorld.h"
+#include "Audio/AudioSystem.h"
 
 #include "EntityFactory.h"
 #include "ModelImporter.h"
 #include "RenderTechnique.h"
 
+#include "Components/AudioGeometryComponent.h"
+#include "Components/AudioSourceComponent.h"
 #include "Components/CameraComponent.h"
 #include "Components/DestroyedComponent.h"
 #include "Components/HierarchyComponent.h"
@@ -18,6 +21,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/TransformComponent.h"
 
+#include "Systems/AudioSceneSystem.h"
 #include "Systems/CameraSystem.h"
 #include "Systems/EntityOrder.h"
 #include "Systems/LightSystem.h"
@@ -339,6 +343,63 @@ void Scene::StorePhysicsPoses()
 void Scene::ApplyPhysicsPoses(float alpha)
 {
 	PhysicsSystem::ApplyPoses(m_registry, alpha);
+}
+
+AudioSourceComponent& Scene::AddAudioSource(Entity entity, AudioSystem& audio, std::shared_ptr<AudioClip> clip, const AudioSourceDescription& description)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to add an audio source to a destroyed entity", !IsAlive(entity));
+	THROW_OBJECT_STATE_ERROR_IF("Entity already has an audio source", m_registry.Has<AudioSourceComponent>(entity));
+
+	const AudioPose pose = AudioSceneSystem::GetPose(TransformSystem::CalculateWorldMatrix(m_registry, entity));
+
+	AudioSourceComponent component;
+	component.description = description;
+	component.clip = std::move(clip);
+	component.source = audio.CreateSource(component.clip, description, pose);
+
+	return m_registry.Add<AudioSourceComponent>(entity, std::move(component));
+}
+
+AudioGeometryComponent& Scene::AddAudioGeometry(Entity entity, AudioSystem& audio, AudioMeshDescription description)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to add audio geometry to a destroyed entity", !IsAlive(entity));
+	THROW_OBJECT_STATE_ERROR_IF("Entity already has audio geometry", m_registry.Has<AudioGeometryComponent>(entity));
+
+	AudioSceneSystem::PlaceMesh(description, TransformSystem::CalculateWorldMatrix(m_registry, entity));
+
+	AudioGeometryComponent component;
+	component.material = description.material;
+	component.isMovable = description.isMovable;
+	component.geometry = audio.CreateGeometry(description);
+	component.appliedPose = description.pose;
+
+	return m_registry.Add<AudioGeometryComponent>(entity, std::move(component));
+}
+
+void Scene::UpdateAudio(AudioSystem& audio, float deltaTime)
+{
+	// without a camera the listener stays where it was
+	if (IsAlive(m_activeCamera))
+	{
+		const AudioPose pose = AudioSceneSystem::GetPose(m_registry.Get<TransformComponent>(m_activeCamera));
+
+		if (m_isListenerTeleported || m_activeCamera != m_listenerCamera)
+			audio.TeleportListener(pose);
+		else
+			audio.SetListener(pose);
+
+		m_listenerCamera = m_activeCamera;
+		m_isListenerTeleported = false;
+	}
+
+	AudioSceneSystem::ApplyPoses(m_registry);
+
+	audio.Update(deltaTime);
+}
+
+void Scene::TeleportListener()
+{
+	m_isListenerTeleported = true;
 }
 
 bool Scene::HaveShadowCastersChanged() const

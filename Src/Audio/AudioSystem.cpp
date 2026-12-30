@@ -46,6 +46,11 @@ unsigned int AudioSystemOptions::GetMaxReflectingSources() const
 	return m_maxReflectingSources;
 }
 
+float AudioSystemOptions::GetReflectionsVolume() const
+{
+	return m_reflectionsVolume;
+}
+
 unsigned int AudioSystemOptions::GetSimulationThreadCount() const
 {
 	return m_simulationThreadCount;
@@ -91,7 +96,22 @@ void AudioSystemOptions::SetMaxReflectingSources(unsigned int maxReflectingSourc
 	m_maxReflectingSources = maxReflectingSources;
 }
 
+void AudioSystemOptions::SetReflectionsVolume(float volume)
+{
+	m_reflectionsVolume = volume;
+}
+
 void AudioSystemOptions::SetSimulationThreadCount(unsigned int threadCount)
 {
 	m_simulationThreadCount = threadCount;
+}
+
+bool AudioSystemOptions::ArePathsEnabled() const
+{
+	return m_arePathsEnabled;
+}
+
+void AudioSystemOptions::SetPathsEnabled(bool isEnabled)
+{
+	m_arePathsEnabled = isEnabled;
 }

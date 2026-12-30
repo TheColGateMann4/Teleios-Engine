@@ -5,6 +5,7 @@
 #include "Audio/SteamAudio/SteamAudioSimulation.h"
 #include "Audio/SteamAudio/SteamAudioSource.h"
 
+class AudioPathfinder;
 class SteamAudioGeometry;
 
 // internal to the Steam Audio backend
@@ -17,8 +18,11 @@ public:
 public:
 	virtual void Update(float deltaTime) override;
 	virtual void SetListener(const AudioPose& pose) override;
+	virtual void TeleportListener(const AudioPose& pose) override;
 	virtual void SetOutputMode(AudioOutputMode mode) override;
 	virtual AudioOutputMode GetOutputMode() const override;
+	virtual void SetReflectionsVolume(float volume) override;
+	virtual float GetReflectionsVolume() const override;
 
 	virtual std::shared_ptr<AudioClip> LoadClip(const std::string& path, AudioLoadMode mode) override;
 	virtual std::shared_ptr<AudioClip> CreateClip(std::span<const float> samples, unsigned int channelCount, unsigned int sampleRate) override;
@@ -38,6 +42,7 @@ public: // used by sources, buses and geometry
 	const SteamAudioVoiceContext& GetVoiceContext() const;
 	SteamAudioSimulation& GetSimulation();
 	bool HasReflections() const;
+	AudioPathfinder* GetPathfinder(); // nullptr when paths are turned off
 
 	std::unique_ptr<SteamAudioBusNode> CreateBusNode(bool isMaster);
 	void RemoveBus(SteamAudioBus& bus) noexcept;
@@ -91,12 +96,14 @@ private:
 private:
 	const AudioSystemOptions m_options;
 	std::atomic<AudioOutputMode> m_outputMode;
+	float m_reflectionsVolume; // reaches the audio thread with the parameters of the voices
 
 	// order of declaration is order of creation, members are destroyed in reverse
 	SteamAudioRenderClock m_clock;
 	Context m_context;
 	Mixer m_mixer;
 	std::unique_ptr<SteamAudioSimulation> m_simulation;
+	std::unique_ptr<AudioPathfinder> m_pathfinder;
 	std::unique_ptr<SteamAudioBus> m_masterBus;
 	std::unique_ptr<Device> m_device;
 
