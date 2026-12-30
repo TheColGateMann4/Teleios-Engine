@@ -1,0 +1,156 @@
+#include "AnimationPose.h"
+
+#include "Includes/CppIncludes.h"
+#include "Macros/ErrorMacros.h"
+
+#include <algorithm>
+
+namespace
+{
+	DirectX::XMVECTOR Load(const DirectX::XMFLOAT3& value)
+	{
+		return DirectX::XMLoadFloat3(&value);
+	}
+
+	DirectX::XMVECTOR Load(const DirectX::XMFLOAT4& value)
+	{
+		return DirectX::XMLoadFloat4(&value);
+	}
+
+	void Store(DirectX::XMFLOAT3& target, DirectX::XMVECTOR value)
+	{
+		DirectX::XMStoreFloat3(&target, value);
+	}
+
+	void Store(DirectX::XMFLOAT4& target, DirectX::XMVECTOR value)
+	{
+		DirectX::XMStoreFloat4(&target, value);
+	}
+
+	// leaves the result as it is without keys
+	template<class T>
+	void SampleKeys(const AnimationKeys<T>& keys, float time, T& result)
+	{
+		constexpr bool isRotation = std::is_same_v<T, DirectX::XMFLOAT4>;
+
+		if (keys.times.empty())
+			return;
+
+		const auto next = std::upper_bound(keys.times.begin(), keys.times.end(), time);
+
+		if (next == keys.times.begin())
+		{
+			result = keys.values.front();
+			return;
+		}
+
+		if (next == keys.times.end())
+		{
+			result = keys.values.back();
+			return;
+		}
+
+		const size_t second = static_cast<size_t>(next - keys.times.begin());
+		const size_t first = second - 1;
+
+		if (keys.interpolation == AnimationInterpolation::Step)
+		{
+			result = keys.values[first];
+			return;
+		}
+
+		const float length = keys.times[second] - keys.times[first];
+		const float s = length > 0.0f ? (time - keys.times[first]) / length : 0.0f;
+
+		DirectX::XMVECTOR value;
+
+		if (keys.interpolation == AnimationInterpolation::Linear)
+		{
+			if constexpr (isRotation)
+				value = DirectX::XMQuaternionSlerp(Load(keys.values[first]), Load(keys.values[second]), s);
+			else
+				value = DirectX::XMVectorLerp(Load(keys.values[first]), Load(keys.values[second]), s);
+		}
+		else
+		{
+			const float s2 = s * s;
+			const float s3 = s2 * s;
+
+			value = DirectX::XMVectorScale(Load(keys.values[first]), 2.0f * s3 - 3.0f * s2 + 1.0f);
+			value = DirectX::XMVectorAdd(value, DirectX::XMVectorScale(Load(keys.outTangents[first]), (s3 - 2.0f * s2 + s) * length));
+			value = DirectX::XMVectorAdd(value, DirectX::XMVectorScale(Load(keys.values[second]), -2.0f * s3 + 3.0f * s2));
+			value = DirectX::XMVectorAdd(value, DirectX::XMVectorScale(Load(keys.inTangents[second]), (s3 - s2) * length));
+		}
+
+		if constexpr (isRotation)
+			value = DirectX::XMQuaternionNormalize(value);
+
+		Store(result, value);
+	}
+}
+
+void AnimationPose::SetBindPose(const Skeleton& skeleton)
+{
+	joints.resize(skeleton.GetJointCount());
+
+	for (std::uint32_t i = 0; i < skeleton.GetJointCount(); i++)
+		joints[i] = skeleton.GetJoints()[i].bindTransform;
+}
+
+void AnimationPose::Sample(const Skeleton& skeleton, const AnimationClip& clip, float time)
+{
+	SetBindPose(skeleton);
+
+	for (const JointTrack& track : clip.tracks)
+	{
+		THROW_INTERNAL_ERROR_IF("Animation clip does not fit the skeleton", track.joint >= joints.size());
+
+		JointTransform& joint = joints[track.joint];
+
+		SampleKeys(track.positions, time, joint.position);
+		SampleKeys(track.rotations, time, joint.rotation);
+		SampleKeys(track.scales, time, joint.scale);
+	}
+}
+
+void AnimationPose::Blend(const AnimationPose& other, float weight)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to blend poses of different skeletons", other.joints.size() != joints.size());
+
+	for (size_t i = 0; i < joints.size(); i++)
+	{
+		JointTransform& joint = joints[i];
+		const JointTransform& target = other.joints[i];
+
+		Store(joint.position, DirectX::XMVectorLerp(Load(joint.position), Load(target.position), weight));
+		Store(joint.scale, DirectX::XMVectorLerp(Load(joint.scale), Load(target.scale), weight));
+
+		const DirectX::XMVECTOR rotation = Load(joint.rotation);
+		DirectX::XMVECTOR targetRotation = Load(target.rotation);
+
+		if (DirectX::XMVectorGetX(DirectX::XMQuaternionDot(rotation, targetRotation)) < 0.0f)
+			targetRotation = DirectX::XMVectorNegate(targetRotation);
+
+		Store(joint.rotation, DirectX::XMQuaternionNormalize(DirectX::XMVectorLerp(rotation, targetRotation, weight)));
+	}
+}
+
+void AnimationPose::CalculateModelMatrices(const Skeleton& skeleton, std::vector<DirectX::XMMATRIX>& matrices) const
+{
+	THROW_INTERNAL_ERROR_IF("Pose does not fit the skeleton", joints.size() != skeleton.GetJointCount());
+
+	matrices.resize(joints.size());
+
+	for (size_t i = 0; i < joints.size(); i++)
+	{
+		const JointTransform& joint = joints[i];
+
+		DirectX::XMMATRIX matrix = DirectX::XMMatrixScaling(joint.scale.x, joint.scale.y, joint.scale.z) *
+			DirectX::XMMatrixRotationQuaternion(Load(joint.rotation));
+		matrix.r[3] = DirectX::XMVectorSet(joint.position.x, joint.position.y, joint.position.z, 1.0f);
+
+		const std::uint32_t parent = skeleton.GetJoints()[i].parent;
+
+		matrices[i] = parent == Joint::none ? matrix : matrix * matrices[parent];
+	}
+}

@@ -3,6 +3,7 @@
 #include "RenderTechnique.h"
 
 class Renderer;
+class InputLayout;
 
 class Mesh
 {
@@ -18,6 +19,9 @@ public:
 
 public:
 	void AddTechnique(RenderTechnique&& technique);
+
+	// the vertices have bones. The position buffer of the steps has them too, and this is its layout
+	void SetSkinned(std::shared_ptr<InputLayout> depthInputLayout);
 
 	RenderTechnique& GetTechnique(RenderJob::JobType type);
 	bool HasTechnique(RenderJob::JobType type);
@@ -42,4 +46,5 @@ private:
 
 protected:
 	std::vector<RenderTechnique> m_techniques;
+	std::shared_ptr<InputLayout> m_depthInputLayout; // only for skinned meshes
 };

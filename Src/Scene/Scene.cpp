@@ -2,6 +2,7 @@
 #include "Graphics/Core/Graphics.h"
 #include "Graphics/Core/OcclusionPrimitives.h"
 #include "Graphics/Bindables/TransformBuffer.h"
+#include "Graphics/Bindables/SkinBuffers.h"
 #include "Physics/PhysicsWorld.h"
 #include "Audio/AudioSystem.h"
 
@@ -20,8 +21,10 @@
 #include "Components/NameComponent.h"
 #include "Components/PhysicsComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SkinComponent.h"
 #include "Components/TransformComponent.h"
 
+#include "Systems/AnimationSystem.h"
 #include "Systems/AudioSceneSystem.h"
 #include "Systems/CameraSystem.h"
 #include "Systems/EntityOrder.h"
@@ -256,9 +259,19 @@ std::shared_ptr<Material> Scene::GetMaterial(const std::string& name)
 	return found->second;
 }
 
+bool Scene::HasMaterial(const std::string& name) const
+{
+	return m_materials.contains(name);
+}
+
 Entity Scene::AddModelFromFile(Graphics& graphics, const char* path, float scale)
 {
 	return ModelImporter::AddModelFromFile(graphics, path, scale, *this);
+}
+
+std::vector<Entity> Scene::AddModelsFromFile(Graphics& graphics, const char* path, float scale, unsigned int count)
+{
+	return ModelImporter::AddModelsFromFile(graphics, path, scale, count, *this);
 }
 
 void Scene::BeginInitialization(Graphics& graphics)
@@ -288,6 +301,8 @@ void Scene::FinishInitialization(Graphics& graphics)
 	InitializeCameraBuffer(graphics, pipeline);
 
 	InitializeTransformBuffer(graphics, pipeline);
+
+	InitializeSkinBuffers(graphics, pipeline);
 
 	graphics.FinishInitialization();
 
@@ -365,6 +380,11 @@ void Scene::StorePhysicsPoses()
 void Scene::ApplyPhysicsPoses(float alpha)
 {
 	PhysicsSystem::ApplyPoses(m_registry, alpha);
+}
+
+void Scene::UpdateAnimations(float deltaTime)
+{
+	AnimationSystem::Update(m_registry, deltaTime);
 }
 
 AudioSourceComponent& Scene::AddAudioSource(Entity entity, AudioSystem& audio, std::shared_ptr<AudioClip> clip, const AudioSourceDescription& description)
@@ -639,6 +659,12 @@ void Scene::Update(Graphics& graphics)
 	}
 
 	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Upload skins");
+
+		UpdateSkinBuffers(graphics);
+	}
+
+	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Upload transforms");
 
 		UpdateTransformBuffer(graphics);
@@ -720,6 +746,15 @@ void Scene::InitializeTransformBuffer(Graphics& graphics, Pipeline& pipeline)
 	pipeline.AddStaticResource("transformBuffer", m_transformBuffer);
 }
 
+void Scene::InitializeSkinBuffers(Graphics& graphics, Pipeline& pipeline)
+{
+	m_skinMatrixBuffer = std::make_shared<SkinMatrixBuffer>(graphics);
+	m_skinOffsetBuffer = std::make_shared<SkinOffsetBuffer>(graphics);
+
+	pipeline.AddStaticResource("skinMatrixBuffer", m_skinMatrixBuffer);
+	pipeline.AddStaticResource("skinOffsetBuffer", m_skinOffsetBuffer);
+}
+
 void Scene::InitializeNewMaterials(Graphics& graphics)
 {
 	if (m_materials.size() == m_initializedMaterialCount)
@@ -773,7 +808,10 @@ void Scene::RemoveDestroyedEntities(Graphics* graphics)
 
 			// only after no job refers to them
 			for (const unsigned int sceneIndex : releasedIndices)
+			{
+				m_skins.Release(sceneIndex);
 				m_sceneIndices.Release(sceneIndex);
+			}
 		}
 	}
 
@@ -865,10 +903,34 @@ void Scene::UpdateTransformBuffer(Graphics& graphics)
 	const bool casterChanged = MeshSystem::CollectChanges(m_registry, m_changedEntities, m_sceneIndices.GetCount(), m_transforms, m_bounds, m_changedIndices);
 	m_changedEntities.clear();
 
-	m_shadowCastersChanged = casterChanged || m_shadowCasterRemoved;
+	m_shadowCastersChanged = casterChanged || m_shadowCasterRemoved || m_skinsChanged;
 	m_shadowCasterRemoved = false;
+	m_skinsChanged = false;
 
 	m_transformBuffer->Update(graphics, graphics.GetRenderer().GetPipeline().GetGraphicCommandList(), m_transforms, m_changedIndices);
+}
+
+void Scene::UpdateSkinBuffers(Graphics& graphics)
+{
+	m_registry.ForEach<SkinComponent, MeshComponent>([&](Entity, const SkinComponent& skin, MeshComponent& mesh)
+		{
+			if (!mesh.initialized)
+				return;
+
+			// a new pose has to redraw shadows, also when the box stays the same
+			m_skinsChanged |= m_skins.Set(mesh.sceneIndex, skin.matrices, skin.palette.size(), skin.revision);
+
+			// initialization of the mesh, after the animation of this frame, has set the box of the bind pose
+			if (mesh.boundingBoxChanged && skin.revision != 0)
+				mesh.boundingBox = skin.boundingBox;
+		});
+
+	CommandList* commandList = graphics.GetRenderer().GetPipeline().GetGraphicCommandList();
+
+	m_skinMatrixBuffer->Update(graphics, commandList, m_skins.GetMatrices(), m_skins.GetChangedMatrices());
+	m_skinOffsetBuffer->Update(graphics, commandList, m_skins.GetOffsets(), m_skins.GetChangedOffsets());
+
+	m_skins.ClearChanges();
 }
 
 void Scene::UpdateVisibility()

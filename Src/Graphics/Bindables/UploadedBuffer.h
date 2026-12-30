@@ -3,6 +3,7 @@
 
 #include "Bindable.h"
 #include "Graphics/Resources/GraphicsBuffer.h"
+#include "Scene/RangeAllocator.h" // ElementRange
 
 class Graphics;
 class CommandList;
@@ -30,6 +31,10 @@ protected:
 
 	GraphicsBuffer* GetBuffer() const;
 	GraphicsBuffer* GetUploadBuffer(Graphics& graphics) const; // of the current frame
+
+	// records the copies of the changed ranges of the data, or of all of it if the buffer had to grow.
+	// Has to be called before any draw of the frame. 'changed' gets reordered and merged
+	void UploadRanges(Graphics& graphics, CommandList* commandList, const void* data, size_t elementCount, std::vector<ElementRange>& changed);
 
 private:
 	bool GrowIfNeeded(Graphics& graphics, std::unique_ptr<GraphicsBuffer>& buffer, size_t neededCount, GraphicsResource::CPUAccess cpuAccess, D3D12_RESOURCE_STATES targetState);

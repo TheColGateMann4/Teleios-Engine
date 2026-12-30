@@ -28,5 +28,7 @@ enum class BindableType
 	bindable_rootSignatureConstants,
 	bindable_descriptorHeapBindable,
 	bindable_instanceBuffer,
-	bindable_transformBuffer
+	bindable_transformBuffer,
+	bindable_skinMatrixBuffer,
+	bindable_skinOffsetBuffer
 };

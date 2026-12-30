@@ -15,7 +15,9 @@ namespace DynamicVertex
 		Bitangent,
 		TextureCoords,
 		Color3,
-		Color4
+		Color4,
+		BlendIndices, // bones of a skinned vertex, into the palette of its skin
+		BlendWeight
 	};
 
 	template<ElementType type>
@@ -93,6 +95,26 @@ namespace DynamicVertex
 		static constexpr unsigned int size = sizeof(dataType);
 		static constexpr DXGI_FORMAT format = DXGI_FORMAT_R32G32B32A32_FLOAT;
 		static constexpr const char* semantic = "COLOR";
+	};
+	template<>
+	struct ElementMap<ElementType::BlendIndices>
+	{
+		static constexpr bool valid = true;
+
+		using dataType = std::array<std::uint16_t, 4>;
+		static constexpr unsigned int size = sizeof(dataType);
+		static constexpr DXGI_FORMAT format = DXGI_FORMAT_R16G16B16A16_UINT;
+		static constexpr const char* semantic = "BLENDINDICES";
+	};
+	template<>
+	struct ElementMap<ElementType::BlendWeight>
+	{
+		static constexpr bool valid = true;
+
+		using dataType = DirectX::XMFLOAT4;
+		static constexpr unsigned int size = sizeof(dataType);
+		static constexpr DXGI_FORMAT format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+		static constexpr const char* semantic = "BLENDWEIGHT";
 	};
 
 

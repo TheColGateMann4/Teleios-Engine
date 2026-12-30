@@ -4,6 +4,7 @@
 #include "LightSphereMesh.h"
 #include "RenderTechnique.h"
 
+#include "Components/AnimatorComponent.h"
 #include "Components/AudioSourceComponent.h"
 #include "Scene/Components/AudioGeometryComponent.h"
 #include "Scene/Components/AudioReverbVolumeComponent.h"
@@ -52,6 +53,8 @@ void SceneInspector::Draw(Graphics& graphics, Scene& scene)
 					DrawPhysicsProperties(scene, m_selected);
 
 					DrawAudioProperties(scene, m_selected);
+
+					DrawAnimationProperties(scene, m_selected);
 
 					ImGui::NewLine();
 
@@ -370,6 +373,59 @@ void SceneInspector::DrawAudioProperties(Scene& scene, Entity entity)
 
 		ImGui::PopID();
 	}
+}
+
+void SceneInspector::DrawAnimationProperties(Scene& scene, Entity entity)
+{
+	AnimatorComponent* animator = scene.GetRegistry().TryGet<AnimatorComponent>(entity);
+
+	if (animator == nullptr || animator->GetAnimations() == nullptr)
+		return;
+
+	const std::vector<AnimationClip>& clips = animator->GetAnimations()->clips;
+
+	const auto getName = [&](std::uint32_t clip)
+		{
+			return clips[clip].name.empty() ? "clip " + std::to_string(clip) : clips[clip].name;
+		};
+
+	ImGui::NewLine();
+	ImGui::PushID("Animator");
+	ImGui::Text("Animator: %zu clips, %s", clips.size(), animator->IsPlaying() ? "playing" : "not playing");
+
+	bool isPaused = animator->IsPaused();
+
+	if (ImGui::Checkbox("Paused", &isPaused))
+		animator->SetPaused(isPaused);
+
+	float speed = animator->GetSpeed();
+
+	if (ImGui::SliderFloat("Speed", &speed, -2.0f, 2.0f, "%.2f"))
+		animator->SetSpeed(speed);
+
+	if (!animator->GetPlayingClips().empty())
+	{
+		const float duration = clips[animator->GetPlayingClips().back().clip].duration;
+		float time = animator->GetTime();
+
+		if (ImGui::SliderFloat("Time", &time, 0.0f, duration, "%.2f s", ImGuiSliderFlags_AlwaysClamp))
+			animator->SetTime(time);
+	}
+
+	for (const AnimatorComponent::PlayingClip& playing : animator->GetPlayingClips())
+		ImGui::Text("%s: %.2f s, weight %.2f", getName(playing.clip).c_str(), playing.time, playing.weight);
+
+	for (std::uint32_t clip = 0; clip < clips.size(); clip++)
+	{
+		ImGui::PushID(static_cast<int>(clip));
+
+		if (ImGui::Button(("Play " + getName(clip)).c_str()))
+			animator->Play(clip, 0.3f);
+
+		ImGui::PopID();
+	}
+
+	ImGui::PopID();
 }
 
 void SceneInspector::DrawAdditionalProperties(Graphics& graphics, Scene& scene, Entity entity)

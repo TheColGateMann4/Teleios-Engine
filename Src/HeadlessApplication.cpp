@@ -57,6 +57,8 @@ void HeadlessApplication::Step(float deltaTime)
 
 	OnUpdate(deltaTime);
 
+	scene.UpdateAnimations(deltaTime);
+
 	scene.RunSystems(UpdateStage::Late, deltaTime);
 
 	OnLateUpdate(deltaTime);

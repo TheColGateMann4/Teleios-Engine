@@ -62,7 +62,8 @@ class Material
 	friend class ModelImporter;
 
 public:
-	Material(Graphics& graphics, std::string filePath, MaterialProperties::MaterialProperties properties);
+	// a skinned material only fits meshes whose vertices have bones, since the vertex shader belongs to the material
+	Material(Graphics& graphics, std::string filePath, MaterialProperties::MaterialProperties properties, bool isSkinned = false);
 
 	// metalness roughness materials for objects made in code. Register them with Scene::AddMaterial
 	static std::shared_ptr<Material> CreateColored(Graphics& graphics, DirectX::XMFLOAT3 albedo, float roughness, float metalness);

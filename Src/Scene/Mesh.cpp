@@ -23,6 +23,11 @@ void Mesh::AddTechnique(RenderTechnique&& technique)
 	m_techniques.push_back(std::move(technique));
 }
 
+void Mesh::SetSkinned(std::shared_ptr<InputLayout> depthInputLayout)
+{
+	m_depthInputLayout = std::move(depthInputLayout);
+}
+
 RenderTechnique& Mesh::GetTechnique(RenderJob::JobType type)
 {
 	RenderTechnique* targetTechnique = m_GetTechnique(type);
@@ -83,7 +88,11 @@ void Mesh::CreateDepthTechnique(Graphics& graphics, Pipeline& pipeline)
 			depthStep.SetPositionBufferEntry(geometryBindables.GetPositionVertexBufferEntry());
 			depthStep.SetIndexBufferEntry(geometryBindables.GetIndexBufferEntry());
 
-			depthStep.AddBindable(geometryBindables.GetInputLayout());
+			// other meshes use the layout of their vertices, whose first element is all the position buffer has
+			if (m_depthInputLayout)
+				depthStep.AddBindable(m_depthInputLayout);
+			else
+				depthStep.AddBindable(geometryBindables.GetInputLayout());
 
 			depthStep.AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE));
 			
@@ -94,11 +103,19 @@ void Mesh::CreateDepthTechnique(Graphics& graphics, Pipeline& pipeline)
 				depthStep.SetRasterizerOptions(objectRasterizerStateOptions);
 			}
 
+			std::vector<ShaderMacro> vertexMacros;
+
+			if (hasOpacity)
+				vertexMacros.push_back({ L"INPUT_TEXCCORDS" });
+
+			if (m_depthInputLayout)
+				vertexMacros.push_back({ L"INPUT_SKINNING" });
+
 			// if object has differing opacity then we need pixel shader to determine if we should clip individual pixels
 			if (hasOpacity)
 			{
 				depthStep.AddBindable(Shader::GetResource(graphics, L"PS_Depth", ShaderType::PixelShader));
-				depthStep.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader, { { L"INPUT_TEXCCORDS" } }));
+				depthStep.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader, vertexMacros));
 
 				depthStep.AddBindable(StaticSampler::GetResource(graphics, D3D12_FILTER_MIN_MAG_MIP_POINT));
 
@@ -108,7 +125,7 @@ void Mesh::CreateDepthTechnique(Graphics& graphics, Pipeline& pipeline)
 				depthStep.AddBindable(geometryMaterialBindings->GetDescriptorHeapBindable());
 			}
 			else
-				depthStep.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader));
+				depthStep.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader, vertexMacros));
 
 			depthTechnique.AddStep(std::move(depthStep));
 		}

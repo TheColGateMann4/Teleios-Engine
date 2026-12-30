@@ -81,6 +81,12 @@ const char* DynamicVertex::DynamicVertexLayout::GetElementSemanticName(ElementTy
 		case ElementType::Color4:
 			return ElementMap<ElementType::Color4>::semantic;
 
+		case ElementType::BlendIndices:
+			return ElementMap<ElementType::BlendIndices>::semantic;
+
+		case ElementType::BlendWeight:
+			return ElementMap<ElementType::BlendWeight>::semantic;
+
 		default:
 		{
 			THROW_INTERNAL_ERROR("Layout type element was not handled");
@@ -112,6 +118,12 @@ DXGI_FORMAT DynamicVertex::DynamicVertexLayout::GetElementFormat(ElementType ele
 
 		case ElementType::Color4:
 			return ElementMap<ElementType::Color4>::format;
+
+		case ElementType::BlendIndices:
+			return ElementMap<ElementType::BlendIndices>::format;
+
+		case ElementType::BlendWeight:
+			return ElementMap<ElementType::BlendWeight>::format;
 
 		default:
 		{

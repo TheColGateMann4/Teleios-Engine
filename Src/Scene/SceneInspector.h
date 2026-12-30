@@ -32,6 +32,7 @@ private:
 	void DrawTransformProperties(Scene& scene, Entity entity);
 	void DrawPhysicsProperties(Scene& scene, Entity entity);
 	void DrawAudioProperties(Scene& scene, Entity entity);
+	void DrawAnimationProperties(Scene& scene, Entity entity);
 	void DrawAdditionalProperties(Graphics& graphics, Scene& scene, Entity entity);
 	void DrawConstantBuffers(Graphics& graphics, Scene& scene, Entity entity);
 

@@ -15,6 +15,7 @@
 #include "Material.h"
 #include "SceneInspector.h"
 #include "SceneIndexAllocator.h"
+#include "SkinMatrixStorage.h"
 #include "SceneLimits.h"
 #include "TimerScheduler.h"
 #include "Coroutine.h"
@@ -32,6 +33,8 @@ struct AudioSourceComponent;
 struct AudioGeometryComponent;
 struct AudioReverbVolumeComponent;
 class TransformBuffer;
+class SkinMatrixBuffer;
+class SkinOffsetBuffer;
 
 class Scene
 {
@@ -83,9 +86,13 @@ public: // cameras and lights
 public: // assets
 	void AddMaterial(std::string name, std::shared_ptr<Material> material);
 	std::shared_ptr<Material> GetMaterial(const std::string& name);
+	bool HasMaterial(const std::string& name) const;
 
 	// returns the root entity of the model, null for .fbx files
 	Entity AddModelFromFile(Graphics& graphics, const char* path, float scale = 1.0f);
+
+	// several copies of one model, which reads the file once. Returns their root entities
+	std::vector<Entity> AddModelsFromFile(Graphics& graphics, const char* path, float scale, unsigned int count);
 
 public:
 	// starts initialization state in pipeline, allows copying GPU resources and performing GPU operations
@@ -104,6 +111,10 @@ public: // physics
 
 	// writes poses of bodies into transforms of their entities, alpha interpolates between the last two steps
 	void ApplyPhysicsPoses(float alpha);
+
+public: // animation
+	// advances animators and moves their skins and attachments. Before Late systems and Update
+	void UpdateAnimations(float deltaTime);
 
 public: // audio
 	// one source per entity. The pose of the source is taken from the entity, it is not started
@@ -182,6 +193,8 @@ private: // initialization
 
 	void InitializeTransformBuffer(Graphics& graphics, Pipeline& pipeline);
 
+	void InitializeSkinBuffers(Graphics& graphics, Pipeline& pipeline);
+
 	void InitializeNewMaterials(Graphics& graphics);
 
 private: // update
@@ -198,6 +211,9 @@ private: // update
 	void InitializeNewMeshes(Graphics& graphics);
 
 	void UpdateTransformBuffer(Graphics& graphics);
+
+	// uploads skinning matrices of changed skins and sets their boxes, before the transforms are collected
+	void UpdateSkinBuffers(Graphics& graphics);
 
 	void UpdateVisibility();
 
@@ -233,6 +249,11 @@ private:
 	std::shared_ptr<CachedConstantBuffer> m_cameraBuffer;
 	std::shared_ptr<TransformBuffer> m_transformBuffer;
 	SceneIndexAllocator m_sceneIndices; // of meshes, into the transform buffer
+
+	SkinMatrixStorage m_skins;
+	std::shared_ptr<SkinMatrixBuffer> m_skinMatrixBuffer;
+	std::shared_ptr<SkinOffsetBuffer> m_skinOffsetBuffer;
+	bool m_skinsChanged = false; // poses of this update, so shadows have to be drawn again
 
 	// indexed by scene index
 	std::vector<DirectX::XMMATRIX> m_transforms;

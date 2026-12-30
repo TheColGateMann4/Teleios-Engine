@@ -16,6 +16,8 @@ GeometryPass::GeometryPass()
 	AddStaticBindable("cameraBuffer");
 	AddStaticBindable("transformBuffer");
 	AddStaticBindable("instanceBuffer");
+	AddStaticBindable("skinMatrixBuffer"); // only read by the INPUT_SKINNING variant of VS
+	AddStaticBindable("skinOffsetBuffer");
 	
 	DynamicConstantBuffer::Layout layout;
 	layout.Add<DynamicConstantBuffer::ElementType::Int>("cameraTransformIndex");

@@ -193,6 +193,12 @@ void Application::Update()
 	}
 
 	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Animation");
+
+		scene.UpdateAnimations(deltaTime);
+	}
+
+	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Late systems");
 
 		scene.RunSystems(UpdateStage::Late, deltaTime);

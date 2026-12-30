@@ -4,7 +4,7 @@
 #include "Graphics/Core/Graphics.h"
 #include "Graphics/Bindables/MaterialBindings.h"
 
-Material::Material(Graphics& graphics, std::string filePath, MaterialProperties::MaterialProperties properties)
+Material::Material(Graphics& graphics, std::string filePath, MaterialProperties::MaterialProperties properties, bool isSkinned)
 	:
 	m_properties(properties)
 {
@@ -182,6 +182,10 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 	shaderMacros.push_back({ L"INPUT_NORMAL" }); // model objects will always have normals since we will generate them with assimp if they do not
 
 	m_bindableContainer.AddBindable(Shader::GetResource(graphics, L"PS_GBuffer", ShaderType::PixelShader, shaderMacros));
+
+	if (isSkinned)
+		shaderMacros.push_back({ L"INPUT_SKINNING" });
+
 	m_bindableContainer.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader, shaderMacros));
 }
 

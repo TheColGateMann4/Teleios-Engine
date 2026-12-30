@@ -8,6 +8,10 @@
 #include "Scene.h"
 #include "EntityFactory.h"
 #include "ModelMesh.h"
+#include "Animation/AnimationImporter.h"
+#include "Components/AnimatorComponent.h"
+#include "Components/JointAttachmentComponent.h"
+#include "Components/SkinComponent.h"
 #include "Components/HierarchyComponent.h"
 #include "Components/MaterialComponent.h"
 #include "Components/MeshComponent.h"
@@ -18,8 +22,42 @@
 #include <assimp/scene.h>           // Output data structure
 #include <assimp/postprocess.h>     // Post processing flags
 
+namespace
+{
+	bool IsSkinned(const aiScene& scene, const aiNode& node)
+	{
+		for (unsigned int i = 0; i < node.mNumMeshes; i++)
+			if (scene.mMeshes[node.mMeshes[i]]->mNumBones > 0)
+				return true;
+
+		return false;
+	}
+
+	bool IsAnimated(const aiScene& scene)
+	{
+		if (scene.mNumAnimations > 0)
+			return true;
+
+		for (unsigned int i = 0; i < scene.mNumMeshes; i++)
+			if (scene.mMeshes[i]->mNumBones > 0)
+				return true;
+
+		return false;
+	}
+}
+
 Entity ModelImporter::AddModelFromFile(Graphics& graphics, const char* path, float scale, Scene& scene)
 {
+	const std::vector<Entity> roots = AddModelsFromFile(graphics, path, scale, 1, scene);
+
+	return roots.empty() ? Entity{} : roots.front();
+}
+
+std::vector<Entity> ModelImporter::AddModelsFromFile(Graphics& graphics, const char* path, float scale, unsigned int count, Scene& scene)
+{
+	std::vector<Entity> roots;
+	roots.reserve(count);
+
 	std::string filePath = path;
 	std::string fileName;
 	std::string fileExtension;
@@ -56,26 +94,25 @@ Entity ModelImporter::AddModelFromFile(Graphics& graphics, const char* path, flo
 	{
 		Assimp::Importer importer;
 
-		const aiScene* modelScene = importer.ReadFile(targetFile.c_str(),
-			aiProcess_ConvertToLeftHanded |
-			aiProcess_Triangulate |
-			aiProcess_SortByPType |
-			aiProcess_GenNormals |
-			aiProcess_CalcTangentSpace |
-			aiProcess_GenUVCoords |
-			aiProcess_OptimizeMeshes |
-			aiProcess_ValidateDataStructure
-		);
+		const aiScene* modelScene = AnimationImporter::ReadScene(importer, targetFile);
 
 		THROW_INTERNAL_ERROR_IF(importer.GetErrorString(), modelScene == nullptr);
 
 		std::string modelName = modelScene->GetShortFilename(path);
 
-		ProcessCameras(graphics, scene, *modelScene);
-		ProcessLights(graphics, scene, *modelScene);
+		for (unsigned int i = 0; i < count; i++)
+		{
+			ProcessCameras(graphics, scene, *modelScene);
+			ProcessLights(graphics, scene, *modelScene);
+		}
+
 		ProcessMaterials(graphics, scene, *modelScene, filePath, modelName);
 
-		return PushModel(graphics, scene, modelName, scale, modelScene->mRootNode, modelScene->mMeshes, modelScene->mMaterials, path, Entity{});
+		if (IsAnimated(*modelScene))
+			AddAnimatedModels(graphics, scene, *modelScene, filePath, modelName, scale, path, roots, count);
+		else
+			for (unsigned int i = 0; i < count; i++)
+				roots.push_back(PushModel(graphics, scene, modelName, scale, modelScene->mRootNode, modelScene->mMeshes, modelScene->mMaterials, path, Entity{}));
 	}
 	else if (strcmp(fileExtension.c_str(), ".fbx") == 0)
 	{
@@ -90,7 +127,134 @@ Entity ModelImporter::AddModelFromFile(Graphics& graphics, const char* path, flo
 		THROW_INTERNAL_ERROR(errorStr.c_str());
 	}
 
-	return {};
+	return roots;
+}
+
+void ModelImporter::AddAnimatedModels(Graphics& graphics, Scene& scene, const aiScene& importedScene, const std::string& filePath, const std::string& modelName, float scale, const char* path, std::vector<Entity>& roots, unsigned int count)
+{
+	const std::shared_ptr<const AnimationSet> animations = AnimationImporter::LoadAnimationSet(path, scale, &importedScene);
+	const std::vector<const aiNode*> nodes = AnimationImporter::GetJointNodes(importedScene);
+
+	// what all copies of one node with meshes share
+	struct MeshNode
+	{
+		std::uint32_t joint = 0;
+		bool isSkinned = false;
+		SkinData skin;
+		std::vector<std::string> materials;
+	};
+
+	std::vector<MeshNode> meshNodes;
+
+	for (std::uint32_t joint = 0; joint < nodes.size(); joint++)
+	{
+		const aiNode& node = *nodes[joint];
+
+		if (node.mNumMeshes == 0)
+			continue;
+
+		MeshNode& meshNode = meshNodes.emplace_back();
+		meshNode.joint = joint;
+		meshNode.isSkinned = IsSkinned(importedScene, node);
+
+		std::vector<const aiMesh*> meshes;
+
+		for (unsigned int i = 0; i < node.mNumMeshes; i++)
+		{
+			const aiMesh* mesh = importedScene.mMeshes[node.mMeshes[i]];
+			aiMaterial* material = importedScene.mMaterials[mesh->mMaterialIndex];
+			std::string materialName = modelName + '@' + material->GetName().C_Str();
+
+			meshes.push_back(mesh);
+
+			// all meshes of a skinned node are skinned, the ones without bones follow the node
+			if (meshNode.isSkinned)
+			{
+				materialName += "#skinned";
+
+				if (!scene.HasMaterial(materialName))
+				{
+					MaterialProperties::MaterialProperties properties = ProcessMaterialProperties(material);
+
+					// ProcessMaterialProperties can't read colors, which leaves untextured materials black.
+					// Read here only for skinned ones, static models keep their look
+					if (aiColor3D color; material->Get(AI_MATKEY_COLOR_DIFFUSE, color) == aiReturn_SUCCESS)
+						properties.albedo = { color.r, color.g, color.b };
+
+					scene.AddMaterial(materialName, std::make_shared<Material>(graphics, filePath, std::move(properties), true));
+				}
+			}
+
+			meshNode.materials.push_back(std::move(materialName));
+		}
+
+		if (meshNode.isSkinned)
+			meshNode.skin = AnimationImporter::BuildSkin(meshes, animations->skeleton, joint, scale);
+	}
+
+	Registry& registry = scene.GetRegistry();
+
+	const auto addModelComponent = [&](Entity entity, const std::string& nodeName)
+		{
+			ModelComponent& model = registry.Add<ModelComponent>(entity);
+			model.filePath = path;
+			model.importScale = scale;
+			model.nodeName = nodeName;
+		};
+
+	for (unsigned int copy = 0; copy < count; copy++)
+	{
+		const Entity root = scene.CreateEntity(modelName);
+		addModelComponent(root, nodes.front()->mName.C_Str());
+		registry.Add<AnimatorComponent>(root, AnimatorComponent(animations));
+		roots.push_back(root);
+
+		for (const MeshNode& meshNode : meshNodes)
+		{
+			const aiNode& node = *nodes[meshNode.joint];
+			const std::string nodeName = node.mName.C_Str();
+
+			const Entity entity = scene.CreateEntity(nodeName);
+			addModelComponent(entity, nodeName);
+
+			MeshComponent mesh;
+			mesh.meshes.reserve(node.mNumMeshes);
+
+			for (unsigned int i = 0; i < node.mNumMeshes; i++)
+			{
+				aiMesh* targetMesh = importedScene.mMeshes[node.mMeshes[i]];
+
+				if (meshNode.isSkinned)
+				{
+					// the palette indices of a mesh depend on the node, so it is part of the key
+					const std::string geometryKey = std::format("{}#{}#{}#{}", path, scale, meshNode.joint, node.mMeshes[i]);
+
+					mesh.meshes.push_back(ModelMesh::BuildSkinned(graphics, entity, targetMesh, scale, meshNode.skin.meshes[i], geometryKey));
+				}
+				else
+					mesh.meshes.push_back(ModelMesh::Build(graphics, entity, targetMesh, scale));
+			}
+
+			registry.Add<MaterialComponent>(entity).materials = meshNode.materials;
+			registry.Add<MeshComponent>(entity, std::move(mesh));
+
+			scene.SetParent(entity, root);
+
+			if (meshNode.isSkinned)
+			{
+				SkinComponent& skin = registry.Add<SkinComponent>(entity);
+				skin.animator = root;
+				skin.palette = meshNode.skin.palette;
+				skin.jointBounds = meshNode.skin.jointBounds;
+			}
+			else
+			{
+				JointAttachmentComponent& attachment = registry.Add<JointAttachmentComponent>(entity);
+				attachment.animator = root;
+				attachment.joint = meshNode.joint;
+			}
+		}
+	}
 }
 
 void ModelImporter::ProcessLights(Graphics& graphics, Scene& scene, const aiScene& importedScene)
@@ -152,9 +316,10 @@ void ModelImporter::ProcessMaterials(Graphics& graphics, Scene& scene, const aiS
 	for (auto* importedMaterial : importedMaterials)
 	{
 		std::string materialName = modelName + '@' + importedMaterial->GetName().C_Str();
-		std::shared_ptr<Material> material = ProcessMaterial(graphics, importedMaterial, filePath);
 
-		scene.AddMaterial(materialName, std::move(material));
+		// the first one with a name is kept, so another one would only take constant buffer space
+		if (!scene.HasMaterial(materialName))
+			scene.AddMaterial(materialName, ProcessMaterial(graphics, importedMaterial, filePath));
 	}
 }
 

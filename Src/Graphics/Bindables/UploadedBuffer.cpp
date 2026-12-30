@@ -4,11 +4,18 @@
 #include "Graphics/Core/CommandList.h"
 #include "Graphics/Core/RootSignature.h"
 
+#include "Macros/ErrorMacros.h"
+
 #include <algorithm>
+#include <cstring>
 
 namespace
 {
 	constexpr D3D12_RESOURCE_STATES shaderState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+
+	// copying a few unchanged elements is cheaper than another copy
+	constexpr unsigned int maxClosedGap = 16;
+	constexpr size_t maxRanges = 64;
 }
 
 UploadedBuffer::UploadedBuffer(Graphics& graphics, unsigned int slot, unsigned int byteStride, unsigned int initialCapacity)
@@ -63,6 +70,64 @@ GraphicsBuffer* UploadedBuffer::GetBuffer() const
 GraphicsBuffer* UploadedBuffer::GetUploadBuffer(Graphics& graphics) const
 {
 	return m_uploadBuffers.at(graphics.GetCurrentBufferIndex()).get();
+}
+
+void UploadedBuffer::UploadRanges(Graphics& graphics, CommandList* commandList, const void* data, size_t elementCount, std::vector<ElementRange>& changed)
+{
+	if (changed.empty())
+		return;
+
+	const bool contentLost = GrowBufferIfNeeded(graphics, elementCount);
+	GrowUploadBufferIfNeeded(graphics, elementCount);
+
+	if (contentLost)
+		changed.assign(1, { 0, static_cast<unsigned int>(elementCount) });
+	else
+	{
+		std::ranges::sort(changed, {}, &ElementRange::begin);
+
+		size_t last = 0;
+
+		for (size_t i = 1; i < changed.size(); i++)
+			if (changed[i].begin <= changed[last].end + maxClosedGap)
+				changed[last].end = std::max(changed[last].end, changed[i].end);
+			else
+				changed[++last] = changed[i];
+
+		changed.resize(last + 1);
+
+		// too scattered, one large copy is better
+		if (changed.size() > maxRanges)
+			changed.assign(1, { changed.front().begin, changed.back().end });
+	}
+
+	THROW_INTERNAL_ERROR_IF("Changed range was out of bounds", changed.back().end > elementCount);
+
+	GraphicsBuffer* buffer = GetBuffer();
+	GraphicsBuffer* uploadBuffer = GetUploadBuffer(graphics);
+	const size_t stride = m_byteStride;
+
+	{
+		char* pMappedData = static_cast<char*>(uploadBuffer->Map(graphics));
+
+		for (const ElementRange& range : changed)
+			std::memcpy(pMappedData + range.begin * stride, static_cast<const char*>(data) + range.begin * stride, (range.end - range.begin) * stride);
+
+		uploadBuffer->UnMap(changed.front().begin * stride, changed.back().end * stride);
+	}
+
+	BEGIN_COMMAND_LIST_EVENT(commandList, "Copying changed ranges");
+
+	commandList->SetResourceState(graphics, uploadBuffer, D3D12_RESOURCE_STATE_COPY_SOURCE);
+	commandList->SetResourceState(graphics, buffer, D3D12_RESOURCE_STATE_COPY_DEST);
+
+	for (const ElementRange& range : changed)
+		commandList->CopyBufferRegion(graphics, buffer->GetResource(), range.begin * stride, uploadBuffer->GetResource(), range.begin * stride, (range.end - range.begin) * stride);
+
+	commandList->SetResourceState(graphics, buffer, buffer->GetResourceTargetState());
+	commandList->SetResourceState(graphics, uploadBuffer, uploadBuffer->GetResourceTargetState());
+
+	END_COMMAND_LIST_EVENT(commandList);
 }
 
 bool UploadedBuffer::GrowIfNeeded(Graphics& graphics, std::unique_ptr<GraphicsBuffer>& buffer, size_t neededCount, GraphicsResource::CPUAccess cpuAccess, D3D12_RESOURCE_STATES targetState)

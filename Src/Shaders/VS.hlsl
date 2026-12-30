@@ -33,6 +33,17 @@ cbuffer instanceConstants : register(b3)
     uint firstInstance;
 }
 
+#ifdef INPUT_SKINNING
+struct SkinMatrixData
+{
+    row_major matrix transform;
+};
+
+// skinning matrices of all skins, and the first one of the skin of each scene index
+StructuredBuffer<SkinMatrixData> skinMatrices : register(t2);
+StructuredBuffer<uint> skinOffsets : register(t3);
+#endif
+
 struct VSOut
 {
 #ifdef OUTPUT_CAMAERAPOS
@@ -78,8 +89,41 @@ VSOut VSMain(
      , float3 bitangent : BITANGENT
 #endif	
 
+#ifdef INPUT_SKINNING
+     , uint4 blendIndices : BLENDINDICES
+     , float4 blendWeights : BLENDWEIGHT
+#endif
+
 	)
 {
+#ifdef INPUT_SKINNING
+    {
+        const uint firstMatrix = skinOffsets[instanceSceneIndices[firstInstance + instanceID]];
+        
+        // precise, since depth, shadow and G-buffer variants have to get exactly the same position
+        precise matrix skin =
+            skinMatrices[firstMatrix + blendIndices.x].transform * blendWeights.x +
+            skinMatrices[firstMatrix + blendIndices.y].transform * blendWeights.y +
+            skinMatrices[firstMatrix + blendIndices.z].transform * blendWeights.z +
+            skinMatrices[firstMatrix + blendIndices.w].transform * blendWeights.w;
+        
+        precise float3 skinnedPosition = mul(float4(position, 1.0f), skin).xyz;
+        position = skinnedPosition;
+        
+#ifdef INPUT_NORMAL  
+        normal = mul(normal, (float3x3)skin);
+#endif
+
+#ifdef INPUT_TANGENT  
+        tangent = mul(tangent, (float3x3)skin);
+#endif
+
+#ifdef INPUT_BITANGENT  
+        bitangent = mul(bitangent, (float3x3)skin);
+#endif
+    }
+#endif
+    
     row_major matrix transform = modelTransforms[instanceSceneIndices[firstInstance + instanceID]].transform;
     
     matrix transformInCameraSpace = mul(transform, cameras[cameraTransformIndex].view);
