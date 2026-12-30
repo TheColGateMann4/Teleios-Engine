@@ -1,0 +1,11 @@
+--- a/core/src/core/sampling.cpp
++++ b/core/src/core/sampling.cpp
+@@ -27,7 +27,7 @@
+ // --------------------------------------------------------------------------------------------------------------------
+ 
+ RandomNumberGenerator::RandomNumberGenerator()
+-    : mGenerator(static_cast<int>(time(NULL)))
++    : mGenerator(1)
+     , mUniformDistribution(0, std::numeric_limits<int>::max())
+     , mUniformDistributionNormalized(0.0f, 1.0f)
+ {}
