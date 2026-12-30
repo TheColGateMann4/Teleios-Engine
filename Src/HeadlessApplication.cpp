@@ -1,0 +1,110 @@
+#include "HeadlessApplication.h"
+#include "System/Time.h"
+#include "Macros/ErrorMacros.h"
+
+#include <thread>
+
+HeadlessApplication::HeadlessApplication(const AudioSystemOptions& audioOptions)
+	:
+	physics(PhysicsWorld::Create()),
+	audio(AudioSystem::Create(audioOptions)),
+	scene()
+{
+
+}
+
+AudioSystemOptions HeadlessApplication::GetOfflineAudioOptions()
+{
+	AudioSystemOptions options;
+	options.SetOffline(true);
+
+	return options;
+}
+
+void HeadlessApplication::Initialize()
+{
+	if (m_isInitialized)
+		return;
+
+	m_isInitialized = true;
+
+	InitializeScene();
+
+	scene.UpdateHeadless();
+}
+
+void HeadlessApplication::Step(float deltaTime)
+{
+	Initialize();
+
+	// same order as in Application::Update
+	physics->Update(deltaTime, [this](float fixedDeltaTime)
+		{
+			scene.StorePhysicsPoses();
+
+			scene.RunSystems(UpdateStage::Fixed, fixedDeltaTime);
+
+			OnFixedUpdate(fixedDeltaTime);
+		});
+
+	scene.ApplyPhysicsPoses(physics->GetInterpolationAlpha());
+
+	scene.RunSystems(UpdateStage::Normal, deltaTime);
+
+	OnUpdate(deltaTime);
+
+	scene.RunSystems(UpdateStage::Late, deltaTime);
+
+	OnLateUpdate(deltaTime);
+
+	scene.UpdateHeadless();
+
+	scene.UpdateAudio(*audio, deltaTime);
+}
+
+void HeadlessApplication::Run(float frameTime)
+{
+	THROW_INTERNAL_ERROR_IF("Frame time has to be positive", !(frameTime > 0.0f) || !std::isfinite(frameTime));
+
+	Initialize();
+
+	const auto frameDuration = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(frameTime));
+
+	Time time;
+	std::chrono::steady_clock::time_point nextFrame = std::chrono::steady_clock::now();
+
+	while (!m_isExitRequested)
+	{
+		// after a slow frame the following ones are not rushed to catch up
+		nextFrame = std::max(nextFrame + frameDuration, std::chrono::steady_clock::now());
+
+		std::this_thread::sleep_until(nextFrame);
+
+		Step(time.Mark());
+	}
+}
+
+void HeadlessApplication::RequestExit()
+{
+	m_isExitRequested = true;
+}
+
+void HeadlessApplication::InitializeScene()
+{
+
+}
+
+void HeadlessApplication::OnFixedUpdate(float fixedDeltaTime)
+{
+
+}
+
+void HeadlessApplication::OnUpdate(float deltaTime)
+{
+
+}
+
+void HeadlessApplication::OnLateUpdate(float deltaTime)
+{
+
+}

@@ -275,9 +275,9 @@ void Scene::FinishInitialization(Graphics& graphics)
 	START_CPU_EVENT(PIX_COLOR(255, 255, 0), "Finishing Initialization");
 
 	// entities destroyed by the application during its initialization
-	RemoveDestroyedEntities(graphics);
+	RemoveDestroyedEntities(&graphics);
 
-	SetValidActiveCamera(graphics);
+	SetValidActiveCamera(&graphics);
 
 	InitializeLightBuffer(graphics, pipeline);
 
@@ -421,7 +421,7 @@ void Scene::Update(Graphics& graphics)
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Remove destroyed");
 
-		RemoveDestroyedEntities(graphics);
+		RemoveDestroyedEntities(&graphics);
 	}
 
 	{
@@ -480,6 +480,18 @@ void Scene::Update(Graphics& graphics)
 	}
 
 	END_CPU_EVENT();
+}
+
+void Scene::UpdateHeadless()
+{
+	THROW_OBJECT_STATE_ERROR_IF("Scene has meshes, which need Graphics, so it can't be updated headless", m_registry.Count<MeshComponent>() != 0);
+
+	RemoveDestroyedEntities(nullptr);
+
+	TransformSystem::Update(m_registry, m_changedEntities);
+
+	// nothing collects the changes without rendering
+	m_changedEntities.clear();
 }
 
 const std::vector<std::uint8_t>& Scene::GetVisibility(unsigned int cameraIndex) const
@@ -548,7 +560,7 @@ void Scene::InitializeNewMaterials(Graphics& graphics)
 	m_initializedMaterialCount = m_materials.size();
 }
 
-void Scene::RemoveDestroyedEntities(Graphics& graphics)
+void Scene::RemoveDestroyedEntities(Graphics* graphics)
 {
 	std::vector<Entity> destroyed;
 
@@ -586,7 +598,7 @@ void Scene::RemoveDestroyedEntities(Graphics& graphics)
 
 		if (!releasedIndices.empty())
 		{
-			graphics.GetRenderer().RemoveRenderData(removedIndices);
+			graphics->GetRenderer().RemoveRenderData(removedIndices);
 
 			// only after no job refers to them
 			for (const unsigned int sceneIndex : releasedIndices)
@@ -604,7 +616,7 @@ void Scene::RemoveDestroyedEntities(Graphics& graphics)
 				removedMeshes.push_back(std::move(*mesh));
 
 		if (!removedMeshes.empty())
-			graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(removedMeshes));
+			graphics->GetFrameResourceDeleter()->DeleteResource(*graphics, std::move(removedMeshes));
 	}
 
 	bool removesRoot = false;
@@ -730,7 +742,7 @@ void Scene::UpdateView(View& view, unsigned int cameraIndex, const Frustum& frus
 	}
 }
 
-void Scene::SetValidActiveCamera(Graphics& graphics)
+void Scene::SetValidActiveCamera(Graphics* graphics)
 {
 	if (IsAlive(m_activeCamera))
 		return;
@@ -744,5 +756,6 @@ void Scene::SetValidActiveCamera(Graphics& graphics)
 			return;
 		}
 
-	SetActiveCamera(EntityFactory::CreateCamera(graphics, *this));
+	if (graphics != nullptr)
+		SetActiveCamera(EntityFactory::CreateCamera(*graphics, *this));
 }

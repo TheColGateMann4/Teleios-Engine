@@ -1,0 +1,57 @@
+#pragma once
+#include "Includes/CppIncludes.h"
+#include "Scene/Scene.h"
+#include "Physics/PhysicsWorld.h"
+#include "Audio/AudioSystem.h"
+
+#include <atomic>
+
+// application without a window and a GPU, for dedicated servers and tests
+// runs physics, systems, transforms and audio. The scene can't have meshes, since those need Graphics
+class HeadlessApplication
+{
+public:
+	HeadlessApplication(const HeadlessApplication&) = delete;
+
+	// by default audio is offline, so no sound device is opened
+	HeadlessApplication(const AudioSystemOptions& audioOptions = GetOfflineAudioOptions());
+
+	virtual ~HeadlessApplication() = default;
+
+	static AudioSystemOptions GetOfflineAudioOptions();
+
+public:
+	// calls InitializeScene and updates transforms, only the first call does anything
+	void Initialize();
+
+	// one frame, initializes first if needed
+	void Step(float deltaTime);
+
+	// steps in real time, one frame every frameTime seconds, until RequestExit is called
+	void Run(float frameTime);
+
+	// can be called from any thread, also before Run
+	void RequestExit();
+
+protected: // hooks for derived applications
+	// called once, by Initialize
+	virtual void InitializeScene();
+
+	// called before every physics step, which can happen zero or many times in a frame
+	virtual void OnFixedUpdate(float fixedDeltaTime);
+
+	// called every frame, after the Normal systems and before the Late ones
+	virtual void OnUpdate(float deltaTime);
+
+	// called every frame after the Late systems, right before the scene is updated
+	virtual void OnLateUpdate(float deltaTime);
+
+private:
+	bool m_isInitialized = false;
+	std::atomic<bool> m_isExitRequested = false;
+
+protected:
+	std::unique_ptr<PhysicsWorld> physics; // has to outlive the scene, whose entities own bodies
+	std::unique_ptr<AudioSystem> audio; // has to outlive the scene, whose entities own sources and geometry
+	Scene scene;
+};

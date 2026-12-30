@@ -244,6 +244,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Graphics\RenderGraph\RenderGraph.cpp" />
     <ClCompile Include="Src\Graphics\Core\DeviceResources.cpp" />
     <ClCompile Include="Src\Application.cpp" />
+    <ClCompile Include="Src\HeadlessApplication.cpp" />
     <ClCompile Include="Src\Audio\AudioEffect.cpp" />
     <ClCompile Include="Src\Audio\AudioPathfinder.cpp" />
     <ClCompile Include="Src\Audio\AudioSystem.cpp" />
@@ -377,6 +378,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Graphics\RenderGraph\RenderGraph.h" />
     <ClInclude Include="Src\Graphics\Core\DeviceResources.h" />
     <ClInclude Include="Src\Application.h" />
+    <ClInclude Include="Src\HeadlessApplication.h" />
     <ClInclude Include="Src\Audio\AudioBus.h" />
     <ClInclude Include="Src\Audio\AudioClip.h" />
     <ClInclude Include="Src\Audio\AudioEffect.h" />

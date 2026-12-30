@@ -2,6 +2,7 @@
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <ClCompile Include="Src\Application.cpp" />
+    <ClCompile Include="Src\HeadlessApplication.cpp" />
     <ClCompile Include="Src\Audio\AudioEffect.cpp" />
     <ClCompile Include="Src\Audio\AudioPathfinder.cpp" />
     <ClCompile Include="Src\Audio\AudioSystem.cpp" />
@@ -128,6 +129,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\Application.h" />
+    <ClInclude Include="Src\HeadlessApplication.h" />
     <ClInclude Include="Src\Audio\AudioBus.h" />
     <ClInclude Include="Src\Audio\AudioClip.h" />
     <ClInclude Include="Src\Audio\AudioEffect.h" />

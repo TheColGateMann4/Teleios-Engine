@@ -119,6 +119,9 @@ public:
 
 	void Update(Graphics& graphics);
 
+	// update of a scene without Graphics, which can't have meshes: removes destroyed entities and updates transforms
+	void UpdateHeadless();
+
 	// indexed by MeshComponent::sceneIndex. Only for the active camera and the slots of the shadow light
 	const std::vector<std::uint8_t>& GetVisibility(unsigned int cameraIndex) const;
 
@@ -142,7 +145,8 @@ private: // initialization
 	void InitializeNewMaterials(Graphics& graphics);
 
 private: // update
-	void RemoveDestroyedEntities(Graphics& graphics);
+	// graphics is nullptr without a GPU
+	void RemoveDestroyedEntities(Graphics* graphics);
 
 	void UpdateCamerasAndLights(Graphics& graphics);
 
@@ -161,7 +165,8 @@ private: // update
 	void UpdateView(View& view, unsigned int cameraIndex, const Frustum& frustum);
 
 private: // helpers
-	void SetValidActiveCamera(Graphics& graphics);
+	// without graphics no camera is created, so there may be none afterwards
+	void SetValidActiveCamera(Graphics* graphics);
 
 private:
 	Registry m_registry;
