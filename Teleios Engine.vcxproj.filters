@@ -83,6 +83,8 @@
     <ClCompile Include="Src\Graphics\Core\RootSignature.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\Sampler.cpp" />
     <ClCompile Include="Src\Scene\Scene.cpp" />
+    <ClCompile Include="Src\Scene\Replication\EntityReplicator.cpp" />
+    <ClCompile Include="Src\Scene\Replication\SceneEntityReplicator.cpp" />
     <ClCompile Include="Src\Scene\SceneIndexAllocator.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\Shader.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\ShaderResourceView.cpp" />
@@ -239,6 +241,10 @@
     <ClInclude Include="Src\Graphics\Bindables\Sampler.h" />
     <ClInclude Include="Src\Scene\Scene.h" />
     <ClInclude Include="Src\Networking\NetworkEngineAccess.h" />
+    <ClInclude Include="Src\Scene\Replication\EntityReplicator.h" />
+    <ClInclude Include="Src\Scene\Replication\NetworkEntityId.h" />
+    <ClInclude Include="Src\Scene\Replication\ReplicationProtocol.h" />
+    <ClInclude Include="Src\Scene\Replication\SceneEntityReplicator.h" />
     <ClInclude Include="Src\Scene\SceneIndexAllocator.h" />
     <ClInclude Include="Src\Graphics\Bindables\Shader.h" />
     <ClInclude Include="Src\Graphics\Bindables\ShaderResourceView.h" />
