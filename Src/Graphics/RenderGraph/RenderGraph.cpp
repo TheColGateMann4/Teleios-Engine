@@ -144,10 +144,21 @@ void RenderGraph::AssignNewJobsToPasses()
 
 void RenderGraph::Execute(Graphics& graphics, CommandList* commandList, Scene& scene)
 {
+	CPUProfiler& cpuProfiler = graphics.GetProfiler().GetCPUProfiler();
+	GPUProfiler& gpuProfiler = graphics.GetProfiler().GetGPUProfiler();
+
 	for (auto& renderPass : m_renderPasses)
 	{
-		renderPass->SetCorrectStates(graphics, commandList);
-		renderPass->Execute(graphics, commandList, scene);
+		RenderPass& pass = *renderPass;
+		const char* passName = typeid(pass).name() + 6; // + 6 skips "class " from type info literal
+
+		CPUProfilerScope profilerScope(cpuProfiler, passName);
+		gpuProfiler.BeginStep(graphics, commandList, passName);
+
+		pass.SetCorrectStates(graphics, commandList);
+		pass.Execute(graphics, commandList, scene);
+
+		gpuProfiler.EndStep(graphics, commandList);
 	}
 }
 

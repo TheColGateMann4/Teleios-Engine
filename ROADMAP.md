@@ -138,7 +138,7 @@ Replace the `SceneObject` class hierarchy with entities, components and systems.
 - To decide: our own implementation or a library such as EnTT behind engine headers
 
 **Performance follow-up.** With 1,000 objects the CPU time shown by the profiler goes from 0.6 to 3.0 ms. In this order, so the later steps can be measured:
-- [ ] Make the CPU counter include `Render`, and add timings per section. Today it stops before draws are recorded
+- [x] Make the CPU counter include `Render`, and add timings per section: the "Performance" window. The 0.6 and 3.0 ms above were measured without `Render`
 - [ ] Only sort meshes when there are new ones. `MeshSystem::InitializeNewMeshes` sorts all of them every frame
 - [ ] Draw only the visible inspector rows, and cache the order
 - [ ] Skip unchanged transforms, and skip shadow visibility when shadows aren't redrawn

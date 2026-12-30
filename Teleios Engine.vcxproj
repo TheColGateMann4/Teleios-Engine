@@ -346,6 +346,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Graphics\Profiler\CPUProfiler.h" />
     <ClInclude Include="Src\Graphics\Profiler\GPUProfiler.h" />
     <ClInclude Include="Src\Graphics\Profiler\Profiler.h" />
+    <ClInclude Include="Src\Graphics\Profiler\StepStatistics.h" />
     <ClInclude Include="Src\Graphics\Bindables\RootSignatureConstants.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ShadowPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\EmissivePass.h" />

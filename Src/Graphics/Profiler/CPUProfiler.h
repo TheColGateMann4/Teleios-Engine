@@ -1,17 +1,64 @@
 #pragma once
+#include "Includes/CppIncludes.h"
 
+#include "StepStatistics.h"
 
 class CPUProfiler
 {
 public:
-	float GetWorkTime() const;
-	float GetTotalTime() const;
+	struct Node
+	{
+		const char* name = nullptr; // not copied, so it must have static lifetime
+		int parent = -1;
+		bool isWait = false;
+		std::chrono::steady_clock::time_point start;
+		float frameTime = 0.0f;
+		StepStatistics statistics;
+	};
 
-	void SetBeginData(float deltaTime);
-	void SetEndData(float deltaTime);
+public:
+	// name must have static lifetime
+	void BeginStep(const char* name, bool isWait = false);
+	void EndStep();
+
+	// deltaTime is the duration of the previous frame in seconds
+	void BeginFrame(float deltaTime);
+	void Publish();
+
+public:
+	const std::vector<Node>& GetNodes() const;
+	const StepStatistics& GetTotal() const;
+	const StepStatistics& GetWork() const;
+	const StepStatistics& GetOther() const;
 
 private:
-	float m_worktime = 0.0f;
-	float m_totaltime = 0.0f;
-	unsigned int m_framesPassed = 0;
+	std::vector<Node> m_nodes;
+	std::vector<int> m_openNodes; // indices, since m_nodes grows
+	StepStatistics m_total;
+	StepStatistics m_work;
+	StepStatistics m_other;
+	unsigned int m_frameCount = 0;
+	bool m_started = false;
+};
+
+class CPUProfilerScope
+{
+public:
+	CPUProfilerScope(CPUProfiler& profiler, const char* name, bool isWait = false)
+		:
+		m_profiler(profiler)
+	{
+		m_profiler.BeginStep(name, isWait);
+	}
+
+	CPUProfilerScope(const CPUProfilerScope&) = delete;
+	CPUProfilerScope& operator=(const CPUProfilerScope&) = delete;
+
+	~CPUProfilerScope()
+	{
+		m_profiler.EndStep();
+	}
+
+private:
+	CPUProfiler& m_profiler;
 };

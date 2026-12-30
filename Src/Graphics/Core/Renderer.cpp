@@ -52,9 +52,12 @@ void Renderer::AssignNewJobsToPasses()
 	m_renderGraph.AssignNewJobsToPasses();
 }
 
-void Renderer::Draw(Graphics& graphics, Scene& scene, float deltaTime)
+void Renderer::Draw(Graphics& graphics, Scene& scene)
 {
 	START_CPU_EVENT(PIX_COLOR(255, 0, 255), "Rendering");
+
+	CPUProfiler& cpuProfiler = graphics.GetProfiler().GetCPUProfiler();
+	GPUProfiler& gpuProfiler = graphics.GetProfiler().GetGPUProfiler();
 
 	{
 		// moved to graphics::BeginFrame(), 
@@ -64,21 +67,31 @@ void Renderer::Draw(Graphics& graphics, Scene& scene, float deltaTime)
 
 		//scene.InitializeGraphicResources(graphics);
 
-		m_pipeline.ExecuteCopyCalls(graphics);
+		{
+			CPUProfilerScope profilerScope(cpuProfiler, "Copies");
+
+			m_pipeline.ExecuteCopyCalls(graphics);
+		}
 
 		auto* graphicsCommandList = m_pipeline.GetGraphicCommandList();
+
+		gpuProfiler.EndStep(graphics, graphicsCommandList);
 
 		graphicsCommandList->SetDescriptorHeap(graphics, &graphics.GetDescriptorHeap());
 
 		m_renderGraph.Execute(graphics, graphicsCommandList, scene);
 
-		graphics.GetProfiler().SetEndData(graphics, graphicsCommandList, deltaTime);
-
-		m_pipeline.FinishRender(graphics);
+		gpuProfiler.EndFrame(graphics, graphicsCommandList);
 	}
 
-	// executing command lists
-	m_pipeline.Execute(graphics);
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Close and execute");
+
+		m_pipeline.FinishRender(graphics);
+
+		// executing command lists
+		m_pipeline.Execute(graphics);
+	}
 
 	END_CPU_EVENT();
 }

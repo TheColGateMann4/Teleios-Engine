@@ -32,9 +32,9 @@ public:
 	unsigned int GetNextBufferIndex() const;
 	unsigned int GetBufferCount() const;
 
-	void BeginFrame(float deltaTime);
+	void BeginFrame();
 	void FinishFrame();
-	void Render(Scene& scene, float deltaTime);
+	void Render(Scene& scene);
 
 	void WaitForGPU();
 	void WaitForGPUIfNeeded(); // sets fence value for frame pushed to gpu, and waits for next buffer to be free to start drawing

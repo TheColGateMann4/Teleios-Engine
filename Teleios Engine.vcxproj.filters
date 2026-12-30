@@ -222,6 +222,7 @@
     <ClInclude Include="Src\Graphics\Profiler\CPUProfiler.h" />
     <ClInclude Include="Src\Graphics\Profiler\GPUProfiler.h" />
     <ClInclude Include="Src\Graphics\Profiler\Profiler.h" />
+    <ClInclude Include="Src\Graphics\Profiler\StepStatistics.h" />
     <ClInclude Include="Src\Graphics\Bindables\RootSignatureConstants.h" />
     <ClInclude Include="Src\Graphics\Resources\QueryHeap.h" />
     <ClInclude Include="Src\Scene\Material.h" />

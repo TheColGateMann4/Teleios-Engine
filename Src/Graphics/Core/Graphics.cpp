@@ -95,7 +95,7 @@ unsigned int Graphics::GetBufferCount() const
 	return swapChainBufferCount;
 }
 
-void Graphics::BeginFrame(float deltaTime)
+void Graphics::BeginFrame()
 {
 	m_currentBufferIndex = GetCurrentBufferIndexFromSwapchain();
 
@@ -105,33 +105,54 @@ void Graphics::BeginFrame(float deltaTime)
 	// We need to push copy events during runtime
 	renderer.GetPipeline().BeginRender(*this);
 
-	profiler.SetBeginData(*this, renderer.GetPipeline().GetGraphicCommandList(), deltaTime);
+	{
+		CommandList* commandList = renderer.GetPipeline().GetGraphicCommandList();
+
+		profiler.GetGPUProfiler().BeginFrame(*this, commandList);
+
+		// uploads are recorded during the whole update, this step is ended by Renderer::Draw
+		profiler.GetGPUProfiler().BeginStep(*this, commandList, "Uploads and copies");
+	}
 
 	graphicsBufferAllocatorManager.Update(*this);
 }
 
 void Graphics::FinishFrame()
 {
-	START_CPU_EVENT(PIX_COLOR(0, 255, 255), "Present");
+	CPUProfiler& cpuProfiler = profiler.GetCPUProfiler();
 
-	PresentFrame(*this);
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Present", true);
 
-	END_CPU_EVENT();
+		START_CPU_EVENT(PIX_COLOR(0, 255, 255), "Present");
 
-	START_CPU_EVENT(PIX_COLOR(0, 255, 255), "Cleanup");
+		PresentFrame(*this);
 
-	CleanupResources();
+		END_CPU_EVENT();
+	}
 
-	ResourceList::ClearUnusedResources(*this);
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Cleanup");
 
-	END_CPU_EVENT();
+		START_CPU_EVENT(PIX_COLOR(0, 255, 255), "Cleanup");
 
-	WaitForGPUIfNeeded();
+		CleanupResources();
+
+		ResourceList::ClearUnusedResources(*this);
+
+		END_CPU_EVENT();
+	}
+
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Wait for GPU", true);
+
+		WaitForGPUIfNeeded();
+	}
 }
 
-void Graphics::Render(Scene& scene, float deltaTime)
+void Graphics::Render(Scene& scene)
 {
-	renderer.Draw(*this, scene, deltaTime);
+	renderer.Draw(*this, scene);
 }
 
 void Graphics::PresentFrame(Graphics& graphics)

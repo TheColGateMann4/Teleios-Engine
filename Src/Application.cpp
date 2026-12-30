@@ -65,7 +65,15 @@ void Application::Update()
 {
 	const float deltaTime = time.Mark();
 
-	graphics.BeginFrame(deltaTime);
+	graphics.GetProfiler().BeginFrame(deltaTime);
+
+	CPUProfiler& cpuProfiler = graphics.GetProfiler().GetCPUProfiler();
+
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Begin frame");
+
+		graphics.BeginFrame();
+	}
 
 	ImguiLayer& imguiLayer = graphics.GetRenderer().GetImguiLayer();
 
@@ -84,37 +92,93 @@ void Application::Update()
 		imguiLayer.ToggleCaptureInput(!window.GetCursorLocked()); // cursorLocked got negated inside lockCursorFunction
 	}
 
-	scene.DrawObjectInspector(graphics);
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "UI");
 
-	window.input.DrawImguiWindow(imguiLayer.IsVisible());
-	graphics.GetRenderer().DrawImguiWindow(graphics);
-	imguiLayer.DrawDemoWindow();
-	graphics.GetProfiler().Draw();
+		{
+			CPUProfilerScope inspectorScope(cpuProfiler, "Scene inspector");
+
+			scene.DrawObjectInspector(graphics);
+		}
+
+		{
+			CPUProfilerScope windowsScope(cpuProfiler, "Other windows");
+
+			window.input.DrawImguiWindow(imguiLayer.IsVisible());
+			graphics.GetRenderer().DrawImguiWindow(graphics);
+			imguiLayer.DrawDemoWindow();
+			graphics.GetProfiler().Draw(imguiLayer.IsVisible());
+		}
+	}
 
 	scene.UpdateFreeCamera(window.input, window.GetCursorLocked());
 
-	physics->Update(deltaTime, [this](float fixedDeltaTime)
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Physics");
+
+		physics->Update(deltaTime, [this, &cpuProfiler](float fixedDeltaTime)
+			{
+				{
+					CPUProfilerScope stepScope(cpuProfiler, "Store poses");
+
+					scene.StorePhysicsPoses();
+				}
+
+				{
+					CPUProfilerScope stepScope(cpuProfiler, "Fixed systems");
+
+					scene.RunSystems(UpdateStage::Fixed, fixedDeltaTime);
+				}
+
+				{
+					CPUProfilerScope stepScope(cpuProfiler, "OnFixedUpdate");
+
+					OnFixedUpdate(fixedDeltaTime);
+				}
+			});
+
 		{
-			scene.StorePhysicsPoses();
+			CPUProfilerScope posesScope(cpuProfiler, "Apply poses");
 
-			scene.RunSystems(UpdateStage::Fixed, fixedDeltaTime);
+			scene.ApplyPhysicsPoses(physics->GetInterpolationAlpha());
+		}
+	}
 
-			OnFixedUpdate(fixedDeltaTime);
-		});
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Normal systems");
 
-	scene.ApplyPhysicsPoses(physics->GetInterpolationAlpha());
+		scene.RunSystems(UpdateStage::Normal, deltaTime);
+	}
 
-	scene.RunSystems(UpdateStage::Normal, deltaTime);
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "OnUpdate");
 
-	OnUpdate(deltaTime);
+		OnUpdate(deltaTime);
+	}
 
-	scene.RunSystems(UpdateStage::Late, deltaTime);
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Late systems");
 
-	OnLateUpdate(deltaTime);
+		scene.RunSystems(UpdateStage::Late, deltaTime);
+	}
 
-	scene.Update(graphics);
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "OnLateUpdate");
 
-	graphics.Render(scene, time.Peek());
+		OnLateUpdate(deltaTime);
+	}
+
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Scene update");
+
+		scene.Update(graphics);
+	}
+
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Render");
+
+		graphics.Render(scene);
+	}
 
 	graphics.FinishFrame();
 }

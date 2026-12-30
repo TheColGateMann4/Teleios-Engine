@@ -25,6 +25,7 @@ Described at commit `7e2b4b1` ("Added skybox (#12)"). If the code and this file 
 | Shader compilation | `Src/Graphics/Bindables/Shader.cpp` |
 | GPU memory, descriptors, frame sync | `Src/Graphics/Core/`, `Src/Graphics/Resources/` |
 | Lighting math | `Src/Shaders/PS_Lightning.hlsl` |
+| Performance window, CPU and GPU timings | `Src/Graphics/Profiler/` |
 
 "Lightning" in names means lighting, and "Technology" in `PrimitiveTechnology` means topology. Both are established names: do not rename them in passing.
 
@@ -117,6 +118,15 @@ Root signatures are **built from the bindables**, never written by hand. A C++ s
 5. `Graphics::FinishFrame`: present, release retired resources, `ResourceList::ClearUnusedResources`, wait for the next frame's fence.
 
 The command list is open during `Scene::Update`, so recording copies there is valid.
+
+### Timings
+
+The "Performance" window shows CPU and GPU time per step, as averages and maximums of the last 0.5 s. Every render pass gets a row by itself.
+
+- CPU: put `CPUProfilerScope scope(graphics.GetProfiler().GetCPUProfiler(), "Name");` in a block. Scopes nest, and one entered several times in a frame is summed. Main thread only.
+- GPU: `GPUProfiler::BeginStep` and `EndStep`. They can't nest, and there are at most 32 in a frame. "Uploads and copies" is open from `Graphics::BeginFrame` until `Renderer::Draw`, so no other step can begin during the update.
+- Names are not copied: use string literals.
+- "CPU work" is the whole frame without `Present` and the wait for the GPU.
 
 ## 5. Render passes, in execution order
 

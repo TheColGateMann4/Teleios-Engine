@@ -22,7 +22,7 @@ public:
 	void AssignNewJobsToPasses();
 	void RemoveRenderData(const std::unordered_set<const RenderStep*>& steps);
 
-	void Draw(Graphics& graphics, Scene& scene, float deltaTime);
+	void Draw(Graphics& graphics, Scene& scene);
 
 	void DrawImguiWindow(Graphics& graphics);
 

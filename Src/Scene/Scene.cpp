@@ -310,29 +310,70 @@ void Scene::Update(Graphics& graphics)
 {
 	START_CPU_EVENT(PIX_COLOR(0, 0, 255), "Update");
 
-	RemoveDestroyedEntities(graphics);
+	CPUProfiler& cpuProfiler = graphics.GetProfiler().GetCPUProfiler();
 
-	TransformSystem::Update(m_registry);
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Remove destroyed");
 
-	UpdateCamerasAndLights(graphics);
+		RemoveDestroyedEntities(graphics);
+	}
 
-	for (const auto& [key, material] : m_materials)
-		material->Update();
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Transforms");
+
+		TransformSystem::Update(m_registry);
+	}
+
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Cameras and lights");
+
+		UpdateCamerasAndLights(graphics);
+	}
+
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Materials");
+
+		for (const auto& [key, material] : m_materials)
+			material->Update();
+	}
 
 	ResizeTransformBufferIfNeeded(graphics);
 
-	UpdateGraphicResources(graphics);
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Buffers and descriptors");
 
-	UploadCameraAndLightBuffers(graphics);
+		UpdateGraphicResources(graphics);
+	}
 
-	// Updating passes
-	graphics.GetRenderer().UpdatePasses(graphics, *this);
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Upload cameras and lights");
 
-	InitializeNewMeshes(graphics);
+		UploadCameraAndLightBuffers(graphics);
+	}
 
-	UpdateTransformBuffer(graphics);
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Update passes");
 
-	UpdateVisibility();
+		graphics.GetRenderer().UpdatePasses(graphics, *this);
+	}
+
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "New meshes");
+
+		InitializeNewMeshes(graphics);
+	}
+
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Upload transforms");
+
+		UpdateTransformBuffer(graphics);
+	}
+
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Visibility");
+
+		UpdateVisibility();
+	}
 
 	END_CPU_EVENT();
 }
