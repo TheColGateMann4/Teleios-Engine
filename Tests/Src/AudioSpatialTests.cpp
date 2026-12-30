@@ -3,6 +3,8 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+
 using namespace AudioTestTools;
 
 namespace
@@ -363,5 +365,104 @@ TEST_SUITE("Audio")
 
 		// the first block is as loud as later ones, not faded in from the other mode
 		CHECK(Rms(samples, 0.0f, blockTime) > Rms(samples, 0.1f) * 0.7f);
+	}
+
+	TEST_CASE("Default HRTF is symmetric for straight-ahead and mirrored side sources")
+	{
+		const auto render = [](const AudioPose& pose, const std::vector<float>& clipSamples)
+			{
+				const std::unique_ptr<AudioSystem> audio = CreateSystem();
+				audio->SetOutputMode(AudioOutputMode::Headphones);
+
+				AudioSourceDescription description = PlainSpatial();
+				description.isLooping = true;
+
+				const std::unique_ptr<AudioSource> source = audio->CreateSource(MakeClip(*audio, clipSamples), description, pose);
+				source->Play();
+
+				return Render(*audio, 0.5f);
+			};
+
+		const std::vector<float> noise = MakeNoise(0.5f, 0.5f);
+		const Samples frontNoise = render(MakePose(0.0f, 0.0f, 2.0f), noise);
+		const float frontLeft = Rms(frontNoise, left, 0.1f);
+		const float frontRight = Rms(frontNoise, right, 0.1f);
+
+		REQUIRE(frontLeft > 0.01f);
+		REQUIRE(frontRight > 0.01f);
+		CHECK(std::abs(20.0f * std::log10(frontLeft / frontRight)) < 0.2f);
+
+		const Samples frontTone = render(MakePose(0.0f, 0.0f, 2.0f), MakeTone(8000.0f, 0.5f, 0.5f));
+		const float toneLeft = Rms(frontTone, left, 0.1f);
+		const float toneRight = Rms(frontTone, right, 0.1f);
+
+		REQUIRE(toneLeft > 0.01f);
+		REQUIRE(toneRight > 0.01f);
+		CHECK(std::abs(20.0f * std::log10(toneLeft / toneRight)) < 0.2f);
+
+		const Samples fromRight = render(MakePose(2.0f, 0.0f, 0.0f), noise);
+		const Samples fromLeft = render(MakePose(-2.0f, 0.0f, 0.0f), noise);
+		const float rightNear = Rms(fromRight, right, 0.1f);
+		const float leftNear = Rms(fromLeft, left, 0.1f);
+		const float rightFar = Rms(fromRight, left, 0.1f);
+		const float leftFar = Rms(fromLeft, right, 0.1f);
+
+		REQUIRE(rightNear > 0.01f);
+		REQUIRE(rightFar > 0.001f);
+		CHECK(rightNear == doctest::Approx(leftNear).epsilon(0.02));
+		CHECK(rightFar == doctest::Approx(leftFar).epsilon(0.02));
+	}
+
+	TEST_CASE("Sources beyond HRTF max distance fall back to panning without clicks")
+	{
+		AudioSystemOptions options = GetOptions();
+		options.SetHrtfMaxDistance(5.0f);
+
+		const std::unique_ptr<AudioSystem> audio = AudioSystem::Create(options);
+		audio->SetOutputMode(AudioOutputMode::Headphones);
+
+		std::vector<float> tone = MakeTone(200.0f, 0.8f, 2.0f);
+		constexpr size_t fade = sampleRate / 100;
+
+		for (size_t i = 0; i < fade; i++)
+		{
+			const float gain = static_cast<float>(i) / static_cast<float>(fade);
+
+			tone[i] *= gain;
+			tone[tone.size() - 1 - i] *= gain;
+		}
+
+		AudioSourceDescription description = PlainSpatial();
+		description.isLooping = true;
+
+		const std::unique_ptr<AudioSource> source = audio->CreateSource(MakeClip(*audio, tone), description, MakePose(3.0f, 0.0f, 0.0f));
+		source->Play();
+
+		Render(*audio, 0.2f);
+		CHECK_FALSE(source->IsUsingCheapSpatial());
+
+		Samples samples = Render(*audio, 0.5f, [&](float time)
+			{
+				const float progress = std::min(time / 0.48f, 1.0f);
+				source->SetPose(MakePose(3.0f + 5.0f * progress, 0.0f, 0.0f));
+			});
+
+		const Samples farSamples = Render(*audio, 0.2f);
+		Append(samples, farSamples);
+
+		CHECK(source->IsUsingCheapSpatial());
+		CHECK(Rms(farSamples, right, 0.05f) > Rms(farSamples, left, 0.05f) * 1.5f);
+
+		Append(samples, Render(*audio, 0.5f, [&](float time)
+			{
+				const float progress = std::min(time / 0.48f, 1.0f);
+				source->SetPose(MakePose(8.0f - 5.0f * progress, 0.0f, 0.0f));
+			}));
+
+		source->SetPose(MakePose(3.0f, 0.0f, 0.0f));
+		Append(samples, Render(*audio, 0.1f));
+
+		CHECK_FALSE(source->IsUsingCheapSpatial());
+		CHECK(BiggestStep(samples) < 0.1f);
 	}
 }

@@ -3,6 +3,7 @@
 
 #include "Scene/PrimitiveMesh.h"
 #include "Scene/Components/AudioGeometryComponent.h"
+#include "Scene/Components/AudioReverbVolumeComponent.h"
 #include "Scene/Components/AudioSourceComponent.h"
 #include "Scene/Components/CameraComponent.h"
 
@@ -270,5 +271,28 @@ TEST_SUITE("AudioScene")
 
 		CHECK_THROWS_AS(application.scene.AddAudioSource(destroyed, *application.audio, clip), ErrorHandler::Exception);
 		CHECK_THROWS_AS(application.scene.AddAudioGeometry(destroyed, *application.audio, BoxMesh({ 0.1f, 0.1f, 0.1f })), ErrorHandler::Exception);
+	}
+
+	TEST_CASE("AudioReverbVolumeComponent follows its entity transform")
+	{
+		TestApplication application;
+
+		const Entity entity = application.CreateEntityAt("ReverbVolume", { 10.0f, 0.0f, 0.0f });
+		const AudioReverbVolumeDescription description;
+		AudioReverbVolumeComponent& component = application.scene.AddAudioReverbVolume(entity, *application.audio, description);
+
+		CHECK(component.volume->GetPose().position.x == doctest::Approx(10.0f));
+		CHECK(component.volume->GetPose().position.y == doctest::Approx(0.0f));
+		CHECK(component.volume->GetPose().position.z == doctest::Approx(0.0f));
+
+		application.GetTransform(entity).SetPosition({ 0.0f, 0.0f, 20.0f });
+		application.scene.UpdateHeadless();
+		application.scene.UpdateAudio(*application.audio, 0.016f);
+
+		CHECK(component.volume->GetPose().position.x == doctest::Approx(0.0f));
+		CHECK(component.volume->GetPose().position.y == doctest::Approx(0.0f));
+		CHECK(component.volume->GetPose().position.z == doctest::Approx(20.0f));
+
+		CHECK_THROWS_AS(application.scene.AddAudioReverbVolume(entity, *application.audio, description), ErrorHandler::Exception);
 	}
 }

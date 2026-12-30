@@ -164,6 +164,7 @@ namespace
 		AudioSourceDescription description;
 		description.isLooping = true;
 		description.hasOcclusion = hasOcclusion;
+		description.hasPaths = false; // isolate direct occlusion without paths around the partial wall
 
 		const std::unique_ptr<AudioSource> source = audio->CreateSource(MakeClip(*audio, MakeNoise(0.1f, 2.0f)), description, MakePose(roomSound.x, roomSound.y, roomSound.z));
 
@@ -235,7 +236,7 @@ TEST_SUITE("AudioBalance")
 
 			// the source is on the left
 			CHECK(inside.totalDifference <= -6.0f);
-			CHECK(inside.total - outside.total >= 15.0f);
+			CHECK(inside.total - outside.total >= 12.0f); // sound also leaves through the open doorway
 
 			// the doorway is quieter almost as much as the direct sound alone gets
 			const Measurement& doorway = measurements[1];

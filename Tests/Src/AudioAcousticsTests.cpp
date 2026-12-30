@@ -1,6 +1,7 @@
 // geometry: occlusion, transmission, reflections and their cost
 #include "AudioTestTools.h"
 
+#include "Audio/AudioReverbVolume.h"
 #include "Audio/SteamAudio/SteamAudioSource.h"
 #include "Audio/SteamAudio/SteamAudioSystem.h"
 
@@ -25,6 +26,7 @@ namespace
 			description.isLooping = true;
 			description.hasReflections = false;
 			description.hasAirAbsorption = false;
+			description.hasPaths = false;
 
 			source = audio->CreateSource(MakeClip(*audio, MakeTone(frequency, 0.8f, 1.0f)), description, MakePose(0.0f, 0.0f, 4.0f));
 			source->Play();
@@ -817,5 +819,445 @@ TEST_SUITE("Audio")
 		// the audio thread is running
 		CHECK_FALSE(once->IsPlaying());
 		CHECK(source->IsPlaying());
+	}
+
+	TEST_CASE("Voice limit keeps higher priority and louder sources active and virtualizes the rest")
+	{
+		AudioSystemOptions options = GetOptions();
+		options.SetMaxActiveVoices(2);
+
+		const std::unique_ptr<AudioSystem> audio = AudioSystem::Create(options);
+
+		const auto makeSource = [&](float frequency, float distance, int priority)
+			{
+				AudioSourceDescription description = PlainSpatial();
+				description.isLooping = true;
+				description.priority = priority;
+
+				return audio->CreateSource(MakeClip(*audio, MakeTone(frequency, 0.8f, 1.0f)), description, MakePose(0.0f, 0.0f, distance));
+			};
+
+		const std::unique_ptr<AudioSource> quiet = makeSource(400.0f, 10.0f, 0);
+		const std::unique_ptr<AudioSource> loud = makeSource(800.0f, 2.0f, 0);
+		const std::unique_ptr<AudioSource> farHigh = makeSource(1200.0f, 20.0f, 10);
+		const std::unique_ptr<AudioSource> nearLow = makeSource(1600.0f, 1.0f, -5);
+
+		quiet->Play();
+		loud->Play();
+		farHigh->Play();
+		nearLow->Play();
+
+		// 0.056 s to 0.256 s is 0.2 s, an exact integer number of cycles for all four tones
+		const Samples initial = Render(*audio, 0.25f);
+
+		CHECK_FALSE(farHigh->IsVirtualized());
+		CHECK_FALSE(loud->IsVirtualized());
+		CHECK(quiet->IsVirtualized());
+		CHECK(nearLow->IsVirtualized());
+
+		CHECK(Amplitude(initial, left, 1600.0f, 0.056f) < 0.001f);
+		CHECK(Amplitude(initial, left, 400.0f, 0.056f) < 0.001f);
+		CHECK(Amplitude(initial, left, 800.0f, 0.056f) > 0.05f);
+		CHECK(Amplitude(initial, left, 1200.0f, 0.056f) > 0.005f);
+
+		nearLow->SetPriority(20);
+		CHECK(nearLow->GetPriority() == 20);
+
+		const Samples afterPromote = Render(*audio, 0.25f);
+
+		CHECK_FALSE(nearLow->IsVirtualized());
+		CHECK_FALSE(farHigh->IsVirtualized());
+		CHECK(loud->IsVirtualized());
+		CHECK(quiet->IsVirtualized());
+
+		CHECK(Amplitude(afterPromote, left, 1600.0f, 0.056f) > 0.1f);
+		CHECK(Amplitude(afterPromote, left, 800.0f, 0.056f) < 0.001f);
+		CHECK(Amplitude(afterPromote, left, 1200.0f, 0.056f) > 0.005f);
+
+		AudioSystemOptions bad = GetOptions();
+		CHECK_THROWS_AS(bad.SetMaxActiveVoices(0), ErrorHandler::Exception);
+		CHECK_THROWS_AS(bad.SetHrtfMaxDistance(-1.0f), ErrorHandler::Exception);
+		CHECK_THROWS_AS(bad.SetDetailedSimulationDistance(-1.0f), ErrorHandler::Exception);
+	}
+
+	TEST_CASE("Virtualized non-looping sources still advance and finish cleanly")
+	{
+		AudioSystemOptions options = GetOptions();
+		options.SetMaxActiveVoices(1);
+
+		const std::unique_ptr<AudioSystem> audio = AudioSystem::Create(options);
+
+		AudioSourceDescription highDescription = PlainSpatial();
+		highDescription.isLooping = true;
+		highDescription.priority = 10;
+
+		const std::unique_ptr<AudioSource> high = audio->CreateSource(
+			MakeClip(*audio, MakeTone(440.0f, 0.5f, 1.0f)), highDescription, MakePose(0.0f, 0.0f, 2.0f));
+		high->Play();
+
+		const std::shared_ptr<AudioClip> shortClip = MakeClip(*audio, MakeTone(880.0f, 0.5f, 0.25f));
+		AudioSourceDescription lowDescription = PlainSpatial();
+		lowDescription.priority = 0;
+
+		const std::unique_ptr<AudioSource> low = audio->CreateSource(shortClip, lowDescription, MakePose(0.0f, 0.0f, 2.0f));
+		low->Play();
+		audio->PlayOneShot(shortClip, lowDescription, MakePose(0.0f, 0.0f, 2.0f));
+
+		Render(*audio, 0.05f);
+		CHECK_FALSE(high->IsVirtualized());
+		CHECK(low->IsVirtualized());
+
+		Render(*audio, 0.5f);
+
+		CHECK(high->IsPlaying());
+		CHECK_FALSE(low->IsPlaying());
+		CHECK(audio->GetPlayingSourceCount() == 1);
+	}
+
+	TEST_CASE("Crossing detailed simulation distance drops paths cleanly without clicks")
+	{
+		AudioSystemOptions options = GetOptions();
+		options.SetDetailedSimulationDistance(6.0f);
+		options.SetMaxActiveVoices(16);
+
+		const std::unique_ptr<AudioSystem> audio = AudioSystem::Create(options);
+		audio->SetListener(MakePose(0.0f, 0.0f, -2.0f));
+
+		// concrete wall at z = 0 with a 3 m opening on the left
+		const std::unique_ptr<AudioGeometry> leftWall = audio->CreateGeometry(MakeBox({ 12.5f, 10.0f, 0.25f }, { -17.5f, 0.0f, 0.0f }, AudioMaterial::Concrete()));
+		const std::unique_ptr<AudioGeometry> rightWall = audio->CreateGeometry(MakeBox({ 16.0f, 10.0f, 0.25f }, { 14.0f, 0.0f, 0.0f }, AudioMaterial::Concrete()));
+
+		AudioSourceDescription description;
+		description.isLooping = true;
+		description.hasReflections = false;
+
+		const std::unique_ptr<AudioSource> source = audio->CreateSource(
+			MakeClip(*audio, MakeTone(200.0f, 0.5f, 1.0f)), description, MakePose(0.0f, 0.0f, 2.0f));
+		source->Play();
+
+		// settle inside the 6 m detailed simulation range
+		Render(*audio, 0.25f);
+		CHECK(source->GetPathLevel() > 0.0f);
+
+		// move from z = -2 (distance 4 m) to z = -10 (distance 12 m)
+		const Samples samples = Render(*audio, 1.2f, [&](float time)
+			{
+				const float progress = std::min(time, 1.0f);
+				audio->SetListener(MakePose(0.0f, 0.0f, -2.0f - 8.0f * progress));
+			});
+
+		CHECK(source->GetPathLevel() < 0.001f); // smoothed down over pathSmoothingTime
+		CHECK(BiggestStep(samples) < 0.1f);
+	}
+
+	TEST_CASE("Reverb override volume adds tail, scales geometric reflections and respects fade, priority and rotation")
+	{
+		const auto renderBurstAt = [](AudioSystem& audio, const AudioPose& sourcePose, const AudioSourceDescription& sourceDescription = {})
+			{
+				const std::unique_ptr<AudioSource> source = audio.CreateSource(
+					MakeClip(audio, MakeBurst(0.8f, 0.08f, 0.02f)), sourceDescription, sourcePose);
+				source->Play();
+
+				return Render(audio, 1.0f);
+			};
+
+		SUBCASE("tail inside volume and disabled volume")
+		{
+			const std::unique_ptr<AudioSystem> open = CreateSystem();
+			const float withoutVolume = Tail(renderBurstAt(*open, MakePose(0.0f, 0.0f, 2.0f)));
+			CHECK(withoutVolume < 0.0001f);
+
+			const std::unique_ptr<AudioSystem> inside = CreateSystem();
+			AudioReverbVolumeDescription description;
+			description.decayTime = 2.0f;
+			description.wetMix = 0.8f;
+
+			const std::unique_ptr<AudioReverbVolume> volume = inside->CreateReverbVolume(description);
+			const float withVolume = Tail(renderBurstAt(*inside, MakePose(0.0f, 0.0f, 2.0f)));
+			CHECK(withVolume > 0.005f);
+
+			const std::unique_ptr<AudioSystem> disabled = CreateSystem();
+			const std::unique_ptr<AudioReverbVolume> disabledVolume = disabled->CreateReverbVolume(description);
+			CHECK(disabledVolume->IsEnabled());
+			disabledVolume->SetEnabled(false);
+			CHECK_FALSE(disabledVolume->IsEnabled());
+
+			const float whenDisabled = Tail(renderBurstAt(*disabled, MakePose(0.0f, 0.0f, 2.0f)));
+			CHECK(whenDisabled < 0.0001f);
+		}
+
+		SUBCASE("geometric reflections scaled down")
+		{
+			const auto roomTail = [&](bool withVolume)
+				{
+					const std::unique_ptr<AudioSystem> audio = CreateSystem();
+					const std::vector<std::unique_ptr<AudioGeometry>> room = MakeRoom(*audio, AudioMaterial::Concrete());
+
+					std::unique_ptr<AudioReverbVolume> volume;
+
+					if (withVolume)
+					{
+						AudioReverbVolumeDescription description;
+						description.wetMix = 0.0f;
+						description.reflectionsScale = 0.0f;
+						volume = audio->CreateReverbVolume(description);
+					}
+
+					return Tail(renderBurstAt(*audio, MakePose(1.0f, 0.0f, 3.0f)));
+				};
+
+			const float baseline = roomTail(false);
+			const float scaledDown = roomTail(true);
+
+			CAPTURE(baseline);
+			CAPTURE(scaledDown);
+
+			CHECK(baseline > 0.0001f);
+			CHECK(scaledDown < 0.0001f);
+			CHECK(scaledDown < baseline * 0.05f);
+		}
+
+		SUBCASE("smooth fade across fade distance")
+		{
+			const auto tailAt = [&](float x)
+				{
+					const std::unique_ptr<AudioSystem> audio = CreateSystem();
+					audio->SetListener(MakePose(x, 0.0f, 0.0f));
+
+					AudioReverbVolumeDescription description;
+					description.halfExtents = { 2.0f, 2.0f, 2.0f };
+					description.decayTime = 2.0f;
+					description.wetMix = 0.8f;
+					description.fadeDistance = 4.0f;
+
+					const std::unique_ptr<AudioReverbVolume> volume = audio->CreateReverbVolume(description);
+
+					return Tail(renderBurstAt(*audio, MakePose(x, 0.0f, 2.0f)));
+				};
+
+			const float inside = tailAt(0.0f);
+			const float halfFade = tailAt(4.0f);
+			const float outside = tailAt(7.0f);
+
+			CAPTURE(inside);
+			CAPTURE(halfFade);
+			CAPTURE(outside);
+
+			CHECK(inside > 0.005f);
+			CHECK(inside > halfFade * 1.2f);
+			CHECK(halfFade > 0.0005f);
+			CHECK(halfFade > outside * 5.0f);
+			CHECK(outside < 0.0001f);
+		}
+
+		SUBCASE("priority overlap")
+		{
+			const auto renderOverlap = [&](int lowWetPriority, int highWetPriority)
+				{
+					const std::unique_ptr<AudioSystem> audio = CreateSystem();
+
+					AudioReverbVolumeDescription lowWet;
+					lowWet.decayTime = 2.0f;
+					lowWet.wetMix = 0.0f;
+					lowWet.priority = lowWetPriority;
+
+					AudioReverbVolumeDescription highWet;
+					highWet.decayTime = 2.0f;
+					highWet.wetMix = 0.8f;
+					highWet.priority = highWetPriority;
+
+					const std::unique_ptr<AudioReverbVolume> lowVolume = audio->CreateReverbVolume(lowWet);
+					const std::unique_ptr<AudioReverbVolume> highVolume = audio->CreateReverbVolume(highWet);
+
+					return Tail(renderBurstAt(*audio, MakePose(0.0f, 0.0f, 2.0f)));
+				};
+
+			const float highWins = renderOverlap(0, 10);
+			const float lowWins = renderOverlap(10, 0);
+
+			CAPTURE(highWins);
+			CAPTURE(lowWins);
+
+			CHECK(highWins > 0.005f);
+			CHECK(lowWins < 0.0001f);
+		}
+
+		SUBCASE("rotated volume")
+		{
+			constexpr float halfPi = 1.57079633f;
+
+			const auto tailAt = [&](float listenerX, float listenerZ, float sourceX, float sourceZ)
+				{
+					const std::unique_ptr<AudioSystem> audio = CreateSystem();
+					audio->SetListener(MakePose(listenerX, 0.0f, listenerZ));
+
+					AudioReverbVolumeDescription description;
+					description.halfExtents = { 1.0f, 2.0f, 6.0f };
+					description.pose = MakePose(0.0f, 0.0f, 0.0f, halfPi);
+					description.decayTime = 2.0f;
+					description.wetMix = 0.8f;
+					description.fadeDistance = 0.5f;
+
+					const std::unique_ptr<AudioReverbVolume> volume = audio->CreateReverbVolume(description);
+
+					return Tail(renderBurstAt(*audio, MakePose(sourceX, 0.0f, sourceZ)));
+				};
+
+			const float insideLongAxis = tailAt(4.0f, 0.0f, 2.0f, 0.0f);
+			const float outsideShortAxis = tailAt(0.0f, 4.0f, 2.0f, 4.0f);
+
+			CAPTURE(insideLongAxis);
+			CAPTURE(outsideShortAxis);
+
+			CHECK(insideLongAxis > 0.005f);
+			CHECK(outsideShortAxis < 0.0001f);
+		}
+
+		SUBCASE("non-spatial sound unaffected")
+		{
+			const std::unique_ptr<AudioSystem> audio = CreateSystem();
+
+			AudioReverbVolumeDescription description;
+			description.decayTime = 2.0f;
+			description.wetMix = 1.0f;
+			const std::unique_ptr<AudioReverbVolume> volume = audio->CreateReverbVolume(description);
+
+			const Samples samples = renderBurstAt(*audio, {}, NonSpatial());
+			CHECK(Rms(samples, 0.25f, 0.9f) < 0.0001f);
+		}
+
+		SUBCASE("validation throws")
+		{
+			const std::unique_ptr<AudioSystem> audio = CreateSystem();
+
+			{
+				AudioReverbVolumeDescription bad;
+				bad.halfExtents = { 0.0f, 1.0f, 1.0f };
+				CHECK_THROWS_AS(audio->CreateReverbVolume(bad), ErrorHandler::Exception);
+			}
+
+			{
+				AudioReverbVolumeDescription bad;
+				bad.halfExtents = { 1.0f, -1.0f, 1.0f };
+				CHECK_THROWS_AS(audio->CreateReverbVolume(bad), ErrorHandler::Exception);
+			}
+
+			{
+				AudioReverbVolumeDescription bad;
+				bad.decayTime = 0.0f;
+				CHECK_THROWS_AS(audio->CreateReverbVolume(bad), ErrorHandler::Exception);
+			}
+
+			{
+				AudioReverbVolumeDescription bad;
+				bad.damping = 1.5f;
+				CHECK_THROWS_AS(audio->CreateReverbVolume(bad), ErrorHandler::Exception);
+			}
+
+			{
+				AudioReverbVolumeDescription bad;
+				bad.wetMix = 1.5f;
+				CHECK_THROWS_AS(audio->CreateReverbVolume(bad), ErrorHandler::Exception);
+			}
+
+			{
+				AudioReverbVolumeDescription bad;
+				bad.fadeDistance = -0.5f;
+				CHECK_THROWS_AS(audio->CreateReverbVolume(bad), ErrorHandler::Exception);
+			}
+
+			{
+				AudioReverbVolumeDescription bad;
+				bad.reflectionsScale = 1.5f;
+				CHECK_THROWS_AS(audio->CreateReverbVolume(bad), ErrorHandler::Exception);
+			}
+
+			const std::unique_ptr<AudioReverbVolume> volume = audio->CreateReverbVolume({});
+			CHECK_THROWS_AS(volume->SetHalfExtents({ 0.0f, 1.0f, 1.0f }), ErrorHandler::Exception);
+			CHECK_THROWS_AS(volume->SetHalfExtents({ 1.0f, 1.0f, -1.0f }), ErrorHandler::Exception);
+			CHECK_THROWS_AS(volume->SetDecayTime(0.0f), ErrorHandler::Exception);
+			CHECK_THROWS_AS(volume->SetDamping(1.5f), ErrorHandler::Exception);
+			CHECK_THROWS_AS(volume->SetWetMix(1.5f), ErrorHandler::Exception);
+			CHECK_THROWS_AS(volume->SetFadeDistance(-0.5f), ErrorHandler::Exception);
+			CHECK_THROWS_AS(volume->SetReflectionsScale(1.5f), ErrorHandler::Exception);
+		}
+	}
+
+	TEST_CASE("Debug stats and source info report voices, acoustics, timings and path waypoints")
+	{
+		AudioSystemOptions options = GetOptions();
+		options.SetMaxActiveVoices(1);
+		options.SetHrtfMaxDistance(5.0f);
+
+		const std::unique_ptr<AudioSystem> audio = AudioSystem::Create(options);
+		audio->SetListener(MakePose(0.0f, 0.0f, -2.0f));
+
+		const std::unique_ptr<AudioBus> music = audio->CreateBus("music");
+
+		// concrete wall at z = 0 with a 3 m opening on the left
+		const std::unique_ptr<AudioGeometry> leftWall = audio->CreateGeometry(MakeBox({ 12.5f, 10.0f, 0.25f }, { -17.5f, 0.0f, 0.0f }, AudioMaterial::Concrete()));
+		const std::unique_ptr<AudioGeometry> rightWall = audio->CreateGeometry(MakeBox({ 16.0f, 10.0f, 0.25f }, { 14.0f, 0.0f, 0.0f }, AudioMaterial::Concrete()));
+
+		AudioReverbVolumeDescription reverbDescription;
+		reverbDescription.halfExtents = { 5.0f, 5.0f, 5.0f };
+		const std::unique_ptr<AudioReverbVolume> reverb = audio->CreateReverbVolume(reverbDescription);
+
+		const std::shared_ptr<AudioClip> clip = MakeClip(*audio, MakeTone(440.0f, 0.5f, 1.0f));
+
+		AudioSourceDescription activeDescription;
+		activeDescription.isLooping = true;
+		activeDescription.priority = 10;
+		activeDescription.bus = music.get();
+
+		AudioSourceDescription virtualizedDescription;
+		virtualizedDescription.isLooping = true;
+		virtualizedDescription.priority = 0;
+
+		const std::unique_ptr<AudioSource> active = audio->CreateSource(clip, activeDescription, MakePose(0.0f, 0.0f, 2.0f));
+		const std::unique_ptr<AudioSource> virtualized = audio->CreateSource(clip, virtualizedDescription, MakePose(0.0f, 0.0f, 10.0f));
+		active->Play();
+		virtualized->Play();
+
+		Render(*audio, 0.3f);
+
+		const AudioDebugStats stats = audio->GetDebugStats();
+		CHECK(stats.maxActiveVoices == 1);
+		CHECK(stats.activeVoiceCount == 1);
+		CHECK(stats.virtualizedVoiceCount == 1);
+		CHECK(stats.playingSourceCount == 2);
+		CHECK(stats.geometryCount == 2);
+		CHECK(stats.reverbVolumeCount == 1);
+		CHECK(stats.reverbOverrideWeight == doctest::Approx(1.0f));
+		CHECK(stats.audioThreadMs >= 0.0f);
+		CHECK(stats.audioThreadPeakMs >= stats.audioThreadMs * 0.5f);
+		CHECK(stats.pathfinderMs >= 0.0f);
+
+		const std::vector<AudioDebugSourceInfo> sources = audio->GetDebugSources();
+		REQUIRE(sources.size() == 2);
+
+		const AudioDebugSourceInfo* pActiveInfo = nullptr;
+		const AudioDebugSourceInfo* pVirtInfo = nullptr;
+
+		for (const AudioDebugSourceInfo& info : sources)
+		{
+			if (info.priority == 10)
+				pActiveInfo = &info;
+			else if (info.priority == 0)
+				pVirtInfo = &info;
+		}
+
+		REQUIRE(pActiveInfo != nullptr);
+		REQUIRE(pVirtInfo != nullptr);
+
+		CHECK(pActiveInfo->busName == "music");
+		CHECK_FALSE(pActiveInfo->isVirtualized);
+		CHECK(pActiveInfo->isPlaying);
+		CHECK(pActiveInfo->occlusion < 0.2f);
+		CHECK(pActiveInfo->pathLevel > 0.0f);
+		REQUIRE_FALSE(pActiveInfo->paths.empty());
+		CHECK(pActiveInfo->paths[0].size() >= 2);
+
+		CHECK(pVirtInfo->isVirtualized);
+		CHECK(pVirtInfo->isUsingCheapSpatial);
 	}
 }

@@ -342,4 +342,208 @@ TEST_SUITE("Audio")
 		Render(*audio, 0.05f);
 		CHECK(Rms(Render(*audio, 0.5f)) == 0.0f);
 	}
+
+	TEST_CASE("A bus ducks while its trigger bus plays and recovers after hold and release")
+	{
+		const std::unique_ptr<AudioSystem> audio = CreateSystem();
+		const std::unique_ptr<AudioBus> music = audio->CreateBus("music");
+		std::unique_ptr<AudioBus> voice = audio->CreateBus("voice");
+
+		AudioSourceDescription musicDescription = NonSpatial();
+		musicDescription.bus = music.get();
+		musicDescription.isLooping = true;
+
+		const std::unique_ptr<AudioSource> musicSource = audio->CreateSource(MakeClip(*audio, MakeTone(440.0f, 0.5f, 1.0f)), musicDescription);
+
+		std::vector<float> triggerSamples(static_cast<size_t>(std::lround(0.2f * sampleRate)), 0.0f);
+		const std::vector<float> triggerTone = MakeTone(2500.0f, 0.5f, 0.4f);
+		triggerSamples.insert(triggerSamples.end(), triggerTone.begin(), triggerTone.end());
+
+		AudioSourceDescription voiceDescription = NonSpatial();
+		voiceDescription.bus = voice.get();
+
+		const std::unique_ptr<AudioSource> voiceSource = audio->CreateSource(MakeClip(*audio, triggerSamples), voiceDescription);
+
+		AudioDuckingDescription duck;
+		duck.threshold = -24.0f;
+		duck.reduction = 12.0f;
+		duck.attack = 0.02f;
+		duck.release = 0.15f;
+		duck.hold = 0.15f;
+		music->SetDucking(*voice, duck);
+
+		musicSource->Play();
+		voiceSource->Play();
+
+		const Samples samples = Render(*audio, 1.5f);
+
+		const float full = Amplitude(samples, left, 440.0f, 0.05f, 0.18f);
+		const float ducked = Amplitude(samples, left, 440.0f, 0.35f, 0.55f);
+		const float held = Amplitude(samples, left, 440.0f, 0.62f, 0.72f);
+		const float recovered = Amplitude(samples, left, 440.0f, 1.2f, 1.45f);
+
+		CHECK(full == doctest::Approx(0.5f).epsilon(0.05));
+		CHECK(20.0f * std::log10(ducked / full) <= -8.0f);
+		CHECK(held < full * 0.5f);
+		CHECK(recovered > full * 0.85f);
+
+		const std::unique_ptr<AudioSource> voiceTone = audio->CreateSource(MakeClip(*audio, MakeTone(2500.0f, 0.5f, 0.5f)), voiceDescription);
+
+		// muted trigger bus outputs nothing, so it must not duck
+		voice->SetMuted(true);
+		Render(*audio, 0.05f);
+		voiceTone->Play();
+		const Samples muted = Render(*audio, 0.5f);
+		CHECK(Amplitude(muted, left, 440.0f, 0.2f, 0.45f) > full * 0.9f);
+
+		voice->SetMuted(false);
+		music->RemoveDucking(*voice);
+		voiceTone->Play();
+		const Samples unhooked = Render(*audio, 0.5f);
+		CHECK(Amplitude(unhooked, left, 440.0f, 0.2f, 0.45f) > full * 0.9f);
+
+		CHECK_THROWS_AS(music->SetDucking(*music, duck), ErrorHandler::Exception);
+
+		{
+			AudioDuckingDescription bad = duck;
+			bad.reduction = -1.0f;
+			CHECK_THROWS_AS(music->SetDucking(*voice, bad), ErrorHandler::Exception);
+
+			bad = duck;
+			bad.attack = 0.0f;
+			CHECK_THROWS_AS(music->SetDucking(*voice, bad), ErrorHandler::Exception);
+
+			bad = duck;
+			bad.release = 0.0f;
+			CHECK_THROWS_AS(music->SetDucking(*voice, bad), ErrorHandler::Exception);
+
+			bad = duck;
+			bad.hold = -0.1f;
+			CHECK_THROWS_AS(music->SetDucking(*voice, bad), ErrorHandler::Exception);
+		}
+
+		const std::unique_ptr<AudioSystem> otherAudio = CreateSystem();
+		const std::unique_ptr<AudioBus> otherBus = otherAudio->CreateBus("other");
+		CHECK_THROWS_AS(music->SetDucking(*otherBus, duck), ErrorHandler::Exception);
+
+		// destroying the trigger bus while ducking is active must stay safe
+		music->SetDucking(*voice, duck);
+		voiceTone->Play();
+		const Samples active = Render(*audio, 0.3f);
+		CHECK(Amplitude(active, left, 440.0f, 0.2f, 0.3f) < full * 0.5f);
+
+		voice.reset();
+		CHECK_NOTHROW(Render(*audio, 0.3f));
+	}
+
+	TEST_CASE("Bus presets Underwater and Deafened muffle and attenuate smoothly")
+	{
+		std::vector<float> dual = MakeTone(150.0f, 0.4f, 0.6f);
+		const std::vector<float> high = MakeTone(4000.0f, 0.4f, 0.6f);
+
+		for (size_t i = 0; i < dual.size(); i++)
+			dual[i] += high[i];
+
+		const auto renderPreset = [&dual](AudioBusPreset preset)
+			{
+				const std::unique_ptr<AudioSystem> audio = CreateSystem();
+				const std::unique_ptr<AudioBus> bus = audio->CreateBus("preset");
+				bus->SetPreset(preset, 0.0f);
+				CHECK(bus->GetPreset() == preset);
+
+				AudioSourceDescription description = NonSpatial();
+				description.bus = bus.get();
+
+				const std::unique_ptr<AudioSource> source = audio->CreateSource(MakeClip(*audio, dual), description);
+				source->Play();
+
+				return Render(*audio, 0.6f);
+			};
+
+		const Samples none = renderPreset(AudioBusPreset::None);
+		const Samples underwater = renderPreset(AudioBusPreset::Underwater);
+		const Samples deafened = renderPreset(AudioBusPreset::Deafened);
+
+		const float noneLow = Amplitude(none, left, 150.0f, 0.1f, 0.5f);
+		const float noneHigh = Amplitude(none, left, 4000.0f, 0.1f, 0.5f);
+		const float noneRms = Rms(none, 0.1f, 0.5f);
+
+		const float underwaterLow = Amplitude(underwater, left, 150.0f, 0.1f, 0.5f);
+		const float underwaterHigh = Amplitude(underwater, left, 4000.0f, 0.1f, 0.5f);
+		const float underwaterRms = Rms(underwater, 0.1f, 0.5f);
+
+		const float deafenedLow = Amplitude(deafened, left, 150.0f, 0.1f, 0.5f);
+		const float deafenedHigh = Amplitude(deafened, left, 4000.0f, 0.1f, 0.5f);
+		const float deafenedRms = Rms(deafened, 0.1f, 0.5f);
+
+		CHECK(underwaterRms < noneRms);
+		CHECK(underwaterRms > noneRms * 0.25f);
+		CHECK(underwaterHigh / noneHigh < (underwaterLow / noneLow) * 0.1f);
+
+		CHECK(deafenedRms < underwaterRms * 0.45f);
+		CHECK(deafenedHigh / noneHigh < (deafenedLow / noneLow) * 0.1f);
+
+		// smooth switching across presets on a faded 200 Hz tone
+		std::vector<float> smooth = MakeTone(200.0f, 0.5f, 2.0f);
+		constexpr size_t fade = sampleRate / 100;
+
+		for (size_t i = 0; i < fade; i++)
+		{
+			const float gain = static_cast<float>(i) / static_cast<float>(fade);
+
+			smooth[i] *= gain;
+			smooth[smooth.size() - 1 - i] *= gain;
+		}
+
+		const Samples dry = [&smooth]()
+			{
+				const std::unique_ptr<AudioSystem> audio = CreateSystem();
+				const std::unique_ptr<AudioBus> bus = audio->CreateBus("preset");
+
+				AudioSourceDescription description = NonSpatial();
+				description.bus = bus.get();
+
+				const std::unique_ptr<AudioSource> source = audio->CreateSource(MakeClip(*audio, smooth), description);
+				source->Play();
+
+				return Render(*audio, 1.5f);
+			}();
+
+		const std::unique_ptr<AudioSystem> audio = CreateSystem();
+		const std::unique_ptr<AudioBus> bus = audio->CreateBus("preset");
+
+		AudioSourceDescription description = NonSpatial();
+		description.bus = bus.get();
+
+		const std::unique_ptr<AudioSource> source = audio->CreateSource(MakeClip(*audio, smooth), description);
+		source->Play();
+
+		unsigned int stage = 0;
+
+		const Samples switched = Render(*audio, 1.5f, [&](float time)
+			{
+				if (time >= 0.2f && stage == 0)
+				{
+					bus->SetPreset(AudioBusPreset::Underwater, 0.1f);
+					CHECK(bus->GetPreset() == AudioBusPreset::Underwater);
+					stage = 1;
+				}
+				else if (time >= 0.5f && stage == 1)
+				{
+					bus->SetPreset(AudioBusPreset::Deafened, 0.1f);
+					CHECK(bus->GetPreset() == AudioBusPreset::Deafened);
+					stage = 2;
+				}
+				else if (time >= 0.8f && stage == 2)
+				{
+					bus->SetPreset(AudioBusPreset::None, 0.1f);
+					CHECK(bus->GetPreset() == AudioBusPreset::None);
+					stage = 3;
+				}
+			});
+
+		CHECK(BiggestStep(switched) < 0.1f);
+		CHECK(MaxDifference(Part(switched, 1.0f, 1.4f), Part(dry, 1.0f, 1.4f)) < 0.001f);
+		CHECK_THROWS_AS(bus->SetPreset(AudioBusPreset::Underwater, -0.1f), ErrorHandler::Exception);
+	}
 }

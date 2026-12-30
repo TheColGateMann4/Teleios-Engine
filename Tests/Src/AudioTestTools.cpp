@@ -109,6 +109,7 @@ AudioSourceDescription AudioTestTools::PlainSpatial()
 	description.hasOcclusion = false;
 	description.hasTransmission = false;
 	description.hasAirAbsorption = false;
+	description.hasPaths = false;
 	description.hasReflections = false;
 
 	return description;
