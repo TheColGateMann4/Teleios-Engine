@@ -26,8 +26,8 @@ namespace
 {
 	constexpr float fountainInterval = 0.2f;
 	constexpr float fountainLifetime = 4.0f;
-	constexpr float massCreationDuration = 1.5f;
-	constexpr unsigned int massCreationCount = 1000;
+	constexpr float massCreationDuration = 100.5f;
+	constexpr unsigned int massCreationCount = 100000;
 
 	// cameras above this would leave too few slots for the maximum number of lights
 	constexpr unsigned int maxCameraCount = SceneLimits::maxCameraSlots - 6 * SceneLimits::maxPointLights;
