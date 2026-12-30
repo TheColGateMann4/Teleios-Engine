@@ -116,14 +116,15 @@ Root signatures are **built from the bindables**, never written by hand. A C++ s
 
 ### Every frame (`Application::Update`)
 
-1. `Graphics::BeginFrame`: starts the ImGui frame, **opens the command list**, updates buffer allocators.
-2. UI drawing and hotkeys, free camera input, then `PhysicsWorld::Update` (before each step: `Scene::StorePhysicsPoses`, `Fixed` systems, `OnFixedUpdate`), `Scene::ApplyPhysicsPoses`, `Normal` systems, `OnUpdate`, `Late` systems, `OnLateUpdate`.
-3. `Scene::Update`: remove destroyed entities, transforms, cameras, lights, materials, buffer and descriptor growth, light and camera uploads, `UpdatePasses`, initialization of new meshes, transform upload, frustum visibility.
-4. `Scene::UpdateAudio`: listener to the active camera, sources and geometry to their entities, then `AudioSystem::Update`.
-5. `Graphics::Render`: queued copies, bind the descriptor heap, execute passes in order, transition to present, execute.
-6. `Graphics::FinishFrame`: present, release retired resources, `ResourceList::ClearUnusedResources`, wait for the next frame's fence.
+1. If the window is minimized, skip the frame (`Application::Run` also sleeps 16 ms and re-marks `Time` so `deltaTime` does not spike on restore). If `Window::ConsumeResize` reports a new client size, run `Graphics::Resize` (flush all frames, clear deferred deletions, release swapchain buffers, `ResizeBuffers`, recreate swapchain/back/depth targets, `Renderer::OnResize` for G-buffer targets/SRVs/passes) and `Scene::OnResize` (updates `CameraComponent` aspect ratio where `matchViewportAspect` is `true`).
+2. `Graphics::BeginFrame`: starts the ImGui frame, **opens the command list**, updates buffer allocators.
+3. UI drawing and hotkeys, free camera input, then `PhysicsWorld::Update` (before each step: `Scene::StorePhysicsPoses`, `Fixed` systems, `Scene::UpdateFixedCoroutines`, `OnFixedUpdate`), `Scene::ApplyPhysicsPoses`, `Normal` systems, `Scene::UpdateTimersAndCoroutines`, `OnUpdate`, `Late` systems, `OnLateUpdate`, `Scene::UpdateEndOfFrameCoroutines`.
+4. `Scene::Update`: remove destroyed entities, transforms, cameras, lights, materials, buffer and descriptor growth, light and camera uploads, `UpdatePasses`, initialization of new meshes, transform upload, frustum visibility.
+5. `Scene::UpdateAudio`: listener to the active camera, sources and geometry to their entities, then `AudioSystem::Update`.
+6. `Graphics::Render`: queued copies, bind the descriptor heap, execute passes in order, transition to present, execute.
+7. `Graphics::FinishFrame`: present, release retired resources, `ResourceList::ClearUnusedResources`, wait for the next frame's fence.
 
-The command list is open during `Scene::Update`, so recording copies there is valid.
+The command list is open during `Scene::Update`, so recording copies there is valid. `HeadlessApplication::Step` runs the exact same physics, system, timer, coroutine, and hook order.
 
 ### Timings
 
@@ -211,7 +212,9 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 - **Several updates in one frame are fine**, but each creates a temporary upload buffer.
 - **Temp buffers throw.** `TempConstantBuffer` and `TempBufferIndex` end in "currently unsupported".
 - **Releasing.** Move retired GPU objects into `graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(x))`.
-- **Descriptors.** Call `RequestMoreSpace()` in the constructor and `GetNextHandle()` at initialization. The heap starts at 4096 entries; see limits below before relying on growth.
+- **Descriptors.** Call `RequestMoreSpace()` in the constructor and `GetNextHandle()` at initialization, and create views through `DescriptorHeap::CreateShaderResourceView` / `CreateUnorderedAccessView` so both the CPU master heap and shader-visible heap stay in sync. Slot accounting, free-list reuse, and live-range coalescing live in `DescriptorAllocator`. The heap starts at 4096 entries and grows geometrically in `DescriptorHeap::Update` (retiring old master and visible heaps via `FrameResourceDeleter`). `ImguiManager` owns a separate 64-slot shader-visible SRV heap, bound only during `ImguiLayer::Draw`.
+- **Shadow bias.** `PS_Lightning.hlsl` samples the shadow cube at mip 0 with `SampleLevel`, queries its dimensions dynamically, applies a texel-scaled world-space normal offset, skips `NdotL <= 0`, and compares linearized depth in metres with a distance-aware bias. `RasterizerState` uses moderate shadow rasterizer bias (`DepthBias = 20`, `SlopeScaledDepthBias = 1.5`, `DepthBiasClamp = 0.002`).
+- **Window resize.** `Window` uses `WS_OVERLAPPEDWINDOW` and reports client resizes via `ConsumeResize` / `IsMinimized`. `Graphics::Resize` waits for all frames, clears deferred deletions, calls `IDXGISwapChain::ResizeBuffers`, recreates swapchain, back buffer, depth stencil, and G-buffer targets, refreshes `ShaderResourceViewMultiResource` descriptors in place, and notifies passes via `RenderPass::OnResize`. Window-matching `ViewPort`s (`dimensions == {0, 0}`) update dynamically when bound; the shadow cube map keeps its startup resolution.
 - **Textures.** Processed textures are cached as `.dds` under `Textures/` in the working directory (`Build/Debug/Textures`). The cache key is the path only, not flags or type. After changing mip, compression or format logic, the matching cached file must be regenerated.
 
 ## Entities (`Src/Ecs/`, `Src/Scene/`)
@@ -230,6 +233,7 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 - Camera and light indices are reassigned every frame. Do not store them. `MeshComponent::sceneIndex` stays the same from the initialization of the mesh until it is removed, then it is reused.
 - Steps may not be added to a mesh after it was initialized, because jobs point to them.
 - The scene always has an active camera: when it is destroyed, the oldest other one takes over, or a new one is created.
+- **Timers and coroutines** (`Src/Scene/TimerScheduler.{h,cpp}`, `Src/Scene/Coroutine.h`, `Src/Scene/CoroutineScheduler.{h,cpp}`): exposed on `Scene` (`SetTimeout`, `SetInterval`, `DestroyAfter`, `StartCoroutine`, `StopCoroutine`, `SetTimeScale`, etc.) and ticked identically in both `Application::Update` and `HeadlessApplication::Step`. Scaled timers and `WaitForSeconds` use `deltaTime * timeScale`; realtime timers and `WaitForSecondsRealtime` use unscaled `deltaTime`. Coroutines use C++23 `<coroutine>`, support `WaitForNextFrame`, `WaitForSeconds`, `WaitForSecondsRealtime`, `WaitForFixedUpdate`, `WaitForEndOfFrame`, `WaitUntil`, `WaitWhile`, nested `co_await Child()`, exception propagation, and safe self-cancellation. Timers and coroutines attached to an `Entity` cancel automatically in `Scene::DestroyEntity` (cascading to children).
 - Capacities are in `SceneLimits.h` and must match the shaders: 10 point lights, 128 camera slots (a camera takes 1, a light 6). Exceeding them throws in `Scene::Update`.
 
 ## Physics (`Src/Physics/`)
@@ -320,7 +324,6 @@ Verified in the source. Do not build on the assumption that these work, and do n
 
 | Area | Current behaviour | Where |
 | --- | --- | --- |
-| Descriptor heap growth | Broken: after growing, the **new** heaps are moved into the deleter, leaving null pointers. Descriptors are also written only to the visible heap, never the master copy. Stay under 4096. | `DescriptorHeap::Update` |
 | Multiple lights | Only the oldest light is shaded (`pointLightIndex < 1`) and casts shadows. | `PS_Lightning.hlsl`, `ShadowPass` |
 | Specular/glossiness materials | Glossiness texture index is never filled in, and the lighting shader reads glossiness from `rt1.g` although it is stored in `rt0.a`. | `MaterialBindings.cpp`, `PS_Lightning.hlsl` |
 | Changing PSO or root signature state at runtime | Revision tracking exists, but nothing calls `RenderGraphicsGeometryJob::Update`, so jobs never rebuild. | `GeometryPass::Update` |
@@ -335,7 +338,6 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | UDP server with several addresses | Windows picks the address of a reply. If it is not the one the client connected to, the client ignores it. | `UdpSocket` |
 | Meeting server and player on one machine | A player who joins through `localhost` can't be reached by players from the internet. Join through the LAN or public address. | `SocketPeer::HandleJoin` |
 | Host leaves a peer session | Connections stay, but nobody can join anymore. | `SocketPeer` |
-| Window resize | Render targets are sized once at startup. | `Graphics` constructor |
 
 ## 10. Recipes
 

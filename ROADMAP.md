@@ -40,9 +40,9 @@ These can stop or reshape the project, so settle them before milestone 6.
 Fix the limits in [ARCHITECTURE.md, section 9](ARCHITECTURE.md) that a game would hit first.
 - Done: create **and destroy** objects, lights and cameras at runtime
 - Done: the 10-camera limit is gone (128 camera slots, of which a light takes 6)
-- Repair descriptor heap growth, handle window resize
+- Done: repair descriptor heap growth (`DescriptorAllocator`, master/visible sync, dedicated ImGui heap), handle window resize (`Window`, `Graphics::Resize`, `RenderGraph::OnResize`, dynamic `ViewPort`, camera aspect ratio)
 - Done: an entity and component model (next work, item 1) with ordered update stages (fixed, normal, late)
-- Timers, and an answer for the game's coroutines
+- Done: timers (`TimerScheduler`, `Scene::DestroyAfter`, scaled/realtime) and C++23 coroutines (`Coroutine`, `CoroutineScheduler`) wired into both `Application` and `HeadlessApplication`
 - Done: a headless mode with no window or GPU (`HeadlessApplication`), for the dedicated server and automated tests
 - Done: an automated test project, `Tests`
 
@@ -247,4 +247,4 @@ Do not carry over these Velox problems:
 - The editor (4) needs serialization (3), and FBX animations (6) need FBX import (5)
 - Networking (7) is done
 
-After that, continue with what is left of milestone 1 (descriptor heap growth, window resize), the standalone game code of milestone 2, and the character controller of milestone 3.
+After that, continue with the standalone game code of milestone 2 and the character controller of milestone 3 (all milestone 1 items are now done).
