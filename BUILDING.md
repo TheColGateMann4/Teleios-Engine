@@ -78,7 +78,7 @@ Tests.exe
 
 Use `/t:Rebuild` for a Release build whose results matter: one incremental Release build produced a broken `Tests.exe`, and a clean one fixed it.
 
-It prints a summary and returns 0 when everything passed. `Tests.exe -ts=Audio` runs one suite (`Audio`, `AudioBalance`, `AudioScene`, `Ecs`, `Headless`, `Physics`), and `Tests.exe -ltc` lists all tests.
+It prints a summary and returns 0 when everything passed. `Tests.exe -ts=Audio` runs one suite (`Audio`, `AudioBalance`, `AudioScene`, `Ecs`, `Headless`, `Network`, `Physics`, `Replication`), and `Tests.exe -ltc` lists all tests.
 
 ## Use the engine in your own application
 

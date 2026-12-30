@@ -12,6 +12,7 @@ Described at commit `7e2b4b1` ("Added skybox (#12)"). If the code and this file 
 | Main loop, generic hotkeys, application hooks | `Src/Application.cpp` |
 | Physics | `Src/Physics/` (interface), `Src/Physics/PhysX/` (implementation), `Src/Scene/Systems/PhysicsSystem.cpp` (link to entities) |
 | Audio | `Src/Audio/` (interface), `Src/Audio/SteamAudio/` (implementation), `Src/Scene/Systems/AudioSceneSystem.cpp` (link to entities) |
+| Networking | `Src/Networking/` (interface), `Src/Networking/Socket/` (implementation), `Src/Scene/Replication/` (entity sync) |
 | Running without a window or GPU | `Src/HeadlessApplication.cpp` |
 | Automated tests | `Tests/Src/`, one file per topic |
 | Entities, components, update stages | `Src/Ecs/`, `Src/Scene/Components/`, `Src/Scene/Systems/` |
@@ -274,6 +275,30 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 - **Offline mode** (`AudioSystemOptions::SetOffline`): no device, samples are pulled with `Render`, and reflections run inside `Update`. Playback only advances in `Render`, so without it sources and one-shots never end.
 - Without a sound device the system plays into silence instead of failing (`HasDevice`).
 
+## Networking (`Src/Networking/`)
+
+- `NetworkServer`, `NetworkClient` and `NetworkPeer` are abstract, as in physics and audio, and share `NetworkEndpoint`. The implementation is in `Src/Networking/Socket/`; only the three factory files may include from it, and only `Socket.cpp` may include Winsock. It has to come before `windows.h`, so before every engine header.
+- An application creates what it needs and calls `Update(deltaTime)` once per frame. `Application` and `HeadlessApplication` know nothing about networking. Everything runs on the calling thread, except host name lookup.
+- A packet is a struct with `static constexpr std::uint16_t packetId`, `Write(PacketWriter&) const` and `Read(PacketReader&)`. Ids from 0xFF00 belong to the engine: 0xFF00 to 0xFF02 to peer sessions, 0xFF10 to 0xFF12 to entity sync.
+- Four message types: an indication (`Send`, `Broadcast`) has no answer, a request (`SendRequest`) ends in exactly one confirmation, rejection, timeout or lost connection. `NetworkResponder` may be kept and answered later.
+- A packet which was not read validly and completely closes its connection with `ProtocolError`. `PacketReader` never throws, so check nothing in `Read`, but check values in handlers: **they come from someone else's machine**.
+- Handlers run inside `Update`. They may send and disconnect, but not call `Update` or destroy the endpoint.
+- `NetworkDelivery::Reliable` is ordered. `Unreliable` has to fit in one datagram (`GetMaxUnreliableSize`). TCP delivers both reliably.
+- Over UDP, what is sent outside of handlers leaves with the next `Update` or `Flush`.
+- `MachineId` is the same number on all machines of a session, 1 is the server or host. `ConnectionId` is local.
+- UDP path: `UdpTransport` (socket, cookie handshake, hole punching, simulation), `UdpConnection` (acks, resending, congestion window; no socket, so tests use a fake clock), `MessageFramer`, `MessageLayer` (requests and handlers, shared by all endpoints).
+- **Peer to peer** is a full mesh over UDP. The host introduces each pair, then both punch until they have a path. A pair without one gets the disconnected handler with `Unreachable`, and both stay in the session. There is no relay.
+- The host itself must be reachable: a forwarded port, the same LAN, or a public machine with `SetIntroducerOnly(true)`.
+- `NetworkOptions::SetSimulation` adds loss, duplication and delay to outgoing datagrams. Test game code with it.
+
+### Entity sync (`Src/Scene/Replication/`)
+
+- `EntityReplicator` shows the entities which one machine owns on all others. The server owns all of them; in peer to peer everyone owns what they passed to `Replicate`. Only the transform is kept up to date: send the rest as packets, with `NetworkEntityId` to name entities.
+- Create it on every machine before connecting, register the same prefabs, and call its `Update` after that of the endpoint, in `OnUpdate`. Destroy it before the endpoint and the scene.
+- A prefab function builds the replica from the application's data. Returning a null entity refuses the data and closes the connection.
+- Replicas are drawn 0.1 s in the past. One with a body needs a kinematic one, which is then moved through physics.
+- Replicated entities may not have a parent.
+
 ## Headless mode and tests
 
 - `HeadlessApplication` runs physics, systems, transforms and audio with no window and no GPU, for dedicated servers and tests. It has the hooks of `Application`. `Step(deltaTime)` runs one frame, `Run(frameTime)` runs in real time until `RequestExit`.
@@ -306,6 +331,10 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | Pipeline state cache key | Contains only the path of each shader, not its macros, and only the first render target format. Two states that differ only in those are treated as the same. | `GraphicsPipelineStateParams::CreateIdentifier` |
 | Two instances at once | Every start writes all textures to the DDS cache again, even those just read from it. Two programs starting in the same folder can fail with "file is being used by another process". | `Texture::ReadAndUploadData` |
 | Audio in Debug | 16 reflecting sources take about 6 times real time to mix, so the sound drops out. Release needs a quarter of real time. | |
+| Network security | Nothing is encrypted and nobody is authenticated. Tokens only keep out those who can't read the traffic. Don't send passwords. | `Src/Networking/` |
+| UDP server with several addresses | Windows picks the address of a reply. If it is not the one the client connected to, the client ignores it. | `UdpSocket` |
+| Meeting server and player on one machine | A player who joins through `localhost` can't be reached by players from the internet. Join through the LAN or public address. | `SocketPeer::HandleJoin` |
+| Host leaves a peer session | Connections stay, but nobody can join anymore. | `SocketPeer` |
 | Window resize | Render targets are sized once at startup. | `Graphics` constructor |
 
 ## 10. Recipes
@@ -383,7 +412,7 @@ Implement `GetBindableType`, a static `GetResource` that goes through `ResourceL
 - Full command, checks and common problems: [BUILDING.md](BUILDING.md). MSBuild is not on `PATH`. Build the **solution**, not a single `.vcxproj`: include paths depend on `$(SolutionDir)`.
 - Output in `Build/<Configuration>/`: `TeleiosEngine.lib` and `Sandbox.exe`. System libraries are linked by the application (`Sandbox.vcxproj`), not by the engine.
 - The Agility SDK works only if the final executable exports `D3D12SDKVersion` and `D3D12SDKPath`, defined in `Graphics.cpp`.
-- `Tests.exe` covers audio, ECS, physics and headless mode, not rendering. Verify rendering by building and running with the D3D12 debug layer (on in Debug); validation messages become exceptions through `THROW_ERROR` / `THROW_INFO_ERROR`.
+- `Tests.exe` covers audio, ECS, physics, networking, entity sync and headless mode, not rendering. Verify rendering by building and running with the D3D12 debug layer (on in Debug); validation messages become exceptions through `THROW_ERROR` / `THROW_INFO_ERROR`.
 - New engine files must be added to both `Teleios Engine.vcxproj` and `Teleios Engine.vcxproj.filters`; application files to `Sandbox/Sandbox.vcxproj` and its `.filters`. Shaders are `CopyFileToFolders` items: copy an existing entry.
 - Shaders compile **at runtime** with DXC, so a successful build does not prove HLSL is valid. In Debug, shader warnings are errors.
 - Debug reads assets and shaders from the source tree (`../../`), Release from beside the executable. The working directory must be `Build/<Configuration>/`.

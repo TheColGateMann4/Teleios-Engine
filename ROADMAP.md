@@ -13,7 +13,7 @@ Milestones are in dependency order. Each ends with something that can be run and
 ## The size of the job
 
 - The U3 SDK is about 439,000 lines of C# in total. The main game assembly is about 375,000.
-- Today Teleios is a renderer. It has no animation, terrain, networking or game UI, and physics is only starting.
+- Today Teleios is a renderer. It has no animation, terrain or game UI, and physics is only starting.
 - So the engine grows **alongside** the port: build a system, port the game code that needs it, and check it against the original.
 
 ## Decisions to make early
@@ -23,7 +23,7 @@ These can stop or reshape the project, so settle them before milestone 6.
 1. **License.** The U3 SDK license allows a modified game ("Mod") only free of charge and non-commercially, on Windows, macOS and Linux, with its license and notices included. It bans console, mobile and cloud versions, even as a reimplementation. A C++ translation most likely counts as such a modification. Asking Smartly Dressed Games before publishing anything is the safe route. Until then, the port stays in its own repository and no game code enters this one.
 2. **Game content.** The original models, textures and sounds are stored in Unity's own bundle format. Because Teleios stays separate from Unity, the engine gets its own asset format, filled from standard files: glTF, PNG, DDS, WAV, OGG. The consequence is that original art does not load by itself. It needs either new content or a standalone extraction tool outside the engine, and the license question applies to both the art and the tool.
 3. **Mods.** The original loads C# modules and Unity bundles made by the community. Teleios will not run them. Decide whether the port gets its own mod system.
-4. **Multiplayer.** The plan uses our own protocol, built on the engine's networking module (next work, item 7). The port therefore cannot join original servers.
+4. **Multiplayer.** The plan uses our own protocol, built on the engine's networking module (done, item 7). The port therefore cannot join original servers.
 
 ## Milestones
 
@@ -113,11 +113,11 @@ Steps: device, mixer and basic 3D sources; then HRTF; then occlusion and materia
 **Done when:** you can load one map, survive, loot, build, fight and drive, then save and reload.
 
 ### 9. Multiplayer
-The general networking module is no longer postponed: it is next work, item 7. The game's multiplayer below stays **postponed by decision** and is built on that module.
+The general networking module is done, see item 7. The game's multiplayer below stays **postponed by decision** and is built on that module.
 
-- Reliable and unreliable channels over UDP for gameplay, with ordering, splitting of large messages and a connection handshake; TCP for login and large transfers
+- Done with item 7: reliable and unreliable delivery over UDP, peer to peer, and entity sync of transforms with interpolation
 - Encryption and authentication
-- Movement prediction, interpolation and server-side checks
+- Movement prediction and server-side checks
 - Voice chat through the audio engine, positioned in the world
 - The dedicated server, using headless mode
 - A C++ replacement for the original's network code generator
@@ -209,7 +209,9 @@ Reads animations from model files and plays them. Nothing exists yet: vertices h
 
 **Done when:** a skinned character from a glTF file and one from an FBX file play and blend two animations, with correct shadows.
 
-### 7. Networking
+### 7. Networking (done)
+Built on 2026-12-30, with more than planned here: reliable UDP, peer to peer and entity sync. How it works: `ARCHITECTURE.md`. Decisions: `.ai/tasks/2026-12-30-networking.md`. The text below is the original plan.
+
 Abstract networking in `Src/Networking/`, structured like physics and audio: engine and game code see only engine types, never sockets.
 
 **Reference:** the Velox files [`Networking.h`](https://github.com/TheColGateMann4/Velox/tree/master/src/lib/Networking.h) and [`Networking.cpp`](https://github.com/TheColGateMann4/Velox/tree/master/src/lib/Networking.cpp) (read at commit `0402d88`). Keep their design: small client and server classes for TCP and UDP with `Connect`, `Listen`, `Send` and `Receive`, message framing and heartbeats, on Windows and Linux.
@@ -243,6 +245,6 @@ Do not carry over these Velox problems:
 
 - ECS (1) comes first, so the work after it is not written twice
 - The editor (4) needs serialization (3), and FBX animations (6) need FBX import (5)
-- Networking (7) depends on none of the others and can be done at any time
+- Networking (7) is done
 
 After that, continue with what is left of milestone 1 (descriptor heap growth, window resize), the standalone game code of milestone 2, and the character controller of milestone 3.
