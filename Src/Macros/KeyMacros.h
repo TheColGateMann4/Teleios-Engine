@@ -25,7 +25,7 @@
 #define KEY_L 0x4C
 #define KEY_M 0x4D
 #define KEY_N 0x4E
-#define KEY_O 0x5F
+#define KEY_O 0x4F
 #define KEY_P 0x50
 #define KEY_Q 0x51
 #define KEY_R 0x52
