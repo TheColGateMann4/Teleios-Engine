@@ -158,6 +158,20 @@ void GeometryPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& sce
 	AddDraws(instanceBuffer, scene, m_currentCameraIndex, m_draws);
 }
 
+void GeometryPass::AddStatistics(DrawStatistics& statistics) const
+{
+	statistics.jobs += m_jobs.size();
+	AddDrawStatistics(statistics, m_draws);
+}
+
+void GeometryPass::AddDrawStatistics(DrawStatistics& statistics, const std::vector<Draw>& draws)
+{
+	statistics.draws += draws.size();
+
+	for (const Draw& draw : draws)
+		statistics.instances += draw.instanceCount;
+}
+
 void GeometryPass::AddDraws(InstanceBuffer& instanceBuffer, const Scene& scene, unsigned int cameraIndex, std::vector<Draw>& draws) const
 {
 	draws.clear();

@@ -29,6 +29,7 @@ public:
 public:
 	Pipeline& GetPipeline();
 	ImguiLayer& GetImguiLayer();
+	DrawStatistics GetDrawStatistics() const; // of the last drawn frame
 
 private:
 	Pipeline m_pipeline;

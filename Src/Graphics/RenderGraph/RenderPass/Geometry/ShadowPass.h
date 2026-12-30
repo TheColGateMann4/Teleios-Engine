@@ -20,6 +20,7 @@ public:
 
 	// decides whether the shadow map is redrawn this frame
 	virtual void PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& scene) override;
+	virtual void AddStatistics(DrawStatistics& statistics) const override;
 
 	virtual void ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene) override;
 

@@ -122,3 +122,8 @@ ImguiLayer& Renderer::GetImguiLayer()
 {
 	return m_imguiLayer;
 }
+
+DrawStatistics Renderer::GetDrawStatistics() const
+{
+	return m_renderGraph.GetDrawStatistics();
+}

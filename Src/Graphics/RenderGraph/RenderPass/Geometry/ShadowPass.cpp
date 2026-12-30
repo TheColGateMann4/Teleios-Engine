@@ -71,6 +71,16 @@ void ShadowPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& scene
 		AddDraws(instanceBuffer, scene, light->shadowCameraIndex + i, m_faceDraws[i]);
 }
 
+void ShadowPass::AddStatistics(DrawStatistics& statistics) const
+{
+	statistics.jobs += m_jobs.size();
+
+	// the lists keep the last redraw
+	if (m_redraw)
+		for (const std::vector<Draw>& draws : m_faceDraws)
+			AddDrawStatistics(statistics, draws);
+}
+
 void ShadowPass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene)
 {
 	if (!m_redraw)

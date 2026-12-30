@@ -4,6 +4,7 @@
 #include "Graphics/RenderGraph/RenderJob/RenderGraphicsGeometryJob.h"
 #include "Graphics/Bindables/RasterizerState.h"
 #include "Graphics/Core/BindableContainer.h"
+#include "Graphics/RenderGraph/DrawStatistics.h"
 
 class RenderJob;
 class Material;
@@ -46,6 +47,9 @@ public: // drawing
 	// writes visible instances of all jobs into the instance buffer, before any pass of the frame is executed
 	virtual void PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& scene);
 
+	// adds jobs, and draws and instances of the last PrepareDraws
+	virtual void AddStatistics(DrawStatistics& statistics) const;
+
 protected:
 	struct Draw
 	{
@@ -55,6 +59,8 @@ protected:
 	};
 
 	void SetCameraTransformIndex(unsigned int cameraIndex);
+
+	static void AddDrawStatistics(DrawStatistics& statistics, const std::vector<Draw>& draws);
 
 	// draws of one view
 	void AddDraws(InstanceBuffer& instanceBuffer, const Scene& scene, unsigned int cameraIndex, std::vector<Draw>& draws) const;

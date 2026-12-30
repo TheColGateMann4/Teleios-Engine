@@ -554,6 +554,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Animation\Skeleton.h" />
     <ClInclude Include="Src\Scene\RangeAllocator.h" />
     <ClInclude Include="Src\Scene\SkinMatrixStorage.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\DrawStatistics.h" />
     <ClInclude Include="Src\Animation\SkinData.h" />
     <ClInclude Include="Src\Scene\Components\AnimatorComponent.h" />
     <ClInclude Include="Src\Scene\Components\JointAttachmentComponent.h" />

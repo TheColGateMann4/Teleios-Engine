@@ -216,6 +216,16 @@ RenderManager& RenderGraph::GetRenderManager()
 	return m_renderManager;
 }
 
+DrawStatistics RenderGraph::GetDrawStatistics() const
+{
+	DrawStatistics statistics;
+
+	for (const GeometryPass* geometryPass : m_geometryPasses)
+		geometryPass->AddStatistics(statistics);
+
+	return statistics;
+}
+
 void RenderGraph::AddRenderPass(std::shared_ptr<RenderPass> renderPass)
 {
 	if (GeometryPass* geometryPass = dynamic_cast<GeometryPass*>(renderPass.get()))

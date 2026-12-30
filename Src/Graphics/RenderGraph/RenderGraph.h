@@ -2,6 +2,7 @@
 #include "Includes/CppIncludes.h"
 #include "RenderPass/RenderPass.h"
 #include "RenderManager.h"
+#include "DrawStatistics.h"
 
 class Graphics;
 class Pipeline;
@@ -38,6 +39,9 @@ public:
 	void Execute(Graphics& graphics, CommandList* commandList, Scene& scene);
 
 	RenderManager& GetRenderManager();
+
+	// of the geometry passes, as of the last PrepareDraws
+	DrawStatistics GetDrawStatistics() const;
 	
 private:
 	void AddRenderPass(std::shared_ptr<RenderPass> renderPass);
