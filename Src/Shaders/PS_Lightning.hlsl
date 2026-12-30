@@ -161,11 +161,14 @@ float4 PSMain(float2 textureCoords : TEXCOORDS) : SV_TARGET
     }
     else if (flags & FLAG_WORKFLOW_SPECULAR)
     {
-        const float glosiness = rt1sample.g;
+        const float glosiness = rt0sample.a;
         roughness = 1.0f - glosiness;
         metalness = 0.0f;
         F0 = rt1sample.rgb;
     }
+    
+    // a roughness of 0 gives NaN in the normal distribution
+    roughness = max(roughness, 0.045f);
     
     const float4 clipPosition = GetClipPosition(textureCoords, depth);
     const float3 viewPosition = GetCameraViewPosition(clipPosition);

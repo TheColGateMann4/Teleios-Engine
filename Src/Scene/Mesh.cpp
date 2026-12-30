@@ -85,7 +85,12 @@ void Mesh::CreateDepthTechnique(Graphics& graphics, Pipeline& pipeline)
 
 			depthStep.SetInstancingAllowed(geometryStep.IsInstancingAllowed());
 
-			depthStep.SetPositionBufferEntry(geometryBindables.GetPositionVertexBufferEntry());
+			// the opacity test needs texture coordinates. Skinned meshes have them in their position buffer
+			if (hasOpacity && !m_depthInputLayout)
+				depthStep.SetAttributeBufferEntry(geometryBindables.GetAttributeVertexBufferEntry());
+			else
+				depthStep.SetPositionBufferEntry(geometryBindables.GetPositionVertexBufferEntry());
+
 			depthStep.SetIndexBufferEntry(geometryBindables.GetIndexBufferEntry());
 
 			// other meshes use the layout of their vertices, whose first element is all the position buffer has

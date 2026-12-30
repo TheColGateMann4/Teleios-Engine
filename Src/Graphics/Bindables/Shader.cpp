@@ -80,7 +80,7 @@ std::string Shader::GetIdentifier(const wchar_t* name, ShaderType type, std::vec
 {
 	std::string resultString = "Shader#";
 
-	std::wstring_view wName = name;
+	const std::wstring wName = std::wstring(name) + L'#' + GetDefaultEntryPointName(type);
 
 	resultString += std::string(wName.begin(), wName.end());
 	resultString += '#';
@@ -97,7 +97,12 @@ std::string Shader::GetIdentifier(const wchar_t* name, ShaderType type, std::vec
 			allMacros += shaderMacro.macro;
 
 			if(shaderMacro.val != nullptr)
+			{
+				allMacros += L'=';
 				allMacros += shaderMacro.val;
+			}
+
+			allMacros += L';';
 		}
 
 		resultString += std::to_string(std::hash<std::wstring>{}(allMacros));
@@ -238,6 +243,11 @@ DirectX::XMUINT3 Shader::GetNumThreads() const
 const std::wstring& Shader::GetPath() const
 {
 	return m_path;
+}
+
+const std::string& Shader::GetUniqueName() const
+{
+	return m_uniqueName;
 }
 
 void Shader::GetReflection(IDxcUtils* dxUtils, Microsoft::WRL::ComPtr<ID3DBlob>&& pReflectionBlob)

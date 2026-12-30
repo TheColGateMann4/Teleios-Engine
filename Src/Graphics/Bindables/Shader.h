@@ -49,6 +49,9 @@ public:
 
 	const std::wstring& GetPath() const;
 
+	// name, type, entry point and macros
+	const std::string& GetUniqueName() const;
+
 private:
 	void GetReflection(IDxcUtils* dxUtils, Microsoft::WRL::ComPtr<ID3DBlob>&& pReflectionBlob);
 

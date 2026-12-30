@@ -286,8 +286,9 @@ void GraphicsPipelineStateParams::CreateIdentifier()
 
 	result += std::to_string(std::hash<std::string>{}(m_rootSignature->GetIdentifier()));
 
+	// the unique name includes the macros, two variants of one file are different shaders
 	for (const auto* shader : m_shaders)
-		result += std::to_string(std::hash<std::wstring>{}(shader->GetPath()));
+		result += shader->GetUniqueName();
 
 	result += GetBlendIdentifier(m_desc.BlendState);
 	result += std::to_string(m_desc.SampleMask);
@@ -297,7 +298,11 @@ void GraphicsPipelineStateParams::CreateIdentifier()
 	result += GetStringFromEnum(m_desc.IBStripCutValue);
 	result += GetStringFromEnum(m_desc.PrimitiveTopologyType);
 	result += std::to_string(m_desc.NumRenderTargets);
-	result += GetStringFromEnum(m_desc.RTVFormats[0]);
+
+	for (UINT i = 0; i < m_desc.NumRenderTargets; i++)
+		result += '#' + GetStringFromEnum(m_desc.RTVFormats[i]);
+
+	result += '#';
 	result += GetStringFromEnum(m_desc.DSVFormat);
 	result += GetSampleIdentifier(m_desc.SampleDesc);
 	result += GetStringFromFlags(m_desc.Flags);
@@ -359,7 +364,7 @@ void ComputePipelineStateParams::CreateIdentifier()
 	std::string result = {};
 
 	result += std::to_string(std::hash<std::string>{}(m_rootSignature->GetIdentifier()));
-	result += std::to_string(std::hash<std::wstring>{}(m_computeShader->GetPath()));
+	result += m_computeShader->GetUniqueName();
 
 	m_cachedIdentifier = result;
 }

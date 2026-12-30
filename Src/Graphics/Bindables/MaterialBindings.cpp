@@ -47,7 +47,7 @@ MaterialBindings::MaterialBindings(const std::vector<Texture*>&textures)
 	SET_TEXTURE_INDEX_DATA(TextureType::texture_metalness, "b_metalnessTextureID");
 	SET_TEXTURE_INDEX_DATA(TextureType::texture_roughness, "b_roughnessTextureID");
 	SET_TEXTURE_INDEX_DATA(TextureType::texture_specular, "b_specularTextureID");
-	SET_TEXTURE_INDEX_DATA(TextureType::texture_specular, "b_specularTextureID");
+	SET_TEXTURE_INDEX_DATA(TextureType::texture_glosiness, "b_glosinessTextureID");
 	SET_TEXTURE_INDEX_DATA(TextureType::texture_reflectivity, "b_reflectivityTextureID");
 	SET_TEXTURE_INDEX_DATA(TextureType::texture_ambient, "b_ambientTextureID");
 	SET_TEXTURE_INDEX_DATA(TextureType::texture_opacity, "b_opacityTextureID");
