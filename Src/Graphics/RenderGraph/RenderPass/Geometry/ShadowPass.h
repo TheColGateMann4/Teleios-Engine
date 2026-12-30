@@ -1,7 +1,8 @@
 #pragma once
 #include "GeometryPass.h"
+#include "Ecs/Entity.h"
 
-class PointLight;
+struct PointLightComponent;
 
 class ShadowPass : public GeometryPass
 {
@@ -17,9 +18,10 @@ public:
 	virtual void ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene) override;
 
 private:
-	void SetActiveShadowCamera(PointLight* pointLight, unsigned int stage);
+	void SetActiveShadowCamera(const PointLightComponent& light, unsigned int stage);
 
 private:
-	Scene* m_scene = nullptr;
+	unsigned int m_framesLeftToUpdate = 0;
+	Entity m_lastShadowLight; // the shadow map shows shadows of this light
 	class DepthStencilViewCubeMultiResource* m_depthStencilViewCube = nullptr;
 };

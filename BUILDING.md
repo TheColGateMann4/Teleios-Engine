@@ -64,7 +64,7 @@ Sandbox.exe
 
 This starts the physics sample: **F** shoots a ball, **G** pushes the object in the centre of the view, **R** resets the scene. Its panel shows PASS or FAIL for each physics check a few seconds after start or reset. Shooting at objects before then can make a check fail.
 
-`Sandbox.exe -models` starts the model scene instead. In Visual Studio, set it under Sandbox > Properties > Debugging > Command Arguments.
+`Sandbox.exe -models` starts the model scene instead, and `Sandbox.exe -ecs` the entity component system sample, whose panel lists its keys and checks. In Visual Studio, set the argument under Sandbox > Properties > Debugging > Command Arguments.
 
 ## Use the engine in your own application
 
@@ -75,7 +75,7 @@ This starts the physics sample: **F** shoots a ball, **G** pushes the object in 
 3. the same linker inputs as Sandbox, and vcpkg manifest mode on
 4. its output in `Build\<Configuration>\`, beside the DLLs and the `D3D12\` folder
 
-Then derive from `Application`, override `InitializeScene`, `OnFixedUpdate` and `OnUpdate` as needed, and call `Run()`. A static library does not contain the third-party DLLs it uses, so those must be shipped beside the executable.
+Then derive from `Application`, override `InitializeScene`, `OnFixedUpdate`, `OnUpdate` and `OnLateUpdate` as needed, and call `Run()`. A static library does not contain the third-party DLLs it uses, so those must be shipped beside the executable.
 
 ## Common problems
 

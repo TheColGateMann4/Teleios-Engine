@@ -1,6 +1,5 @@
 #include "ShadowPass.h"
-#include "Scene/Objects/Camera.h"
-#include "Scene/Objects/PointLight.h"
+#include "Scene/Components/PointLightComponent.h"
 #include "Includes/BindablesInclude.h"
 #include "Graphics/Core/Graphics.h"
 
@@ -18,8 +17,6 @@ ShadowPass::ShadowPass(Graphics& graphics)
 void ShadowPass::Initialize(Graphics& graphics, Scene& scene)
 {
 	GeometryPass::Initialize(graphics, scene);
-
-	m_scene = &scene;
 
 	auto depthStencil = GetDepthStencilView();
 
@@ -40,26 +37,32 @@ RenderJob::JobType ShadowPass::GetWantedJob() const
 
 void ShadowPass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene)
 {
-	PointLight* pointLight = m_scene->GetPointLights().front();
-	ShadowCamera* shadowCamera = pointLight->GetShadowCamera();
+	const Entity lightEntity = scene.GetShadowLightEntity();
+	const PointLightComponent* light = scene.GetShadowLight();
 
-	bool needsUpdating = shadowCamera->ViewChanged() || shadowCamera->PerspectiveChanged() || m_scene->HaveShadowCastersChanged();
-	static unsigned int framesLeftToUpdate = graphics.GetBufferCount();
+	if (light == nullptr)
+	{
+		m_lastShadowLight = {};
+		return;
+	}
+
+	const bool needsUpdating = lightEntity != m_lastShadowLight || light->shadowChanged || scene.HaveShadowCastersChanged();
+	m_lastShadowLight = lightEntity;
 
 	if (needsUpdating)
-		framesLeftToUpdate = graphics.GetBufferCount();
-	
-	if (framesLeftToUpdate == 0)
+		m_framesLeftToUpdate = graphics.GetBufferCount();
+
+	if (m_framesLeftToUpdate == 0)
 		return;
 
-	framesLeftToUpdate--;
+	m_framesLeftToUpdate--;
 
 	for(int i = 0; i < 6; i++)
 	{
 		BEGIN_COMMAND_LIST_EVENT(commandList, std::to_string(i));
 		START_CPU_EVENT(PIX_COLOR(255, 0, 0), std::to_string(i).c_str());
 
-		SetActiveShadowCamera(pointLight, i);
+		SetActiveShadowCamera(*light, i);
 		GeometryPass::ExecutePass(graphics, commandList, scene);
 
 		END_CPU_EVENT();
@@ -67,11 +70,9 @@ void ShadowPass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene
 	}
 }
 
-void ShadowPass::SetActiveShadowCamera(PointLight* pointLight, unsigned int stage)
+void ShadowPass::SetActiveShadowCamera(const PointLightComponent& light, unsigned int stage)
 {
-	ShadowCamera* shadowCamera = pointLight->GetShadowCamera();
-
-	SetCameraTransformIndex(shadowCamera->GetCameraIndex() + stage);
+	SetCameraTransformIndex(light.shadowCameraIndex + stage);
 
 	m_depthStencilViewCube->SetCurrentDepthBuffer(stage);
 }

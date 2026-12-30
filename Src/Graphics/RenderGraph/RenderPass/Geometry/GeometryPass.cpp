@@ -1,11 +1,12 @@
 #include "GeometryPass.h"
 
 #include "Scene/Scene.h"
-#include "Scene/Objects/Camera.h"
+#include "Scene/Components/CameraComponent.h"
 
 #include "Graphics/Bindables/RootSignatureConstants.h"
 
 #include "Graphics/RenderGraph/RenderJob/RenderGraphicsGeometryJob.h"
+#include "Graphics/RenderGraph/Steps/RenderGraphicsGeometryStep.h"
 
 #include "Graphics/Core/Graphics.h"
 
@@ -36,7 +37,7 @@ void GeometryPass::Initialize(Graphics& graphics, Scene& scene)
 
 void GeometryPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 {
-	unsigned int currentCameraIndex = scene.GetCurrentCamera()->GetCameraIndex();
+	unsigned int currentCameraIndex = scene.GetActiveCameraComponent().cameraIndex;
 
 	SetCameraTransformIndex(currentCameraIndex);
 
@@ -80,6 +81,14 @@ void GeometryPass::AssignRenderData(GraphicsRenderData renderData)
 	THROW_INTERNAL_ERROR_IF("Tried to push non-geometry render job to GeometryPass", RenderJob::GetJobGroup(renderData.type) != RenderJob::JobGroup::Geometry);
 
 	m_jobs.push_back(std::make_unique<RenderGraphicsGeometryJob>(renderData, this));
+}
+
+void GeometryPass::RemoveRenderData(const std::unordered_set<const RenderStep*>& steps)
+{
+	std::erase_if(m_jobs, [&](const std::unique_ptr<RenderGraphicsGeometryJob>& job)
+		{
+			return steps.contains(job->GetStep());
+		});
 }
 
 void GeometryPass::GatherJobBindables()

@@ -12,6 +12,17 @@ void RenderManager::AssignNewJobsToPasses(const std::vector<GeometryPass*>& rend
 	AssignRenderDataToPasses(wantedDataByPasses);
 }
 
+void RenderManager::RemoveRenderData(const std::unordered_set<const RenderStep*>& steps)
+{
+	auto isRemoved = [&](const GraphicsRenderData& renderData)
+		{
+			return steps.contains(renderData.step);
+		};
+
+	std::erase_if(m_submitedRenderData, isRemoved);
+	std::erase_if(m_newRenderData, isRemoved);
+}
+
 RenderManager::PassListByJobType RenderManager::GetWantedDataTypesByPasses(const std::vector<GeometryPass*>& renderPasses) const
 {
 	RenderManager::PassListByJobType m_targetPasses = {};

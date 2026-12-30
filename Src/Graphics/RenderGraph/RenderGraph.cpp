@@ -151,6 +151,14 @@ void RenderGraph::Execute(Graphics& graphics, CommandList* commandList, Scene& s
 	}
 }
 
+void RenderGraph::RemoveRenderData(const std::unordered_set<const RenderStep*>& steps)
+{
+	for (auto& geometryPass : m_geometryPasses)
+		geometryPass->RemoveRenderData(steps);
+
+	m_renderManager.RemoveRenderData(steps);
+}
+
 RenderManager& RenderGraph::GetRenderManager()
 {
 	return m_renderManager;

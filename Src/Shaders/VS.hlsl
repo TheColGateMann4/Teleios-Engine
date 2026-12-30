@@ -6,7 +6,7 @@ struct TransformModelData
 StructuredBuffer<TransformModelData> modelTransforms : register(t0);
 
 #ifndef NUM_CAMERAS
-#define NUM_CAMERAS 10
+#define NUM_CAMERAS 128 // has to match SceneLimits::maxCameraSlots
 #endif
 
 struct CameraData

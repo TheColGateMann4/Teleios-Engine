@@ -8,7 +8,6 @@
 
 #include "Includes/BindablesInclude.h"
 #include "Scene/Scene.h"
-#include "Scene/SceneObject.h"
 
 #include "Scene/Material.h"
 
@@ -97,10 +96,9 @@ bool RenderGraphicsGeometryJob::IsValid(RenderPass* pass, Scene& scene) const
 	if (!m_step->IsEnabled())
 		return false;
 
-	unsigned int sceneIndex = m_step->GetSceneObject()->GetSceneIndex();
 	GeometryPass* geometryPass = static_cast<GeometryPass*>(pass);
 
-	return scene.IsVisible(geometryPass->GetActiveCameraIndex(), sceneIndex);
+	return scene.IsVisible(geometryPass->GetActiveCameraIndex(), m_step->GetEntity());
 }
 
 void RenderGraphicsGeometryJob::Execute(Graphics& graphics, CommandList* commandList) const

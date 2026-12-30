@@ -16,6 +16,7 @@
 		"winpixevent",
 		"physx",
 		"steam-audio",
-		"miniaudio"
+		"miniaudio",
+		"entt"
 	]
 }

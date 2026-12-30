@@ -6,15 +6,19 @@
 #include "Macros/ErrorMacros.h"
 
 #include "Scene.h"
-#include "Objects/Model.h"
-#include "Objects/PointLight.h"
-#include "Objects/Camera.h"
+#include "EntityFactory.h"
+#include "ModelMesh.h"
+#include "Components/HierarchyComponent.h"
+#include "Components/MaterialComponent.h"
+#include "Components/MeshComponent.h"
+#include "Components/ModelComponent.h"
+#include "Components/TransformComponent.h"
 
 #include <assimp/Importer.hpp>      // C++ importer interface
 #include <assimp/scene.h>           // Output data structure
 #include <assimp/postprocess.h>     // Post processing flags
 
-void ModelImporter::AddSceneObjectFromFile(Graphics& graphics, const char* path, float scale, Scene& scene)
+Entity ModelImporter::AddModelFromFile(Graphics& graphics, const char* path, float scale, Scene& scene)
 {
 	std::string filePath = path;
 	std::string fileName;
@@ -71,7 +75,7 @@ void ModelImporter::AddSceneObjectFromFile(Graphics& graphics, const char* path,
 		ProcessLights(graphics, scene, *modelScene);
 		ProcessMaterials(graphics, scene, *modelScene, filePath, modelName);
 
-		PushModel(graphics, scene, modelName, scale, modelScene->mRootNode, modelScene->mMeshes, modelScene->mMaterials);
+		return PushModel(graphics, scene, modelName, scale, modelScene->mRootNode, modelScene->mMeshes, modelScene->mMaterials, path, Entity{});
 	}
 	else if (strcmp(fileExtension.c_str(), ".fbx") == 0)
 	{
@@ -85,6 +89,8 @@ void ModelImporter::AddSceneObjectFromFile(Graphics& graphics, const char* path,
 
 		THROW_INTERNAL_ERROR(errorStr.c_str());
 	}
+
+	return {};
 }
 
 void ModelImporter::ProcessLights(Graphics& graphics, Scene& scene, const aiScene& importedScene)
@@ -105,7 +111,7 @@ void ModelImporter::ProcessLights(Graphics& graphics, Scene& scene, const aiScen
 			// mAttenuationLinear
 			// mAttenuationQuadratic
 
-			scene.AddSceneObject(std::make_shared<PointLight>(graphics, scene, position, color));
+			EntityFactory::CreatePointLight(graphics, scene, position, color);
 		}
 
 		// mDirection
@@ -126,13 +132,13 @@ void ModelImporter::ProcessCameras(Graphics& graphics, Scene& scene, const aiSce
 		DirectX::XMFLOAT3 position = { importedCamera->mPosition.x, importedCamera->mPosition.y, importedCamera->mPosition.z };
 		DirectX::XMFLOAT3 rotation = { importedCamera->mLookAt.x, importedCamera->mLookAt.y, importedCamera->mLookAt.z };
 
-		Camera::Settings cameraSettings = {};
-		cameraSettings.FovAngleY = importedCamera->mHorizontalFOV;
-		cameraSettings.AspectRatio = importedCamera->mAspect == 0.0f ? 1.0f : importedCamera->mAspect;
-		cameraSettings.NearZ = importedCamera->mClipPlaneNear;
-		cameraSettings.FarZ = importedCamera->mClipPlaneFar;
+		CameraSettings cameraSettings = {};
+		cameraSettings.fovAngleY = importedCamera->mHorizontalFOV;
+		cameraSettings.aspectRatio = importedCamera->mAspect == 0.0f ? 1.0f : importedCamera->mAspect;
+		cameraSettings.nearZ = importedCamera->mClipPlaneNear;
+		cameraSettings.farZ = importedCamera->mClipPlaneFar;
 
-		scene.AddSceneObject(std::make_shared<Camera>(graphics, position, rotation, &cameraSettings));
+		EntityFactory::CreateCamera(graphics, scene, position, rotation, &cameraSettings);
 	}
 }
 
@@ -287,29 +293,52 @@ MaterialProperties::MaterialProperties ModelImporter::ProcessMaterialProperties(
 	return resultPropeties;
 }
 
-void ModelImporter::PushModel(Graphics& graphics, Scene& scene, const std::string& modelName, float scale, aiNode* node, aiMesh** meshes, aiMaterial** materials, Model* pParent)
+Entity ModelImporter::PushModel(Graphics& graphics, Scene& scene, const std::string& modelName, float scale, aiNode* node, aiMesh** meshes, aiMaterial** materials, const std::string& path, Entity parent)
 {
-	std::vector<std::pair<aiMesh*, std::shared_ptr<Material>>> modelMeshes;
-	modelMeshes.reserve(node->mNumMeshes);
+	const std::string nodeName(node->mName.data, node->mName.length);
 
-	for (unsigned int meshIndex = 0; meshIndex < node->mNumMeshes; meshIndex++)
+	const Entity entity = scene.CreateEntity(nodeName);
+	Registry& registry = scene.GetRegistry();
+
+	// getting transfrom from assimp node
 	{
-		aiMesh* targetMesh = meshes[node->mMeshes[meshIndex]];
-		aiString targetMaterialName = materials[targetMesh->mMaterialIndex]->GetName();
-		std::string masterialIdentifier = modelName + '@' + targetMaterialName.C_Str();
-
-		modelMeshes.push_back({ targetMesh, scene.GetMaterial(masterialIdentifier)});
+		DirectX::XMMATRIX nodeTransform = DirectX::XMMatrixTranspose(DirectX::XMLoadFloat4x4(reinterpret_cast<DirectX::XMFLOAT4X4*>(&node->mTransformation)));
+		registry.Get<TransformComponent>(entity).SetFromMatrix(nodeTransform, { 0.0f, 0.0f, 0.0f }, scale);
 	}
 
-	Model* pNewParent;
 	{
-		std::shared_ptr<Model> model = std::make_shared<Model>(graphics, pParent, node, modelMeshes, scale);
-		pNewParent = model.get();
-
-		model->SetName(std::string(node->mName.data, node->mName.length));
-		scene.AddSceneObject(std::move(model));
+		ModelComponent& model = registry.Add<ModelComponent>(entity);
+		model.filePath = path;
+		model.importScale = scale;
+		model.nodeName = nodeName;
 	}
+
+	if (node->mNumMeshes > 0)
+	{
+		MeshComponent mesh;
+		MaterialComponent material;
+
+		mesh.meshes.reserve(node->mNumMeshes);
+		material.materials.reserve(node->mNumMeshes);
+
+		for (unsigned int meshIndex = 0; meshIndex < node->mNumMeshes; meshIndex++)
+		{
+			aiMesh* targetMesh = meshes[node->mMeshes[meshIndex]];
+			aiString targetMaterialName = materials[targetMesh->mMaterialIndex]->GetName();
+
+			mesh.meshes.push_back(ModelMesh::Build(graphics, entity, targetMesh, scale));
+			material.materials.push_back(modelName + '@' + targetMaterialName.C_Str());
+		}
+
+		registry.Add<MaterialComponent>(entity, std::move(material));
+		registry.Add<MeshComponent>(entity, std::move(mesh));
+	}
+
+	if (!parent.IsNull())
+		scene.SetParent(entity, parent);
 
 	for (unsigned int childIndex = 0; childIndex < node->mNumChildren; childIndex++)
-		PushModel(graphics, scene, modelName, scale, node->mChildren[childIndex], meshes, materials, pNewParent);
+		PushModel(graphics, scene, modelName, scale, node->mChildren[childIndex], meshes, materials, path, entity);
+
+	return entity;
 }

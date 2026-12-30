@@ -2,9 +2,13 @@
 
 #include "Graphics/Core/Graphics.h"
 #include "Scene/Scene.h"
-#include "Scene/SceneObject.h"
 
 #include "Graphics/Core/Pix.h"
+
+void Renderer::RemoveRenderData(const std::unordered_set<const RenderStep*>& steps)
+{
+	m_renderGraph.RemoveRenderData(steps);
+}
 
 void Renderer::Initialize(Graphics& graphics)
 {

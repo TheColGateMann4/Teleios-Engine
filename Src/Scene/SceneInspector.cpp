@@ -1,0 +1,298 @@
+#include "SceneInspector.h"
+
+#include "Scene.h"
+#include "LightSphereMesh.h"
+#include "RenderTechnique.h"
+
+#include "Components/CameraComponent.h"
+#include "Components/FreeCameraComponent.h"
+#include "Components/HierarchyComponent.h"
+#include "Components/LightSphereComponent.h"
+#include "Components/MeshComponent.h"
+#include "Components/PhysicsComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/TransformComponent.h"
+
+#include "Systems/EntityOrder.h"
+#include "Systems/MeshSystem.h"
+#include "Systems/PhysicsSystem.h"
+
+#include "Graphics/Core/Graphics.h"
+#include "Graphics/Core/Pix.h"
+
+#include <imgui.h>
+
+void SceneInspector::Draw(Graphics& graphics, Scene& scene)
+{
+	if (!graphics.GetRenderer().GetImguiLayer().IsVisible())
+		return;
+
+	START_CPU_EVENT(PIX_COLOR(0, 0, 255), "Scene hierarchy");
+
+	if(ImGui::Begin("Scene Inspector"))
+	{
+		if(ImGui::BeginTable("SceneInspectorTable", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
+		{
+			ImGui::TableNextColumn();
+			ImGui::BeginChild("Hierarchy", ImVec2(0, 0), false);
+			{
+				const Registry& registry = scene.GetRegistry();
+
+				for (const Entity entity : GetEntitiesByAge<HierarchyComponent>(registry))
+					if (registry.Get<HierarchyComponent>(entity).parent.IsNull())
+						DrawHierarchy(scene, entity);
+			}
+			ImGui::EndChild();
+
+			ImGui::TableNextColumn();
+			ImGui::BeginChild("Inspector", ImVec2(0, 0), false);
+			{
+				if (scene.IsAlive(m_selected))
+				{
+					DrawTransformProperties(scene, m_selected);
+
+					DrawPhysicsProperties(scene, m_selected);
+
+					ImGui::NewLine();
+
+					DrawAdditionalProperties(graphics, scene, m_selected);
+
+					ImGui::NewLine();
+
+					DrawConstantBuffers(graphics, scene, m_selected);
+				}
+			}
+			ImGui::EndChild();
+
+			ImGui::EndTable();
+		}
+	}
+
+	ImGui::End();
+
+	END_CPU_EVENT();
+}
+
+Entity SceneInspector::GetSelected() const
+{
+	return m_selected;
+}
+
+void SceneInspector::DrawHierarchy(Scene& scene, Entity entity)
+{
+	if (!scene.IsAlive(entity))
+		return;
+
+	const std::vector<Entity>& children = scene.GetRegistry().Get<HierarchyComponent>(entity).children;
+
+	ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_None;
+
+	if (m_selected == entity)
+		flags |= ImGuiTreeNodeFlags_Selected;
+
+	if (children.empty())
+		flags |= ImGuiTreeNodeFlags_Leaf;
+
+	std::string label = scene.GetDisplayName(entity);
+
+	if (scene.GetActiveCamera() == entity)
+		label += " (Active)";
+
+	ImGui::PushID(static_cast<int>(entity.GetHandle()));
+
+	const bool nodeExpanded = ImGui::TreeNodeEx(label.c_str(), flags);
+
+	if (ImGui::IsItemClicked())
+		m_selected = m_selected == entity ? Entity{} : entity;
+
+	if (nodeExpanded)
+	{
+		for (const Entity child : children)
+			DrawHierarchy(scene, child);
+
+		ImGui::TreePop();
+	}
+
+	ImGui::PopID();
+}
+
+void SceneInspector::DrawTransformProperties(Scene& scene, Entity entity)
+{
+	Registry& registry = scene.GetRegistry();
+	TransformComponent& transform = registry.Get<TransformComponent>(entity);
+
+	const bool isCamera = registry.Has<CameraComponent>(entity);
+
+	if (isCamera && ImGui::Button("Active"))
+		scene.SetActiveCamera(entity);
+
+	DirectX::XMFLOAT3 position = transform.GetPosition();
+	bool positionChanged = false;
+
+	ImGui::Text("Position");
+	positionChanged |= ImGui::SliderFloat("x##position", &position.x, -100.0f, 100.0f);
+	positionChanged |= ImGui::SliderFloat("y##position", &position.y, -100.0f, 100.0f);
+	positionChanged |= ImGui::SliderFloat("z##position", &position.z, -100.0f, 100.0f);
+
+	if (positionChanged)
+		transform.SetPosition(position);
+
+	if (isCamera)
+	{
+		FreeCameraComponent* freeCamera = registry.TryGet<FreeCameraComponent>(entity);
+
+		if (freeCamera != nullptr)
+		{
+			ImGui::NewLine();
+			ImGui::Text("Rotation");
+
+			bool rotationChanged = false;
+			rotationChanged |= ImGui::SliderFloat("pitch", &freeCamera->pitch, -100.0f, 100.0f);
+			rotationChanged |= ImGui::SliderFloat("yaw", &freeCamera->yaw, -100.0f, 100.0f);
+
+			if (rotationChanged)
+				transform.SetEulerRotation({ freeCamera->pitch, freeCamera->yaw, 0.0f });
+		}
+	}
+	else if (!registry.Has<PointLightComponent>(entity))
+	{
+		DirectX::XMFLOAT3 scale = transform.GetScale();
+		bool scaleChanged = false;
+
+		ImGui::NewLine();
+
+		ImGui::Text("Scale");
+		scaleChanged |= ImGui::SliderFloat("x##scale", &scale.x, 0.01f, 10.0f);
+		scaleChanged |= ImGui::SliderFloat("y##scale", &scale.y, 0.01f, 10.0f);
+		scaleChanged |= ImGui::SliderFloat("z##scale", &scale.z, 0.01f, 10.0f);
+
+		if (scaleChanged)
+			transform.SetScale(scale);
+	}
+
+	// the body would otherwise move the entity back
+	if (positionChanged && registry.Has<PhysicsComponent>(entity))
+	{
+		DirectX::XMFLOAT4 rotation;
+		DirectX::XMStoreFloat4(&rotation, transform.GetQuaternionRotation());
+
+		PhysicsSystem::Teleport(registry, entity, position, rotation);
+	}
+}
+
+void SceneInspector::DrawPhysicsProperties(Scene& scene, Entity entity)
+{
+	const PhysicsComponent* physics = scene.GetRegistry().TryGet<PhysicsComponent>(entity);
+
+	if (physics == nullptr)
+		return;
+
+	const PhysicsBody& body = *physics->body;
+
+	static constexpr const char* motionTypeNames[] = { "Static", "Kinematic", "Dynamic" };
+
+	const DirectX::XMFLOAT3 velocity = body.GetLinearVelocity();
+	const float speed = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z);
+
+	ImGui::NewLine();
+	ImGui::Text("Physics body: %s", motionTypeNames[static_cast<int>(body.GetMotionType())]);
+	ImGui::Text("Linear speed: %.2f m/s", speed);
+	ImGui::Text("Layer: %u", body.GetLayer());
+}
+
+void SceneInspector::DrawAdditionalProperties(Graphics& graphics, Scene& scene, Entity entity)
+{
+	Registry& registry = scene.GetRegistry();
+
+	if (CameraComponent* camera = registry.TryGet<CameraComponent>(entity))
+	{
+		if (FreeCameraComponent* freeCamera = registry.TryGet<FreeCameraComponent>(entity))
+		{
+			ImGui::Text("Conveniency Options:");
+			ImGui::SliderFloat("Sensivity", &freeCamera->sensitivity, 0.01f, 1.0f, "%.2f");
+			ImGui::SliderFloat("Speed", &freeCamera->speed, 0.01f, 10.0f, "%.2f");
+			ImGui::SliderFloat("FastSpeed", &freeCamera->fastSpeed, freeCamera->speed, freeCamera->speed + 20.0f, "%.1f");
+
+			ImGui::NewLine();
+		}
+
+		CameraSettings& settings = camera->settings;
+
+		ImGui::Text("View Options:");
+		ImGui::SliderAngle("Fov", &settings.fovAngleY, 1.0f, 179.0f);
+		ImGui::SliderFloat("AspectRatio", &settings.aspectRatio, 0.1f, 2.0f);
+		ImGui::SliderFloat("NearZ", &settings.nearZ, 0.001f, 100.0f);
+		ImGui::SliderFloat("FarZ", &settings.farZ, settings.nearZ + 0.01f, 800.0f);
+	}
+
+	if (PointLightComponent* light = registry.TryGet<PointLightComponent>(entity))
+	{
+		// light colors go far above 1. The picker is disabled, since it would limit them to that
+		ImGui::ColorEdit3("diffuseColor", &light->color.x, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoPicker);
+		ImGui::SliderFloat("attenuationQuadratic", &light->attenuationQuadratic, 0.001f, 1.8f, "%.3f");
+		ImGui::SliderFloat("attenuationLinear", &light->attenuationLinear, 0.0001f, 1.0f, "%.5f");
+		ImGui::SliderFloat("attenuationConstant", &light->attenuationConstant, 0.000001f, 1.0f, "%.6f");
+	}
+
+	if (LightSphereComponent* lightSphere = registry.TryGet<LightSphereComponent>(entity))
+	{
+		MeshComponent* mesh = registry.TryGet<MeshComponent>(entity);
+
+		static constexpr unsigned int minTesselationVal = 3;
+		static constexpr unsigned int maxTesselationVal = 64;
+
+		bool changed = false;
+
+		ImGui::Text("Mesh Propeties");
+		changed |= ImGui::SliderFloat("diameter", &lightSphere->diameter, 0.1f, 10.0f);
+		changed |= ImGui::SliderScalar("tesselation", ImGuiDataType_U32, &lightSphere->tesselation, &minTesselationVal, &maxTesselationVal);
+
+		if (changed && mesh != nullptr)
+		{
+			LightSphereMesh::UpdateGeometry(graphics, mesh->meshes.front(), *lightSphere);
+			MeshSystem::UpdateBoundingBox(*mesh);
+		}
+	}
+}
+
+void SceneInspector::DrawConstantBuffers(Graphics& graphics, Scene& scene, Entity entity)
+{
+	MeshComponent* mesh = scene.GetRegistry().TryGet<MeshComponent>(entity);
+
+	if (mesh == nullptr)
+		return;
+
+	for (Mesh& part : mesh->meshes)
+	{
+		ImGui::Separator();
+
+		for (RenderTechnique& technique : part.GetTechniques())
+		{
+			std::string techniqueNodeName = "Technique: " + std::to_string(static_cast<int>(technique.GetType()));
+
+			if (ImGui::TreeNodeEx(
+				techniqueNodeName.c_str(),
+				ImGuiTreeNodeFlags_DefaultOpen
+			))
+			{
+				for (RenderGraphicsGeometryStep& step : technique.GetSteps())
+				{
+					std::string stepNodeName = "Step: " + step.GetName();
+
+					if (ImGui::TreeNodeEx(
+						stepNodeName.c_str(),
+						ImGuiTreeNodeFlags_DefaultOpen
+					))
+					{
+						step.DrawConstantBuffers(graphics);
+
+						ImGui::TreePop();
+					}
+
+				}
+
+				ImGui::TreePop();
+			}
+		}
+	}
+}

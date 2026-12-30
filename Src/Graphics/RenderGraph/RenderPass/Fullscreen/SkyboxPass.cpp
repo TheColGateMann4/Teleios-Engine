@@ -4,7 +4,7 @@
 #include "Graphics/Bindables/DescriptorHeapBindable.h"
 
 #include "Graphics/Core/Pipeline.h"
-#include "Scene/Objects/Camera.h"
+#include "Scene/Components/CameraComponent.h"
 #include "Scene/Scene.h"
 
 SkyboxPass::SkyboxPass(Graphics& graphics)
@@ -78,19 +78,18 @@ void SkyboxPass::InitializeFullscreenResources(Graphics& graphics, Pipeline& pip
 
 void SkyboxPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 {
-	Camera* currentCamera = scene.GetCurrentCamera();
+	const CameraComponent& camera = scene.GetActiveCameraComponent();
 
-	if (currentCamera->PerspectiveChanged())
+	if (camera.viewChanged || camera.projectionChanged)
 		UpdateInverseProjectionMatrix(graphics, scene);
 }
 
 void SkyboxPass::UpdateInverseProjectionMatrix(Graphics& graphics, Scene& scene)
 {
-	Camera* currentCamera = scene.GetCurrentCamera();
-	const Camera::Settings* currentCameraSettings = currentCamera->GetSettings();
+	const CameraComponent& camera = scene.GetActiveCameraComponent();
 
-	DirectX::XMMATRIX inverseProjection = DirectX::XMMatrixInverse(nullptr, currentCamera->GetPerspectiveMatrix());
-	DirectX::XMMATRIX inverseView = DirectX::XMMatrixInverse(nullptr, currentCamera->GetViewMatrix());
+	DirectX::XMMATRIX inverseProjection = DirectX::XMMatrixInverse(nullptr, camera.projection);
+	DirectX::XMMATRIX inverseView = DirectX::XMMatrixInverse(nullptr, camera.view);
 
 	DynamicConstantBuffer::Data& cameraData = m_pInverseMatriesBuffer->GetData();
 	*cameraData.Get<DynamicConstantBuffer::ElementType::Matrix>("inverseProjection") = inverseProjection;

@@ -95,9 +95,9 @@ void Buffer::Update(Graphics& graphics, void* data, size_t size)
 	graphics.GetBufferHeap().UpdateResource(graphics, m_bufferIndex, data, size);
 }
 
-void Buffer::Resize(Graphics& graphics, size_t newSize)
+void Buffer::Resize(Graphics& graphics, size_t newSize, bool keepContent)
 {
-	graphics.GetBufferHeap().ResizeResource(graphics, m_bufferIndex, newSize);
+	graphics.GetBufferHeap().ResizeResource(graphics, m_bufferIndex, newSize, keepContent);
 }
 
 D3D12_GPU_VIRTUAL_ADDRESS Buffer::GetGPUAddress(Graphics& graphics) const

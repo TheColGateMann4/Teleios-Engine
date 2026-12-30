@@ -14,6 +14,10 @@ IndexBuffer::IndexBuffer(Graphics& graphics, unsigned int stride)
 	m_buffer->RegisterForUpdates(this);
 
 	THROW_INTERNAL_ERROR_IF("Stride was invalid", stride != 2 && stride != 4);
+
+	// the allocator may already have its buffer, when an earlier user of it was released
+	if (m_buffer->GetResource() != nullptr)
+		UpdateCallback();
 }
 
 IndexBuffer::~IndexBuffer()

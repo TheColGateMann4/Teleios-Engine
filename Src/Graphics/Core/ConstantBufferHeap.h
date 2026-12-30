@@ -78,7 +78,7 @@ public:	// At runtime
 	void UpdateResource(Graphics& graphics, StaticBufferIndex bufferIndex, void* data, size_t size);
 
 	void ResizeResource(Graphics& graphics, TempBufferIndex bufferIndex, size_t size);
-	void ResizeResource(Graphics& graphics, DynamicBufferIndex bufferIndex, size_t size);
+	void ResizeResource(Graphics& graphics, DynamicBufferIndex bufferIndex, size_t size, bool keepContent = true);
 	void ResizeResource(Graphics& graphics, StaticBufferIndex bufferIndex, size_t size);
 
 private:

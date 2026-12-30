@@ -1,9 +1,6 @@
 #pragma once
 #include "Application.h"
-#include "Scene/PhysicsComponent.h"
-#include "Scene/Objects/Primitive.h"
-
-class Material;
+#include "Scene/Components/PhysicsComponent.h"
 
 class PhysicsSampleApplication : public Application
 {
@@ -46,16 +43,17 @@ private:
 
 	struct StartPose
 	{
-		PhysicsComponent* component;
+		Entity entity;
 		PhysicsPose pose;
 	};
 
 private: // scene creation
-	std::shared_ptr<Material> AddColored(const std::string& name, DirectX::XMFLOAT3 color, float roughness = 0.7f, float metalness = 0.0f);
-	std::shared_ptr<Material> AddTextured(const std::string& name, float roughness, float metalness = 0.0f);
+	// register a material and return its name
+	std::string AddColored(const std::string& name, DirectX::XMFLOAT3 color, float roughness = 0.7f, float metalness = 0.0f);
+	std::string AddTextured(const std::string& name, float roughness, float metalness = 0.0f);
 
-	// adds object to the scene and gives it a body shaped like its mesh
-	PhysicsComponent& AddBody(std::shared_ptr<Primitive> object, const BodySettings& settings);
+	// gives the primitive a body shaped like its mesh
+	Entity AddBody(Entity entity, const BodySettings& settings);
 
 	void CreateFrontRow();
 	void CreateStack();
@@ -79,24 +77,27 @@ private: // checks
 	void Decide(CheckType check, float evaluationTime, bool passed);
 	void DrawPanel();
 
+private: // helpers
+	PhysicsBody& GetBody(Entity entity) const;
+
 private:
-	// bodies which have no scene object
+	// bodies which have no entity
 	std::unique_ptr<PhysicsBody> m_triggerVolume;
 	std::unique_ptr<PhysicsBody> m_shotShelf;
 
 	std::vector<StartPose> m_startPoses;
 
-	std::vector<PhysicsComponent*> m_stack;
-	std::array<PhysicsComponent*, 3> m_bounceBalls = {};
-	std::array<PhysicsComponent*, 3> m_slidingBoxes = {};
-	std::array<PhysicsComponent*, 2> m_pyramids = {};
-	std::array<PhysicsComponent*, 2> m_triggerBalls = {};
-	PhysicsComponent* m_ghostBall = nullptr;
-	PhysicsComponent* m_landingBall = nullptr;
-	PhysicsComponent* m_pusher = nullptr;
-	PhysicsComponent* m_crate = nullptr;
+	std::vector<Entity> m_stack;
+	std::array<Entity, 3> m_bounceBalls = {};
+	std::array<Entity, 3> m_slidingBoxes = {};
+	std::array<Entity, 2> m_pyramids = {};
+	std::array<Entity, 2> m_triggerBalls = {};
+	Entity m_ghostBall;
+	Entity m_landingBall;
+	Entity m_pusher;
+	Entity m_crate;
 
-	std::vector<PhysicsComponent*> m_shotPool;
+	std::vector<Entity> m_shotPool;
 	size_t m_nextShot = 0;
 
 	std::array<float, 3> m_bounceHeights = {};

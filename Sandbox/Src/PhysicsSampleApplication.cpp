@@ -1,12 +1,12 @@
 #include "PhysicsSampleApplication.h"
 
+#include "Scene/EntityFactory.h"
 #include "Scene/Material.h"
-#include "Scene/Objects/Capsule.h"
-#include "Scene/Objects/Cube.h"
-#include "Scene/Objects/PointLight.h"
-#include "Scene/Objects/Pyramid.h"
-#include "Scene/Objects/Quad.h"
-#include "Scene/Objects/Sphere.h"
+#include "Scene/PrimitiveMesh.h"
+#include "Scene/Components/CameraComponent.h"
+#include "Scene/Components/TransformComponent.h"
+#include "Scene/Systems/PhysicsSystem.h"
+#include "Physics/PhysicsShape.h"
 #include "Macros/ErrorMacros.h"
 
 #include <imgui.h>
@@ -50,13 +50,13 @@ namespace
 void PhysicsSampleApplication::InitializeScene()
 {
 	// yaw and pitch of the camera start at zero, so it must not be rotated here
-	scene.AddSceneObject(std::make_shared<Camera>(graphics, DirectX::XMFLOAT3{ 0.0f, 6.0f, -13.0f }));
-	scene.AddSceneObject(std::make_shared<PointLight>(graphics, scene, DirectX::XMFLOAT3{ -3.0f, 9.0f, -8.0f }, DirectX::XMFLOAT3{ 110.0f, 103.0f, 95.0f }));
+	EntityFactory::CreateCamera(graphics, scene, { 0.0f, 6.0f, -13.0f });
+	EntityFactory::CreatePointLight(graphics, scene, { -3.0f, 9.0f, -8.0f }, { 110.0f, 103.0f, 95.0f });
 
 	physics->SetLayerCollision(platformLayer, ghostLayer, false);
 
 	// ground
-	AddBody(std::make_shared<Cube>(graphics, AddColored("ground", { 0.42f, 0.44f, 0.48f }, 0.85f), DirectX::XMFLOAT3{ 44.0f, 1.0f, 30.0f }, DirectX::XMFLOAT3{ 0.0f, -0.5f, 5.0f }, Primitive::noRotation, "Ground"),
+	AddBody(EntityFactory::CreateCube(graphics, scene, AddColored("ground", { 0.42f, 0.44f, 0.48f }, 0.85f), DirectX::XMFLOAT3{ 44.0f, 1.0f, 30.0f }, DirectX::XMFLOAT3{ 0.0f, -0.5f, 5.0f }, EntityFactory::noRotation, "Ground"),
 		{ .motionType = PhysicsMotionType::Static, .layer = sceneryLayer });
 
 	CreateFrontRow();
@@ -70,41 +70,39 @@ void PhysicsSampleApplication::InitializeScene()
 	CreateShotPool();
 }
 
-std::shared_ptr<Material> PhysicsSampleApplication::AddColored(const std::string& name, DirectX::XMFLOAT3 color, float roughness, float metalness)
+std::string PhysicsSampleApplication::AddColored(const std::string& name, DirectX::XMFLOAT3 color, float roughness, float metalness)
 {
-	std::shared_ptr<Material> material = Material::CreateColored(graphics, color, roughness, metalness);
-	scene.AddMaterial(name, material);
+	scene.AddMaterial(name, Material::CreateColored(graphics, color, roughness, metalness));
 
-	return material;
+	return name;
 }
 
-std::shared_ptr<Material> PhysicsSampleApplication::AddTextured(const std::string& name, float roughness, float metalness)
+std::string PhysicsSampleApplication::AddTextured(const std::string& name, float roughness, float metalness)
 {
-	std::shared_ptr<Material> material = Material::CreateTextured(graphics, "Assets/Images/brickwall.jpg", roughness, metalness);
-	scene.AddMaterial(name, material);
+	scene.AddMaterial(name, Material::CreateTextured(graphics, "Assets/Images/brickwall.jpg", roughness, metalness));
 
-	return material;
+	return name;
 }
 
-PhysicsComponent& PhysicsSampleApplication::AddBody(std::shared_ptr<Primitive> object, const BodySettings& settings)
+Entity PhysicsSampleApplication::AddBody(Entity entity, const BodySettings& settings)
 {
-	scene.AddSceneObject(object);
+	const PrimitiveComponent& primitive = scene.GetRegistry().Get<PrimitiveComponent>(entity);
 
 	PhysicsBodyDescription description;
-	description.shape = object->GetPhysicsShape();
+	description.shape = PrimitiveMesh::GetPhysicsShape(primitive.description);
 	description.motionType = settings.motionType;
 	description.mass = settings.mass;
 	description.layer = settings.layer;
 	description.friction = settings.friction;
 	description.restitution = settings.restitution;
 
-	PhysicsComponent& component = object->AddPhysicsComponent(*physics, description);
+	const PhysicsComponent& component = scene.AddPhysicsBody(entity, *physics, description);
 	m_bodyCount++;
 
 	if (settings.motionType != PhysicsMotionType::Static)
-		m_startPoses.push_back({ &component, component.GetBody().GetPose() });
+		m_startPoses.push_back({ entity, component.body->GetPose() });
 
-	return component;
+	return entity;
 }
 
 void PhysicsSampleApplication::CreateFrontRow()
@@ -113,17 +111,17 @@ void PhysicsSampleApplication::CreateFrontRow()
 	const DirectX::XMFLOAT3 pyramidSize = { 1.6f, 2.0f * pyramidHalfHeight, 1.6f };
 	constexpr float z = -5.0f;
 
-	AddBody(std::make_shared<Cube>(graphics, AddColored("redCube", { 0.8f, 0.1f, 0.08f }, 0.85f), cubeSize, DirectX::XMFLOAT3{ -6.0f, 1.4f, z }, Rotation(0.0f, -30.0f, 0.0f), "Colored cube"), {});
-	AddBody(std::make_shared<Cube>(graphics, AddTextured("brickCube", 0.75f), cubeSize, DirectX::XMFLOAT3{ -3.6f, 1.4f, z }, Rotation(0.0f, -30.0f, 0.0f), "Textured cube"), {});
-	AddBody(std::make_shared<Sphere>(graphics, AddColored("goldSphere", { 1.0f, 0.72f, 0.25f }, 0.4f, 0.6f), 1.4f, DirectX::XMFLOAT3{ -1.2f, 1.4f, z }, Primitive::noRotation, "Colored sphere"), {});
-	AddBody(std::make_shared<Sphere>(graphics, AddTextured("brickSphere", 0.6f), 1.4f, DirectX::XMFLOAT3{ 1.2f, 1.4f, z }, Primitive::noRotation, "Textured sphere"), {});
-	m_pyramids[0] = &AddBody(std::make_shared<Pyramid>(graphics, AddColored("greenPyramid", { 0.12f, 0.65f, 0.2f }, 0.45f), pyramidSize, DirectX::XMFLOAT3{ 3.6f, 3.0f, z }, Rotation(0.0f, 30.0f, 0.0f), "Colored pyramid"), {});
-	m_pyramids[1] = &AddBody(std::make_shared<Pyramid>(graphics, AddTextured("brickPyramid", 0.8f), pyramidSize, DirectX::XMFLOAT3{ 6.0f, 2.0f, z }, Rotation(0.0f, 30.0f, 0.0f), "Textured pyramid"), {});
+	AddBody(EntityFactory::CreateCube(graphics, scene, AddColored("redCube", { 0.8f, 0.1f, 0.08f }, 0.85f), cubeSize, DirectX::XMFLOAT3{ -6.0f, 1.4f, z }, Rotation(0.0f, -30.0f, 0.0f), "Colored cube"), {});
+	AddBody(EntityFactory::CreateCube(graphics, scene, AddTextured("brickCube", 0.75f), cubeSize, DirectX::XMFLOAT3{ -3.6f, 1.4f, z }, Rotation(0.0f, -30.0f, 0.0f), "Textured cube"), {});
+	AddBody(EntityFactory::CreateSphere(graphics, scene, AddColored("goldSphere", { 1.0f, 0.72f, 0.25f }, 0.4f, 0.6f), 1.4f, DirectX::XMFLOAT3{ -1.2f, 1.4f, z }, EntityFactory::noRotation, "Colored sphere"), {});
+	AddBody(EntityFactory::CreateSphere(graphics, scene, AddTextured("brickSphere", 0.6f), 1.4f, DirectX::XMFLOAT3{ 1.2f, 1.4f, z }, EntityFactory::noRotation, "Textured sphere"), {});
+	m_pyramids[0] = AddBody(EntityFactory::CreatePyramid(graphics, scene, AddColored("greenPyramid", { 0.12f, 0.65f, 0.2f }, 0.45f), pyramidSize, DirectX::XMFLOAT3{ 3.6f, 3.0f, z }, Rotation(0.0f, 30.0f, 0.0f), "Colored pyramid"), {});
+	m_pyramids[1] = AddBody(EntityFactory::CreatePyramid(graphics, scene, AddTextured("brickPyramid", 0.8f), pyramidSize, DirectX::XMFLOAT3{ 6.0f, 2.0f, z }, Rotation(0.0f, 30.0f, 0.0f), "Textured pyramid"), {});
 }
 
 void PhysicsSampleApplication::CreateStack()
 {
-	const std::shared_ptr<Material> materials[] = { AddColored("stackBlue", { 0.1f, 0.3f, 0.8f }), AddColored("stackWhite", { 0.75f, 0.75f, 0.72f }) };
+	const std::string materials[] = { AddColored("stackBlue", { 0.1f, 0.3f, 0.8f }), AddColored("stackWhite", { 0.75f, 0.75f, 0.72f }) };
 	const DirectX::XMFLOAT3 size = { stackBoxSize, stackBoxSize, stackBoxSize };
 
 	constexpr unsigned int rowCount = 4;
@@ -134,7 +132,7 @@ void PhysicsSampleApplication::CreateStack()
 			const float x = (float(column) - float(rowCount - row - 1) * 0.5f) * (stackBoxSize + 0.05f);
 			const float y = stackBoxSize * (float(row) + 0.5f) + 0.005f * float(row + 1);
 
-			m_stack.push_back(&AddBody(std::make_shared<Cube>(graphics, materials[(row + column) % 2], size, DirectX::XMFLOAT3{ x, y, 1.5f }, Primitive::noRotation, "Stacked box"), {}));
+			m_stack.push_back(AddBody(EntityFactory::CreateCube(graphics, scene, materials[(row + column) % 2], size, DirectX::XMFLOAT3{ x, y, 1.5f }, EntityFactory::noRotation, "Stacked box"), {}));
 		}
 }
 
@@ -144,7 +142,7 @@ void PhysicsSampleApplication::CreateBounceBalls()
 	const DirectX::XMFLOAT3 colors[] = { { 0.5f, 0.05f, 0.5f }, { 0.9f, 0.4f, 0.02f }, { 0.05f, 0.75f, 0.75f } };
 
 	for (size_t i = 0; i < m_bounceBalls.size(); i++)
-		m_bounceBalls[i] = &AddBody(std::make_shared<Sphere>(graphics, AddColored("bounce" + std::to_string(i), colors[i], 0.4f), 2.0f * ballRadius, DirectX::XMFLOAT3{ 3.2f + 1.2f * float(i), 5.0f, 1.5f }, Primitive::noRotation, "Bouncing ball " + std::to_string(i + 1)),
+		m_bounceBalls[i] = AddBody(EntityFactory::CreateSphere(graphics, scene, AddColored("bounce" + std::to_string(i), colors[i], 0.4f), 2.0f * ballRadius, DirectX::XMFLOAT3{ 3.2f + 1.2f * float(i), 5.0f, 1.5f }, EntityFactory::noRotation, "Bouncing ball " + std::to_string(i + 1)),
 			{ .restitution = restitutions[i] });
 }
 
@@ -153,7 +151,7 @@ void PhysicsSampleApplication::CreateRamp()
 	const DirectX::XMFLOAT3 center = { -9.0f, 1.55f, 4.5f };
 	const DirectX::XMFLOAT4 rotation = Rotation(-22.0f, 0.0f, 0.0f); // lower end is towards the camera
 
-	AddBody(std::make_shared<Cube>(graphics, AddColored("ramp", { 0.35f, 0.22f, 0.12f }, 0.6f), DirectX::XMFLOAT3{ 4.5f, 0.3f, 7.0f }, center, rotation, "Ramp"),
+	AddBody(EntityFactory::CreateCube(graphics, scene, AddColored("ramp", { 0.35f, 0.22f, 0.12f }, 0.6f), DirectX::XMFLOAT3{ 4.5f, 0.3f, 7.0f }, center, rotation, "Ramp"),
 		{ .motionType = PhysicsMotionType::Static, .layer = sceneryLayer, .friction = 0.2f });
 
 	const float frictions[] = { 0.05f, 0.25f, 0.7f };
@@ -166,28 +164,28 @@ void PhysicsSampleApplication::CreateRamp()
 		DirectX::XMFLOAT3 position;
 		DirectX::XMStoreFloat3(&position, DirectX::XMVectorAdd(DirectX::XMLoadFloat3(&center), DirectX::XMVector3Rotate(local, DirectX::XMLoadFloat4(&rotation))));
 
-		m_slidingBoxes[i] = &AddBody(std::make_shared<Cube>(graphics, AddColored("friction" + std::to_string(i), colors[i], 0.6f), DirectX::XMFLOAT3{ 0.7f, 0.7f, 0.7f }, position, rotation, "Sliding box " + std::to_string(i + 1)),
+		m_slidingBoxes[i] = AddBody(EntityFactory::CreateCube(graphics, scene, AddColored("friction" + std::to_string(i), colors[i], 0.6f), DirectX::XMFLOAT3{ 0.7f, 0.7f, 0.7f }, position, rotation, "Sliding box " + std::to_string(i + 1)),
 			{ .friction = frictions[i] });
 	}
 }
 
 void PhysicsSampleApplication::CreateCapsules()
 {
-	const std::shared_ptr<Material> material = AddColored("capsule", { 0.85f, 0.25f, 0.45f }, 0.35f);
+	const std::string material = AddColored("capsule", { 0.85f, 0.25f, 0.45f }, 0.35f);
 
 	for (unsigned int i = 0; i < 4; i++)
-		AddBody(std::make_shared<Capsule>(graphics, material, 0.7f, 1.8f, DirectX::XMFLOAT3{ 1.5f + 2.3f * float(i), 3.0f + 1.0f * float(i), 6.5f }, Rotation(20.0f + 25.0f * float(i), 40.0f * float(i), 35.0f + 30.0f * float(i)), "Capsule"), {});
+		AddBody(EntityFactory::CreateCapsule(graphics, scene, material, 0.7f, 1.8f, DirectX::XMFLOAT3{ 1.5f + 2.3f * float(i), 3.0f + 1.0f * float(i), 6.5f }, Rotation(20.0f + 25.0f * float(i), 40.0f * float(i), 35.0f + 30.0f * float(i)), "Capsule"), {});
 }
 
 void PhysicsSampleApplication::CreateLayerDemo()
 {
-	AddBody(std::make_shared<Cube>(graphics, AddColored("platform", { 0.2f, 0.55f, 0.6f }, 0.5f), DirectX::XMFLOAT3{ 3.2f, 0.25f, 2.0f }, DirectX::XMFLOAT3{ 8.5f, 2.8f, 2.0f }, Primitive::noRotation, "Platform"),
+	AddBody(EntityFactory::CreateCube(graphics, scene, AddColored("platform", { 0.2f, 0.55f, 0.6f }, 0.5f), DirectX::XMFLOAT3{ 3.2f, 0.25f, 2.0f }, DirectX::XMFLOAT3{ 8.5f, 2.8f, 2.0f }, EntityFactory::noRotation, "Platform"),
 		{ .motionType = PhysicsMotionType::Static, .layer = platformLayer });
 
-	m_ghostBall = &AddBody(std::make_shared<Sphere>(graphics, AddColored("ghostBall", { 0.9f, 0.9f, 0.95f }, 0.3f, 0.1f), 2.0f * ballRadius, DirectX::XMFLOAT3{ 7.7f, 4.8f, 2.0f }, Primitive::noRotation, "Ball passing through"),
+	m_ghostBall = AddBody(EntityFactory::CreateSphere(graphics, scene, AddColored("ghostBall", { 0.9f, 0.9f, 0.95f }, 0.3f, 0.1f), 2.0f * ballRadius, DirectX::XMFLOAT3{ 7.7f, 4.8f, 2.0f }, EntityFactory::noRotation, "Ball passing through"),
 		{ .layer = ghostLayer });
 
-	m_landingBall = &AddBody(std::make_shared<Sphere>(graphics, AddColored("landingBall", { 0.1f, 0.2f, 0.85f }, 0.5f), 2.0f * ballRadius, DirectX::XMFLOAT3{ 9.3f, 4.8f, 2.0f }, Primitive::noRotation, "Landing ball"), {});
+	m_landingBall = AddBody(EntityFactory::CreateSphere(graphics, scene, AddColored("landingBall", { 0.1f, 0.2f, 0.85f }, 0.5f), 2.0f * ballRadius, DirectX::XMFLOAT3{ 9.3f, 4.8f, 2.0f }, EntityFactory::noRotation, "Landing ball"), {});
 }
 
 void PhysicsSampleApplication::CreateTrigger()
@@ -203,25 +201,25 @@ void PhysicsSampleApplication::CreateTrigger()
 	m_triggerVolume = physics->CreateBody(description);
 	m_bodyCount++;
 
-	scene.AddSceneObject(std::make_shared<Quad>(graphics, AddColored("triggerMarker", { 0.95f, 0.8f, 0.05f }, 0.9f), DirectX::XMFLOAT2{ 2.0f * triggerHalfExtents.x, 2.0f * triggerHalfExtents.z }, DirectX::XMFLOAT3{ triggerCenter.x, 0.01f, triggerCenter.z }, Primitive::noRotation, "Trigger marker"));
+	EntityFactory::CreateQuad(graphics, scene, AddColored("triggerMarker", { 0.95f, 0.8f, 0.05f }, 0.9f), DirectX::XMFLOAT2{ 2.0f * triggerHalfExtents.x, 2.0f * triggerHalfExtents.z }, DirectX::XMFLOAT3{ triggerCenter.x, 0.01f, triggerCenter.z }, EntityFactory::noRotation, "Trigger marker");
 
-	const std::shared_ptr<Material> material = AddColored("triggerBall", { 0.3f, 0.8f, 0.15f }, 0.5f);
+	const std::string material = AddColored("triggerBall", { 0.3f, 0.8f, 0.15f }, 0.5f);
 
 	for (size_t i = 0; i < m_triggerBalls.size(); i++)
-		m_triggerBalls[i] = &AddBody(std::make_shared<Sphere>(graphics, material, 0.7f, DirectX::XMFLOAT3{ triggerCenter.x - 0.45f + 0.9f * float(i), 2.5f + float(i), triggerCenter.z }, Primitive::noRotation, "Trigger ball"), {});
+		m_triggerBalls[i] = AddBody(EntityFactory::CreateSphere(graphics, scene, material, 0.7f, DirectX::XMFLOAT3{ triggerCenter.x - 0.45f + 0.9f * float(i), 2.5f + float(i), triggerCenter.z }, EntityFactory::noRotation, "Trigger ball"), {});
 }
 
 void PhysicsSampleApplication::CreatePusher()
 {
-	m_pusher = &AddBody(std::make_shared<Cube>(graphics, AddColored("pusher", { 0.9f, 0.55f, 0.05f }, 0.4f, 0.2f), DirectX::XMFLOAT3{ 0.5f, 0.9f, 1.2f }, pusherStart, Primitive::noRotation, "Kinematic pusher"),
+	m_pusher = AddBody(EntityFactory::CreateCube(graphics, scene, AddColored("pusher", { 0.9f, 0.55f, 0.05f }, 0.4f, 0.2f), DirectX::XMFLOAT3{ 0.5f, 0.9f, 1.2f }, pusherStart, EntityFactory::noRotation, "Kinematic pusher"),
 		{ .motionType = PhysicsMotionType::Kinematic });
 
-	m_crate = &AddBody(std::make_shared<Cube>(graphics, AddTextured("brickCrate", 0.8f), DirectX::XMFLOAT3{ 0.8f, 0.8f, 0.8f }, crateStart, Primitive::noRotation, "Pushed crate"), {});
+	m_crate = AddBody(EntityFactory::CreateCube(graphics, scene, AddTextured("brickCrate", 0.8f), DirectX::XMFLOAT3{ 0.8f, 0.8f, 0.8f }, crateStart, EntityFactory::noRotation, "Pushed crate"), {});
 }
 
 void PhysicsSampleApplication::CreateShotPool()
 {
-	// objects can't be removed, so shot balls are recycled. They wait on a shelf behind the camera
+	// shot balls are recycled, so their number stays limited. They wait on a shelf behind the camera
 	PhysicsBodyDescription shelf;
 	shelf.motionType = PhysicsMotionType::Static;
 	shelf.shape = std::make_shared<PhysicsBoxShape>(DirectX::XMFLOAT3{ 12.0f, 0.25f, 2.0f });
@@ -231,10 +229,10 @@ void PhysicsSampleApplication::CreateShotPool()
 	m_shotShelf = physics->CreateBody(shelf);
 	m_bodyCount++;
 
-	const std::shared_ptr<Material> material = AddColored("shotBall", { 0.95f, 0.15f, 0.1f }, 0.3f, 0.6f);
+	const std::string material = AddColored("shotBall", { 0.95f, 0.15f, 0.1f }, 0.3f, 0.6f);
 
 	for (unsigned int i = 0; i < 16; i++)
-		m_shotPool.push_back(&AddBody(std::make_shared<Sphere>(graphics, material, 0.6f, DirectX::XMFLOAT3{ -10.5f + 1.4f * float(i), 0.3f, -40.0f }, Primitive::noRotation, "Shot ball"), {}));
+		m_shotPool.push_back(AddBody(EntityFactory::CreateSphere(graphics, scene, material, 0.6f, DirectX::XMFLOAT3{ -10.5f + 1.4f * float(i), 0.3f, -40.0f }, EntityFactory::noRotation, "Shot ball"), {}));
 }
 
 void PhysicsSampleApplication::OnFixedUpdate(float fixedDeltaTime)
@@ -247,7 +245,7 @@ void PhysicsSampleApplication::OnFixedUpdate(float fixedDeltaTime)
 	// pusher goes 3 metres and back every 6 seconds
 	const float travel = 1.5f * (1.0f - std::cos(DirectX::XM_2PI * m_simulationTime / 6.0f));
 
-	m_pusher->GetBody().SetKinematicTarget({ pusherStart.x + travel, pusherStart.y, pusherStart.z }, Primitive::noRotation);
+	GetBody(m_pusher).SetKinematicTarget({ pusherStart.x + travel, pusherStart.y, pusherStart.z }, EntityFactory::noRotation);
 }
 
 void PhysicsSampleApplication::OnUpdate(float deltaTime)
@@ -267,7 +265,7 @@ void PhysicsSampleApplication::OnUpdate(float deltaTime)
 void PhysicsSampleApplication::Reset()
 {
 	for (const StartPose& startPose : m_startPoses)
-		startPose.component->Teleport(startPose.pose.position, startPose.pose.rotation);
+		PhysicsSystem::Teleport(scene.GetRegistry(), startPose.entity, startPose.pose.position, startPose.pose.rotation);
 
 	m_simulationTime = 0.0f;
 	m_bounceHeights = {};
@@ -277,9 +275,9 @@ void PhysicsSampleApplication::Reset()
 
 void PhysicsSampleApplication::Shoot()
 {
-	const ObjectTransform* camera = scene.GetCurrentCamera()->GetTransform();
-	const DirectX::XMVECTOR forward = DirectX::XMVector3Rotate(DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f), scene.GetCurrentCamera()->GetTransform()->GetQuaternionRotation());
-	const DirectX::XMFLOAT3 cameraPosition = camera->GetPosition();
+	const TransformComponent& camera = scene.GetRegistry().Get<TransformComponent>(scene.GetActiveCamera());
+	const DirectX::XMVECTOR forward = DirectX::XMVector3Rotate(DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f), camera.GetQuaternionRotation());
+	const DirectX::XMFLOAT3 cameraPosition = camera.GetPosition();
 
 	DirectX::XMFLOAT3 position;
 	DirectX::XMStoreFloat3(&position, DirectX::XMVectorAdd(DirectX::XMLoadFloat3(&cameraPosition), forward));
@@ -287,11 +285,15 @@ void PhysicsSampleApplication::Shoot()
 	DirectX::XMFLOAT3 impulse;
 	DirectX::XMStoreFloat3(&impulse, DirectX::XMVectorScale(forward, 20.0f));
 
-	PhysicsComponent* ball = m_shotPool[m_nextShot];
+	const Entity ball = m_shotPool[m_nextShot];
 	m_nextShot = (m_nextShot + 1) % m_shotPool.size();
 
-	ball->Teleport(position, Primitive::noRotation);
-	ball->GetBody().AddImpulse(impulse);
+	// a ball can be destroyed from outside of this sample
+	if (!scene.IsAlive(ball))
+		return;
+
+	PhysicsSystem::Teleport(scene.GetRegistry(), ball, position, EntityFactory::noRotation);
+	GetBody(ball).AddImpulse(impulse);
 }
 
 void PhysicsSampleApplication::Push()
@@ -301,27 +303,28 @@ void PhysicsSampleApplication::Push()
 	if (!hit)
 		return;
 
-	const SceneObject* object = PhysicsComponent::GetSceneObject(hit->body);
+	const Entity entity = Entity::FromUserData(hit->body->GetUserData());
 
-	if (object == nullptr || object->GetPhysicsComponent()->GetBody().GetMotionType() != PhysicsMotionType::Dynamic)
+	if (!scene.IsAlive(entity) || hit->body->GetMotionType() != PhysicsMotionType::Dynamic)
 		return;
 
-	const DirectX::XMVECTOR forward = DirectX::XMVector3Rotate(DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f), scene.GetCurrentCamera()->GetTransform()->GetQuaternionRotation());
+	const TransformComponent& camera = scene.GetRegistry().Get<TransformComponent>(scene.GetActiveCamera());
+	const DirectX::XMVECTOR forward = DirectX::XMVector3Rotate(DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f), camera.GetQuaternionRotation());
 
 	DirectX::XMFLOAT3 impulse;
 	DirectX::XMStoreFloat3(&impulse, DirectX::XMVectorScale(forward, 6.0f));
 
-	object->GetPhysicsComponent()->GetBody().AddImpulse(impulse);
+	hit->body->AddImpulse(impulse);
 }
 
 std::optional<PhysicsRaycastHit> PhysicsSampleApplication::RaycastViewCenter() const
 {
-	ObjectTransform* camera = scene.GetCurrentCamera()->GetTransform();
+	const TransformComponent& camera = scene.GetRegistry().Get<TransformComponent>(scene.GetActiveCamera());
 
 	DirectX::XMFLOAT3 direction;
-	DirectX::XMStoreFloat3(&direction, DirectX::XMVector3Rotate(DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f), camera->GetQuaternionRotation()));
+	DirectX::XMStoreFloat3(&direction, DirectX::XMVector3Rotate(DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f), camera.GetQuaternionRotation()));
 
-	return physics->Raycast(camera->GetPosition(), direction, 200.0f);
+	return physics->Raycast(camera.GetPosition(), direction, 200.0f);
 }
 
 size_t PhysicsSampleApplication::CountBodiesInTrigger() const
@@ -329,13 +332,13 @@ size_t PhysicsSampleApplication::CountBodiesInTrigger() const
 	PhysicsQueryFilter filter;
 	filter.layerMask = ~(1u << sceneryLayer);
 
-	return physics->OverlapBox(triggerCenter, triggerHalfExtents, Primitive::noRotation, filter).size();
+	return physics->OverlapBox(triggerCenter, triggerHalfExtents, EntityFactory::noRotation, filter).size();
 }
 
 void PhysicsSampleApplication::UpdateChecks()
 {
-	const auto pose = [](const PhysicsComponent* component) { return component->GetBody().GetPose(); };
-	const auto isResting = [](const PhysicsComponent* component) { return Length(component->GetBody().GetLinearVelocity()) < 0.05f && Length(component->GetBody().GetAngularVelocity()) < 0.1f; };
+	const auto pose = [this](Entity entity) { return GetBody(entity).GetPose(); };
+	const auto isResting = [this](Entity entity) { return Length(GetBody(entity).GetLinearVelocity()) < 0.05f && Length(GetBody(entity).GetAngularVelocity()) < 0.1f; };
 
 	// highest point reached after the first impact with the ground
 	for (size_t i = 0; i < m_bounceBalls.size(); i++)
@@ -351,7 +354,7 @@ void PhysicsSampleApplication::UpdateChecks()
 	{
 		bool settled = true;
 
-		for (const PhysicsComponent* box : m_stack)
+		for (const Entity box : m_stack)
 			settled = settled && isResting(box) && GetUprightness(pose(box).rotation) > 0.98f;
 
 		Decide(check_stack, 5.0f, settled && pose(m_stack.back()).position.y > 3.5f * stackBoxSize - 0.1f);
@@ -364,7 +367,7 @@ void PhysicsSampleApplication::UpdateChecks()
 
 		for (size_t i = 0; i < m_slidingBoxes.size(); i++)
 			for (const StartPose& startPose : m_startPoses)
-				if (startPose.component == m_slidingBoxes[i])
+				if (startPose.entity == m_slidingBoxes[i])
 				{
 					const DirectX::XMFLOAT3 position = pose(m_slidingBoxes[i]).position;
 
@@ -379,7 +382,7 @@ void PhysicsSampleApplication::UpdateChecks()
 	{
 		bool insideAndResting = true;
 
-		for (const PhysicsComponent* ball : m_triggerBalls)
+		for (const Entity ball : m_triggerBalls)
 			insideAndResting = insideAndResting && std::abs(pose(ball).position.y - 0.35f) < 0.05f;
 
 		Decide(check_trigger, 3.5f, insideAndResting && CountBodiesInTrigger() >= m_triggerBalls.size());
@@ -390,7 +393,7 @@ void PhysicsSampleApplication::UpdateChecks()
 	{
 		bool resting = true;
 
-		for (const PhysicsComponent* pyramid : m_pyramids)
+		for (const Entity pyramid : m_pyramids)
 			resting = resting && std::abs(pose(pyramid).position.y - pyramidHalfHeight) < 0.05f && isResting(pyramid) && GetUprightness(pose(pyramid).rotation) > 0.99f;
 
 		Decide(check_pyramid, 4.0f, resting);
@@ -422,10 +425,10 @@ void PhysicsSampleApplication::DrawPanel()
 		ImGui::Text("Bodies: %u", m_bodyCount);
 
 		const std::optional<PhysicsRaycastHit> hit = RaycastViewCenter();
-		const SceneObject* object = hit ? PhysicsComponent::GetSceneObject(hit->body) : nullptr;
+		const Entity entity = hit ? Entity::FromUserData(hit->body->GetUserData()) : Entity{};
 
-		if (object != nullptr)
-			ImGui::Text("In view: %s, %.2f m", object->GetDecoratedName().c_str(), hit->distance);
+		if (scene.IsAlive(entity))
+			ImGui::Text("In view: %s, %.2f m", scene.GetDisplayName(entity).c_str(), hit->distance);
 		else
 			ImGui::Text("In view: nothing");
 
@@ -456,4 +459,9 @@ void PhysicsSampleApplication::DrawPanel()
 	}
 
 	ImGui::End();
+}
+
+PhysicsBody& PhysicsSampleApplication::GetBody(Entity entity) const
+{
+	return *scene.GetRegistry().Get<PhysicsComponent>(entity).body;
 }

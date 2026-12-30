@@ -2,6 +2,7 @@
 #include "Includes/CppIncludes.h"
 
 #include "RenderGraphicsStep.h"
+#include "Ecs/Entity.h"
 
 #include "Graphics/Core/PipelineState.h"
 #include "Graphics/Core/RootSignature.h"
@@ -9,14 +10,13 @@
 #include "Graphics/Bindables/RasterizerState.h"
 #include "Graphics/Bindables/MaterialBindings.h"
 
-class SceneObject;
 class Material;
 
 class RenderGraphicsGeometryStep : public RenderGraphicsStep
 {
 public:
-	RenderGraphicsGeometryStep(SceneObject* sceneObject, const std::string& name);
-	RenderGraphicsGeometryStep(SceneObject* sceneObject);
+	RenderGraphicsGeometryStep(Entity entity, const std::string& name);
+	RenderGraphicsGeometryStep(Entity entity);
 	RenderGraphicsGeometryStep(RenderGraphicsGeometryStep&&) noexcept = default;
 	RenderGraphicsGeometryStep(const RenderGraphicsGeometryStep&) = delete;
 
@@ -28,7 +28,7 @@ public: // bindable container functions
 
 	const BoundingBox& GetBoundingBox() const;
 
-	SceneObject* GetSceneObject() const;
+	Entity GetEntity() const;
 
 	void SetMaterial(std::shared_ptr<Material> material);
 
@@ -51,5 +51,5 @@ private:
 	std::shared_ptr<MaterialBindings> m_materialBindings;
 
 	BoundingBox m_boundingBox = {};
-	SceneObject* m_sceneObject;
+	Entity m_entity;
 };

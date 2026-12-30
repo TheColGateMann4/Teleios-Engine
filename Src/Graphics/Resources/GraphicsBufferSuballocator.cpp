@@ -121,7 +121,7 @@ void GraphicsBufferSuballocator::Write(Graphics& graphics, BufferAllocatorChunk*
 	m_buffer->Update(graphics, data, size, chunkInfo->byteOffset + offset);
 }
 
-std::shared_ptr<BufferAllocatorChunk> GraphicsBufferSuballocator::Resize(Graphics& graphics, std::shared_ptr<BufferAllocatorChunk>& chunkInfo, size_t newSize, unsigned int stride)
+std::shared_ptr<BufferAllocatorChunk> GraphicsBufferSuballocator::Resize(Graphics& graphics, std::shared_ptr<BufferAllocatorChunk>& chunkInfo, size_t newSize, unsigned int stride, bool keepContent)
 {
 	// return the same size
 	if (chunkInfo->size == newSize)
@@ -143,7 +143,9 @@ std::shared_ptr<BufferAllocatorChunk> GraphicsBufferSuballocator::Resize(Graphic
 		if(chunkInfo->byteOffset != result->byteOffset)
 		{
 			chunkInfo->allocator = nullptr;
-			m_selfCopy.push_back({ BufferChunkInfo(result->byteOffset, result->size), BufferChunkInfo(chunkInfo->byteOffset, chunkInfo->size) });
+
+			if (keepContent)
+				m_selfCopy.push_back({ BufferChunkInfo(result->byteOffset, result->size), BufferChunkInfo(chunkInfo->byteOffset, chunkInfo->size) });
 		}
 
 		return result;
@@ -178,6 +180,8 @@ void GraphicsBufferSuballocator::Update(Graphics& graphics)
 				SourceBufferRegionCopyData{ m_buffer.get(), selfCopies.second.offset, selfCopies.second.size }
 			);
 		}
+
+		m_selfCopy.clear();
 
 		if (m_buffer)
 		{
