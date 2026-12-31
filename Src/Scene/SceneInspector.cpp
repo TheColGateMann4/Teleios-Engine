@@ -474,8 +474,8 @@ void SceneInspector::DrawAdditionalProperties(Graphics& graphics, Scene& scene, 
 		{
 			ImGui::Text("Conveniency Options:");
 			ImGui::SliderFloat("Sensivity", &freeCamera->sensitivity, 0.01f, 1.0f, "%.2f");
-			ImGui::SliderFloat("Speed", &freeCamera->speed, 0.01f, 10.0f, "%.2f");
-			ImGui::SliderFloat("FastSpeed", &freeCamera->fastSpeed, freeCamera->speed, freeCamera->speed + 20.0f, "%.1f");
+			ImGui::SliderFloat("Speed", &freeCamera->speed, 1.0f, 1440.0f, "%.1f", ImGuiSliderFlags_Logarithmic);
+			ImGui::SliderFloat("FastSpeed", &freeCamera->fastSpeed, freeCamera->speed, freeCamera->speed + 2880.0f, "%.1f", ImGuiSliderFlags_Logarithmic);
 
 			ImGui::NewLine();
 		}

@@ -11,6 +11,23 @@ namespace
 	// smallest size of the client area the window can be dragged to
 	constexpr LONG minClientWidth = 320;
 	constexpr LONG minClientHeight = 240;
+
+	constexpr unsigned short mouseButtons[] = { VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2 };
+
+	std::wstring ToUtf16(const char* text)
+	{
+		// includes the terminating zero
+		const int size = MultiByteToWideChar(CP_UTF8, 0, text, -1, nullptr, 0);
+
+		if (size == 0)
+			return {};
+
+		std::wstring result(static_cast<size_t>(size), L'\0');
+		MultiByteToWideChar(CP_UTF8, 0, text, -1, result.data(), size);
+		result.pop_back();
+
+		return result;
+	}
 }
 
 /*
@@ -21,7 +38,8 @@ Window::Window(UINT32 width, UINT32 height, const char* name)
 	:
 	m_windowClass(name),
 	m_width(width),
-	m_height(height)
+	m_height(height),
+	m_gamepads(GamepadBackend::Create())
 {
 	// Window initialization
 	{
@@ -36,9 +54,10 @@ Window::Window(UINT32 width, UINT32 height, const char* name)
 		if (AdjustWindowRect(&rWindow, windowStyle, FALSE) == 0)
 			THROW_LAST_ERROR;
 
-		this->m_hWnd = CreateWindowA(
+		this->m_hWnd = CreateWindowExW(
+			0,
 			m_windowClass.GetName(),
-			name,
+			ToUtf16(name).c_str(),
 			windowStyle,
 			CW_USEDEFAULT, CW_USEDEFAULT, // position X-Y 
 			rWindow.right - rWindow.left, rWindow.bottom - rWindow.top, //size width-height
@@ -81,16 +100,21 @@ BOOL Window::HandleMessages()
 {
 	MSG msg;
 
-	while (PeekMessageA(&msg, NULL, NULL, NULL, PM_REMOVE))
+	while (PeekMessageW(&msg, NULL, NULL, NULL, PM_REMOVE))
 	{
 		if (msg.message == WM_QUIT)
 			return static_cast<BOOL>(msg.wParam);
 
 		TranslateMessage(&msg);
-		DispatchMessageA(&msg);
+		DispatchMessageW(&msg);
 	}
 
 	return TRUE;
+}
+
+void Window::PollGamepads()
+{
+	m_gamepads.Poll(input, m_focused, std::chrono::steady_clock::now());
 }
 
 void Window::SetFunctionCallback(WindowMessageCallback callback)
@@ -185,17 +209,48 @@ void Window::OnLFocusLose()
 		this->ShowCursor(true, false);
 }
 
+void Window::PushMouseButton(HWND hWnd, unsigned short button, bool isDown)
+{
+	input.PushKeyEvent(button, isDown ? Input::KeyState::Pressed : Input::KeyState::Released);
+
+	if (isDown)
+	{
+		if (::GetCapture() != hWnd)
+			::SetCapture(hWnd);
+	}
+	else if (!IsAnyMouseButtonHeld() && ::GetCapture() == hWnd)
+	{
+		::ReleaseCapture();
+	}
+}
+
+bool Window::IsAnyMouseButtonHeld() const
+{
+	for (const unsigned short button : mouseButtons)
+		if (input.GetKeyHeldNow(button))
+			return true;
+
+	return false;
+}
+
+void Window::ReleaseMouseButtons()
+{
+	for (const unsigned short button : mouseButtons)
+		if (input.GetKeyHeldNow(button))
+			input.PushKeyEvent(button, Input::KeyState::Released);
+}
+
 /*
 		Window Class
 */
 
 Window::WindowClass::WindowClass(const char* name) noexcept
 	:
-	m_name(name),
+	m_name(ToUtf16(name)),
 	m_hInstance(GetModuleHandle(NULL))
 {
-	WNDCLASSEXA windowClass = {};
-	windowClass.cbSize = sizeof(WNDCLASSEXA);
+	WNDCLASSEXW windowClass = {};
+	windowClass.cbSize = sizeof(WNDCLASSEXW);
 	windowClass.style = CS_OWNDC;
 	windowClass.lpfnWndProc = ::Window::HandleStartMessage;
 	windowClass.cbClsExtra = NULL;
@@ -210,15 +265,15 @@ Window::WindowClass::WindowClass(const char* name) noexcept
 	windowClass.hIconSm = NULL;
 	//windowClass.hIconSm = static_cast<HICON>(LoadImage(m_hInstance, MAKEINTRESOURCE(IDI_APPICON), IMAGE_ICON, 96, 96, NULL));;
 
-	RegisterClassExA(&windowClass);
+	RegisterClassExW(&windowClass);
 }
 
 Window::WindowClass::~WindowClass()
 {
-	UnregisterClassA(m_name.c_str(), GetInstance());
+	UnregisterClassW(m_name.c_str(), GetInstance());
 }
 
-const char* Window::WindowClass::GetName() const noexcept
+const wchar_t* Window::WindowClass::GetName() const noexcept
 {
 	return m_name.c_str();
 }
@@ -239,19 +294,19 @@ LRESULT WINAPI Window::HandleStartMessage(HWND hWnd, UINT msg, WPARAM wParam, LP
 		const CREATESTRUCTW* const pCreate = reinterpret_cast<CREATESTRUCTW*>(lParam);
 		Window* const pWindow = static_cast<Window*>(pCreate->lpCreateParams);
 
-		SetWindowLongPtrA(hWnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(pWindow));
+		SetWindowLongPtrW(hWnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(pWindow));
 
-		SetWindowLongPtrA(hWnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&MessageHub));
+		SetWindowLongPtrW(hWnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&MessageHub));
 
 		return pWindow->HandleMessage(hWnd, msg, wParam, lParam);
 	}
 
-	return DefWindowProcA(hWnd, msg, wParam, lParam);
+	return DefWindowProcW(hWnd, msg, wParam, lParam);
 }
 
 LRESULT WINAPI Window::MessageHub(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) noexcept
 {
-	Window* pWindow = reinterpret_cast<Window*>(GetWindowLongPtrA(hWnd, GWLP_USERDATA));
+	Window* pWindow = reinterpret_cast<Window*>(GetWindowLongPtrW(hWnd, GWLP_USERDATA));
 
 	return pWindow->HandleMessage(hWnd, msg, wParam, lParam);
 }
@@ -319,9 +374,29 @@ LRESULT Window::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			break;
 		}
 
+		case WM_SETFOCUS:
+		{
+			m_focused = true;
+
+			break;
+		}
+
 		case WM_KILLFOCUS:
 		{
+			m_focused = false;
 			input.ReleaseAllKeys();
+
+			if (::GetCapture() == hWnd)
+				::ReleaseCapture();
+
+			break;
+		}
+
+		case WM_CAPTURECHANGED:
+		{
+			// something else took the mouse, so the releases won't arrive here
+			if (reinterpret_cast<HWND>(lParam) != hWnd)
+				ReleaseMouseButtons();
 
 			break;
 		}
@@ -333,15 +408,16 @@ LRESULT Window::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		case WM_SYSKEYDOWN:
 		case WM_KEYDOWN:
 		{
-			if (!(lParam & (0b1 << 30)))// 30th bit counting from 0 coresponds to previous key state
-				input.PushKeyEvent(wParam, Input::KeyState::Pressed);
+			const bool isRepeat = lParam & (0b1 << 30); // 30th bit counting from 0 coresponds to previous key state
+
+			input.PushKeyEvent(static_cast<unsigned short>(wParam), isRepeat ? Input::KeyState::Repeated : Input::KeyState::Pressed);
 
 			break;
 		}
 		case WM_SYSKEYUP:
 		case WM_KEYUP:
 		{
-			input.PushKeyEvent(wParam, Input::KeyState::Released);
+			input.PushKeyEvent(static_cast<unsigned short>(wParam), Input::KeyState::Released);
 
 			break;
 		}
@@ -351,25 +427,34 @@ LRESULT Window::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		*/
 
 		case WM_LBUTTONDOWN:
-			input.PushKeyEvent(VK_LBUTTON, Input::KeyState::Pressed); break;	
+			PushMouseButton(hWnd, VK_LBUTTON, true); break;
 		case WM_LBUTTONUP:
-			input.PushKeyEvent(VK_LBUTTON, Input::KeyState::Released); break;
+			PushMouseButton(hWnd, VK_LBUTTON, false); break;
 
 		case WM_MBUTTONDOWN:
-			input.PushKeyEvent(VK_MBUTTON, Input::KeyState::Pressed); break;	
+			PushMouseButton(hWnd, VK_MBUTTON, true); break;
 		case WM_MBUTTONUP:
-			input.PushKeyEvent(VK_MBUTTON, Input::KeyState::Released); break;
+			PushMouseButton(hWnd, VK_MBUTTON, false); break;
 
 		case WM_RBUTTONDOWN:
-			input.PushKeyEvent(VK_RBUTTON, Input::KeyState::Pressed); break;
+			PushMouseButton(hWnd, VK_RBUTTON, true); break;
 		case WM_RBUTTONUP:
-			input.PushKeyEvent(VK_RBUTTON, Input::KeyState::Released); break;
+			PushMouseButton(hWnd, VK_RBUTTON, false); break;
 
 		case WM_XBUTTONDOWN:
-			input.PushKeyEvent((static_cast<unsigned int>(wParam >> 16) == XBUTTON1) ? VK_XBUTTON1 : VK_XBUTTON2, Input::KeyState::Pressed); break;
+			PushMouseButton(hWnd, (static_cast<unsigned int>(wParam >> 16) == XBUTTON1) ? VK_XBUTTON1 : VK_XBUTTON2, true); break;
 		case WM_XBUTTONUP:
-			input.PushKeyEvent((static_cast<unsigned int>(wParam >> 16) == XBUTTON1) ? VK_XBUTTON1 : VK_XBUTTON2, Input::KeyState::Released); break;
-		
+			PushMouseButton(hWnd, (static_cast<unsigned int>(wParam >> 16) == XBUTTON1) ? VK_XBUTTON1 : VK_XBUTTON2, false); break;
+
+		case WM_MOUSEWHEEL:
+			input.AddMouseWheel(static_cast<float>(GET_WHEEL_DELTA_WPARAM(wParam)) / WHEEL_DELTA); break;
+		case WM_MOUSEHWHEEL:
+			input.AddMouseWheelHorizontal(static_cast<float>(GET_WHEEL_DELTA_WPARAM(wParam)) / WHEEL_DELTA); break;
+
+		// UTF-16 since the window is a unicode one
+		case WM_CHAR:
+			input.PushTextInput(static_cast<wchar_t>(wParam)); break;
+
 		case WM_MOUSEMOVE:
 		{
 			POINTS mousePosition = {};
@@ -383,50 +468,22 @@ LRESULT Window::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 		case WM_INPUT:
 		{
-			HRAWINPUT hRawInput = reinterpret_cast<HRAWINPUT>(lParam);
-			UINT bufferSize = 0;
+			// only the mouse is registered, whose data fits
+			RAWINPUT rawInput = {};
+			UINT size = sizeof(rawInput);
 
+			const UINT result = GetRawInputData(reinterpret_cast<HRAWINPUT>(lParam), RID_INPUT, &rawInput, &size, sizeof(RAWINPUTHEADER));
 
-			// getting size of input header
-			GetRawInputData(
-				hRawInput,
-				RID_INPUT,
-				nullptr,
-				&bufferSize,
-				sizeof(RAWINPUTHEADER)
-			);
-
-			void* pData = new char[bufferSize];
-
-
-			// getting our data
-			GetRawInputData(
-				hRawInput,
-				RID_INPUT,
-				pData,
-				&bufferSize,
-				sizeof(RAWINPUTHEADER)
-			);
-
-			RAWINPUT* pRawInputHeader = static_cast<RAWINPUT*>(pData);
-
-
-			// if its not raw input from mouse we ignore it
-			if (pRawInputHeader->header.dwType != RIM_TYPEMOUSE)
-			{
-				delete[] pData;
+			if (result == static_cast<UINT>(-1) || result < sizeof(RAWINPUTHEADER) || rawInput.header.dwType != RIM_TYPEMOUSE)
 				break;
-			}
 
-			POINTS mousePosition = { static_cast<SHORT>(pRawInputHeader->data.mouse.lLastX) , static_cast<SHORT>(pRawInputHeader->data.mouse.lLastY) };
+			// absolute reports, as from tablets and remote desktop, are positions and not movement
+			if ((rawInput.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) == 0)
+				input.AddMouseDelta(rawInput.data.mouse.lLastX, rawInput.data.mouse.lLastY);
 
-			if(mousePosition.x != 0 || mousePosition.y != 0)
-				input.SetMouseDelta(mousePosition);
-
-			delete[] pData;
 			break;
 		}
 	}
 
-	return DefWindowProcA(hWnd, msg, wParam, lParam);
+	return DefWindowProcW(hWnd, msg, wParam, lParam);
 }

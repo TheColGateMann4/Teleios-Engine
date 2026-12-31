@@ -52,9 +52,9 @@ namespace
 		transform.SetEulerRotation(DirectX::XMFLOAT3{ freeCamera.pitch, freeCamera.yaw, 0.0f });
 	}
 
-	void Move(const FreeCameraComponent& freeCamera, TransformComponent& transform, DirectX::XMFLOAT3 direction, bool isFast)
+	void Move(const FreeCameraComponent& freeCamera, TransformComponent& transform, DirectX::XMFLOAT3 direction, bool isFast, float deltaTime)
 	{
-		const float multipler = (isFast ? freeCamera.fastSpeed : freeCamera.speed);
+		const float multipler = (isFast ? freeCamera.fastSpeed : freeCamera.speed) * deltaTime;
 
 		direction.x *= multipler;
 		direction.y *= multipler;
@@ -96,7 +96,7 @@ namespace
 	}
 }
 
-void CameraSystem::UpdateInput(Registry& registry, Entity activeCamera, const Input& input, bool isCursorLocked)
+void CameraSystem::UpdateInput(Registry& registry, Entity activeCamera, const Input& input, bool isCursorLocked, float deltaTime)
 {
 	FreeCameraComponent* freeCamera = registry.TryGet<FreeCameraComponent>(activeCamera);
 
@@ -115,6 +115,7 @@ void CameraSystem::UpdateInput(Registry& registry, Entity activeCamera, const In
 	}
 
 	// position
+	if (!input.IsKeyboardCaptured())
 	{
 		DirectX::XMFLOAT3 direction = {};
 		direction.x = float(input.GetKey(KEY_E)) - float(input.GetKey(KEY_A));
@@ -122,7 +123,12 @@ void CameraSystem::UpdateInput(Registry& registry, Entity activeCamera, const In
 		direction.z = float(input.GetKey(KEY_W)) - float(input.GetKey(KEY_S));
 
 		if (direction.x != 0.0f || direction.y != 0.0f || direction.z != 0.0f)
-			Move(*freeCamera, transform, direction, input.GetKey(VK_SHIFT));
+		{
+			// a frame after a long stall would otherwise jump far
+			static constexpr float maxDeltaTime = 0.1f;
+
+			Move(*freeCamera, transform, direction, input.GetKey(VK_SHIFT), (std::min)(deltaTime, maxDeltaTime));
+		}
 	}
 }
 

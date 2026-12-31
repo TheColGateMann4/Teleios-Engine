@@ -220,9 +220,9 @@ void Scene::SetActiveCamera(Entity camera)
 	m_activeCameraSwitched = true;
 }
 
-void Scene::UpdateFreeCamera(const Input& input, bool isCursorLocked)
+void Scene::UpdateFreeCamera(const Input& input, bool isCursorLocked, float deltaTime)
 {
-	CameraSystem::UpdateInput(m_registry, m_activeCamera, input, isCursorLocked);
+	CameraSystem::UpdateInput(m_registry, m_activeCamera, input, isCursorLocked, deltaTime);
 }
 
 const std::vector<ShadowView>& Scene::GetShadowViews() const

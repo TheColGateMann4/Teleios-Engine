@@ -44,6 +44,7 @@
     <ClCompile Include="Src\RenderViewSelectionTests.cpp" />
     <ClCompile Include="Src\ParticleTests.cpp" />
     <ClCompile Include="Src\ParticleSceneTests.cpp" />
+    <ClCompile Include="Src\InputTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\NetworkTestTools.h" />

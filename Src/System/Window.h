@@ -3,6 +3,7 @@
 #include "Error/ErrorHandler.h"
 #include "Graphics/Core/Graphics.h"
 #include "Input.h"
+#include "Gamepad.h"
 
 class Window
 {
@@ -17,6 +18,8 @@ public:
 public:
 	HWND GetHWnd() const noexcept;
 	BOOL HandleMessages();
+	// reads the gamepads into input and applies their vibration, once per frame
+	void PollGamepads();
 
 	void SetFunctionCallback(WindowMessageCallback callback);
 
@@ -40,6 +43,11 @@ private:
 	void OnFocusGain();
 	void OnLFocusLose();
 
+	// the mouse is captured while any button is held, otherwise a release outside of the window is lost
+	void PushMouseButton(HWND hWnd, unsigned short button, bool isDown);
+	bool IsAnyMouseButtonHeld() const;
+	void ReleaseMouseButtons();
+
 private:
 	class WindowClass
 	{
@@ -50,11 +58,11 @@ private:
 		WindowClass& operator= (const WindowClass&) = delete;
 
 	public:
-		const char* GetName() const noexcept;
+		const wchar_t* GetName() const noexcept;
 		HINSTANCE GetInstance()const noexcept;
 
 	private:
-		std::string m_name;
+		std::wstring m_name;
 		HINSTANCE m_hInstance;
 	};
 
@@ -72,9 +80,11 @@ private:
 	bool m_minimized = false;
 	bool m_resizePending = false;
 
+	bool m_focused = false;
 	bool m_lockCursor = false;
 	bool m_showCursor = true;
 	std::optional<WindowMessageCallback> optMessageCallback = {};
+	GamepadPoller m_gamepads;
 
 public:
 	Input input;

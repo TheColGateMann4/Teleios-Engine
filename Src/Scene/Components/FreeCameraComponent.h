@@ -7,6 +7,6 @@ struct FreeCameraComponent
 	float pitch = 0.0f;
 	float yaw = 0.0f;
 	float sensitivity = 0.02f;
-	float speed = 0.06f;
-	float fastSpeed = 0.12f;
+	float speed = 8.5f; // metres per second
+	float fastSpeed = 17.0f;
 };

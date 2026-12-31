@@ -11,7 +11,7 @@ struct CameraSettings;
 namespace CameraSystem
 {
 	// moves the active camera if it has a FreeCameraComponent
-	void UpdateInput(Registry& registry, Entity activeCamera, const Input& input, bool isCursorLocked);
+	void UpdateInput(Registry& registry, Entity activeCamera, const Input& input, bool isCursorLocked, float deltaTime);
 
 	// view, projection, frustum and buffer slot of every camera, visibility of the frustum lines
 	// returns the first free slot of the camera buffer

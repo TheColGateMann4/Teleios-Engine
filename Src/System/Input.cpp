@@ -1,7 +1,43 @@
 #include "Input.h"
-#include "Macros/ErrorMacros.h"
+#include "System/InputActions.h"
 
 #include <imgui.h>
+
+#include <algorithm>
+
+namespace
+{
+	SHORT Saturate(long long value)
+	{
+		return static_cast<SHORT>(std::clamp<long long>(value, SHRT_MIN, SHRT_MAX));
+	}
+
+	void AppendUtf8(std::string& text, char32_t codePoint)
+	{
+		if (codePoint < 0x80)
+		{
+			text += static_cast<char>(codePoint);
+		}
+		else if (codePoint < 0x800)
+		{
+			text += static_cast<char>(0xC0 | (codePoint >> 6));
+			text += static_cast<char>(0x80 | (codePoint & 0x3F));
+		}
+		else if (codePoint < 0x10000)
+		{
+			text += static_cast<char>(0xE0 | (codePoint >> 12));
+			text += static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F));
+			text += static_cast<char>(0x80 | (codePoint & 0x3F));
+		}
+		else
+		{
+			text += static_cast<char>(0xF0 | (codePoint >> 18));
+			text += static_cast<char>(0x80 | ((codePoint >> 12) & 0x3F));
+			text += static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F));
+			text += static_cast<char>(0x80 | (codePoint & 0x3F));
+		}
+	}
+}
 
 /*
 			Keyboard
@@ -11,107 +47,103 @@ void Input::Keys::DrawImguiWindow() const
 {
 	ImGui::Text("Keybord:");
 
-	static constexpr const char* statusNames[4] = { "None", "Pressed", "Held", "Released" };
-
-	for (const auto& keyEvent : m_events)
+	for (unsigned short key = 0; key < keyCount; key++)
 	{
-		THROW_INTERNAL_ERROR_IF("Invalid input was passed", keyEvent.first == 0);
+		const Key& state = m_keys[key];
 
-		UINT keyScanCode = MapVirtualKeyA(keyEvent.first, MAPVK_VK_TO_VSC);
+		if (!state.isHeld && !state.isPressed && !state.isReleased)
+			continue;
 
-		if(keyScanCode != 0 && keyEvent.first != VK_LWIN && keyEvent.first != VK_RWIN) // skipping buttons that don't belong to scan code list
-		{
-			std::string keyName(32, '\0');
+		const char* status = state.isReleased ? "Released" : (state.isPressed ? "Pressed" : "Held");
 
-			LONG lParam = static_cast<LONG>(keyScanCode) << 16;
-
-			int result = GetKeyNameTextA(lParam, keyName.data(), 32);
-
-			if (result == 0)
-				THROW_LAST_ERROR;
-
-			keyName.resize(result);
-
-			ImGui::Text(("key: " + keyName + " is " + statusNames[short(keyEvent.second)]).c_str());
-		}
-		else if (keyEvent.first <= VK_XBUTTON2 && keyEvent.first != VK_CANCEL) // handling only mouse buttons here
-		{
-			static constexpr const char* mouseButtonNames[6] = { "Left mouse button", "Right mouse button", "", "Middle mouse button", "1 Thumb mouse button", "2 Thumb mouse button"};
-
-			ImGui::Text((std::string("key: ") + mouseButtonNames[keyEvent.first - 1] + " is " + statusNames[short(keyEvent.second)]).c_str());
-		}
+		ImGui::Text("key: %s is %s", GetBindingName(InputBinding::Key(key)).c_str(), status);
 	}
 }
 
-Input::KeyState Input::Keys::GetKeyState(unsigned short key) const
+bool Input::Keys::IsPressed(unsigned short key) const
 {
-	for (const auto& keyEvent : m_events)
-		if (keyEvent.first == key)
-			return keyEvent.second;
+	return key < keyCount && m_keys[key].isPressed;
+}
 
-	return KeyState::None;
-};
+bool Input::Keys::IsReleased(unsigned short key) const
+{
+	return key < keyCount && m_keys[key].isReleased;
+}
+
+bool Input::Keys::IsRepeated(unsigned short key) const
+{
+	return key < keyCount && m_keys[key].isRepeated;
+}
+
+bool Input::Keys::IsHeld(unsigned short key) const
+{
+	return key < keyCount && m_keys[key].isHeld;
+}
+
+bool Input::Keys::WasHeld(unsigned short key) const
+{
+	return key < keyCount && m_keys[key].wasHeld;
+}
 
 void Input::Keys::UpdateEvents()
 {
-	size_t eventListSize = m_events.size();
-
-	for(size_t eventIndex = 0; eventIndex < eventListSize;)
+	for (Key& key : m_keys)
 	{
-		Input::KeyState keyState = m_events.at(eventIndex).second;
-		if(keyState == Input::KeyState::Pressed || keyState == Input::KeyState::Released)
-		{
-			if (keyState == KeyState::Pressed)
-				m_events.push_back({ m_events.at(eventIndex).first, Input::KeyState::Held }); // if key was pressed in previous frame, now its held
-
-			m_events.erase(m_events.begin() + eventIndex); // removing event for key that was pressed or released in previous frame
-			eventListSize--;
-		}
-		else
-			eventIndex++;
-	}
-}
-
-void Input::Keys::CleanupHeldKey(unsigned short key)
-{
-	size_t eventListSize = m_events.size();
-
-	for (size_t eventIndex = 0; eventIndex < eventListSize;)
-	{
-		if (m_events.at(eventIndex).first == key)
-		{
-			m_events.erase(m_events.begin() + eventIndex); // removing event for held key
-			eventListSize--;
-		}
-		else
-			eventIndex++;
+		key.wasHeld = key.isHeld;
+		key.isPressed = false;
+		key.isReleased = false;
+		key.isRepeated = false;
 	}
 }
 
 void Input::Keys::ReleaseAllKeys()
 {
-	size_t eventListSize = m_events.size(); // this size will be counted without newly added events since we don't need to iterate over them
-
-	for (size_t eventIndex = 0; eventIndex < eventListSize;)
+	for (Key& key : m_keys)
 	{
-		Input::KeyState keyState = m_events.at(eventIndex).second;
-		if (keyState == Input::KeyState::Held || keyState == KeyState::Pressed)
-		{
-			m_events.push_back({ m_events.at(eventIndex).first, Input::KeyState::Released });
-			m_events.erase(m_events.begin() + eventIndex);
-			eventListSize--;
-		}
-		else
-			eventIndex++;
+		if (!key.isHeld)
+			continue;
+
+		key.isHeld = false;
+		key.isReleased = true;
 	}
 }
 
 void Input::Keys::PushEvent(unsigned short key, Input::KeyState state)
 {
-	if (state == KeyState::Released)
-		CleanupHeldKey(key);
+	if (key >= keyCount)
+		return;
 
-	m_events.push_back({ key, state });
+	Key& entry = m_keys[key];
+
+	switch (state)
+	{
+		case KeyState::Pressed:
+			if (!entry.isHeld)
+			{
+				entry.isHeld = true;
+				entry.isPressed = true;
+			}
+			break;
+
+		case KeyState::Held:
+			entry.isHeld = true;
+			break;
+
+		case KeyState::Released:
+			// also without a press: some keys, such as print screen, only send this
+			entry.isHeld = false;
+			entry.isReleased = true;
+			break;
+
+		case KeyState::Repeated:
+			if (entry.isHeld)
+				entry.isRepeated = true;
+			break;
+
+		case KeyState::None:
+			entry = {};
+			break;
+	}
 }
 
 /*
@@ -122,20 +154,36 @@ void Input::Mouse::DrawImguiWindow() const
 {
 	ImGui::Text("Mouse:");
 
-	std::string mousePositionStr = "Mouse position: { x=";
-	mousePositionStr += std::to_string(m_position.x);
-	mousePositionStr += ", y=";
-	mousePositionStr += std::to_string(m_position.y);
-	mousePositionStr += " }";
+	const POINTS delta = GetDelta();
 
-	std::string mouseDeltaStr = "Mouse delta { x=";
-	mouseDeltaStr += std::to_string(m_positionDelta.x);
-	mouseDeltaStr += ", y=";
-	mouseDeltaStr += std::to_string(m_positionDelta.y);
-	mouseDeltaStr += " }";
+	ImGui::Text("Mouse position: { x=%d, y=%d }", m_position.x, m_position.y);
+	ImGui::Text("Mouse delta { x=%d, y=%d }", delta.x, delta.y);
+	ImGui::Text("Mouse wheel { vertical=%.2f, horizontal=%.2f }", m_wheel, m_horizontalWheel);
+}
 
-	ImGui::Text(mousePositionStr.c_str());
-	ImGui::Text(mouseDeltaStr.c_str());
+POINTS Input::Mouse::GetPosition() const
+{
+	return m_position;
+}
+
+POINTS Input::Mouse::GetDelta() const
+{
+	return { Saturate(m_deltaX), Saturate(m_deltaY) };
+}
+
+POINTS Input::Mouse::GetPreviousDelta() const
+{
+	return m_previousDelta;
+}
+
+float Input::Mouse::GetWheel() const
+{
+	return m_wheel;
+}
+
+float Input::Mouse::GetHorizontalWheel() const
+{
+	return m_horizontalWheel;
 }
 
 void Input::Mouse::SetPosition(POINTS position)
@@ -143,20 +191,184 @@ void Input::Mouse::SetPosition(POINTS position)
 	m_position = position;
 }
 
-void Input::Mouse::SetDelta(POINTS delta)
+void Input::Mouse::AddDelta(int x, int y)
 {
-	m_positionDelta = delta;
+	m_deltaX += x;
+	m_deltaY += y;
 }
 
-POINTS Input::Mouse::GetDelta() const
+void Input::Mouse::AddWheel(float notches)
 {
-	return m_positionDelta;
+	m_wheel += notches;
 }
 
-void Input::Mouse::CleanupDelta()
+void Input::Mouse::AddHorizontalWheel(float notches)
 {
-	m_positionDelta.x = 0;
-	m_positionDelta.y = 0;
+	m_horizontalWheel += notches;
+}
+
+void Input::Mouse::Cleanup()
+{
+	m_previousDelta = GetDelta();
+	m_deltaX = 0;
+	m_deltaY = 0;
+	m_wheel = 0.0f;
+	m_horizontalWheel = 0.0f;
+}
+
+/*
+			Gamepads
+*/
+
+void Input::Gamepads::DrawImguiWindow() const
+{
+	ImGui::Text("Gamepads:");
+
+	for (unsigned int index = 0; index < maxGamepads; index++)
+	{
+		const GamepadReading& reading = m_pads[index].reading;
+
+		if (!reading.isConnected)
+			continue;
+
+		ImGui::Text("pad %u: left { %.2f, %.2f }, right { %.2f, %.2f }, triggers { %.2f, %.2f }", index,
+			GetPadAxis(reading, GamepadAxis::LeftX), GetPadAxis(reading, GamepadAxis::LeftY),
+			GetPadAxis(reading, GamepadAxis::RightX), GetPadAxis(reading, GamepadAxis::RightY),
+			GetPadAxis(reading, GamepadAxis::LeftTrigger), GetPadAxis(reading, GamepadAxis::RightTrigger));
+	}
+}
+
+bool Input::Gamepads::IsConnected(unsigned int index) const
+{
+	return index < maxGamepads && m_pads[index].reading.isConnected;
+}
+
+bool Input::Gamepads::GetButton(GamepadButton button, std::optional<unsigned int> index, bool previous) const
+{
+	if (button >= GamepadButton::Count)
+		return false;
+
+	for (unsigned int pad = 0; pad < maxGamepads; pad++)
+	{
+		if (index && *index != pad)
+			continue;
+
+		const GamepadReading& reading = previous ? m_pads[pad].previousReading : m_pads[pad].reading;
+
+		if (reading.buttons[static_cast<size_t>(button)])
+			return true;
+	}
+
+	return false;
+}
+
+bool Input::Gamepads::GetButtonDown(GamepadButton button, std::optional<unsigned int> index) const
+{
+	for (unsigned int pad = 0; pad < maxGamepads; pad++)
+		if ((!index || *index == pad) && GetButton(button, pad, false) && !GetButton(button, pad, true))
+			return true;
+
+	return false;
+}
+
+bool Input::Gamepads::GetButtonUp(GamepadButton button, std::optional<unsigned int> index) const
+{
+	for (unsigned int pad = 0; pad < maxGamepads; pad++)
+		if ((!index || *index == pad) && !GetButton(button, pad, false) && GetButton(button, pad, true))
+			return true;
+
+	return false;
+}
+
+float Input::Gamepads::GetPadAxis(const GamepadReading& reading, GamepadAxis axis) const
+{
+	const float value = reading.axes[static_cast<size_t>(axis)];
+
+	if (axis == GamepadAxis::LeftTrigger || axis == GamepadAxis::RightTrigger)
+	{
+		if (value <= m_triggerDeadZone)
+			return 0.0f;
+
+		return (std::min)((value - m_triggerDeadZone) / (1.0f - m_triggerDeadZone), 1.0f);
+	}
+
+	// the dead zone of a stick is round, so it depends on both of its axes
+	const bool isLeft = axis == GamepadAxis::LeftX || axis == GamepadAxis::LeftY;
+	const float x = reading.axes[static_cast<size_t>(isLeft ? GamepadAxis::LeftX : GamepadAxis::RightX)];
+	const float y = reading.axes[static_cast<size_t>(isLeft ? GamepadAxis::LeftY : GamepadAxis::RightY)];
+	const float length = std::sqrt(x * x + y * y);
+
+	if (length <= m_stickDeadZone)
+		return 0.0f;
+
+	const float scaledLength = (std::min)((length - m_stickDeadZone) / (1.0f - m_stickDeadZone), 1.0f);
+
+	return value / length * scaledLength;
+}
+
+float Input::Gamepads::GetAxis(GamepadAxis axis, std::optional<unsigned int> index, bool previous) const
+{
+	if (axis >= GamepadAxis::Count)
+		return 0.0f;
+
+	float result = 0.0f;
+
+	for (unsigned int pad = 0; pad < maxGamepads; pad++)
+	{
+		if (index && *index != pad)
+			continue;
+
+		const float value = GetPadAxis(previous ? m_pads[pad].previousReading : m_pads[pad].reading, axis);
+
+		if (std::abs(value) > std::abs(result))
+			result = value;
+	}
+
+	return result;
+}
+
+void Input::Gamepads::SetVibration(float low, float high, std::optional<unsigned int> index)
+{
+	for (unsigned int pad = 0; pad < maxGamepads; pad++)
+	{
+		if (index && *index != pad)
+			continue;
+
+		m_pads[pad].vibrationLow = std::clamp(low, 0.0f, 1.0f);
+		m_pads[pad].vibrationHigh = std::clamp(high, 0.0f, 1.0f);
+	}
+}
+
+float Input::Gamepads::GetVibrationLow(unsigned int index) const
+{
+	return index < maxGamepads ? m_pads[index].vibrationLow : 0.0f;
+}
+
+float Input::Gamepads::GetVibrationHigh(unsigned int index) const
+{
+	return index < maxGamepads ? m_pads[index].vibrationHigh : 0.0f;
+}
+
+void Input::Gamepads::SetDeadZone(float stick, float trigger)
+{
+	// a dead zone of the whole range would divide by zero
+	m_stickDeadZone = std::clamp(stick, 0.0f, 0.99f);
+	m_triggerDeadZone = std::clamp(trigger, 0.0f, 0.99f);
+}
+
+void Input::Gamepads::SetReading(unsigned int index, const GamepadReading& reading)
+{
+	if (index >= maxGamepads)
+		return;
+
+	// a missing pad holds nothing down
+	m_pads[index].reading = reading.isConnected ? reading : GamepadReading{};
+}
+
+void Input::Gamepads::Update()
+{
+	for (Pad& pad : m_pads)
+		pad.previousReading = pad.reading;
 }
 
 /*
@@ -165,24 +377,145 @@ void Input::Mouse::CleanupDelta()
 
 bool Input::GetKeyDown(unsigned short key) const
 {
-	return keyInput.GetKeyState(key) == KeyState::Pressed;
+	return keyInput.IsPressed(key);
 }
 
 bool Input::GetKeyUp(unsigned short key) const
 {
-	return keyInput.GetKeyState(key) == KeyState::Released;
+	return keyInput.IsReleased(key);
 }
 
 bool Input::GetKey(unsigned short key) const
 {
-	KeyState keyState = keyInput.GetKeyState(key);
+	// a tap within one frame counts as down in that frame
+	return keyInput.IsHeld(key) || keyInput.IsPressed(key);
+}
 
-	return keyState == KeyState::Pressed || keyState == KeyState::Held;
+bool Input::GetKeyRepeated(unsigned short key) const
+{
+	return keyInput.IsPressed(key) || keyInput.IsRepeated(key);
+}
+
+bool Input::GetKeyHeldNow(unsigned short key) const
+{
+	return keyInput.IsHeld(key);
+}
+
+bool Input::GetKeyWasHeld(unsigned short key) const
+{
+	return keyInput.WasHeld(key);
+}
+
+const std::string& Input::GetTextInput() const
+{
+	return m_textInput;
+}
+
+POINTS Input::GetMousePosition() const
+{
+	return mouse.GetPosition();
 }
 
 POINTS Input::GetMouseDelta() const
 {
 	return mouse.GetDelta();
+}
+
+POINTS Input::GetPreviousMouseDelta() const
+{
+	return mouse.GetPreviousDelta();
+}
+
+float Input::GetMouseWheel() const
+{
+	return mouse.GetWheel();
+}
+
+float Input::GetMouseWheelHorizontal() const
+{
+	return mouse.GetHorizontalWheel();
+}
+
+bool Input::IsGamepadConnected(std::optional<unsigned int> index) const
+{
+	if (index)
+		return gamepads.IsConnected(*index);
+
+	for (unsigned int pad = 0; pad < maxGamepads; pad++)
+		if (gamepads.IsConnected(pad))
+			return true;
+
+	return false;
+}
+
+bool Input::GetGamepadButtonDown(GamepadButton button, std::optional<unsigned int> index) const
+{
+	return gamepads.GetButtonDown(button, index);
+}
+
+bool Input::GetGamepadButtonUp(GamepadButton button, std::optional<unsigned int> index) const
+{
+	return gamepads.GetButtonUp(button, index);
+}
+
+bool Input::GetGamepadButton(GamepadButton button, std::optional<unsigned int> index) const
+{
+	return gamepads.GetButton(button, index, false);
+}
+
+float Input::GetGamepadAxis(GamepadAxis axis, std::optional<unsigned int> index) const
+{
+	return gamepads.GetAxis(axis, index, false);
+}
+
+bool Input::GetPreviousGamepadButton(GamepadButton button, std::optional<unsigned int> index) const
+{
+	return gamepads.GetButton(button, index, true);
+}
+
+float Input::GetPreviousGamepadAxis(GamepadAxis axis, std::optional<unsigned int> index) const
+{
+	return gamepads.GetAxis(axis, index, true);
+}
+
+void Input::SetGamepadVibration(float low, float high, std::optional<unsigned int> index)
+{
+	gamepads.SetVibration(low, high, index);
+}
+
+void Input::SetGamepadDeadZone(float stick, float trigger)
+{
+	gamepads.SetDeadZone(stick, trigger);
+}
+
+void Input::SetKeyboardCaptured(bool captured)
+{
+	m_keyboardCaptured = captured;
+}
+
+void Input::SetMouseCaptured(bool captured)
+{
+	m_mouseCaptured = captured;
+}
+
+bool Input::IsKeyboardCaptured() const
+{
+	return m_keyboardCaptured;
+}
+
+bool Input::IsMouseCaptured() const
+{
+	return m_mouseCaptured;
+}
+
+bool Input::WasKeyboardCaptured() const
+{
+	return m_wasKeyboardCaptured;
+}
+
+bool Input::WasMouseCaptured() const
+{
+	return m_wasMouseCaptured;
 }
 
 void Input::DrawImguiWindow(bool isLayerVisible) const
@@ -194,6 +527,7 @@ void Input::DrawImguiWindow(bool isLayerVisible) const
 	{
 		mouse.DrawImguiWindow();
 		keyInput.DrawImguiWindow();
+		gamepads.DrawImguiWindow();
 	}
 
 	ImGui::End();
@@ -202,12 +536,18 @@ void Input::DrawImguiWindow(bool isLayerVisible) const
 void Input::Update()
 {
 	keyInput.UpdateEvents();
-	mouse.CleanupDelta();
+	mouse.Cleanup();
+	gamepads.Update();
+	m_textInput.clear();
+
+	m_wasKeyboardCaptured = m_keyboardCaptured;
+	m_wasMouseCaptured = m_mouseCaptured;
 }
 
 void Input::ReleaseAllKeys()
 {
 	keyInput.ReleaseAllKeys();
+	m_highSurrogate = 0;
 }
 
 void Input::SetMousePosition(POINTS position)
@@ -215,12 +555,63 @@ void Input::SetMousePosition(POINTS position)
 	mouse.SetPosition(position);
 }
 
-void Input::SetMouseDelta(POINTS delta)
+void Input::AddMouseDelta(int x, int y)
 {
-	mouse.SetDelta(delta);
+	mouse.AddDelta(x, y);
+}
+
+void Input::AddMouseWheel(float notches)
+{
+	mouse.AddWheel(notches);
+}
+
+void Input::AddMouseWheelHorizontal(float notches)
+{
+	mouse.AddHorizontalWheel(notches);
+}
+
+void Input::PushTextInput(wchar_t character)
+{
+	// the first half of a surrogate pair waits for the second one, also until the next frame
+	if (character >= 0xD800 && character <= 0xDBFF)
+	{
+		m_highSurrogate = character;
+		return;
+	}
+
+	const wchar_t highSurrogate = m_highSurrogate;
+	m_highSurrogate = 0;
+
+	if (character >= 0xDC00 && character <= 0xDFFF)
+	{
+		if (highSurrogate != 0)
+			AppendUtf8(m_textInput, static_cast<char32_t>(0x10000 + ((highSurrogate - 0xD800) << 10) + (character - 0xDC00)));
+
+		return;
+	}
+
+	const bool isControlCharacter = character < 0x20 || (character >= 0x7F && character <= 0x9F);
+
+	if (!isControlCharacter)
+		AppendUtf8(m_textInput, character);
 }
 
 void Input::PushKeyEvent(unsigned short key, KeyState state)
 {
 	keyInput.PushEvent(key, state);
+}
+
+void Input::SetGamepadReading(unsigned int index, const GamepadReading& reading)
+{
+	gamepads.SetReading(index, reading);
+}
+
+float Input::GetGamepadVibrationLow(unsigned int index) const
+{
+	return gamepads.GetVibrationLow(index);
+}
+
+float Input::GetGamepadVibrationHigh(unsigned int index) const
+{
+	return gamepads.GetVibrationHigh(index);
 }

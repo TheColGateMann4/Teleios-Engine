@@ -73,6 +73,9 @@
     <ClCompile Include="Src\Graphics\Bindables\IndexBuffer.cpp" />
     <ClCompile Include="Src\Error\InfoQueue.cpp" />
     <ClCompile Include="Src\System\Input.cpp" />
+    <ClCompile Include="Src\System\Gamepad.cpp" />
+    <ClCompile Include="Src\System\InputActions.cpp" />
+    <ClCompile Include="Src\System\XInput\XInputBackend.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\InputLayout.cpp" />
     <ClCompile Include="Src\Macros\KeyMacros.h" />
     <ClCompile Include="Src\Macros\ErrorMacros.h" />
@@ -306,6 +309,9 @@
     <ClInclude Include="Src\Graphics\Bindables\IndexBuffer.h" />
     <ClInclude Include="Src\Error\InfoQueue.h" />
     <ClInclude Include="Src\System\Input.h" />
+    <ClInclude Include="Src\System\Gamepad.h" />
+    <ClInclude Include="Src\System\InputActions.h" />
+    <ClInclude Include="Src\System\XInput\XInputBackend.h" />
     <ClInclude Include="Src\Graphics\Bindables\InputLayout.h" />
     <ClInclude Include="Src\Error\MessageMap.h" />
     <ClInclude Include="Src\Scene\ModelImporter.h" />

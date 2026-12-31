@@ -85,7 +85,7 @@ public: // cameras and lights
 	CameraComponent& GetActiveCameraComponent();
 	void SetActiveCamera(Entity camera);
 
-	void UpdateFreeCamera(const Input& input, bool isCursorLocked);
+	void UpdateFreeCamera(const Input& input, bool isCursorLocked, float deltaTime);
 
 	// for camera cuts and teleports: the next frame has nothing in common with the one before, for the upscaler
 	void ResetTemporalHistory();

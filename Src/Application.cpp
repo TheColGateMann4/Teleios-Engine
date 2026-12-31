@@ -2,6 +2,8 @@
 #include "Macros/ErrorMacros.h"
 #include "Scene/AudioDebugWindow.h"
 
+#include <imgui.h>
+
 Application::Application(unsigned int width, unsigned int height, const char* name)
 	:
 	m_name(name),
@@ -38,6 +40,9 @@ int Application::Run()
 
 		if (messageResult != TRUE)
 			return messageResult;
+
+		// also while minimized, so that vibration stops
+		window.PollGamepads();
 
 		// nothing to draw into, so the frame is skipped. Marking the time avoids a jump afterwards
 		if (window.IsMinimized())
@@ -110,11 +115,20 @@ void Application::Update()
 	ImguiLayer& imguiLayer = graphics.GetRenderer().GetImguiLayer();
 
 
-	if (imguiLayer.IsVisible())
+	// the interface takes keyboard and mouse away from the input actions and the free camera
+	{
+		const ImGuiIO& io = ImGui::GetIO();
+		const bool isInterfaceActive = imguiLayer.IsVisible() && !window.GetCursorLocked();
+
+		window.input.SetKeyboardCaptured(isInterfaceActive && io.WantTextInput);
+		window.input.SetMouseCaptured(isInterfaceActive && io.WantCaptureMouse);
+	}
+
+	if (imguiLayer.IsVisible() && !window.input.IsKeyboardCaptured())
 		if (window.input.GetKeyDown(VK_OEM_3)) // VK_OEM_3 in US standard keyboard is `~ key
 			imguiLayer.ToggleDemoVisibility(!imguiLayer.IsDemoVisible());
 
-	if (window.input.GetKeyDown(VK_INSERT))
+	if (window.input.GetKeyDown(VK_INSERT) && !window.input.IsKeyboardCaptured())
 		imguiLayer.ToggleVisibility(!imguiLayer.IsVisible());
 
 	if(window.input.GetKeyDown(VK_ESCAPE))
@@ -144,7 +158,7 @@ void Application::Update()
 		}
 	}
 
-	scene.UpdateFreeCamera(window.input, window.GetCursorLocked());
+	scene.UpdateFreeCamera(window.input, window.GetCursorLocked(), deltaTime);
 
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Physics");
