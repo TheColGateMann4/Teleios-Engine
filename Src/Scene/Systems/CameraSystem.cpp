@@ -41,13 +41,13 @@ namespace
 			: (angle < minAngle ? minAngle : angle);
 	}
 
-	void Look(FreeCameraComponent& freeCamera, TransformComponent& transform, POINTS lookOffset)
+	void LookBy(FreeCameraComponent& freeCamera, TransformComponent& transform, float yawDelta, float pitchDelta)
 	{
 		static constexpr float almostRightAngle = 0.999f * (_pi / 2.0f);
 		static constexpr float halfRotation = _pi;
 
-		freeCamera.yaw = GetSlicedValue(freeCamera.yaw + lookOffset.x * freeCamera.sensitivity, halfRotation);
-		freeCamera.pitch = GetClampedValue(freeCamera.pitch + lookOffset.y * freeCamera.sensitivity, -almostRightAngle, almostRightAngle);
+		freeCamera.yaw = GetSlicedValue(freeCamera.yaw + yawDelta, halfRotation);
+		freeCamera.pitch = GetClampedValue(freeCamera.pitch + pitchDelta, -almostRightAngle, almostRightAngle);
 
 		transform.SetEulerRotation(DirectX::XMFLOAT3{ freeCamera.pitch, freeCamera.yaw, 0.0f });
 	}
@@ -105,30 +105,45 @@ void CameraSystem::UpdateInput(Registry& registry, Entity activeCamera, const In
 
 	TransformComponent& transform = registry.Get<TransformComponent>(activeCamera);
 
+	// a frame after a long stall would otherwise jump far
+	static constexpr float maxDeltaTime = 0.1f;
+	static constexpr float stickLookSpeed = 2.5f;
+	const float clampedDeltaTime = (std::min)(deltaTime, maxDeltaTime);
+
 	// rotation
+	float yawDelta = 0.0f;
+	float pitchDelta = 0.0f;
+
 	if (isCursorLocked)
 	{
 		const POINTS lookOffset = input.GetMouseDelta();
-
-		if (lookOffset.x != 0 || lookOffset.y != 0)
-			Look(*freeCamera, transform, lookOffset);
+		yawDelta += lookOffset.x * freeCamera->sensitivity;
+		pitchDelta += lookOffset.y * freeCamera->sensitivity;
 	}
 
+	yawDelta += input.GetGamepadAxis(GamepadAxis::RightX) * stickLookSpeed * clampedDeltaTime;
+	pitchDelta -= input.GetGamepadAxis(GamepadAxis::RightY) * stickLookSpeed * clampedDeltaTime;
+
+	if (yawDelta != 0.0f || pitchDelta != 0.0f)
+		LookBy(*freeCamera, transform, yawDelta, pitchDelta);
+
 	// position
+	DirectX::XMFLOAT3 direction = {};
+
 	if (!input.IsKeyboardCaptured())
 	{
-		DirectX::XMFLOAT3 direction = {};
 		direction.x = float(input.GetKey(KEY_E)) - float(input.GetKey(KEY_A));
 		direction.y = float(input.GetKey(VK_SPACE)) - float(input.GetKey(VK_CONTROL));
 		direction.z = float(input.GetKey(KEY_W)) - float(input.GetKey(KEY_S));
+	}
 
-		if (direction.x != 0.0f || direction.y != 0.0f || direction.z != 0.0f)
-		{
-			// a frame after a long stall would otherwise jump far
-			static constexpr float maxDeltaTime = 0.1f;
+	direction.x += input.GetGamepadAxis(GamepadAxis::LeftX);
+	direction.z += input.GetGamepadAxis(GamepadAxis::LeftY);
 
-			Move(*freeCamera, transform, direction, input.GetKey(VK_SHIFT), (std::min)(deltaTime, maxDeltaTime));
-		}
+	if (direction.x != 0.0f || direction.y != 0.0f || direction.z != 0.0f)
+	{
+		const bool isFast = (!input.IsKeyboardCaptured() && input.GetKey(VK_SHIFT)) || input.GetGamepadButton(GamepadButton::LeftStick);
+		Move(*freeCamera, transform, direction, isFast, clampedDeltaTime);
 	}
 }
 
