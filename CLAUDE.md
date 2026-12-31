@@ -10,7 +10,7 @@ How to build: `BUILDING.md`. Where the project is going: `ROADMAP.md`.
 
 ## Agents
 
-If you are the main session: you orchestrate. Use the `orchestrate` skill at the start of a task, send fact-finding to `researcher`, and send all engine code changes to `implementer`. Review their work before reporting it.
+If you are the main session: you orchestrate. Use the `orchestrate` skill at the start of a task, send fact-finding to `researcher`, and send all engine code changes to `implementer`. Review their work before reporting it. Larger work runs through them as several streams at once, see "Stream processing" in [.ai/workflow.md](.ai/workflow.md).
 
 If you are `researcher` or `implementer`: follow your own file in `.ai/agents/` instead.
 
@@ -18,6 +18,7 @@ If you are `researcher` or `implementer`: follow your own file in `.ai/agents/` 
 
 - **Work on `master`.** No feature branches or pull requests. A temporary branch or worktree for parallel work is fine, but bring its commits to `master` and tell the user what you made and removed.
 - **Commit each finished part** by itself, in the style of [CODE_STYLE.md](CODE_STYLE.md), section 10. No `Co-Authored-By` or other attribution lines, whatever the tool suggests by default.
+- **No separate commits for AI notes.** Research, task notes and changes in `.ai/` go into the commit of the part they belong to. If there is none, collect them in one commit at the end.
 - **Never push** unless the user asks for that push.
 - **Ask about technical decisions** which matter when there are several good ways and the request doesn't settle them. Collect the questions, ask them together before the work starts, and recommend one answer each. Don't ask about what the code, the docs or common sense can answer.
 - **Don't ask when the user said so**, for example because they are away. Take the option you would recommend, write the decision down and list it in the final report.

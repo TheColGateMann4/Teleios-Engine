@@ -57,10 +57,22 @@ If an instruction can be read in two ways and one of them can't be undone, do th
 
 ## Git
 
-- The rules are in `CLAUDE.md`: `master`, one commit for each part, no attribution, no push.
+- The rules are in `CLAUDE.md`: `master`, one commit for each part, no separate commits for AI notes, no attribution, no push.
+- Save notes to the file at once, but leave them uncommitted until the part they belong to is committed. The user reads the history, and six commits of notes between two of code hide the code.
 - `Teleios Engine.sln`, `SandboxApplication.cpp` and others may have changes of the user. Look at `git status` first, stage by name, never use `git add -A`, and check at the end that their changes are still there.
-- To reorder or rewrite commits which are not pushed, do it in a temporary worktree, compare the resulting tree with the old one, then move the branch.
+- To reorder or rewrite commits which are not pushed, do it in a temporary worktree, compare the resulting tree with the old one, then move the branch. Ask first, and correct commit ids in `.ai/` which change with it.
 - **Name every branch and worktree you created or deleted in the final report.** A branch which silently disappears looks like lost work.
+
+## Stream processing
+
+The user wants larger work to flow through the agents as streams, not one part after the other.
+
+- Before starting, sort the parts by what they depend on and which files they touch. Parts which share neither are streams of their own, up to three at once.
+- Keep every stage busy: while one part is written, research or brief the next one, and review the one which came back. Don't wait for all streams to finish: take each part when it is ready, commit it, and start what depends on it.
+- One stream works in the main tree, each other one in a worktree, see "Parallel work".
+- Only the main agent commits to `master`, one part at a time. Build and test the combined state after each part which is brought over.
+- If the main tree is busy when a stream comes back, commit it on its branch, rebase that onto `master` in its worktree and test the combination there.
+- Write which streams run and what waits for what into the task file, so that another session can continue.
 
 ## Parallel work
 
@@ -96,4 +108,4 @@ README and similar texts keep their present tone: concrete, short, a bit of fun,
 
 - Building, testing and committing belong to every requested change and need no extra permission. Pushing does.
 - If an agent fails twice on the same point, stop and rethink the brief instead of repeating it.
-- If the agents are not available in a session, say so and do the work directly with the same rules.
+- If `researcher` and `implementer` are missing in a session, which happens when it wasn't started in the project root, start `general-purpose` agents instead, with the model from `.claude/agents/`, and tell them to read their file in `.ai/agents/` first.

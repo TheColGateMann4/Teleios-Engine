@@ -27,10 +27,12 @@ Answer directly, without the researcher, when `ARCHITECTURE.md` or a current rep
 3. Send the open questions to `researcher` with the Agent tool (`subagent_type: "researcher"`).
 4. Confirm the key source lines yourself, then decide on the approach. Ask the user first if important technical decisions are really open, unless they are away or said not to ask.
 5. Send a complete brief to `implementer` (`subagent_type: "implementer"`). It cannot see this conversation.
-6. Review the real `git diff`. Send corrections back to the same implementer.
-7. Build and test it, then commit the part on `master`, without attribution lines. Never push without being asked.
-8. Update the docs and the research index if needed, then tell the user what changed, what you decided and what was not checked.
+6. Review the real `git diff`. Send corrections back to the same implementer. Update the docs and the research index if needed.
+7. Build and test it, then commit the part on `master`, without attribution lines. Research, task notes and other AI files go into that same commit, never into commits of their own. Never push without being asked.
+8. Tell the user what changed, what you decided and what was not checked.
 
 If the user only asked a question, stop after step 4 and answer it. Do not change code.
 
-If an agent type is missing, the session was probably not started in the project root. Tell the user, and do the work directly under the same rules.
+For work of several parts, run independent parts as streams at the same time, see "Stream processing" in `.ai/workflow.md`.
+
+If an agent type is missing, the session was probably not started in the project root. Use `general-purpose` agents with the model of the missing one, which first read their file in `.ai/agents/`.

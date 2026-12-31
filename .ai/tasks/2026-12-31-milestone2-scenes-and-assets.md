@@ -44,14 +44,22 @@ Scenes:
 - Instances of prefabs are copies which know where they came from. Overrides wait for the editor.
 - Joints, timers and coroutines aren't saved: they are code of the game.
 
+Design of part 3, for its brief:
+
+- `AssetId` is a random 64 bit number, written as 16 hexadecimal digits. 0 is no asset. The list is checked for ids and entries which appear twice.
+- A line of the list has the path, the id, the type and settings as `name=value`, separated by tabs. The path comes first, so that sorting by line sorts by path.
+- Every imported file starts with the same header: magic number, version of the container, type, version of the type, size and hash of the content. A file which doesn't fit is refused with its name.
+- The library of a running game reads the index once and is constant afterwards, so workers may ask it for files without a lock. It finds assets by id and by source path with type.
+- Headless and graphical applications own the same library. It knows nothing about `Graphics`.
+
 ## Parts
 
 Each is one or more commits.
 
-1. [ ] Job system
-2. [ ] Type descriptions and binary serialization
+1. [x] Job system. Its code came in with `8c5d16d`, the commit of the DualSense backend
+2. [x] Type descriptions and binary serialization, `831b785`
 3. [ ] Asset ids, list, index, file container, library
-4. [ ] Meshes and materials from plain data instead of assimp
+4. [x] Meshes and materials from plain data instead of assimp, `04247f3`
 5. [ ] Processing of textures apart from their upload
 6. [ ] Importer library and tool, model and texture files, engine without assimp
 7. [ ] Audio assets, OGG
@@ -61,3 +69,20 @@ Each is one or more commits.
 11. [ ] Loading in the background, measured
 12. [ ] Sample
 13. [ ] Docs, roadmap
+
+## Streams
+
+| Stream | Parts | Where | Waits for |
+| --- | --- | --- | --- |
+| A | 2, 3, then 8 and 10 | main tree | nothing |
+| B | 4, then 6 | worktree `Teleios-models` | 6 waits for 3 and 5 |
+| C | 5, 7 | worktree `Teleios-textures` | nothing |
+
+9, 11, 12 and 13 follow when their parts are in.
+
+State: 2 and 4 are on `master` and tested together (477 tests in Debug, 475 in Release, without the network suites). 3 is being written in the main tree, 5 in its worktree.
+
+Notes for later parts:
+
+- Part 6: assimp is only in `ModelReader`, `AnimationImporter`, `FbxImporter` and three test files. rapidjson becomes a dependency of our own. What has to be in the first asset list is in [importer-project-setup.md](../research/importer-project-setup.md). `AddModelsFromFile` puts the folder of the model before texture paths.
+- Geometry keys use the path as it was passed, so two spellings of a path load the geometry twice. Asset ids solve that.
