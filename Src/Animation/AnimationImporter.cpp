@@ -1,4 +1,5 @@
 #include "AnimationImporter.h"
+#include "GltfFile.h"
 #include "GltfInterpolation.h"
 
 #include "Includes/CppIncludes.h"
@@ -11,6 +12,12 @@
 #include <assimp/postprocess.h>
 
 #include <algorithm>
+#include <set>
+
+using GltfJson::GetElement;
+using GltfJson::GetMember;
+using GltfJson::GetUnsigned;
+using GltfJson::GetUnsignedOr;
 
 namespace
 {
@@ -158,6 +165,40 @@ namespace
 
 			std::ranges::copy(bones[i], bone.mWeights);
 		}
+	}
+
+	// nodes of the glTF scene in the order of GetJointNodes: depth first, parents first
+	void CollectGltfNodes(const rapidjson::Value& nodes, size_t node, std::vector<size_t>& order)
+	{
+		// the file could contain a cycle
+		THROW_INTERNAL_ERROR_IF("Invalid glTF file, the nodes are not a tree", order.size() >= nodes.Size());
+
+		order.push_back(node);
+
+		const rapidjson::Value& value = GetElement(nodes, node);
+
+		if (value.HasMember("children"))
+			for (size_t i = 0; i < value["children"].Size(); i++)
+				CollectGltfNodes(nodes, GetUnsigned(GetElement(value["children"], i)), order);
+	}
+
+	// glTF matrices are column major for column vectors, which reads as row major for row vectors.
+	// Mirrored like aiProcess_ConvertToLeftHanded does it
+	DirectX::XMFLOAT4X4 ToInverseBind(const float* values, float scale)
+	{
+		DirectX::XMFLOAT4X4 result(values);
+
+		for (int i = 0; i < 4; i++)
+			if (i != 2)
+			{
+				result.m[2][i] = -result.m[2][i];
+				result.m[i][2] = -result.m[i][2];
+			}
+
+		for (int i = 0; i < 3; i++)
+			result.m[3][i] *= scale;
+
+		return result;
 	}
 
 	// keeps the four largest weights
@@ -330,7 +371,100 @@ std::vector<const aiNode*> AnimationImporter::GetJointNodes(const aiScene& scene
 	return nodes;
 }
 
-SkinData AnimationImporter::BuildSkin(std::span<const aiMesh* const> meshes, const Skeleton& skeleton, std::uint32_t nodeJoint, float scale)
+std::unordered_map<std::uint32_t, NodeSkin> AnimationImporter::LoadSharedSkins(const std::string& path, const Skeleton& skeleton, float scale)
+{
+	std::unordered_map<std::uint32_t, NodeSkin> result;
+
+	if (ModelFile::GetExtension(path) != ".gltf")
+		return result;
+
+	GltfFile file(ContentPaths::ResolveAsset(path));
+	const rapidjson::Value& root = file.GetRoot();
+
+	if (!root.HasMember("skins"))
+		return result;
+
+	const rapidjson::Value& nodes = GetMember(root, "nodes");
+
+	THROW_INTERNAL_ERROR_IF("Invalid glTF file, nodes are not an array", !nodes.IsArray());
+
+	// skins of each mesh
+	std::map<size_t, std::set<size_t>> meshSkins;
+
+	for (const rapidjson::Value& node : nodes.GetArray())
+		if (node.HasMember("mesh") && node.HasMember("skin"))
+			meshSkins[GetUnsigned(node["mesh"])].insert(GetUnsigned(node["skin"]));
+
+	if (std::ranges::none_of(meshSkins, [](const auto& mesh) { return mesh.second.size() > 1; }))
+		return result;
+
+	// joint of each node of the file, found by walking the tree the way assimp built it. Nodes may have no or equal names
+	std::vector<std::uint32_t> nodeJoints(nodes.Size(), Joint::none);
+	{
+		const rapidjson::Value& scene = GetElement(GetMember(root, "scenes"), GetUnsignedOr(root, "scene", 0));
+		const rapidjson::Value& rootNodes = GetMember(scene, "nodes");
+
+		THROW_INTERNAL_ERROR_IF("Invalid glTF file, nodes of the scene are not an array", !rootNodes.IsArray());
+
+		std::vector<size_t> order;
+
+		for (const rapidjson::Value& node : rootNodes.GetArray())
+			CollectGltfNodes(nodes, GetUnsigned(node), order);
+
+		// assimp adds a root above several roots
+		const size_t added = rootNodes.Size() == 1 ? 0 : 1;
+
+		THROW_INTERNAL_ERROR_IF("Nodes of the glTF file differ from the imported ones", order.size() + added != skeleton.GetJointCount());
+
+		for (size_t i = 0; i < order.size(); i++)
+			nodeJoints.at(order[i]) = static_cast<std::uint32_t>(i + added);
+	}
+
+	const rapidjson::Value& skins = GetMember(root, "skins");
+
+	for (size_t nodeIndex = 0; nodeIndex < nodes.Size(); nodeIndex++)
+	{
+		const rapidjson::Value& node = GetElement(nodes, nodeIndex);
+
+		if (!node.HasMember("mesh") || !node.HasMember("skin") || nodeJoints[nodeIndex] == Joint::none ||
+			meshSkins.at(GetUnsigned(node["mesh"])).size() < 2)
+			continue;
+
+		const rapidjson::Value& skin = GetElement(skins, GetUnsigned(node["skin"]));
+		const rapidjson::Value& joints = GetMember(skin, "joints");
+
+		THROW_INTERNAL_ERROR_IF("Invalid glTF file, joints of a skin are not an array", !joints.IsArray());
+
+		NodeSkin& nodeSkin = result[nodeJoints[nodeIndex]];
+
+		for (const rapidjson::Value& joint : joints.GetArray())
+		{
+			const size_t jointNode = GetUnsigned(joint);
+
+			THROW_INTERNAL_ERROR_IF("Joint of a skin is not a node of the scene",
+				jointNode >= nodeJoints.size() || nodeJoints[jointNode] == Joint::none);
+
+			nodeSkin.joints.push_back(nodeJoints[jointNode]);
+		}
+
+		if (skin.HasMember("inverseBindMatrices"))
+		{
+			const std::vector<float> values = file.ReadAccessor(GetUnsigned(skin["inverseBindMatrices"]), 16);
+
+			THROW_INTERNAL_ERROR_IF("Skin needs one inverse bind matrix for each joint", values.size() < 16 * nodeSkin.joints.size());
+
+			for (size_t i = 0; i < nodeSkin.joints.size(); i++)
+				nodeSkin.inverseBinds.push_back(ToInverseBind(values.data() + 16 * i, scale));
+		}
+		else
+			nodeSkin.inverseBinds.assign(nodeSkin.joints.size(), SkinPaletteEntry{}.inverseBind);
+	}
+
+	return result;
+}
+
+SkinData AnimationImporter::BuildSkin(std::span<const aiMesh* const> meshes, const Skeleton& skeleton, std::uint32_t nodeJoint, float scale,
+	const NodeSkin* nodeSkin)
 {
 	THROW_INTERNAL_ERROR_IF("Node of the skin is not a joint of the skeleton", nodeJoint >= skeleton.GetJointCount());
 
@@ -341,6 +475,10 @@ SkinData AnimationImporter::BuildSkin(std::span<const aiMesh* const> meshes, con
 	{
 		std::vector<VertexInfluences>& vertices = skin.meshes.emplace_back(mesh->mNumVertices);
 
+		// bone k of the mesh is joint k of every skin which uses it
+		THROW_INTERNAL_ERROR_IF("Bones of a mesh with several skins don't match the joints of the skin",
+			nodeSkin != nullptr && mesh->mNumBones != 0 && mesh->mNumBones != nodeSkin->joints.size());
+
 		for (unsigned int boneIndex = 0; boneIndex < mesh->mNumBones; boneIndex++)
 		{
 			const aiBone& bone = *mesh->mBones[boneIndex];
@@ -350,17 +488,30 @@ SkinData AnimationImporter::BuildSkin(std::span<const aiMesh* const> meshes, con
 			if (std::ranges::none_of(weights, [](const aiVertexWeight& weight) { return weight.mWeight > 0.0f; }))
 				continue;
 
-			const std::uint32_t joint = skeleton.FindJoint(bone.mName.C_Str());
+			std::uint32_t joint = Joint::none;
+			DirectX::XMFLOAT4X4 inverseBind;
 
-			THROW_INTERNAL_ERROR_IF("Bone has no node with its name", joint == Joint::none);
+			if (nodeSkin != nullptr)
+			{
+				joint = nodeSkin->joints[boneIndex];
+				inverseBind = nodeSkin->inverseBinds.at(boneIndex);
 
-			// column vectors to row vectors
-			const aiMatrix4x4& m = bone.mOffsetMatrix;
-			const DirectX::XMFLOAT4X4 inverseBind = {
-				m.a1, m.b1, m.c1, m.d1,
-				m.a2, m.b2, m.c2, m.d2,
-				m.a3, m.b3, m.c3, m.d3,
-				m.a4 * scale, m.b4 * scale, m.c4 * scale, m.d4 };
+				THROW_INTERNAL_ERROR_IF("Skin uses a joint which does not exist", joint >= skeleton.GetJointCount());
+			}
+			else
+			{
+				joint = skeleton.FindJoint(bone.mName.C_Str());
+
+				THROW_INTERNAL_ERROR_IF("Bone has no node with its name", joint == Joint::none);
+
+				// column vectors to row vectors
+				const aiMatrix4x4& m = bone.mOffsetMatrix;
+				inverseBind = {
+					m.a1, m.b1, m.c1, m.d1,
+					m.a2, m.b2, m.c2, m.d2,
+					m.a3, m.b3, m.c3, m.d3,
+					m.a4 * scale, m.b4 * scale, m.c4 * scale, m.d4 };
+			}
 
 			const std::uint16_t paletteIndex = AddPaletteEntry(skin.palette, skin.jointBounds, joint, inverseBind);
 

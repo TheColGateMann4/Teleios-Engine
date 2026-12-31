@@ -339,6 +339,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Scene\Systems\PhysicsSystem.cpp" />
     <ClCompile Include="Src\Animation\AnimationImporter.cpp" />
     <ClCompile Include="Src\Animation\AnimationPose.cpp" />
+    <ClCompile Include="Src\Animation\GltfFile.cpp" />
     <ClCompile Include="Src\Animation\GltfInterpolation.cpp" />
     <ClCompile Include="Src\Animation\Skeleton.cpp" />
     <ClCompile Include="Src\Particles\ParticleCurve.cpp" />
@@ -570,6 +571,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Animation\AnimationImporter.h" />
     <ClInclude Include="Src\Animation\AnimationPose.h" />
     <ClInclude Include="Src\Animation\AnimationSet.h" />
+    <ClInclude Include="Src\Animation\GltfFile.h" />
     <ClInclude Include="Src\Animation\GltfInterpolation.h" />
     <ClInclude Include="Src\Animation\Skeleton.h" />
     <ClInclude Include="Src\Particles\ParticleCurve.h" />

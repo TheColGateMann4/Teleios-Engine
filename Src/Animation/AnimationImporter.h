@@ -5,6 +5,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <unordered_map>
 
 struct aiScene;
 struct aiNode;
@@ -37,6 +38,14 @@ private:
 	const aiScene* m_pScene = nullptr;
 };
 
+// skin of a node as its file has it, for a mesh whose bones assimp took from the skin of another node
+struct NodeSkin
+{
+	// both for each joint of the skin, which is also the order of the bones of the meshes
+	std::vector<std::uint32_t> joints; // of the skeleton
+	std::vector<DirectX::XMFLOAT4X4> inverseBinds; // left handed and scaled like the imported ones
+};
+
 class AnimationImporter
 {
 public:
@@ -54,7 +63,12 @@ public:
 	// all nodes of the scene, at the index of their joint (depth first, parents first)
 	static std::vector<const aiNode*> GetJointNodes(const aiScene& scene);
 
+	// assimp gives a mesh only one set of bones. For .gltf files with meshes which are used by nodes with different
+	// skins, returns the skins of those nodes by their joint. Empty for all other files
+	static std::unordered_map<std::uint32_t, NodeSkin> LoadSharedSkins(const std::string& path, const Skeleton& skeleton, float scale);
+
 	// skin of the meshes of the node with the joint nodeJoint. Scale has to be the one of the skeleton.
-	// Vertices without weights follow the joint of their node
-	static SkinData BuildSkin(std::span<const aiMesh* const> meshes, const Skeleton& skeleton, std::uint32_t nodeJoint, float scale);
+	// Vertices without weights follow the joint of their node. nodeSkin replaces the joints and matrices of the bones
+	static SkinData BuildSkin(std::span<const aiMesh* const> meshes, const Skeleton& skeleton, std::uint32_t nodeJoint, float scale,
+		const NodeSkin* nodeSkin = nullptr);
 };

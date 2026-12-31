@@ -139,6 +139,8 @@ void ModelImporter::AddAnimatedModels(Graphics& graphics, Scene& scene, const ai
 
 	std::vector<MeshNode> meshNodes;
 
+	const std::unordered_map<std::uint32_t, NodeSkin> sharedSkins = AnimationImporter::LoadSharedSkins(path, animations->skeleton, scale);
+
 	for (std::uint32_t joint = 0; joint < nodes.size(); joint++)
 	{
 		const aiNode& node = *nodes[joint];
@@ -175,7 +177,12 @@ void ModelImporter::AddAnimatedModels(Graphics& graphics, Scene& scene, const ai
 		}
 
 		if (meshNode.isSkinned)
-			meshNode.skin = AnimationImporter::BuildSkin(meshes, animations->skeleton, joint, scale);
+		{
+			const auto shared = sharedSkins.find(joint);
+
+			meshNode.skin = AnimationImporter::BuildSkin(meshes, animations->skeleton, joint, scale,
+				shared == sharedSkins.end() ? nullptr : &shared->second);
+		}
 	}
 
 	Registry& registry = scene.GetRegistry();
