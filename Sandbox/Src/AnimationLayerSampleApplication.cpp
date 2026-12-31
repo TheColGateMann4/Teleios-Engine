@@ -14,8 +14,6 @@
 
 #include <imgui.h>
 
-#include <charconv>
-#include <cstdio>
 
 namespace
 {
@@ -35,7 +33,6 @@ namespace
 	const DirectX::XMFLOAT3 weaponAtHip = { 0.15f, -0.16f, 0.42f };
 	const DirectX::XMFLOAT3 weaponRaised = { 0.0f, -0.09f, 0.3f };
 
-	constexpr float reportWarmUp = 4.0f;
 
 	DirectX::XMVECTOR GetRotation(DirectX::FXMMATRIX matrix)
 	{
@@ -162,12 +159,6 @@ AnimationLayerSampleApplication::AnimationLayerSampleApplication(unsigned int wi
 		}
 		else if (words[i] == "-textures")
 			m_areTexturesOn = value != "off";
-		else if (words[i] == "-report")
-		{
-			const std::from_chars_result result = std::from_chars(value.data(), value.data() + value.size(), m_reportDuration);
-
-			THROW_INTERNAL_ERROR_IF("\"-report\" needs a number of seconds", result.ec != std::errc{} || !(m_reportDuration > 0.0f));
-		}
 	}
 
 	m_isScopeRaised = m_view == View::Scope;
@@ -439,9 +430,6 @@ void AnimationLayerSampleApplication::OnUpdate(float deltaTime)
 		if (std::abs(result.x - position.x) + std::abs(result.y - position.y) + std::abs(result.z - position.z) > 0.00001f)
 			transform.SetPosition(result);
 	}
-
-	if (m_reportDuration > 0.0f)
-		UpdateReport(deltaTime);
 }
 
 void AnimationLayerSampleApplication::OnLateUpdate(float deltaTime)
@@ -564,33 +552,7 @@ void AnimationLayerSampleApplication::DrawPanel()
 	ImGui::End();
 }
 
-void AnimationLayerSampleApplication::UpdateReport(float deltaTime)
+std::string AnimationLayerSampleApplication::GetReportDetails()
 {
-	m_reportTime += deltaTime;
-
-	// the profiler publishes every half second, the first values still contain the warm-up
-	if (m_reportTime < reportWarmUp)
-		return;
-
-	m_cpuSum += graphics.GetProfiler().GetCPUProfiler().GetWork().average;
-	m_gpuSum += graphics.GetProfiler().GetGPUProfiler().GetTotal().average;
-
-	for (const GPUProfiler::Step& step : graphics.GetProfiler().GetGPUProfiler().GetSteps())
-	{
-		if (std::string_view(step.name) == "Render textures")
-			m_textureSum += step.statistics.average;
-		else if (std::string_view(step.name) == "ViewModelPass")
-			m_viewModelSum += step.statistics.average;
-	}
-
-	m_sampleCount++;
-
-	if (m_reportTime < reportWarmUp + m_reportDuration)
-		return;
-
-	std::printf("report: render textures %s, CPU work %.3f ms, GPU frame %.3f ms, GPU render textures %.3f ms, GPU view models %.3f ms\n",
-		m_areTexturesOn ? "on" : "off", m_cpuSum / m_sampleCount, m_gpuSum / m_sampleCount, m_textureSum / m_sampleCount, m_viewModelSum / m_sampleCount);
-	std::fflush(stdout);
-
-	m_reportDuration = 0.0f;
+	return m_areTexturesOn ? "render textures on" : "render textures off";
 }

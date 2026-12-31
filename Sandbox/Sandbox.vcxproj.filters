@@ -9,6 +9,7 @@
     <ClCompile Include="Src\AnimationSampleApplication.cpp" />
     <ClCompile Include="Src\AnimationLayerSampleApplication.cpp" />
     <ClCompile Include="Src\OutdoorSampleApplication.cpp" />
+    <ClCompile Include="Src\SampleReport.cpp" />
     <ClCompile Include="Src\ParticleSampleApplication.cpp" />
     <ClCompile Include="Src\Networking\NetworkSampleOptions.cpp" />
     <ClCompile Include="Src\Networking\NetworkSampleSession.cpp" />
@@ -33,6 +34,7 @@
     <ClInclude Include="Src\AnimationSampleApplication.h" />
     <ClInclude Include="Src\AnimationLayerSampleApplication.h" />
     <ClInclude Include="Src\OutdoorSampleApplication.h" />
+    <ClInclude Include="Src\SampleReport.h" />
     <ClInclude Include="Src\ParticleSampleApplication.h" />
     <ClInclude Include="Src\Networking\NetworkSampleOptions.h" />
     <ClInclude Include="Src\Networking\NetworkSampleProtocol.h" />

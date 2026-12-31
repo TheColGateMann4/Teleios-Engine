@@ -2,12 +2,14 @@
 #include "Application.h"
 
 // animation layers and aiming on a walking character, and a weapon as a view model with a scope. "Sandbox.exe -anim-layers"
-// "-view <character|scope|wall|mirror>" puts the camera there, "-textures off" turns the render textures off,
-// "-report <seconds>" prints timings of that time, after a warm-up
+// "-view <character|scope|wall|mirror>" puts the camera there, "-textures off" turns the render textures off
 class AnimationLayerSampleApplication : public Application
 {
 public:
 	AnimationLayerSampleApplication(unsigned int width, unsigned int height, const char* name, const char* commandLine);
+
+	// for the report
+	std::string GetReportDetails();
 
 protected:
 	virtual void InitializeScene() override;
@@ -38,7 +40,6 @@ private: // update
 	void UpdateCharacter(float deltaTime);
 	void UpdateMirrorCamera();
 	void DrawPanel();
-	void UpdateReport(float deltaTime);
 
 private:
 	View m_view = View::Wall;
@@ -69,13 +70,4 @@ private:
 	bool m_isScopeRaised = false;
 	bool m_areTexturesOn = true;
 	int m_monitorInterval = 4;
-
-	// "-report"
-	float m_reportDuration = 0.0f; // 0 without a report
-	float m_reportTime = 0.0f;
-	double m_cpuSum = 0.0;
-	double m_gpuSum = 0.0;
-	double m_textureSum = 0.0;
-	double m_viewModelSum = 0.0;
-	unsigned int m_sampleCount = 0;
 };

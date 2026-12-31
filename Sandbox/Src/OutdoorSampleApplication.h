@@ -3,7 +3,7 @@
 #include "Scene/DayNightCycle.h"
 
 // sun, moon, fog, street lamps and glass in a street of basic shapes. "Sandbox.exe -outdoor"
-// "-hour <0..24>" starts paused at that hour, "-orbit" moves the camera slowly on its own
+// "-hour <0..24>" starts paused at that hour, "-move-sun" lets the day go on from it, "-orbit" moves the camera slowly on its own
 class OutdoorSampleApplication : public Application
 {
 public:

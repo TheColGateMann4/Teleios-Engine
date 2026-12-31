@@ -9,9 +9,6 @@
 
 #include <imgui.h>
 
-#include <charconv>
-#include <cstdio>
-#include <cstring>
 
 namespace
 {
@@ -29,9 +26,6 @@ namespace
 	constexpr float rainHeight = 8.0f;
 	// drops right in front of the camera would be wide streaks over the whole picture
 	constexpr float rainAhead = 14.0f;
-
-	constexpr float reportWarmUp = 3.0f;
-	constexpr float targetFrameTime = 1000.0f / 144.0f; // in ms
 
 	std::vector<std::string_view> SplitArguments(std::string_view commandLine)
 	{
@@ -423,12 +417,6 @@ ParticleSampleApplication::ParticleSampleApplication(unsigned int width, unsigne
 
 			m_station = static_cast<Station>(found - std::begin(names));
 		}
-		else if (arguments[i] == "-report")
-		{
-			const std::from_chars_result result = std::from_chars(value.data(), value.data() + value.size(), m_reportDuration);
-
-			THROW_INTERNAL_ERROR_IF("\"-report\" needs a number of seconds", result.ec != std::errc{} || !(m_reportDuration > 0.0f));
-		}
 	}
 
 	// a single station is looked at without the rain, the panel turns it on again
@@ -651,9 +639,6 @@ void ParticleSampleApplication::OnUpdate(float deltaTime)
 	UpdateExplosions(deltaTime);
 	UpdateCampfireLight();
 	UpdateRain();
-
-	if (m_reportDuration > 0.0f)
-		UpdateReport(deltaTime);
 }
 
 void ParticleSampleApplication::Explode()
@@ -772,91 +757,8 @@ void ParticleSampleApplication::DrawPanel()
 	ImGui::End();
 }
 
-void ParticleSampleApplication::UpdateReport(float deltaTime)
+std::string ParticleSampleApplication::GetReportDetails()
 {
-	if (m_isReportDone)
-		return;
-
-	m_reportTime += deltaTime;
-
-	if (m_reportTime < reportWarmUp)
-		return;
-
-	const float frameTime = deltaTime * 1000.0f;
-
-	m_frameSum += frameTime;
-	m_frameMaximum = (std::max)(m_frameMaximum, frameTime);
-	m_frameCount++;
-	m_particleSum += scene.GetParticleSystem().GetParticleCount();
-
-	// half a refresh too late means that one was missed
-	if (frameTime > 1.5f * targetFrameTime)
-		m_lateFrames++;
-
-	// the profiler publishes every half second, the first values still contain the warm-up
-	if (m_reportTime >= reportWarmUp + 0.5f)
-	{
-		const CPUProfiler& cpu = graphics.GetProfiler().GetCPUProfiler();
-
-		for (const CPUProfiler::Node& node : cpu.GetNodes())
-			AddTiming(node.name, false, node.statistics);
-
-		AddTiming("CPU work", false, cpu.GetWork());
-
-		const GPUProfiler& gpu = graphics.GetProfiler().GetGPUProfiler();
-
-		for (const GPUProfiler::Step& step : gpu.GetSteps())
-			AddTiming(step.name, true, step.statistics);
-
-		AddTiming("GPU frame", true, gpu.GetTotal());
-	}
-
-	if (m_reportTime >= reportWarmUp + m_reportDuration)
-	{
-		PrintReport();
-		m_isReportDone = true;
-	}
-}
-
-void ParticleSampleApplication::AddTiming(const char* name, bool isGpu, const StepStatistics& statistics)
-{
-	auto found = std::ranges::find_if(m_timings, [&](const Timing& timing) { return timing.isGpu == isGpu && std::strcmp(timing.name, name) == 0; });
-
-	if (found == m_timings.end())
-		found = m_timings.insert(m_timings.end(), { name, isGpu });
-
-	found->sum += statistics.average;
-	found->maximum = (std::max)(found->maximum, statistics.maximum);
-	found->samples++;
-}
-
-void ParticleSampleApplication::PrintReport() const
-{
-	std::printf("report: %u frames, frame average %.2f ms, maximum %.2f ms, over %.1f ms: %u, particles %llu, explosions %u, entities %zu\n",
-		m_frameCount, m_frameSum / m_frameCount, m_frameMaximum, 1.5f * targetFrameTime, m_lateFrames,
-		m_particleSum / m_frameCount, m_explosionCount, scene.GetRegistry().Count<TransformComponent>());
-
-	std::string line;
-
-	for (const bool isGpu : { false, true })
-	{
-		line = isGpu ? "GPU avg/max:" : "CPU avg/max:";
-
-		for (const Timing& timing : m_timings)
-		{
-			const double average = timing.sum / timing.samples;
-
-			// small steps would only be noise
-			if (timing.isGpu != isGpu || average < 0.1)
-				continue;
-
-			char text[96];
-			std::snprintf(text, sizeof(text), " %s %.2f/%.2f,", timing.name, average, timing.maximum);
-			line += text;
-		}
-
-		std::printf("%s\n", line.c_str());
-	}
-
-	std::fflush(stdout);
+	return "particles " + std::to_string(scene.GetParticleSystem().GetParticleCount()) + ", explosions " + std::to_string(m_explosionCount)
+		+ ", entities " + std::to_string(scene.GetRegistry().Count<TransformComponent>());
 }

@@ -7,6 +7,7 @@
 #include "AnimationLayerSampleApplication.h"
 #include "OutdoorSampleApplication.h"
 #include "ParticleSampleApplication.h"
+#include "SampleReport.h"
 #include "Networking/NetworkSampleHeadless.h"
 #include "Error/ErrorHandler.h"
 #include "System/ContentPaths.h"
@@ -45,23 +46,23 @@ int WINAPI WinMain
 
 		// physics sample is the default, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample
 		if (std::string_view(commandLine).find("-models") != std::string_view::npos)
-			app = std::make_unique<SandboxApplication>(screenWidth, screenHeight, "Teleios Engine");
+			app = std::make_unique<ReportingSample<SandboxApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine");
 		else if (std::string_view(commandLine).find("-ecs") != std::string_view::npos)
-			app = std::make_unique<EcsSampleApplication>(screenWidth, screenHeight, "Teleios Engine");
+			app = std::make_unique<ReportingSample<EcsSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine");
 		else if (std::string_view(commandLine).find("-audio") != std::string_view::npos)
-			app = std::make_unique<AudioSampleApplication>(screenWidth, screenHeight, "Teleios Engine");
+			app = std::make_unique<ReportingSample<AudioSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine");
 		// animation layers, aiming and a view model
 		else if (std::string_view(commandLine).find("-anim-layers") != std::string_view::npos)
-			app = std::make_unique<AnimationLayerSampleApplication>(screenWidth, screenHeight, "Teleios Engine", commandLine);
+			app = std::make_unique<ReportingSample<AnimationLayerSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
 		else if (std::string_view(commandLine).find("-animation") != std::string_view::npos)
-			app = std::make_unique<AnimationSampleApplication>(screenWidth, screenHeight, "Teleios Engine", std::nullopt);
+			app = std::make_unique<ReportingSample<AnimationSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", std::nullopt);
 		else if (std::string_view(commandLine).find("-outdoor") != std::string_view::npos)
-			app = std::make_unique<OutdoorSampleApplication>(screenWidth, screenHeight, "Teleios Engine", commandLine);
+			app = std::make_unique<ReportingSample<OutdoorSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
 		// only as an argument of its own, not as a part of another one
 		else if ((" " + std::string(commandLine) + " ").find(" -particles ") != std::string::npos)
-			app = std::make_unique<ParticleSampleApplication>(screenWidth, screenHeight, "Teleios Engine", commandLine);
+			app = std::make_unique<ReportingSample<ParticleSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
 		else
-			app = std::make_unique<PhysicsSampleApplication>(screenWidth, screenHeight, "Teleios Engine");
+			app = std::make_unique<ReportingSample<PhysicsSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine");
 
 		return app->Run();
 	}

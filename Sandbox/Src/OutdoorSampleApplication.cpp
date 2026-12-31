@@ -78,7 +78,8 @@ OutdoorSampleApplication::OutdoorSampleApplication(unsigned int width, unsigned 
 	if (const std::optional<float> hour = GetStartHour(commandLine))
 	{
 		m_cycle.GetSettings().hour = *hour;
-		m_cycle.GetSettings().paused = true;
+		// "-move-sun" lets the day go on from there
+		m_cycle.GetSettings().paused = std::string_view(commandLine).find("-move-sun") == std::string_view::npos;
 	}
 }
 
