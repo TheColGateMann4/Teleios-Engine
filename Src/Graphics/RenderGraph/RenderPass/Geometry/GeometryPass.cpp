@@ -198,6 +198,7 @@ void GeometryPass::AddDraws(InstanceBuffer& instanceBuffer, const Scene& scene, 
 		return;
 
 	const std::uint8_t* visibility = scene.GetVisibility(cameraIndex).data();
+	const std::uint8_t* levelBits = scene.GetLevelBits();
 
 	for (const auto& job : m_jobs)
 	{
@@ -211,7 +212,7 @@ void GeometryPass::AddDraws(InstanceBuffer& instanceBuffer, const Scene& scene, 
 		const unsigned int firstInstance = instanceBuffer.GetWrittenCount();
 
 		for (const RenderGraphicsGeometryJob::Instance& instance : instances)
-			if (visibility[instance.sceneIndex])
+			if (visibility[instance.sceneIndex] && instance.IsOfLevel(levelBits))
 				instanceBuffer.Push(instance.sceneIndex);
 
 		const unsigned int instanceCount = instanceBuffer.GetWrittenCount() - firstInstance;

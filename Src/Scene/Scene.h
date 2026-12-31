@@ -24,6 +24,7 @@
 #include "LightData.h"
 #include "RenderTextureView.h"
 #include "Systems/LightSystem.h"
+#include "Systems/LodSelection.h"
 #include "Systems/ParticleSystem.h"
 #include "Systems/ShadowViewCache.h"
 
@@ -202,6 +203,12 @@ public:
 	// indexed by MeshComponent::sceneIndex. Only for the active camera, the slots of the shadow views and the render texture views
 	const std::vector<std::uint8_t>& GetVisibility(unsigned int cameraIndex) const;
 
+	// chosen level of detail of objects with a LodComponent, by MeshComponent::sceneIndex. See LodSelection
+	const std::uint8_t* GetLevelBits() const;
+
+	// of the object, empty without levels. The count of levels if it is culled
+	std::optional<unsigned int> GetLevelOfDetail(Entity entity) const;
+
 	// world space boxes of the meshes, indexed like the visibility
 	const std::vector<BoundingBox>& GetWorldBounds() const;
 
@@ -250,6 +257,9 @@ private: // update
 	// simulates the effects for the active camera and hands the visible ones to the renderer
 	void UpdateParticles(Graphics& graphics, float deltaTime);
 
+	// chooses the levels of detail for the active camera, before the visibility
+	void UpdateLevelsOfDetail();
+
 	void UpdateVisibility();
 
 	// tests everything if the frustum differs from the last one, otherwise only changed objects
@@ -284,6 +294,9 @@ private:
 	ShadowViewCache m_shadowViewCache; // visibility of the shadow views
 	std::vector<RenderTextureView> m_renderTextureViews;
 	std::uint64_t m_frame = 0; // updates, for the intervals of render textures
+
+	LodSelection m_lods;
+	size_t m_lodCount = 0; // of the last check of the LodComponents
 
 	// of the last check of the view models
 	size_t m_viewModelCount = 0;

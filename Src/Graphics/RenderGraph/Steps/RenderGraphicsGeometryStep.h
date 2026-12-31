@@ -35,6 +35,11 @@ public: // bindable container functions
 
 	unsigned int GetSceneIndex() const;
 
+	// bits of the levels of detail which show the step, 0 without levels. Set before the step is submitted
+	void SetLevelMask(std::uint8_t levelMask);
+
+	std::uint8_t GetLevelMask() const;
+
 	void SetMaterial(std::shared_ptr<Material> material);
 
 	Material* GetMaterial() const;
@@ -58,4 +63,5 @@ private:
 	BoundingBox m_boundingBox = {};
 	Entity m_entity;
 	unsigned int m_sceneIndex = UINT_MAX;
+	std::uint8_t m_levelMask = 0;
 };

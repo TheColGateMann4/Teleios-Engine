@@ -38,6 +38,13 @@ public:
 	{
 		RenderGraphicsGeometryStep* step;
 		unsigned int sceneIndex;
+		std::uint8_t levelMask; // of levels of detail, 0 without
+
+		// 'levelBits' is only read for objects with levels
+		bool IsOfLevel(const std::uint8_t* levelBits) const
+		{
+			return levelMask == 0 || (levelBits[sceneIndex] & levelMask) != 0;
+		}
 	};
 
 public:

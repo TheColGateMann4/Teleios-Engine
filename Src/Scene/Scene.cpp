@@ -20,6 +20,7 @@
 #include "Components/DestroyedComponent.h"
 #include "Components/HierarchyComponent.h"
 #include "Components/IdComponent.h"
+#include "Components/LodComponent.h"
 #include "Components/MeshComponent.h"
 #include "Components/NameComponent.h"
 #include "Components/ParticleEffectComponent.h"
@@ -342,7 +343,7 @@ void Scene::FinishInitialization(Graphics& graphics)
 
 	InitializeNewMaterials(graphics);
 
-	MeshSystem::InitializeNewMeshes(graphics, *this, m_sceneIndices, m_changedEntities);
+	MeshSystem::InitializeNewMeshes(graphics, *this, m_sceneIndices, m_changedEntities, m_lods);
 
 	graphics.GetDescriptorHeap().Update(graphics);
 
@@ -732,6 +733,12 @@ void Scene::Update(Graphics& graphics, float deltaTime)
 	}
 
 	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Levels of detail");
+
+		UpdateLevelsOfDetail();
+	}
+
+	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Visibility");
 
 		UpdateVisibility();
@@ -869,6 +876,7 @@ void Scene::RemoveDestroyedEntities(Graphics* graphics)
 			for (const unsigned int sceneIndex : releasedIndices)
 			{
 				m_skins.Release(sceneIndex);
+				m_lods.Remove(sceneIndex);
 				m_sceneIndices.Release(sceneIndex);
 			}
 		}
@@ -999,7 +1007,14 @@ void Scene::InitializeNewMeshes(Graphics& graphics)
 		m_viewModelRevision = m_hierarchyRevision;
 	}
 
-	if (!MeshSystem::InitializeNewMeshes(graphics, *this, m_sceneIndices, m_changedEntities))
+	if (const size_t lods = m_registry.Count<LodComponent>(); lods != m_lodCount)
+	{
+		MeshSystem::CheckLevelsOfDetail(m_registry);
+
+		m_lodCount = lods;
+	}
+
+	if (!MeshSystem::InitializeNewMeshes(graphics, *this, m_sceneIndices, m_changedEntities, m_lods))
 		return;
 
 	renderer.AssignNewJobsToPasses();
@@ -1009,7 +1024,7 @@ void Scene::InitializeNewMeshes(Graphics& graphics)
 
 void Scene::UpdateTransformBuffer(Graphics& graphics)
 {
-	MeshSystem::CollectChanges(m_registry, m_changedEntities, m_sceneIndices.GetCount(), m_transforms, m_bounds, m_changedIndices, m_changedCasters);
+	MeshSystem::CollectChanges(m_registry, m_changedEntities, m_sceneIndices.GetCount(), m_transforms, m_bounds, m_changedIndices, m_changedCasters, &m_lods);
 	m_changedEntities.clear();
 
 	m_transformBuffer->Update(graphics, graphics.GetRenderer().GetPipeline().GetGraphicCommandList(), m_transforms, m_changedIndices);
@@ -1064,6 +1079,35 @@ void Scene::UpdateParticles(Graphics& graphics, float deltaTime)
 const std::vector<BoundingBox>& Scene::GetWorldBounds() const
 {
 	return m_bounds;
+}
+
+const std::uint8_t* Scene::GetLevelBits() const
+{
+	return m_lods.GetLevelBits();
+}
+
+std::optional<unsigned int> Scene::GetLevelOfDetail(Entity entity) const
+{
+	const MeshComponent* mesh = m_registry.TryGet<MeshComponent>(entity);
+
+	if (mesh == nullptr || mesh->sceneIndex == UINT_MAX)
+		return std::nullopt;
+
+	return m_lods.GetLevel(mesh->sceneIndex);
+}
+
+void Scene::UpdateLevelsOfDetail()
+{
+	if (m_lods.GetCount() == 0)
+		return;
+
+	const CameraComponent& camera = GetActiveCameraComponent();
+
+	LevelOfDetail::View view;
+	DirectX::XMStoreFloat3(&view.position, DirectX::XMMatrixInverse(nullptr, camera.view).r[3]);
+	view.projectionScale = DirectX::XMVectorGetY(camera.projection.r[1]);
+
+	m_lods.Update(view, m_changedCasters);
 }
 
 void Scene::UpdateVisibility()

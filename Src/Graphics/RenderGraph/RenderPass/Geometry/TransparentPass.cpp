@@ -65,6 +65,7 @@ void TransparentPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& 
 		return;
 
 	const std::uint8_t* visibility = scene.GetVisibility(m_currentCameraIndex).data();
+	const std::uint8_t* levelBits = scene.GetLevelBits();
 	const std::vector<BoundingBox>& bounds = scene.GetWorldBounds();
 	const DirectX::XMMATRIX view = DirectX::XMLoadFloat4x4(&m_view);
 
@@ -77,7 +78,7 @@ void TransparentPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& 
 
 		for (const RenderGraphicsGeometryJob::Instance& instance : job.GetInstances())
 		{
-			if (!visibility[instance.sceneIndex])
+			if (!visibility[instance.sceneIndex] || !instance.IsOfLevel(levelBits))
 				continue;
 
 			const BoundingBox& box = bounds[instance.sceneIndex];

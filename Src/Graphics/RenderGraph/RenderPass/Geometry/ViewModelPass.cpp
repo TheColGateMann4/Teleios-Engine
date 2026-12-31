@@ -6,6 +6,7 @@
 #include "Graphics/Bindables/InstanceBuffer.h"
 #include "Graphics/RenderGraph/Steps/RenderGraphicsGeometryStep.h"
 
+#include "Scene/Scene.h"
 #include "Scene/SceneLimits.h"
 
 ViewModelPass::ViewModelPass(Graphics& graphics)
@@ -55,6 +56,8 @@ void ViewModelPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& sc
 {
 	m_draws.clear();
 
+	const std::uint8_t* levelBits = scene.GetLevelBits();
+
 	for (const auto& job : m_jobs)
 	{
 		if (!job->IsInstancingAllowed() && !job->GetStep()->IsEnabled())
@@ -67,9 +70,13 @@ void ViewModelPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& sc
 		const unsigned int firstInstance = instanceBuffer.GetWrittenCount();
 
 		for (const RenderGraphicsGeometryJob::Instance& instance : instances)
-			instanceBuffer.Push(instance.sceneIndex);
+			if (instance.IsOfLevel(levelBits))
+				instanceBuffer.Push(instance.sceneIndex);
 
-		m_draws.push_back({ job.get(), firstInstance, static_cast<unsigned int>(instances.size()) });
+		const unsigned int instanceCount = instanceBuffer.GetWrittenCount() - firstInstance;
+
+		if (instanceCount > 0)
+			m_draws.push_back({ job.get(), firstInstance, instanceCount });
 	}
 }
 

@@ -9,6 +9,7 @@ class Registry;
 class Scene;
 class BoundingBox;
 class SceneIndexAllocator;
+class LodSelection;
 struct MeshComponent;
 
 namespace MeshSystem
@@ -21,15 +22,19 @@ namespace MeshSystem
 	// throws if an initialized lit mesh has become a view model, or stopped being one
 	void CheckViewModels(Registry& registry);
 
+	// throws if a LodComponent was added after the meshes of its entity were initialized
+	void CheckLevelsOfDetail(Registry& registry);
+
 	// resolves materials, initializes meshes which are new, assigns their scene indices and submits their jobs. True if there were any
 	// new meshes and ones whose bounding box changed are appended to 'changed'
-	bool InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneIndexAllocator& sceneIndices, std::vector<Entity>& changed);
+	bool InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneIndexAllocator& sceneIndices, std::vector<Entity>& changed, LodSelection& lods);
 
 	// for each changed entity whose world matrix or bounding box differs, writes matrix and world space bounds at its scene index
 	// and appends the index to 'changedIndices'. Unused indices keep any value
 	// indices of meshes which cast a shadow are also appended to 'changedCasters'
+	// 'lods' gets the new bounds of the objects which it knows
 	void CollectChanges(Registry& registry, const std::vector<Entity>& changed, unsigned int indexCount,
-		std::vector<DirectX::XMMATRIX>& transforms, std::vector<BoundingBox>& bounds, std::vector<unsigned int>& changedIndices, std::vector<unsigned int>& changedCasters);
+		std::vector<DirectX::XMMATRIX>& transforms, std::vector<BoundingBox>& bounds, std::vector<unsigned int>& changedIndices, std::vector<unsigned int>& changedCasters, LodSelection* lods = nullptr);
 
 	// a mesh of it is drawn into shadow maps
 	bool CastsShadow(MeshComponent& mesh);

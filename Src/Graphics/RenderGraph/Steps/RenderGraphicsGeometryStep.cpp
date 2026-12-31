@@ -58,6 +58,16 @@ unsigned int RenderGraphicsGeometryStep::GetSceneIndex() const
 	return m_sceneIndex;
 }
 
+void RenderGraphicsGeometryStep::SetLevelMask(std::uint8_t levelMask)
+{
+	m_levelMask = levelMask;
+}
+
+std::uint8_t RenderGraphicsGeometryStep::GetLevelMask() const
+{
+	return m_levelMask;
+}
+
 void RenderGraphicsGeometryStep::SetMaterial(std::shared_ptr<Material> material)
 {
 	m_material = std::move(material);

@@ -66,7 +66,7 @@ void RenderGraphicsGeometryJob::AddInstance(RenderGraphicsGeometryStep* step)
 {
 	THROW_INTERNAL_ERROR_IF("Step had no scene index", step->GetSceneIndex() == UINT_MAX);
 
-	m_instances.push_back({ step, step->GetSceneIndex() });
+	m_instances.push_back({ step, step->GetSceneIndex(), step->GetLevelMask() });
 }
 
 void RenderGraphicsGeometryJob::RemoveInstances(const std::vector<std::uint8_t>& removedIndices)

@@ -9,10 +9,12 @@
 #include "Scene/SceneIndexAllocator.h"
 #include "Scene/Components/HierarchyComponent.h"
 #include "Scene/Components/IdComponent.h"
+#include "Scene/Components/LodComponent.h"
 #include "Scene/Components/MaterialComponent.h"
 #include "Scene/Components/MeshComponent.h"
 #include "Scene/Components/TransformComponent.h"
 #include "Scene/Components/ViewModelComponent.h"
+#include "Scene/Systems/LodSelection.h"
 
 #include "Macros/ErrorMacros.h"
 
@@ -115,7 +117,15 @@ void MeshSystem::CheckViewModels(Registry& registry)
 		});
 }
 
-bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneIndexAllocator& sceneIndices, std::vector<Entity>& changed)
+void MeshSystem::CheckLevelsOfDetail(Registry& registry)
+{
+	registry.ForEach<LodComponent, MeshComponent>([&](Entity, const LodComponent& lod, const MeshComponent& mesh)
+		{
+			THROW_OBJECT_STATE_ERROR_IF("LodComponent has to be added before the meshes of the entity are initialized", mesh.initialized && !lod.initialized);
+		});
+}
+
+bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneIndexAllocator& sceneIndices, std::vector<Entity>& changed, LodSelection& lods)
 {
 	Registry& registry = scene.GetRegistry();
 	Renderer& renderer = graphics.GetRenderer();
@@ -159,10 +169,26 @@ bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneInde
 			for (RenderTechnique& technique : part.GetTechniques())
 				for (RenderGraphicsGeometryStep& step : technique.GetSteps())
 					step.SetSceneIndex(mesh.sceneIndex);
-
-			// jobs keep pointers to steps, so no steps can be added from now on
-			part.SubmitJobs(renderer);
 		}
+
+		LodComponent* lod = registry.TryGet<LodComponent>(entity);
+
+		if (lod)
+		{
+			const std::vector<std::uint8_t> masks = LevelOfDetail::GetMeshLevelMasks(lod->levels, mesh.meshes.size());
+
+			for (size_t i = 0; i < mesh.meshes.size(); i++)
+				for (RenderTechnique& technique : mesh.meshes[i].GetTechniques())
+					for (RenderGraphicsGeometryStep& step : technique.GetSteps())
+						step.SetLevelMask(masks[i]);
+
+			lods.Add(mesh.sceneIndex, lod->levels, CastsShadow(mesh));
+			lod->initialized = true;
+		}
+
+		// jobs keep pointers to steps, so no steps can be added from now on. Jobs copy what is set above
+		for (Mesh& part : mesh.meshes)
+			part.SubmitJobs(renderer);
 
 		UpdateBoundingBox(mesh);
 
@@ -175,7 +201,7 @@ bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneInde
 }
 
 void MeshSystem::CollectChanges(Registry& registry, const std::vector<Entity>& changed, unsigned int indexCount,
-	std::vector<DirectX::XMMATRIX>& transforms, std::vector<BoundingBox>& bounds, std::vector<unsigned int>& changedIndices, std::vector<unsigned int>& changedCasters)
+	std::vector<DirectX::XMMATRIX>& transforms, std::vector<BoundingBox>& bounds, std::vector<unsigned int>& changedIndices, std::vector<unsigned int>& changedCasters, LodSelection* lods)
 {
 	transforms.resize(indexCount);
 	bounds.resize(indexCount);
@@ -201,6 +227,9 @@ void MeshSystem::CollectChanges(Registry& registry, const std::vector<Entity>& c
 		bounds[mesh->sceneIndex] = mesh->boundingBox.GetTransformed(worldMatrix);
 		changedIndices.push_back(mesh->sceneIndex);
 		mesh->boundingBoxChanged = false;
+
+		if (lods)
+			lods->SetBounds(mesh->sceneIndex, mesh->boundingBox, worldMatrix);
 
 		if (CastsShadow(*mesh))
 			changedCasters.push_back(mesh->sceneIndex);

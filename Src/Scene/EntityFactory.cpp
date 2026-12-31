@@ -9,6 +9,10 @@
 #include "Scene/PrimitiveMesh.h"
 #include "Scene/Components/FreeCameraComponent.h"
 #include "Scene/Components/LightSphereComponent.h"
+#include "Scene/Components/LodComponent.h"
+#include "Scene/Components/AnimatorComponent.h"
+#include "Scene/Components/HierarchyComponent.h"
+#include "Scene/Systems/TransformSystem.h"
 #include "Scene/Components/MaterialComponent.h"
 #include "Scene/Components/MeshComponent.h"
 #include "Scene/Components/PointLightComponent.h"
@@ -17,6 +21,122 @@
 #include "Scene/Components/TransformComponent.h"
 
 #include "Macros/ErrorMacros.h"
+
+namespace
+{
+	// the entity and everything below it
+	void CollectTree(const Registry& registry, Entity entity, std::vector<Entity>& entities)
+	{
+		entities.push_back(entity);
+
+		for (const Entity child : registry.Get<HierarchyComponent>(entity).children)
+			CollectTree(registry, child, entities);
+	}
+}
+
+Entity EntityFactory::CreatePrimitiveWithLevels(Graphics& graphics, Scene& scene, std::span<const PrimitiveLevel> levels, DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation, std::string name)
+{
+	THROW_INTERNAL_ERROR_IF("Levels of detail need at least one level", levels.empty());
+
+	const Entity entity = CreatePrimitive(graphics, scene, levels.front().material, levels.front().description, position, rotation, std::move(name));
+	Registry& registry = scene.GetRegistry();
+
+	LodComponent lod;
+	lod.levels.push_back({ levels.front().minScreenSize, { 0 } });
+
+	for (unsigned int i = 1; i < levels.size(); i++)
+	{
+		registry.Get<MeshComponent>(entity).meshes.push_back(PrimitiveMesh::Build(graphics, entity, levels[i].description));
+		registry.Get<MaterialComponent>(entity).materials.push_back(levels[i].material);
+		lod.levels.push_back({ levels[i].minScreenSize, { i } });
+	}
+
+	registry.Add<LodComponent>(entity, std::move(lod));
+
+	return entity;
+}
+
+Entity EntityFactory::CreateModelWithLevels(Graphics& graphics, Scene& scene, std::span<const ModelLevel> levels, float scale)
+{
+	THROW_INTERNAL_ERROR_IF("Levels of detail need at least one level", levels.empty());
+
+	Registry& registry = scene.GetRegistry();
+
+	Entity root;
+	Entity target; // gets the meshes of all levels
+	DirectX::XMFLOAT4X4 targetTransform = {};
+	LodComponent lod;
+
+	for (const ModelLevel& level : levels)
+	{
+		const Entity levelRoot = scene.AddModelFromFile(graphics, level.path, scale);
+
+		THROW_INTERNAL_ERROR_IF("Failed to load the model of a level of detail", levelRoot.IsNull());
+		THROW_INTERNAL_ERROR_IF("Models with bones or animations can't be levels of detail", registry.Has<AnimatorComponent>(levelRoot));
+
+		if (root.IsNull())
+			root = levelRoot;
+
+		std::vector<Entity> entities;
+		CollectTree(registry, levelRoot, entities);
+
+		LodLevel& lodLevel = lod.levels.emplace_back();
+		lodLevel.minScreenSize = level.minScreenSize;
+
+		for (const Entity entity : entities)
+		{
+			if (!registry.Has<MeshComponent>(entity))
+				continue;
+
+			DirectX::XMFLOAT4X4 transform;
+			DirectX::XMStoreFloat4x4(&transform, TransformSystem::CalculateWorldMatrix(registry, entity));
+
+			if (target.IsNull())
+			{
+				target = entity;
+				targetTransform = transform;
+			}
+
+			for (unsigned int i = 0; i < 16; i++)
+				THROW_INTERNAL_ERROR_IF("Nodes with meshes of levels of detail have to share one transform", std::abs((&transform._11)[i] - (&targetTransform._11)[i]) > 1e-4f);
+
+			std::vector<Mesh>& targetMeshes = registry.Get<MeshComponent>(target).meshes;
+
+			if (entity == target)
+			{
+				for (unsigned int i = 0; i < targetMeshes.size(); i++)
+					lodLevel.meshes.push_back(i);
+
+				continue;
+			}
+
+			std::vector<Mesh>& meshes = registry.Get<MeshComponent>(entity).meshes;
+			std::vector<std::string>& materials = registry.Get<MaterialComponent>(entity).materials;
+			std::vector<std::string>& targetMaterials = registry.Get<MaterialComponent>(target).materials;
+
+			for (size_t i = 0; i < meshes.size(); i++)
+			{
+				lodLevel.meshes.push_back(static_cast<unsigned int>(targetMeshes.size()));
+				targetMeshes.push_back(std::move(meshes[i]));
+				targetMaterials.push_back(materials[i]);
+			}
+
+			// never initialized, so they have neither jobs nor a scene index
+			registry.Remove<MeshComponent>(entity);
+			registry.Remove<MaterialComponent>(entity);
+		}
+
+		THROW_INTERNAL_ERROR_IF("Model of a level of detail had no meshes", lodLevel.meshes.empty());
+
+		// the nodes of the other files are empty now
+		if (levelRoot != root)
+			scene.DestroyEntity(levelRoot);
+	}
+
+	registry.Add<LodComponent>(target, std::move(lod));
+
+	return root;
+}
 
 Entity EntityFactory::CreateCamera(Graphics& graphics, Scene& scene, DirectX::XMFLOAT3 position, DirectX::XMFLOAT3 rotation, const CameraSettings* settings)
 {

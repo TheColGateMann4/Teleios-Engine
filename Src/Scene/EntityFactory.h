@@ -5,8 +5,25 @@
 #include "Scene/Components/CameraComponent.h"
 #include "Scene/Components/PrimitiveComponent.h"
 
+#include <span>
+
 class Graphics;
 class Scene;
+
+// one level of detail of a basic shape
+struct PrimitiveLevel
+{
+	PrimitiveDescription description;
+	std::string material;
+	float minScreenSize = 0.0f; // smallest size on the screen as a part of its height, see LodComponent
+};
+
+// one level of detail from a model file
+struct ModelLevel
+{
+	const char* path = nullptr;
+	float minScreenSize = 0.0f;
+};
 
 // creates entities with the components of common objects. Materials are names registered with Scene::AddMaterial
 class EntityFactory
@@ -24,6 +41,15 @@ public: // cameras and lights
 	static Entity CreateSpotLight(Scene& scene, DirectX::XMFLOAT3 position, DirectX::XMFLOAT3 rotation, DirectX::XMFLOAT3 color = { 1.0f, 1.0f, 1.0f });
 
 	static Entity CreateDirectionalLight(Scene& scene, DirectX::XMFLOAT3 rotation, DirectX::XMFLOAT3 color = { 1.0f, 1.0f, 1.0f });
+
+public: // levels of detail, finest first
+	// the PrimitiveComponent, which physics shapes are taken from, has the first description
+	static Entity CreatePrimitiveWithLevels(Graphics& graphics, Scene& scene, std::span<const PrimitiveLevel> levels, DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation = noRotation, std::string name = "Primitive");
+
+	// one file for each level, returns the root of the first. The nodes with meshes of all files have to share one transform,
+	// their meshes are moved to one entity. Not for files with bones or animations.
+	// Geometry is shared by mesh name, so meshes of different files need different names
+	static Entity CreateModelWithLevels(Graphics& graphics, Scene& scene, std::span<const ModelLevel> levels, float scale = 1.0f);
 
 public: // lit objects with a generated mesh
 	static Entity CreatePrimitive(Graphics& graphics, Scene& scene, const std::string& material, const PrimitiveDescription& description, DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation = noRotation, std::string name = "Primitive");

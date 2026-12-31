@@ -152,6 +152,7 @@
     <ClCompile Include="Src\Scene\Systems\LightSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\ShadowSelection.cpp" />
     <ClCompile Include="Src\Scene\Systems\ShadowViewCache.cpp" />
+    <ClCompile Include="Src\Scene\Systems\LodSelection.cpp" />
     <ClCompile Include="Src\Scene\Systems\RenderViewSelection.cpp" />
     <ClCompile Include="Src\Scene\Systems\ShadowCascades.cpp" />
     <ClCompile Include="Src\Scene\Systems\MeshSystem.cpp" />
@@ -394,6 +395,7 @@
     <ClInclude Include="Src\Scene\Systems\LightSystem.h" />
     <ClInclude Include="Src\Scene\Systems\ShadowSelection.h" />
     <ClInclude Include="Src\Scene\Systems\ShadowViewCache.h" />
+    <ClInclude Include="Src\Scene\Systems\LodSelection.h" />
     <ClInclude Include="Src\Scene\Systems\RenderViewSelection.h" />
     <ClInclude Include="Src\Scene\Systems\ShadowCascades.h" />
     <ClInclude Include="Src\Scene\Systems\MeshSystem.h" />
@@ -433,6 +435,7 @@
     <ClInclude Include="Src\Scene\Components\JointAttachmentComponent.h" />
     <ClInclude Include="Src\Scene\Components\SkinComponent.h" />
     <ClInclude Include="Src\Scene\Components\ViewModelComponent.h" />
+    <ClInclude Include="Src\Scene\Components\LodComponent.h" />
     <ClInclude Include="Src\Scene\Systems\AnimationSystem.h" />
     <ClInclude Include="Src\Scene\Systems\AudioSceneSystem.h" />
     <ClInclude Include="Src\Scene\Systems\TransformSystem.h" />
