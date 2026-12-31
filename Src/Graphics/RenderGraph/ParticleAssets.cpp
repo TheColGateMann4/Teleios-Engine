@@ -6,12 +6,9 @@
 #include "Graphics/Resources/GraphicsTexture.h"
 #include "Particles/ParticleDescription.h"
 #include "System/ContentPaths.h"
+#include "Scene/ModelReader.h"
 
 #include "Macros/ErrorMacros.h"
-
-#include <assimp/Importer.hpp>
-#include <assimp/scene.h>
-#include <assimp/postprocess.h>
 
 #include <algorithm>
 #include <cmath>
@@ -167,38 +164,59 @@ namespace
 		}
 	}
 
+	// all meshes of the file as one, each where its node puts it
 	bool AddFile(const std::string& path, std::vector<ParticleAssets::MeshVertex>& vertices)
 	{
-		Assimp::Importer importer;
-		const aiScene* scene = importer.ReadFile(ContentPaths::ResolveAsset(path),
-			aiProcess_ConvertToLeftHanded |
-			aiProcess_Triangulate |
-			aiProcess_GenSmoothNormals |
-			aiProcess_PreTransformVertices |
-			aiProcess_SortByPType);
+		using namespace DirectX;
 
-		if (scene == nullptr)
+		ModelData model;
+
+		// whatever can't be read is drawn as a cube, a file picked in the inspector must not end the application
+		try
+		{
+			model = ModelReader::Read(path);
+		}
+		catch (const ErrorHandler::Exception& error)
+		{
+			OutputDebugStringA(error.what().c_str());
 			return false;
+		}
 
 		const size_t first = vertices.size();
 
-		for (unsigned int meshIndex = 0; meshIndex < scene->mNumMeshes; meshIndex++)
+		std::vector<XMMATRIX> transforms;
+
+		for (const ModelNodeData& node : model.nodes)
 		{
-			const aiMesh& mesh = *scene->mMeshes[meshIndex];
+			XMMATRIX transform = XMLoadFloat4x4(&node.transform);
 
-			if (mesh.mPrimitiveTypes != aiPrimitiveType_TRIANGLE || !mesh.HasNormals())
-				continue;
+			if (node.parent != ModelNodeData::noParent)
+				transform = transform * transforms[node.parent];
 
-			for (unsigned int faceIndex = 0; faceIndex < mesh.mNumFaces; faceIndex++)
-				for (unsigned int i = 0; i < 3; i++)
+			transforms.push_back(transform);
+
+			const XMMATRIX normalTransform = XMMatrixTranspose(XMMatrixInverse(nullptr, transform));
+
+			for (const std::uint32_t meshIndex : node.meshes)
+			{
+				const MeshData& mesh = model.meshes[meshIndex];
+
+				if (mesh.normals.empty())
+					continue;
+
+				for (const std::uint32_t index : mesh.indices)
 				{
-					const unsigned int index = mesh.mFaces[faceIndex].mIndices[i];
-					const aiVector3D& position = mesh.mVertices[index];
-					const aiVector3D& normal = mesh.mNormals[index];
-					const aiVector3D uv = mesh.HasTextureCoords(0) ? mesh.mTextureCoords[0][index] : aiVector3D();
+					ParticleAssets::MeshVertex vertex = {};
 
-					vertices.push_back({ { position.x, position.y, position.z }, { normal.x, normal.y, normal.z }, { uv.x, uv.y } });
+					XMStoreFloat3(&vertex.position, XMVector3TransformCoord(XMLoadFloat3(&mesh.positions[index]), transform));
+					XMStoreFloat3(&vertex.normal, XMVector3Normalize(XMVector3TransformNormal(XMLoadFloat3(&mesh.normals[index]), normalTransform)));
+
+					if (!mesh.textureCoords.empty())
+						vertex.textureCoords = mesh.textureCoords[index];
+
+					vertices.push_back(vertex);
 				}
+			}
 		}
 
 		return vertices.size() != first;

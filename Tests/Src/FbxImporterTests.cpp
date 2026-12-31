@@ -3,6 +3,7 @@
 #include "Animation/AnimationPose.h"
 #include "Error/ErrorHandler.h"
 #include "Scene/FbxImporter.h"
+#include "Scene/ModelReader.h"
 
 #include <doctest/doctest.h>
 
@@ -313,9 +314,6 @@ namespace
 		CHECK(mesh.mNumFaces == 12);
 		CHECK(mesh.mPrimitiveTypes == aiPrimitiveType_TRIANGLE);
 		CHECK(IsFrontFacing(mesh, vertices));
-
-		// read past the end by ModelMesh
-		CHECK(mesh.mVertices[mesh.mNumVertices].Length() == 0.0f);
 
 		const Vec offset = { 1.0f, 3.0f, 2.0f };
 
@@ -682,6 +680,38 @@ TEST_SUITE("Fbx")
 
 			CHECK(IsNear(bent[i], bind[i] * (1.0f - tipWeight) + turned * tipWeight));
 		}
+	}
+
+	TEST_CASE("FBX files are read as plain model data")
+	{
+		const TemporaryFolder folder;
+		const ModelData cube = ModelReader::Read(folder.Write("cube.fbx", Cube()));
+
+		REQUIRE(cube.meshes.size() == 1);
+		CHECK(cube.meshes[0].positions.size() == 24);
+		CHECK(cube.meshes[0].indices.size() == 36);
+		CHECK(cube.meshes[0].normals.size() == 24);
+		CHECK(cube.meshes[0].textureCoords.size() == 24);
+		CHECK(cube.animations == nullptr);
+		REQUIRE(cube.materials.size() == 1);
+		CHECK(cube.materials[0].name == "red");
+
+		for (const std::uint32_t index : cube.meshes[0].indices)
+			CHECK(index < 24);
+
+		for (std::uint32_t i = 1; i < cube.nodes.size(); i++)
+			CHECK(cube.nodes[i].parent < i);
+
+		const ModelData strip = ModelReader::Read(folder.Write("strip.fbx", Strip()));
+
+		REQUIRE(strip.animations != nullptr);
+		CHECK(strip.animations->clips.size() == 1);
+		REQUIRE(strip.skins.size() == 1);
+
+		const auto& [node, skin] = *strip.skins.begin();
+		CHECK(strip.nodes[node].name == "strip");
+		REQUIRE(skin.meshes.size() == 1);
+		CHECK(skin.meshes[0].size() == strip.meshes[strip.nodes[node].meshes[0]].positions.size());
 	}
 
 	TEST_CASE("Extensions are compared without case, unknown and binary glTF files are refused")

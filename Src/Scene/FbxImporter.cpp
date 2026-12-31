@@ -74,11 +74,10 @@ namespace
 		return result;
 	}
 
-	// zeroed, the count of an array of an aiMesh does not include the element past the end
 	template<class T>
 	T* MakeVertexArray(const std::vector<Vertex>& vertices, T Vertex::* member)
 	{
-		T* result = new T[vertices.size() + 1]{};
+		T* result = new T[vertices.size()]{};
 
 		for (size_t i = 0; i < vertices.size(); i++)
 			result[i] = vertices[i].*member;
@@ -382,7 +381,7 @@ namespace
 		return opacity <= 0.0 ? 1.0f : static_cast<float>(std::min(opacity, 1.0));
 	}
 
-	// material can be null. Properties are the ones which ModelImporter reads
+	// material can be null. Properties are the ones which ModelReader reads
 	aiMaterial* CreateMaterial(const ufbx_material* source, const std::string& name, const std::filesystem::path& folder, bool allowTextures)
 	{
 		std::unique_ptr<aiMaterial> material = std::make_unique<aiMaterial>();

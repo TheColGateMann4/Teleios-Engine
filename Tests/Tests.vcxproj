@@ -77,6 +77,7 @@
     <ClCompile Include="Src\SharedSkinTests.cpp" />
     <ClCompile Include="Src\ContentPathsTests.cpp" />
     <ClCompile Include="Src\FbxImporterTests.cpp" />
+    <ClCompile Include="Src\ModelDataTests.cpp" />
     <ClCompile Include="Src\LightTests.cpp" />
     <ClCompile Include="Src\DayNightTests.cpp" />
     <ClCompile Include="Src\ShadowTests.cpp" />

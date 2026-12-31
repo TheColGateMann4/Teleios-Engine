@@ -292,6 +292,19 @@ const aiScene* AnimationImporter::ReadScene(Assimp::Importer& importer, const st
 
 std::shared_ptr<const AnimationSet> AnimationImporter::LoadAnimationSet(const std::string& path, float scale, const aiScene* scene)
 {
+	return ShareAnimationSet(path, scale, [&path, scale, scene]()
+		{
+			if (scene != nullptr)
+				return ScaleAnimationSet(ReadAnimationSet(*scene, path), scale);
+
+			const ModelFile file(ContentPaths::ResolveAsset(path));
+
+			return ScaleAnimationSet(ReadAnimationSet(file.GetScene(), path), scale);
+		});
+}
+
+std::shared_ptr<const AnimationSet> AnimationImporter::ShareAnimationSet(const std::string& path, float scale, const std::function<AnimationSet()>& create)
+{
 	static std::map<std::pair<std::string, float>, std::weak_ptr<const AnimationSet>> cache;
 
 	std::weak_ptr<const AnimationSet>& cached = cache[{ path, scale }];
@@ -299,26 +312,18 @@ std::shared_ptr<const AnimationSet> AnimationImporter::LoadAnimationSet(const st
 	if (std::shared_ptr<const AnimationSet> set = cached.lock())
 		return set;
 
-	const std::string targetFile = ContentPaths::ResolveAsset(path);
-
-	const std::string extension = ModelFile::GetExtension(path);
-
-	THROW_INTERNAL_ERROR_IF("Binary glTF (.glb) is not supported", extension == ".glb");
-
-	std::unique_ptr<ModelFile> file;
-
-	if (scene == nullptr)
-	{
-		file = std::make_unique<ModelFile>(targetFile);
-		scene = &file->GetScene();
-	}
-
-	std::shared_ptr<AnimationSet> set = std::make_shared<AnimationSet>(Import(*scene, scale));
-
-	if (extension == ".gltf")
-		GltfInterpolation::Apply(*set, targetFile);
-
+	std::shared_ptr<const AnimationSet> set = std::make_shared<const AnimationSet>(create());
 	cached = set;
+
+	return set;
+}
+
+AnimationSet AnimationImporter::ReadAnimationSet(const aiScene& scene, const std::string& path)
+{
+	AnimationSet set = Import(scene, 1.0f);
+
+	if (ModelFile::GetExtension(path) == ".gltf")
+		GltfInterpolation::Apply(set, ContentPaths::ResolveAsset(path));
 
 	return set;
 }

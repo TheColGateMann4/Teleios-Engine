@@ -1,15 +1,10 @@
 #pragma once
 #include "Includes/CppIncludes.h"
-#include "Material.h"
 #include "Ecs/Entity.h"
 
 class Graphics;
 class Scene;
-
-struct aiScene;
-struct aiNode;
-struct aiMesh;
-struct aiMaterial;
+struct ModelData;
 
 class ModelImporter
 {
@@ -21,16 +16,12 @@ public:
 	static std::vector<Entity> AddModelsFromFile(Graphics& graphics, const char* path, float scale, unsigned int count, Scene& scene);
 
 private:
-	// entities of the files with bones or animations: the root, and below it one entity for each node with meshes
-	static void AddAnimatedModels(Graphics& graphics, Scene& scene, const aiScene& importedScene, const std::string& filePath, const std::string& modelName, float scale, const char* path, std::vector<Entity>& roots, unsigned int count);
+	// entities of the models with bones or animations: the root, and below it one entity for each node with meshes
+	static void AddAnimatedModels(Graphics& graphics, Scene& scene, const ModelData& model, const std::string& filePath, const std::string& modelName, float scale, const char* path, std::vector<Entity>& roots, unsigned int count);
 
-	static void ProcessLights(Graphics& graphics, Scene& scene, const aiScene& importedScene);
-	static void ProcessCameras(Graphics& graphics, Scene& scene, const aiScene& importedScene);
-	static void ProcessMaterials(Graphics& graphics, Scene& scene, const aiScene& importedScene, const std::string& filePath, const std::string& modelName);
-	// returns the entity of the node
-	static Entity PushModel(Graphics& graphics, Scene& scene, const std::string& modelName, float scale, aiNode* node, aiMesh** meshes, aiMaterial** materials, const std::string& path, Entity parent);
-
-private:
-	static std::shared_ptr<Material> ProcessMaterial(Graphics& graphics, aiMaterial* material, const std::string& filePath);
-	static MaterialProperties::MaterialProperties ProcessMaterialProperties(aiMaterial* material);
+	static void ProcessLights(Graphics& graphics, Scene& scene, const ModelData& model);
+	static void ProcessCameras(Graphics& graphics, Scene& scene, const ModelData& model);
+	static void ProcessMaterials(Graphics& graphics, Scene& scene, const ModelData& model, const std::string& filePath, const std::string& modelName);
+	// entities of a static model, returns the one of its root node
+	static Entity PushModel(Graphics& graphics, Scene& scene, const ModelData& model, const std::string& modelName, float scale, const char* path);
 };

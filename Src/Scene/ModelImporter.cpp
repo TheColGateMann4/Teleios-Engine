@@ -4,11 +4,12 @@
 #include "Includes/DirectXIncludes.h"
 
 #include "Macros/ErrorMacros.h"
-#include "System/ContentPaths.h"
 
 #include "Scene.h"
 #include "EntityFactory.h"
 #include "ModelMesh.h"
+#include "ModelReader.h"
+#include "Material.h"
 #include "Animation/AnimationImporter.h"
 #include "Components/AnimatorComponent.h"
 #include "Components/JointAttachmentComponent.h"
@@ -19,45 +20,20 @@
 #include "Components/ModelComponent.h"
 #include "Components/TransformComponent.h"
 
-#include <assimp/scene.h>           // Output data structure
-#include <assimp/GltfMaterial.h>
+#include <format>
 
 namespace
 {
-	bool IsSkinned(const aiScene& scene, const aiNode& node)
+	// of the material in the scene, which models of the same file name share
+	std::string GetMaterialName(const ModelData& model, const std::string& modelName, std::uint32_t mesh)
 	{
-		for (unsigned int i = 0; i < node.mNumMeshes; i++)
-			if (scene.mMeshes[node.mMeshes[i]]->mNumBones > 0)
-				return true;
-
-		return false;
+		return modelName + '@' + model.materials.at(model.meshes.at(mesh).material).name;
 	}
 
-	bool IsAnimated(const aiScene& scene)
+	// the same for every copy and load of one file at one scale, so they share their geometry
+	std::string GetGeometryKey(const std::string& path, float scale, std::uint32_t mesh)
 	{
-		if (scene.mNumAnimations > 0)
-			return true;
-
-		for (unsigned int i = 0; i < scene.mNumMeshes; i++)
-			if (scene.mMeshes[i]->mNumBones > 0)
-				return true;
-
-		return false;
-	}
-
-	// base color of PBR materials, diffuse color of the others
-	bool GetBaseColor(const aiMaterial& material, aiColor4D& color)
-	{
-		return material.Get(AI_MATKEY_BASE_COLOR, color) == aiReturn_SUCCESS || material.Get(AI_MATKEY_COLOR_DIFFUSE, color) == aiReturn_SUCCESS;
-	}
-
-	// glossiness of the Blinn-Phong exponent of OBJ materials
-	float GetGlossinessFromShininess(const aiMaterial& material)
-	{
-		float shininess = 0.0f;
-		(void)material.Get(AI_MATKEY_SHININESS, shininess); // stays 0 without one
-
-		return 1.0f - std::sqrt(2.0f / ((std::max)(shininess, 0.0f) + 2.0f));
+		return std::format("{}#{}#{}", path, scale, mesh);
 	}
 }
 
@@ -74,9 +50,8 @@ std::vector<Entity> ModelImporter::AddModelsFromFile(Graphics& graphics, const c
 	roots.reserve(count);
 
 	std::string filePath = path;
-	std::string fileName;
 
-	// setting file path and name
+	// setting file path
 	{
 		size_t lastDotPosition = filePath.rfind('.');
 
@@ -93,40 +68,35 @@ std::vector<Entity> ModelImporter::AddModelsFromFile(Graphics& graphics, const c
 		else
 			lastSlashPosition++;
 
-		fileName = std::string(filePath.begin() + lastSlashPosition, filePath.end());
 		filePath = std::string(filePath.begin(), filePath.begin() + lastSlashPosition);
 	}
 
-	std::string targetFile = ContentPaths::ResolveAsset(filePath + fileName);
+	const ModelData model = ModelReader::Read(path);
 
+	// the file name with its extension
+	const std::string modelName = std::string(path).substr(std::string_view(path).find_last_of("/\\") + 1);
+
+	for (unsigned int i = 0; i < count; i++)
 	{
-		const ModelFile file(targetFile);
-		const aiScene* modelScene = &file.GetScene();
-
-		std::string modelName = modelScene->GetShortFilename(path);
-
-		for (unsigned int i = 0; i < count; i++)
-		{
-			ProcessCameras(graphics, scene, *modelScene);
-			ProcessLights(graphics, scene, *modelScene);
-		}
-
-		ProcessMaterials(graphics, scene, *modelScene, filePath, modelName);
-
-		if (IsAnimated(*modelScene))
-			AddAnimatedModels(graphics, scene, *modelScene, filePath, modelName, scale, path, roots, count);
-		else
-			for (unsigned int i = 0; i < count; i++)
-				roots.push_back(PushModel(graphics, scene, modelName, scale, modelScene->mRootNode, modelScene->mMeshes, modelScene->mMaterials, path, Entity{}));
+		ProcessCameras(graphics, scene, model);
+		ProcessLights(graphics, scene, model);
 	}
+
+	ProcessMaterials(graphics, scene, model, filePath, modelName);
+
+	if (model.animations)
+		AddAnimatedModels(graphics, scene, model, filePath, modelName, scale, path, roots, count);
+	else
+		for (unsigned int i = 0; i < count; i++)
+			roots.push_back(PushModel(graphics, scene, model, modelName, scale, path));
 
 	return roots;
 }
 
-void ModelImporter::AddAnimatedModels(Graphics& graphics, Scene& scene, const aiScene& importedScene, const std::string& filePath, const std::string& modelName, float scale, const char* path, std::vector<Entity>& roots, unsigned int count)
+void ModelImporter::AddAnimatedModels(Graphics& graphics, Scene& scene, const ModelData& model, const std::string& filePath, const std::string& modelName, float scale, const char* path, std::vector<Entity>& roots, unsigned int count)
 {
-	const std::shared_ptr<const AnimationSet> animations = AnimationImporter::LoadAnimationSet(path, scale, &importedScene);
-	const std::vector<const aiNode*> nodes = AnimationImporter::GetJointNodes(importedScene);
+	const std::shared_ptr<const AnimationSet> animations = AnimationImporter::ShareAnimationSet(path, scale,
+		[&model, scale]() { return ScaleAnimationSet(*model.animations, scale); });
 
 	// what all copies of one node with meshes share
 	struct MeshNode
@@ -139,28 +109,25 @@ void ModelImporter::AddAnimatedModels(Graphics& graphics, Scene& scene, const ai
 
 	std::vector<MeshNode> meshNodes;
 
-	const std::unordered_map<std::uint32_t, NodeSkin> sharedSkins = AnimationImporter::LoadSharedSkins(path, animations->skeleton, scale);
-
-	for (std::uint32_t joint = 0; joint < nodes.size(); joint++)
+	for (std::uint32_t joint = 0; joint < model.nodes.size(); joint++)
 	{
-		const aiNode& node = *nodes[joint];
+		const ModelNodeData& node = model.nodes[joint];
 
-		if (node.mNumMeshes == 0)
+		if (node.meshes.empty())
 			continue;
 
 		MeshNode& meshNode = meshNodes.emplace_back();
 		meshNode.joint = joint;
-		meshNode.isSkinned = IsSkinned(importedScene, node);
 
-		std::vector<const aiMesh*> meshes;
+		const auto skin = model.skins.find(joint);
+		meshNode.isSkinned = skin != model.skins.end();
 
-		for (unsigned int i = 0; i < node.mNumMeshes; i++)
+		if (meshNode.isSkinned)
+			meshNode.skin = ScaleSkin(skin->second, scale);
+
+		for (const std::uint32_t mesh : node.meshes)
 		{
-			const aiMesh* mesh = importedScene.mMeshes[node.mMeshes[i]];
-			aiMaterial* material = importedScene.mMaterials[mesh->mMaterialIndex];
-			std::string materialName = modelName + '@' + material->GetName().C_Str();
-
-			meshes.push_back(mesh);
+			std::string materialName = GetMaterialName(model, modelName, mesh);
 
 			// all meshes of a skinned node are skinned, the ones without bones follow the node
 			if (meshNode.isSkinned)
@@ -169,19 +136,12 @@ void ModelImporter::AddAnimatedModels(Graphics& graphics, Scene& scene, const ai
 
 				if (!scene.HasMaterial(materialName))
 				{
-					scene.AddMaterial(materialName, std::make_shared<Material>(graphics, filePath, ProcessMaterialProperties(material), true));
+					const MaterialProperties::MaterialProperties& properties = model.materials[model.meshes[mesh].material].properties;
+					scene.AddMaterial(materialName, std::make_shared<Material>(graphics, filePath, properties, true));
 				}
 			}
 
 			meshNode.materials.push_back(std::move(materialName));
-		}
-
-		if (meshNode.isSkinned)
-		{
-			const auto shared = sharedSkins.find(joint);
-
-			meshNode.skin = AnimationImporter::BuildSkin(meshes, animations->skeleton, joint, scale,
-				shared == sharedSkins.end() ? nullptr : &shared->second);
 		}
 	}
 
@@ -189,43 +149,43 @@ void ModelImporter::AddAnimatedModels(Graphics& graphics, Scene& scene, const ai
 
 	const auto addModelComponent = [&](Entity entity, const std::string& nodeName)
 		{
-			ModelComponent& model = registry.Add<ModelComponent>(entity);
-			model.filePath = path;
-			model.importScale = scale;
-			model.nodeName = nodeName;
+			ModelComponent& component = registry.Add<ModelComponent>(entity);
+			component.filePath = path;
+			component.importScale = scale;
+			component.nodeName = nodeName;
 		};
 
 	for (unsigned int copy = 0; copy < count; copy++)
 	{
 		const Entity root = scene.CreateEntity(modelName);
-		addModelComponent(root, nodes.front()->mName.C_Str());
+		addModelComponent(root, model.nodes.front().name);
 		registry.Add<AnimatorComponent>(root, AnimatorComponent(animations));
 		roots.push_back(root);
 
 		for (const MeshNode& meshNode : meshNodes)
 		{
-			const aiNode& node = *nodes[meshNode.joint];
-			const std::string nodeName = node.mName.C_Str();
+			const ModelNodeData& node = model.nodes[meshNode.joint];
 
-			const Entity entity = scene.CreateEntity(nodeName);
-			addModelComponent(entity, nodeName);
+			const Entity entity = scene.CreateEntity(node.name);
+			addModelComponent(entity, node.name);
 
 			MeshComponent mesh;
-			mesh.meshes.reserve(node.mNumMeshes);
+			mesh.meshes.reserve(node.meshes.size());
 
-			for (unsigned int i = 0; i < node.mNumMeshes; i++)
+			for (size_t i = 0; i < node.meshes.size(); i++)
 			{
-				aiMesh* targetMesh = importedScene.mMeshes[node.mMeshes[i]];
+				const std::uint32_t meshIndex = node.meshes[i];
+				const MeshData& meshData = model.meshes[meshIndex];
 
 				if (meshNode.isSkinned)
 				{
 					// the palette indices of a mesh depend on the node, so it is part of the key
-					const std::string geometryKey = std::format("{}#{}#{}#{}", path, scale, meshNode.joint, node.mMeshes[i]);
+					const std::string geometryKey = std::format("{}#{}#{}#{}", path, scale, meshNode.joint, meshIndex);
 
-					mesh.meshes.push_back(ModelMesh::BuildSkinned(graphics, entity, targetMesh, scale, meshNode.skin.meshes[i], geometryKey));
+					mesh.meshes.push_back(ModelMesh::BuildSkinned(graphics, entity, meshData, scale, meshNode.skin.meshes[i], geometryKey));
 				}
 				else
-					mesh.meshes.push_back(ModelMesh::Build(graphics, entity, targetMesh, scale));
+					mesh.meshes.push_back(ModelMesh::Build(graphics, entity, meshData, scale, GetGeometryKey(path, scale, meshIndex)));
 			}
 
 			registry.Add<MaterialComponent>(entity).materials = meshNode.materials;
@@ -250,276 +210,80 @@ void ModelImporter::AddAnimatedModels(Graphics& graphics, Scene& scene, const ai
 	}
 }
 
-void ModelImporter::ProcessLights(Graphics& graphics, Scene& scene, const aiScene& importedScene)
+void ModelImporter::ProcessLights(Graphics& graphics, Scene& scene, const ModelData& model)
 {
-	if (!importedScene.HasLights())
-		return;
-
-	std::span<aiLight*> importedLights(importedScene.mLights, importedScene.mNumLights);
-
-	for (auto* importedLight : importedLights)
-	{
-		if(importedLight->mType == aiLightSource_POINT)
-		{
-			DirectX::XMFLOAT3 position = { importedLight->mPosition.x, importedLight->mPosition.y, importedLight->mPosition.z };
-			DirectX::XMFLOAT3 color = { importedLight->mColorDiffuse.r, importedLight->mColorDiffuse.g, importedLight->mColorDiffuse.b };
-
-			// mAttenuationConstant
-			// mAttenuationLinear
-			// mAttenuationQuadratic
-
-			EntityFactory::CreatePointLight(graphics, scene, position, color);
-		}
-
-		// mDirection
-		// mAngleInnerCone
-		// mAngleOuterCone
-	}
+	for (const ModelPointLightData& light : model.pointLights)
+		EntityFactory::CreatePointLight(graphics, scene, light.position, light.color);
 }
 
-void ModelImporter::ProcessCameras(Graphics& graphics, Scene& scene, const aiScene& importedScene)
+void ModelImporter::ProcessCameras(Graphics& graphics, Scene& scene, const ModelData& model)
 {
-	if (!importedScene.HasCameras())
-		return;
-
-	std::span<aiCamera*> importedCameras(importedScene.mCameras, importedScene.mNumCameras);
-
-	for (auto* importedCamera : importedCameras)
+	for (const ModelCameraData& camera : model.cameras)
 	{
-		DirectX::XMFLOAT3 position = { importedCamera->mPosition.x, importedCamera->mPosition.y, importedCamera->mPosition.z };
-		DirectX::XMFLOAT3 rotation = { importedCamera->mLookAt.x, importedCamera->mLookAt.y, importedCamera->mLookAt.z };
-
 		CameraSettings cameraSettings = {};
-		cameraSettings.fovAngleY = importedCamera->mHorizontalFOV;
-		cameraSettings.aspectRatio = importedCamera->mAspect == 0.0f ? 1.0f : importedCamera->mAspect;
-		cameraSettings.nearZ = importedCamera->mClipPlaneNear;
-		cameraSettings.farZ = importedCamera->mClipPlaneFar;
+		cameraSettings.fovAngleY = camera.fovAngleY;
+		cameraSettings.aspectRatio = camera.aspectRatio;
+		cameraSettings.nearZ = camera.nearZ;
+		cameraSettings.farZ = camera.farZ;
 
-		EntityFactory::CreateCamera(graphics, scene, position, rotation, &cameraSettings);
+		EntityFactory::CreateCamera(graphics, scene, camera.position, camera.rotation, &cameraSettings);
 	}
 }
 
-void ModelImporter::ProcessMaterials(Graphics& graphics, Scene& scene, const aiScene& importedScene, const std::string& filePath, const std::string& modelName)
+void ModelImporter::ProcessMaterials(Graphics& graphics, Scene& scene, const ModelData& model, const std::string& filePath, const std::string& modelName)
 {
-	if (!importedScene.HasMaterials())
-		return;
-
-	std::span<aiMaterial*> importedMaterials(importedScene.mMaterials, importedScene.mNumMaterials);
-
-	for (auto* importedMaterial : importedMaterials)
+	for (const ModelMaterialData& material : model.materials)
 	{
-		std::string materialName = modelName + '@' + importedMaterial->GetName().C_Str();
+		const std::string materialName = modelName + '@' + material.name;
 
-		// the first one with a name is kept, so another one would only take constant buffer space
+		// there already if the model was added before, so another one would only take constant buffer space
 		if (!scene.HasMaterial(materialName))
-			scene.AddMaterial(materialName, ProcessMaterial(graphics, importedMaterial, filePath));
+			scene.AddMaterial(materialName, std::make_shared<Material>(graphics, filePath, material.properties));
 	}
 }
 
-std::shared_ptr<Material> ModelImporter::ProcessMaterial(Graphics& graphics, aiMaterial* material, const std::string& filePath)
+Entity ModelImporter::PushModel(Graphics& graphics, Scene& scene, const ModelData& model, const std::string& modelName, float scale, const char* path)
 {
-	return std::make_shared<Material>(graphics, filePath, ProcessMaterialProperties(material));
-}
-
-MaterialProperties::MaterialProperties ModelImporter::ProcessMaterialProperties(aiMaterial* material)
-{
-	MaterialProperties::MaterialProperties resultPropeties;
-
-	aiString resultTexturePath = {};
-
-	if (material->GetTexture(aiTextureType_DIFFUSE, 0, &resultTexturePath) == aiReturn_SUCCESS)
-	{
-		resultPropeties.hasAnyMap = true;
-
-		resultPropeties.hasAlbedoMap = true;
-		resultPropeties.albedoMapPath = std::string(resultTexturePath.data, resultTexturePath.length);
-	}
-
-	if (material->GetTexture(aiTextureType_NORMALS, 0, &resultTexturePath) == aiReturn_SUCCESS)
-	{
-		resultPropeties.hasAnyMap = true;
-
-		resultPropeties.hasNormalMap = true;
-		resultPropeties.normalMapPath = std::string(resultTexturePath.data, resultTexturePath.length);
-	}
-
-	if (material->GetTexture(aiTextureType_SPECULAR, 0, &resultTexturePath) == aiReturn_SUCCESS)
-	{
-		if (resultPropeties.hasMetalnessMap || resultPropeties.hasRoughnessMap)
-			THROW_INTERNAL_ERROR("Tried to mix two PBR systems");
-
-		resultPropeties.hasAnyMap = true;
-
-		resultPropeties.hasSpecularMap = true;
-		resultPropeties.specularMetalnessMapPath = std::string(resultTexturePath.data, resultTexturePath.length);
-		resultPropeties.materialWorkflow = MaterialProperties::MaterialWorkflow::specularGlossiness;
-	}
-
-	if (material->GetTexture(aiTextureType_SHININESS, 0, &resultTexturePath) == aiReturn_SUCCESS)
-	{
-		if (resultPropeties.hasMetalnessMap || resultPropeties.hasRoughnessMap)
-			THROW_INTERNAL_ERROR("Tried to mix two PBR systems");
-
-		resultPropeties.hasAnyMap = true;
-
-		resultPropeties.hasGlosinessMap = true;
-		resultPropeties.glosinessRoughnessMapPath = std::string(resultTexturePath.data, resultTexturePath.length);
-		resultPropeties.materialWorkflow = MaterialProperties::MaterialWorkflow::specularGlossiness;
-	}
-
-	if (material->GetTexture(aiTextureType_METALNESS, 0, &resultTexturePath) == aiReturn_SUCCESS)
-	{
-		if (resultPropeties.hasSpecularMap || resultPropeties.hasGlosinessMap)
-			THROW_INTERNAL_ERROR("Tried to mix two PBR systems");
-
-		resultPropeties.hasAnyMap = true;
-
-		resultPropeties.hasMetalnessMap = true;
-		resultPropeties.specularMetalnessMapPath = std::string(resultTexturePath.data, resultTexturePath.length);
-		resultPropeties.materialWorkflow = MaterialProperties::MaterialWorkflow::metalnessRoughness;
-	}
-
-	if (material->GetTexture(aiTextureType_DIFFUSE_ROUGHNESS, 0, &resultTexturePath) == aiReturn_SUCCESS)
-	{
-		if (resultPropeties.hasSpecularMap || resultPropeties.hasGlosinessMap)
-			THROW_INTERNAL_ERROR("Tried to mix two PBR systems");
-
-		if (resultPropeties.hasMetalnessMap && strcmp(resultPropeties.specularMetalnessMapPath.c_str(), resultTexturePath.C_Str()) == 0)
-		{
-			resultPropeties.roughnessMetalnessInOneTexture = true;
-		}
-		else
-		{
-			resultPropeties.hasAnyMap = true;
-			resultPropeties.hasRoughnessMap = true;
-			resultPropeties.glosinessRoughnessMapPath = std::string(resultTexturePath.data, resultTexturePath.length);
-			resultPropeties.materialWorkflow = MaterialProperties::MaterialWorkflow::metalnessRoughness;
-		}
-	}
-
-	if (material->GetTexture(aiTextureType_AMBIENT, 0, &resultTexturePath) == aiReturn_SUCCESS)
-	{
-		resultPropeties.hasAnyMap = true;
-
-		resultPropeties.hasAmbientMap = true;
-		resultPropeties.ambientMapPath = std::string(resultTexturePath.data, resultTexturePath.length);
-	}
-
-	if (material->GetTexture(aiTextureType_OPACITY, 0, &resultTexturePath) == aiReturn_SUCCESS)
-	{
-		//resultPropeties.hasAnyMap = true;
-		//
-		//resultPropeties.hasOpacityMap = true;
-		//resultPropeties.opacityMapPath = std::string(resultTexturePath.data, resultTexturePath.length);
-	}
-
-	if (material->GetTexture(aiTextureType_REFLECTION, 0, &resultTexturePath) == aiReturn_SUCCESS)
-	{
-		//resultPropeties.hasAnyMap = true;
-		//
-		//resultPropeties.hasOpacityMap = true;
-		//resultPropeties.opacityMapPath = std::string(resultTexturePath.data, resultTexturePath.length);
-	}
-
-
-	if (aiColor3D color; material->Get(AI_MATKEY_COLOR_AMBIENT, color) == aiReturn_SUCCESS)
-		resultPropeties.ambient = { color.r, color.g, color.b };
-
-	aiColor4D baseColor(0.0f, 0.0f, 0.0f, 1.0f);
-
-	if (GetBaseColor(*material, baseColor))
-		resultPropeties.albedo = { baseColor.r, baseColor.g, baseColor.b };
-
-
-	if (resultPropeties.materialWorkflow == MaterialProperties::MaterialWorkflow::metalnessRoughness)
-	{
-		// factors of textured surfaces would have to be multiplied in the shader, so those keep the defaults
-		if (!resultPropeties.hasAlbedoMap && !resultPropeties.hasMetalnessMap && !resultPropeties.hasRoughnessMap)
-		{
-			resultPropeties.reflective = { 1.0f, 1.0f, 1.0f }; // F0 is multiplied by it
-
-			(void)material->Get(AI_MATKEY_METALLIC_FACTOR, resultPropeties.metalness);
-
-			if (material->Get(AI_MATKEY_ROUGHNESS_FACTOR, resultPropeties.roughness) != aiReturn_SUCCESS)
-				resultPropeties.roughness = 1.0f - GetGlossinessFromShininess(*material);
-		}
-	}
-	else
-	{
-		if (material->Get(AI_MATKEY_SHININESS, resultPropeties.specular) != aiReturn_SUCCESS || resultPropeties.specular == 0.0f)
-		{
-			resultPropeties.specular = 1.0f;
-		}
-
-		// used without a glossiness map
-		if (material->Get(AI_MATKEY_GLOSSINESS_FACTOR, resultPropeties.glosiness) != aiReturn_SUCCESS)
-			resultPropeties.glosiness = GetGlossinessFromShininess(*material);
-	}
-
-	(void)material->Get(AI_MATKEY_TWOSIDED, resultPropeties.twoSided);
-
-	(void)material->Get(AI_MATKEY_OPACITY, resultPropeties.opacity);
-
-	// glTF materials are transparent only if they are blended, whatever their alpha is
-	if (aiString alphaMode; material->Get(AI_MATKEY_GLTF_ALPHAMODE, alphaMode) == aiReturn_SUCCESS)
-	{
-		resultPropeties.isTransparent = strcmp(alphaMode.C_Str(), "BLEND") == 0;
-
-		if (resultPropeties.isTransparent)
-			resultPropeties.opacity = baseColor.a;
-	}
-	else
-		resultPropeties.isTransparent = resultPropeties.opacity < 1.0f;
-
-	return resultPropeties;
-}
-
-Entity ModelImporter::PushModel(Graphics& graphics, Scene& scene, const std::string& modelName, float scale, aiNode* node, aiMesh** meshes, aiMaterial** materials, const std::string& path, Entity parent)
-{
-	const std::string nodeName(node->mName.data, node->mName.length);
-
-	const Entity entity = scene.CreateEntity(nodeName);
 	Registry& registry = scene.GetRegistry();
 
-	// getting transfrom from assimp node
+	std::vector<Entity> entities;
+	entities.reserve(model.nodes.size());
+
+	for (const ModelNodeData& node : model.nodes)
 	{
-		DirectX::XMMATRIX nodeTransform = DirectX::XMMatrixTranspose(DirectX::XMLoadFloat4x4(reinterpret_cast<DirectX::XMFLOAT4X4*>(&node->mTransformation)));
-		registry.Get<TransformComponent>(entity).SetFromMatrix(nodeTransform, { 0.0f, 0.0f, 0.0f }, scale);
-	}
+		const Entity entity = scene.CreateEntity(node.name);
+		entities.push_back(entity);
 
-	{
-		ModelComponent& model = registry.Add<ModelComponent>(entity);
-		model.filePath = path;
-		model.importScale = scale;
-		model.nodeName = nodeName;
-	}
+		registry.Get<TransformComponent>(entity).SetFromMatrix(DirectX::XMLoadFloat4x4(&node.transform), { 0.0f, 0.0f, 0.0f }, scale);
 
-	if (node->mNumMeshes > 0)
-	{
-		MeshComponent mesh;
-		MaterialComponent material;
-
-		mesh.meshes.reserve(node->mNumMeshes);
-		material.materials.reserve(node->mNumMeshes);
-
-		for (unsigned int meshIndex = 0; meshIndex < node->mNumMeshes; meshIndex++)
 		{
-			aiMesh* targetMesh = meshes[node->mMeshes[meshIndex]];
-			aiString targetMaterialName = materials[targetMesh->mMaterialIndex]->GetName();
-
-			mesh.meshes.push_back(ModelMesh::Build(graphics, entity, targetMesh, scale));
-			material.materials.push_back(modelName + '@' + targetMaterialName.C_Str());
+			ModelComponent& component = registry.Add<ModelComponent>(entity);
+			component.filePath = path;
+			component.importScale = scale;
+			component.nodeName = node.name;
 		}
 
-		registry.Add<MaterialComponent>(entity, std::move(material));
-		registry.Add<MeshComponent>(entity, std::move(mesh));
+		if (!node.meshes.empty())
+		{
+			MeshComponent mesh;
+			MaterialComponent material;
+
+			mesh.meshes.reserve(node.meshes.size());
+			material.materials.reserve(node.meshes.size());
+
+			for (const std::uint32_t meshIndex : node.meshes)
+			{
+				mesh.meshes.push_back(ModelMesh::Build(graphics, entity, model.meshes[meshIndex], scale, GetGeometryKey(path, scale, meshIndex)));
+				material.materials.push_back(GetMaterialName(model, modelName, meshIndex));
+			}
+
+			registry.Add<MaterialComponent>(entity, std::move(material));
+			registry.Add<MeshComponent>(entity, std::move(mesh));
+		}
+
+		if (node.parent != ModelNodeData::noParent)
+			scene.SetParent(entity, entities[node.parent]);
 	}
 
-	if (!parent.IsNull())
-		scene.SetParent(entity, parent);
-
-	for (unsigned int childIndex = 0; childIndex < node->mNumChildren; childIndex++)
-		PushModel(graphics, scene, modelName, scale, node->mChildren[childIndex], meshes, materials, path, entity);
-
-	return entity;
+	return entities.front();
 }

@@ -414,6 +414,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Scene\PrimitiveMesh.cpp" />
     <ClCompile Include="Src\Scene\LightSphereMesh.cpp" />
     <ClCompile Include="Src\Scene\ModelMesh.cpp" />
+    <ClCompile Include="Src\Scene\ModelReader.cpp" />
     <ClCompile Include="Src\Scene\CameraFrustumMesh.cpp" />
     <ClCompile Include="Src\Scene\EntityFactory.cpp" />
     <ClCompile Include="Src\Scene\TimerScheduler.cpp" />
@@ -717,6 +718,9 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Scene\PrimitiveMesh.h" />
     <ClInclude Include="Src\Scene\LightSphereMesh.h" />
     <ClInclude Include="Src\Scene\ModelMesh.h" />
+    <ClInclude Include="Src\Scene\ModelReader.h" />
+    <ClInclude Include="Src\Scene\ModelData.h" />
+    <ClInclude Include="Src\Scene\MaterialProperties.h" />
     <ClInclude Include="Src\Scene\CameraFrustumMesh.h" />
     <ClInclude Include="Src\Scene\EntityFactory.h" />
     <ClInclude Include="Src\Scene\TimerScheduler.h" />

@@ -262,9 +262,6 @@ Mesh PrimitiveMesh::Build(Graphics& graphics, Entity entity, const PrimitiveDesc
 	const MeshData meshData = BuildMesh(description);
 	const std::string meshName = GetMeshName(description);
 
-	// passed explicitly, since DynamicVertex::GetNumVertices returns one less than was pushed
-	const unsigned int numVertices = static_cast<unsigned int>(meshData.vertices.size());
-
 	Mesh mesh;
 
 	RenderTechnique technique(RenderJob::JobType::GBuffer);
@@ -292,7 +289,7 @@ Mesh PrimitiveMesh::Build(Graphics& graphics, Entity entity, const PrimitiveDesc
 				vertexBuffer.Back().GetPropety<DynamicVertex::ElementType::Bitangent>() = vertex.bitangent;
 			}
 
-			step.SetAttributeBufferEntry(VertexBufferEntry::GetResource(graphics, meshName + "#AttributeBuffer", vertexBuffer.GetData(), vertexBuffer.GetLayout(), numVertices));
+			step.SetAttributeBufferEntry(VertexBufferEntry::GetResource(graphics, meshName + "#AttributeBuffer", vertexBuffer));
 			step.AddBindable(InputLayout::GetResource(graphics, vertexLayout));
 		}
 
@@ -309,7 +306,7 @@ Mesh PrimitiveMesh::Build(Graphics& graphics, Entity entity, const PrimitiveDesc
 				positionOnlyVertexBuffer.Back().GetPropety<DynamicVertex::ElementType::Position>() = vertex.position;
 			}
 
-			step.SetPositionBufferEntry(VertexBufferEntry::GetResource(graphics, meshName + "#PositionBuffer", positionOnlyVertexBuffer.GetData(), positionOnlyVertexBuffer.GetLayout(), numVertices));
+			step.SetPositionBufferEntry(VertexBufferEntry::GetResource(graphics, meshName + "#PositionBuffer", positionOnlyVertexBuffer));
 		}
 
 		std::vector<unsigned int> indices = meshData.indices;

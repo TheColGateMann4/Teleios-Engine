@@ -47,8 +47,7 @@ public: // levels of detail, finest first
 	static Entity CreatePrimitiveWithLevels(Graphics& graphics, Scene& scene, std::span<const PrimitiveLevel> levels, DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation = noRotation, std::string name = "Primitive");
 
 	// one file for each level, returns the root of the first. The nodes with meshes of all files have to share one transform,
-	// their meshes are moved to one entity. Not for files with bones or animations.
-	// Geometry is shared by mesh name, so meshes of different files need different names
+	// their meshes are moved to one entity. Not for files with bones or animations
 	static Entity CreateModelWithLevels(Graphics& graphics, Scene& scene, std::span<const ModelLevel> levels, float scale = 1.0f);
 
 public: // lit objects with a generated mesh

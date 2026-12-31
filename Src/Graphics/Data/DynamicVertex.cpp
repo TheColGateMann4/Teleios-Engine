@@ -151,7 +151,7 @@ DynamicVertex::DynamicVertex::Vertex::Vertex(DynamicVertexLayout& layout, void* 
 DynamicVertex::DynamicVertex::DynamicVertex(DynamicVertexLayout layout, size_t sizeToAllocate)
 	:
 	m_layout(layout.Finish()),
-	m_numVertices(-1),
+	m_numVertices(0),
 	m_allocatedSize(sizeToAllocate),
 	m_data(new char[sizeToAllocate * m_layout.GetSize()])
 {
@@ -170,7 +170,7 @@ void DynamicVertex::DynamicVertex::EmplaceBack()
 
 DynamicVertex::DynamicVertex::Vertex DynamicVertex::DynamicVertex::Back()
 {
-	return Vertex{ m_layout, static_cast<char*>(m_data) + m_layout.GetSize() * m_numVertices };
+	return Vertex{ m_layout, static_cast<char*>(m_data) + m_layout.GetSize() * (m_numVertices - 1) };
 }
 
 void* DynamicVertex::DynamicVertex::GetData()

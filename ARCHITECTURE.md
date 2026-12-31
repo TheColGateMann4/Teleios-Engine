@@ -28,7 +28,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | A pass that draws scene meshes | `Src/Graphics/RenderGraph/RenderPass/Geometry/` |
 | How one draw is recorded, PSO / root signature building | `Src/Graphics/RenderGraph/RenderJob/` |
 | Order of the scene update, runtime creation and destruction | `Src/Scene/Scene.cpp` |
-| Model loading and material properties | `Src/Scene/ModelImporter.cpp`, `Src/Scene/ModelMesh.cpp`, `Src/Scene/Material.cpp` |
+| Model loading and material properties | `Src/Scene/ModelReader.cpp` (file to plain data, `ModelData.h`), `Src/Scene/ModelImporter.cpp` (data to entities), `Src/Scene/ModelMesh.cpp`, `Src/Scene/Material.cpp`, `Src/Scene/MaterialProperties.h` |
 | Texture indices passed to shaders | `Src/Graphics/Bindables/MaterialBindings.cpp` |
 | Texture loading, mips, compression | `Src/Graphics/Bindables/Texture.cpp` |
 | DDS cache: file names, atomic writes, cleanup | `Src/Graphics/Bindables/TextureCache.cpp` |
@@ -438,7 +438,7 @@ void Describe(TypeBuilder<DoorComponent>& type)
 ## 8. `ResourceList` cache rules
 
 - `GetResource` returns the existing object if the **identifier** matches, and ignores the other arguments. Every option that affects the result must be in `GetIdentifier`.
-- Vertex and index entries are keyed by a caller-supplied name. Models use only the assimp mesh name (`<mesh>#AttributeBuffer`), so **two files with the same mesh name share geometry**, and the scale is not part of the key either.
+- Vertex and index entries are keyed by a caller-supplied name. Models use `<path>#<scale>#<mesh index>`, and `<path>#<scale>#<node>#<mesh index>` for skinned meshes, so copies and repeated loads share geometry.
 - Unused entries are dropped at the end of each frame. Keep a `shared_ptr` to anything you need.
 
 ## 9. Known limits and traps
@@ -450,8 +450,6 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | Changing PSO or root signature state at runtime | Revision tracking exists, but nothing calls `RenderGraphicsGeometryJob::Update`, so jobs never rebuild. | `GeometryPass::Update` |
 | `RootSignatureConstants::SetUpdated(bool)` | Hides the base `SetUpdated()`. It re-uploads the constants but does not bump the revision. | `RootSignatureConstants.h` |
 | Constant buffer space | Never given back. Use root constants for per-entity data, as the camera frustum lines do. | `ConstantBufferHeap` |
-| Vertex count | `DynamicVertex` counts from -1, so `GetNumVertices()` is one less than was added. `ModelMesh` hides this by reading `mNumVertices + 1` vertices, past the end of the assimp array. Fix both together. `PrimitiveMesh` passes the real count. | `DynamicVertex`, `ModelMesh.cpp` |
-| Models whose materials have no names | Materials are kept by model and material name, so all unnamed ones of a file become the first. `glTF/Sponza` is covered in ivy because of it. | `ModelImporter.cpp` |
 | Hand-made `.dds` files | An uncompressed one which already has mips leaves an empty image when mip generation is on. | `Texture::ReadAndUploadData` |
 | Child processes and sockets | Sockets are inheritable handles. A child started with handle inheritance keeps the port of its parent taken: pass only the wanted handles with `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, as `NetworkSampleProcesses` does. | `Src/Networking/Socket/Socket.cpp` |
 | Keys of the samples while typing | Samples which use `GetKeyDown` react to keys which are typed in an ImGui field. Use `InputActionMap`, or check `IsKeyboardCaptured`. | `Sandbox/Src/` |
@@ -524,7 +522,7 @@ Engine components go in `Src/Scene/Components/`, one per file. `EcsSampleApplica
 
 ### Add a material texture
 
-Change all of these together: `TextureType` in `Texture.h`, both macro lists in `MaterialBindings.cpp`, `MaterialProperties` and the shader macros in `Material.cpp`, the lookup in `ModelImporter.cpp`, and `textureIds` in `PS_GBuffer.hlsl`. **The order in `MaterialBindings.cpp` must equal the order in the HLSL cbuffer.** `PS_Depth.hlsl` assumes the diffuse index is first.
+Change all of these together: `TextureType` in `Texture.h`, both macro lists in `MaterialBindings.cpp`, `MaterialProperties.h`, the shader macros in `Material.cpp`, the lookup in `ModelReader.cpp`, and `textureIds` in `PS_GBuffer.hlsl`. **The order in `MaterialBindings.cpp` must equal the order in the HLSL cbuffer.** `PS_Depth.hlsl` assumes the diffuse index is first.
 
 ### Add a cached bindable
 
