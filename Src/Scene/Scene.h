@@ -20,6 +20,7 @@
 #include "TimerScheduler.h"
 #include "Coroutine.h"
 #include "CoroutineScheduler.h"
+#include "PostProcessSettings.h"
 #include "LightData.h"
 #include "RenderTextureView.h"
 #include "Systems/LightSystem.h"
@@ -96,6 +97,9 @@ public: // cameras and lights
 
 	// ambient light, fog and sky
 	SceneEnvironment& GetEnvironment();
+
+	// of the picture of the active camera
+	PostProcessSettings& GetPostProcess();
 
 public: // assets
 	void AddMaterial(std::string name, std::shared_ptr<Material> material);
@@ -287,6 +291,7 @@ private:
 	std::uint64_t m_viewModelRevision = 0;
 
 	SceneEnvironment m_environment;
+	PostProcessSettings m_postProcess;
 	LightingData m_lighting; // kept to reuse the memory
 	std::shared_ptr<LightBuffer> m_sceneLightingBuffer;
 	std::shared_ptr<LightBuffer> m_pointLightBuffer;

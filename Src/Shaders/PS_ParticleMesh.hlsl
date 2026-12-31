@@ -30,5 +30,5 @@ float4 PSMain(VSOut input) : SV_TARGET
     if (emitter.flags & _flagLit)
         color.rgb *= GetParticleLight(input.viewPosition, normalize(input.normal));
 
-    return float4(ApplyFog(saturate(color.rgb), input.viewPosition), 1.0f);
+    return float4(ApplyFog(color.rgb, input.viewPosition), 1.0f);
 }

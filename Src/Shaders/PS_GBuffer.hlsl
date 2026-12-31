@@ -157,7 +157,8 @@ PSOut PSMain(
 #endif
     
 #ifdef TEXTURE_DIFFUSE
-    float4 diffuseSample = SampleTexture(b_diffuseTextureID, textureCoords);
+    // render textures can be brighter than 1, a material colour is not
+    float4 diffuseSample = saturate(SampleTexture(b_diffuseTextureID, textureCoords));
     float3 diffuse = diffuseSample.rgb;
 
 #ifndef IGNORE_DIFFUSE_ALPHA
@@ -287,7 +288,7 @@ PSOut PSMain(
 #endif
     
     const ReflectedLight light = ShadeLights(surface);
-    const float3 color = saturate(light.diffuse * alpha + light.specular);
+    const float3 color = light.diffuse * alpha + light.specular;
 #endif
     
     psout.color = float4(ApplyFog(color, viewPosition, alpha), alpha);

@@ -199,7 +199,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Networking\Socket\TcpTransport.cpp" />
     <ClCompile Include="Src\Networking\Socket\UdpConnection.cpp" />
     <ClCompile Include="Src\Networking\Socket\UdpTransport.cpp" />
-    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\FullscreenPlaceholderPass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\PostProcessPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderJob\GraphicsRenderJob.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderJob\RenderGraphicsFullscreenJob.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsStep.cpp" />
@@ -375,6 +375,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Scene\LightInspector.cpp" />
     <ClCompile Include="Src\Scene\DayNightCycle.cpp" />
     <ClCompile Include="Src\Scene\EnvironmentInspector.cpp" />
+    <ClCompile Include="Src\Scene\PostProcessInspector.cpp" />
     <ClCompile Include="Src\Scene\PrimitiveMesh.cpp" />
     <ClCompile Include="Src\Scene\LightSphereMesh.cpp" />
     <ClCompile Include="Src\Scene\ModelMesh.cpp" />
@@ -403,7 +404,8 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Networking\Socket\TcpTransport.h" />
     <ClInclude Include="Src\Networking\Socket\UdpConnection.h" />
     <ClInclude Include="Src\Networking\Socket\UdpTransport.h" />
-    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\FullscreenPlaceholderPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\PostProcessPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\PostProcessConstants.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderJob\GraphicsRenderJob.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderJob\RenderGraphicsFullscreenJob.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsStep.h" />
@@ -624,7 +626,9 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Scene\LightInspector.h" />
     <ClInclude Include="Src\Scene\DayNightCycle.h" />
     <ClInclude Include="Src\Scene\EnvironmentInspector.h" />
+    <ClInclude Include="Src\Scene\PostProcessInspector.h" />
     <ClInclude Include="Src\Scene\SceneEnvironment.h" />
+    <ClInclude Include="Src\Scene\PostProcessSettings.h" />
     <ClInclude Include="Src\Scene\LightData.h" />
     <ClInclude Include="Src\Scene\PrimitiveMesh.h" />
     <ClInclude Include="Src\Scene\LightSphereMesh.h" />
@@ -892,7 +896,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     </CopyFileToFolders>
   </ItemGroup>
   <ItemGroup>
-    <CopyFileToFolders Include="Src\Shaders\PS_Fullscreen.hlsl">
+    <CopyFileToFolders Include="Src\Shaders\PS_PostProcess.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>

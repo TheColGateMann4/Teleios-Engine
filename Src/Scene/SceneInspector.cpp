@@ -5,6 +5,7 @@
 #include "LightInspector.h"
 #include "ParticleInspector.h"
 #include "EnvironmentInspector.h"
+#include "PostProcessInspector.h"
 #include "RenderTechnique.h"
 
 #include "Components/AnimatorComponent.h"
@@ -38,6 +39,7 @@ void SceneInspector::Draw(Graphics& graphics, Scene& scene)
 	if(ImGui::Begin("Scene Inspector"))
 	{
 		EnvironmentInspector::Draw(scene.GetEnvironment());
+		PostProcessInspector::Draw(scene.GetPostProcess());
 
 		if(ImGui::BeginTable("SceneInspectorTable", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
 		{

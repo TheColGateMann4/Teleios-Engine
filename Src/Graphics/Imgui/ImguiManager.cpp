@@ -52,7 +52,7 @@ ImguiManager::ImguiManager(Graphics& graphics, HWND hWnd)
 	initInfo.Device = graphics.GetDeviceResources().GetDevice();
 	initInfo.CommandQueue = graphics.GetDeviceResources().GetCommandQueue();
 	initInfo.NumFramesInFlight = graphics.GetBufferCount();
-	initInfo.RTVFormat = graphics.GetBackBuffer()->GetFormat();
+	initInfo.RTVFormat = graphics.GetSwapChainBuffer()->GetFormat();
 	initInfo.DSVFormat = graphics.GetDepthStencil()->GetFormat();
 	initInfo.UserData = this;
 	initInfo.SrvDescriptorHeap = pDescriptorHeap.Get();

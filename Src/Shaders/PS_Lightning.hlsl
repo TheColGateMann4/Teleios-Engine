@@ -91,5 +91,5 @@ float4 PSMain(float2 textureCoords : TEXCOORDS) : SV_TARGET
 
     const ReflectedLight light = ShadeLights(surface);
 
-    return float4(ApplyFog(saturate(light.diffuse + light.specular), viewPosition), 1.0f);
+    return float4(ApplyFog(light.diffuse + light.specular, viewPosition), 1.0f);
 }

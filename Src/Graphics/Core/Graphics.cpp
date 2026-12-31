@@ -52,7 +52,7 @@ Graphics::Graphics(HWND hWnd, DXGI_FORMAT renderTargetFormat)
 		}
 
 		// intializing back buffers
-		m_backBuffer = std::make_shared<BackBufferRenderTarget>(*this, renderTargetFormat);
+		m_backBuffer = std::make_shared<BackBufferRenderTarget>(*this, sceneColorFormat);
 
 
 		// initializing depth stencil view

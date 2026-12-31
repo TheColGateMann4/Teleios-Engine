@@ -272,6 +272,11 @@ SceneEnvironment& Scene::GetEnvironment()
 	return m_environment;
 }
 
+PostProcessSettings& Scene::GetPostProcess()
+{
+	return m_postProcess;
+}
+
 void Scene::AddMaterial(std::string name, std::shared_ptr<Material> material)
 {
 	m_materials.try_emplace(std::move(name), std::move(material));

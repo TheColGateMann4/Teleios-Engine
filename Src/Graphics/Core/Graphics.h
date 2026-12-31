@@ -32,6 +32,9 @@ public:
 	unsigned int GetNextBufferIndex() const;
 	unsigned int GetBufferCount() const;
 
+	// of the targets which the scene is drawn into, linear and not limited to 1
+	static constexpr DXGI_FORMAT sceneColorFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
+
 	void BeginFrame();
 	void FinishFrame();
 	void Render(Scene& scene);

@@ -1,0 +1,32 @@
+#include "PostProcessInspector.h"
+
+#include "PostProcessSettings.h"
+
+#include <imgui.h>
+
+void PostProcessInspector::Draw(PostProcessSettings& settings)
+{
+	if (!ImGui::CollapsingHeader("Post-processing"))
+		return;
+
+	ImGui::PushID("Post-processing");
+
+	ImGui::SliderFloat("exposure", &settings.exposure, -6.0f, 6.0f, "%.2f stops");
+
+	int toneMapping = static_cast<int>(settings.toneMapping);
+
+	if (ImGui::Combo("toneMapping", &toneMapping, "None\0ACES\0Reinhard\0"))
+		settings.toneMapping = static_cast<ToneMapping>(toneMapping);
+
+	ImGui::Checkbox("srgbOutput", &settings.srgbOutput);
+
+	ImGui::SliderFloat("contrast", &settings.contrast, 0.5f, 1.5f);
+	ImGui::SliderFloat("saturation", &settings.saturation, 0.0f, 2.0f);
+	ImGui::ColorEdit3("colorFilter", &settings.colorFilter.x, ImGuiColorEditFlags_Float);
+
+	ImGui::SliderFloat("vignetteStrength", &settings.vignetteStrength, 0.0f, 1.0f);
+	ImGui::SliderFloat("vignetteRadius", &settings.vignetteRadius, 0.0f, 1.0f);
+	ImGui::SliderFloat("vignetteSoftness", &settings.vignetteSoftness, 0.0f, 1.0f);
+
+	ImGui::PopID();
+}

@@ -9,7 +9,7 @@
 #include "RenderPass/Geometry/ShadowPass.h"
 #include "RenderPass/Geometry/TransparentPass.h"
 #include "RenderPass/Geometry/ViewModelPass.h"
-#include "RenderPass/Fullscreen/FullscreenPlaceholderPass.h"
+#include "RenderPass/Fullscreen/PostProcessPass.h"
 #include "RenderPass/Fullscreen/LightningPass.h"
 #include "RenderPass/Fullscreen/SkyBoxPass.h"
 #include "RenderPass/GuiPass.h"
@@ -43,10 +43,11 @@ void RenderGraph::Initialize(Graphics& graphics)
 		AddRenderPass(shadowPass);
 	}
 
-	DXGI_FORMAT backBufferFormat = graphics.GetBackBuffer()->GetFormat();
-	std::shared_ptr<BackBufferRenderTarget> rt0 = std::make_shared<BackBufferRenderTarget>(graphics, backBufferFormat);
-	std::shared_ptr<BackBufferRenderTarget> rt1 = std::make_shared<BackBufferRenderTarget>(graphics, backBufferFormat);
-	std::shared_ptr<BackBufferRenderTarget> rt2 = std::make_shared<BackBufferRenderTarget>(graphics, backBufferFormat);
+	// material values, which don't need the range of the scene target
+	const DXGI_FORMAT gBufferFormat = graphics.GetSwapChainBuffer()->GetFormat();
+	std::shared_ptr<BackBufferRenderTarget> rt0 = std::make_shared<BackBufferRenderTarget>(graphics, gBufferFormat);
+	std::shared_ptr<BackBufferRenderTarget> rt1 = std::make_shared<BackBufferRenderTarget>(graphics, gBufferFormat);
+	std::shared_ptr<BackBufferRenderTarget> rt2 = std::make_shared<BackBufferRenderTarget>(graphics, gBufferFormat);
 	{
 		std::shared_ptr<GBufferPass> geometryPass = std::make_shared<GBufferPass>(graphics);
 		geometryPass->AddRenderTarget(rt0, ResourceDataOperation::clear);
@@ -166,9 +167,9 @@ void RenderGraph::Initialize(Graphics& graphics)
 	}
 
 	{
-		std::shared_ptr<FullscreenPlaceholderPass> fullscreenPass = std::make_shared<FullscreenPlaceholderPass>(graphics);
-		fullscreenPass->AddRenderTarget(graphics.GetSwapChainBuffer(), ResourceDataOperation::discard);
-		AddRenderPass(fullscreenPass);
+		std::shared_ptr<PostProcessPass> postProcessPass = std::make_shared<PostProcessPass>(graphics);
+		postProcessPass->AddRenderTarget(graphics.GetSwapChainBuffer(), ResourceDataOperation::discard);
+		AddRenderPass(postProcessPass);
 	}
 
 	{

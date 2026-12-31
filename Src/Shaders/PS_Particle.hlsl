@@ -45,5 +45,6 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float coverage = emitter.flags & _flagAdditive ? 0.0f : alpha;
     const float3 color = input.color.rgb * sampled.rgb * input.light * alpha;
 
-    return float4(ApplyFog(color, input.viewPosition, coverage), coverage);
+    // the float target doesn't limit alpha by itself, more than 1 would take away from what is behind
+    return float4(ApplyFog(color, input.viewPosition, coverage), saturate(coverage));
 }

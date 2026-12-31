@@ -9,7 +9,8 @@
 class Graphics;
 class DescriptorHeap;
 
-// colour texture which a camera draws into and materials sample, in the format of the back buffer.
+// colour texture which a camera draws into and materials sample, in the format of the scene target:
+// it holds the scene as it is, without exposure and tone mapping.
 // Black until a camera has drawn into it. All render textures which exist at a time have one size
 class RenderTexture : public Bindable, public IndexedTexture
 {

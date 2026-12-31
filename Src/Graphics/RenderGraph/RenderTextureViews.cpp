@@ -28,10 +28,13 @@ RenderTextureViews::RenderTextureViews(Graphics& graphics, std::shared_ptr<Shade
 	// not shared through ResourceList, since its size changes
 	m_viewPort = std::make_shared<ViewPort>(graphics, size);
 
-	const DXGI_FORMAT backBufferFormat = graphics.GetBackBuffer()->GetFormat();
+	// three of the G-buffer and the colour, in the formats of the targets of the window
+	const DXGI_FORMAT gBufferFormat = graphics.GetSwapChainBuffer()->GetFormat();
 
-	for (unsigned int i = 0; i < 4; i++)
-		m_renderTargets.push_back(std::make_shared<BackBufferRenderTarget>(graphics, backBufferFormat, targetSize));
+	for (unsigned int i = 0; i < 3; i++)
+		m_renderTargets.push_back(std::make_shared<BackBufferRenderTarget>(graphics, gBufferFormat, targetSize));
+
+	m_renderTargets.push_back(std::make_shared<BackBufferRenderTarget>(graphics, graphics.GetBackBuffer()->GetFormat(), targetSize));
 
 	m_depthStencil = std::make_shared<DepthStencilViewMultiResource>(graphics, size);
 
