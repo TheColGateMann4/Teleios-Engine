@@ -16,6 +16,7 @@
 #include "Graphics/Core/Renderer.h"
 #include "Graphics/Profiler/Profiler.h"
 #include "Graphics/Core/GraphicsBufferAllocatorManager.h"
+#include "Graphics/Core/UploadRing.h"
 
 class Graphics
 {
@@ -63,6 +64,7 @@ public:
 	DescriptorHeap& GetDescriptorHeap();
 	FrameResourceDeleter* GetFrameResourceDeleter();
 	ImguiManager* GetImguiManager();
+	UploadRing& GetUploadRing();
 	std::shared_ptr<SwapChainRenderTarget> GetSwapChainBuffer();
 	std::shared_ptr<BackBufferRenderTarget> GetBackBuffer();
 	std::shared_ptr<DepthStencilViewMultiResource> GetDepthStencil();
@@ -87,6 +89,7 @@ private:
 	Renderer renderer;
 	Profiler profiler;
 	GraphicsBufferAllocatorManager graphicsBufferAllocatorManager;
+	UploadRing uploadRing;
 
 private:
 #ifdef _DEBUG

@@ -99,6 +99,8 @@ void Graphics::BeginFrame()
 {
 	m_currentBufferIndex = GetCurrentBufferIndexFromSwapchain();
 
+	uploadRing.BeginFrame(*this);
+
 	m_imguiManager->BeginFrame(*this);
 
 	// For now since we don't have proper synchronization system
@@ -287,6 +289,11 @@ FrameResourceDeleter* Graphics::GetFrameResourceDeleter()
 ImguiManager* Graphics::GetImguiManager()
 {
 	return m_imguiManager.get();
+}
+
+UploadRing& Graphics::GetUploadRing()
+{
+	return uploadRing;
 }
 
 #ifdef _DEBUG

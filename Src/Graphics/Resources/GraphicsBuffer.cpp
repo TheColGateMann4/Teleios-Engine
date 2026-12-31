@@ -181,6 +181,13 @@ size_t GraphicsBuffer::GetByteStride() const
 
 void GraphicsBuffer::UpdateUsingTempResource(Graphics& graphics, const void* data, size_t size, size_t offset)
 {
+	// frequent small updates, such as constant buffers, share the upload memory of the frame
+	if (size <= UploadRing::maxUploadSize)
+	{
+		graphics.GetUploadRing().Upload(graphics, graphics.GetRenderer().GetPipeline().GetGraphicCommandList(), data, size, this, offset);
+		return;
+	}
+
 	std::shared_ptr<GraphicsBuffer> uploadBuffer = std::make_shared<GraphicsBuffer>(graphics, size, 1, CPUAccess::write);
 	uploadBuffer->Update(graphics, data, size);
 
