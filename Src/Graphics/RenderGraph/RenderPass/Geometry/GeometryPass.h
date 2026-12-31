@@ -45,6 +45,9 @@ public:  // enlisting and pushing jobs
 	RenderPassRasterizerStateOptions GetRasterizerOptions() const;
 
 public: // drawing
+	// whether the last PrepareDraws left anything to draw
+	bool HasDraws() const;
+
 	// upper bound of the indices PrepareDraws pushes
 	virtual size_t GetMaxInstanceCount(const Scene& scene) const;
 

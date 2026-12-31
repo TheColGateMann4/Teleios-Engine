@@ -37,7 +37,7 @@ PostProcessPass::PostProcessPass(Graphics& graphics, std::shared_ptr<ShaderResou
 
 void PostProcessPass::Initialize(Graphics& graphics, Scene& scene)
 {
-	m_sceneView = std::make_shared<ShaderResourceViewMultiResource>(graphics, graphics.GetBackBuffer().get(), 0);
+	m_sceneView = std::make_shared<ShaderResourceViewMultiResource>(graphics, graphics.GetOutputBuffer().get(), 0);
 
 	for (const auto& bind : m_bindables)
 		m_step->AddBindable(bind);
@@ -51,7 +51,7 @@ void PostProcessPass::Initialize(Graphics& graphics, Scene& scene)
 	m_step->AddBindable(Shader::GetResource(graphics, L"PS_PostProcess", ShaderType::PixelShader)); // ps
 	m_step->AddBindable(Shader::GetResource(graphics, L"VS_Fullscreen", ShaderType::VertexShader)); // vs
 	m_step->AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE)); // topology
-	m_step->AddBindable(ViewPort::GetResource(graphics)); // vp
+	m_step->AddBindable(ViewPort::GetResource(graphics, {}, TargetSize::Output)); // vp
 	m_step->AddBindable(RasterizerState::GetResource(graphics, {}, {}));
 }
 
@@ -70,17 +70,19 @@ void PostProcessPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scen
 
 void PostProcessPass::OnResize(Graphics& graphics)
 {
+	// upscaling switches between the back buffer and a target of its own
+	m_sceneView->SetTarget(graphics.GetOutputBuffer().get());
 	m_sceneView->RewriteDescriptors(graphics);
 }
 
 void PostProcessPass::PreDraw(Graphics& graphics, CommandList* commandList)
 {
-	commandList->SetResourceState(graphics, graphics.GetBackBuffer()->GetTexture(graphics), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+	commandList->SetResourceState(graphics, graphics.GetOutputBuffer()->GetTexture(graphics), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
 }
 
 void PostProcessPass::PostDraw(Graphics& graphics, CommandList* commandList)
 {
-	commandList->SetResourceState(graphics, graphics.GetBackBuffer()->GetTexture(graphics), D3D12_RESOURCE_STATE_RENDER_TARGET);
+	commandList->SetResourceState(graphics, graphics.GetOutputBuffer()->GetTexture(graphics), D3D12_RESOURCE_STATE_RENDER_TARGET);
 }
 
 void PostProcessPass::UpdateConstants(Graphics& graphics, const PostProcessSettings& settings)

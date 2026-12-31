@@ -286,6 +286,18 @@ void ShaderResourceViewMultiResource::Initialize(Graphics& graphics)
 	}
 }
 
+void ShaderResourceViewMultiResource::SetTarget(BackBufferRenderTarget* renderTarget)
+{
+	for (unsigned int i = 0; i < m_resources.size(); i++)
+	{
+		GraphicsTexture* frameTexture = renderTarget->GetTexture(i);
+
+		THROW_INTERNAL_ERROR_IF("GraphicsTexture from BackBufferRenderTarget was null", frameTexture == nullptr);
+
+		m_resources.at(i) = frameTexture;
+	}
+}
+
 void ShaderResourceViewMultiResource::RewriteDescriptors(Graphics& graphics)
 {
 	// views which were never used have no slots

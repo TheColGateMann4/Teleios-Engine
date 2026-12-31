@@ -100,6 +100,9 @@ public:
 
 	GraphicsResource* GetResource(Graphics& graphics) const;
 
+	// views another target from now on, RewriteDescriptors has to follow
+	void SetTarget(BackBufferRenderTarget* renderTarget);
+
 	// writes the views into the same slots again, after the textures were recreated. The GPU has to be idle
 	void RewriteDescriptors(Graphics& graphics);
 

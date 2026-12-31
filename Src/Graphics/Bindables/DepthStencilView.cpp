@@ -56,7 +56,7 @@ void DepthStencilViewBase::CreateDSVArraySlice(Graphics& graphics, D3D12_CPU_DES
 DepthStencilView::DepthStencilView(Graphics& graphics)
 	:
 	DepthStencilViewBase(graphics, 1),
-	m_texture(graphics, GraphicsTextureDimensions(graphics.GetWidth(), graphics.GetHeight()), DXGI_FORMAT_D24_UNORM_S8_UINT, DepthStencilClearValue(1.0f, 0), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL)
+	m_texture(graphics, GraphicsTextureDimensions(graphics.GetRenderWidth(), graphics.GetRenderHeight()), DXGI_FORMAT_D24_UNORM_S8_UINT, DepthStencilClearValue(1.0f, 0), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL)
 {
 	CreateDSV(graphics, m_descriptor, &m_texture);
 }
@@ -91,10 +91,11 @@ DepthStencilClearValue DepthStencilView::GetClearValue() const
 	return m_texture.GetDepthStencilClearValue();
 }
 
-DepthStencilViewMultiResource::DepthStencilViewMultiResource(Graphics& graphics, DirectX::XMFLOAT2 dimensions)
+DepthStencilViewMultiResource::DepthStencilViewMultiResource(Graphics& graphics, DirectX::XMFLOAT2 dimensions, TargetSize followedSize)
 	:
 	DepthStencilViewBase(graphics, graphics.GetBufferCount()),
-	m_requestedDimensions(dimensions)
+	m_requestedDimensions(dimensions),
+	m_followedSize(followedSize)
 {
 	unsigned int numBuffers = graphics.GetBufferCount();
 
@@ -130,8 +131,9 @@ void DepthStencilViewMultiResource::SetDimensions(DirectX::XMFLOAT2 dimensions)
 
 GraphicsTexture DepthStencilViewMultiResource::CreateTexture(Graphics& graphics) const
 {
-	const unsigned int width = m_requestedDimensions.x == 0.0f ? graphics.GetWidth() : static_cast<unsigned int>(m_requestedDimensions.x);
-	const unsigned int height = m_requestedDimensions.y == 0.0f ? graphics.GetHeight() : static_cast<unsigned int>(m_requestedDimensions.y);
+	const DirectX::XMUINT2 followed = graphics.GetSize(m_followedSize);
+	const unsigned int width = m_requestedDimensions.x == 0.0f ? followed.x : static_cast<unsigned int>(m_requestedDimensions.x);
+	const unsigned int height = m_requestedDimensions.y == 0.0f ? followed.y : static_cast<unsigned int>(m_requestedDimensions.y);
 
 	return GraphicsTexture(graphics, GraphicsTextureDimensions(width, height), DXGI_FORMAT_D24_UNORM_S8_UINT, DepthStencilClearValue(1.0f, 0), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL);
 }

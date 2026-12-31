@@ -24,14 +24,14 @@ public:
 
 	void AddBindable(std::shared_ptr<Bindable> bind);
 
-	// instead of the one of the window, has to be set before Initialize
+	// instead of the one of the render size, has to be set before Initialize
 	void SetViewPort(std::shared_ptr<ViewPort> viewPort);
 
 public: // Execution
 	virtual void ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene) override;
 
 protected:
-	// the one of SetViewPort, else the one of the window
+	// the one of SetViewPort, else the one of the render size
 	std::shared_ptr<ViewPort> GetViewPort(Graphics& graphics) const;
 
 	virtual void PreDraw(Graphics& graphics, CommandList* commandList);

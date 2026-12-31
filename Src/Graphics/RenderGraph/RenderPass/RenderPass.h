@@ -43,7 +43,7 @@ public:
 
 	virtual void SubmitJobs(RenderManager& renderManager);
 
-	// the window-sized resources have new content, called while the GPU is idle
+	// the resources of the render and output size have new content, called while the GPU is idle
 	virtual void OnResize(Graphics& graphics);
 
 	// states of the targets above, passes with their own transitions override this
@@ -55,6 +55,9 @@ public:
 public: // RenderTargets and DepthStecilViews
 	void AddRenderTarget(std::shared_ptr<RenderTarget> renderTarget, ResourceDataOperation loadop = ResourceDataOperation::keep, ResourceDataOperation storeop = ResourceDataOperation::keep);
 	void SetDepthStencilView(std::shared_ptr<DepthStencilViewBase> depthStencil, ResourceDataOperation loadop = ResourceDataOperation::keep, ResourceDataOperation storeop = ResourceDataOperation::keep);
+
+	// keeps the load and store operations. Pipeline states aren't rebuilt, so the format has to be the same
+	void ReplaceRenderTarget(size_t index, std::shared_ptr<RenderTarget> renderTarget);
 
 	const std::vector<RenderTargetData>& GetRenderTargets() const;
 	DepthStencilData GetDepthStencilView() const;

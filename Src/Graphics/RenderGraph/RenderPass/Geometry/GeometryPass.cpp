@@ -161,6 +161,11 @@ RenderPassRasterizerStateOptions GeometryPass::GetRasterizerOptions() const
 	return m_rasterizerOptions;
 }
 
+bool GeometryPass::HasDraws() const
+{
+	return !m_draws.empty();
+}
+
 size_t GeometryPass::GetMaxInstanceCount(const Scene& scene) const
 {
 	size_t count = 0;

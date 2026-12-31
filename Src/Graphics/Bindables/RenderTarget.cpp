@@ -194,10 +194,12 @@ RenderTargetType SwapChainRenderTarget::GetRenderTargetType() const
 			// Render Target for back buffer
 */
 
-BackBufferRenderTarget::BackBufferRenderTarget(Graphics& graphics, DXGI_FORMAT format, DirectX::XMUINT2 size)
+BackBufferRenderTarget::BackBufferRenderTarget(Graphics& graphics, DXGI_FORMAT format, DirectX::XMUINT2 size, TargetSize followedSize, D3D12_RESOURCE_FLAGS additionalFlags)
 	:
 	RenderTarget(format),
-	m_requestedSize(size)
+	m_requestedSize(size),
+	m_followedSize(followedSize),
+	m_additionalFlags(additionalFlags)
 {
 	HRESULT hr;
 	
@@ -267,10 +269,11 @@ GraphicsTexture BackBufferRenderTarget::CreateTexture(Graphics& graphics) const
 {
 	static constexpr DirectX::XMFLOAT4 optimizedClearValue = { 0.01f, 0.02f, 0.03f, 1.0f };
 
-	const unsigned int width = m_requestedSize.x == 0 ? graphics.GetWidth() : m_requestedSize.x;
-	const unsigned int height = m_requestedSize.y == 0 ? graphics.GetHeight() : m_requestedSize.y;
+	const DirectX::XMUINT2 followed = graphics.GetSize(m_followedSize);
+	const unsigned int width = m_requestedSize.x == 0 ? followed.x : m_requestedSize.x;
+	const unsigned int height = m_requestedSize.y == 0 ? followed.y : m_requestedSize.y;
 
-	return GraphicsTexture(graphics, GraphicsTextureDimensions(width, height), m_format, RenderTargetClearValue(optimizedClearValue), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
+	return GraphicsTexture(graphics, GraphicsTextureDimensions(width, height), m_format, RenderTargetClearValue(optimizedClearValue), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | m_additionalFlags);
 }
 
 const D3D12_CPU_DESCRIPTOR_HANDLE& BackBufferRenderTarget::GetDescriptor(Graphics& graphics) const
@@ -316,13 +319,14 @@ RenderTargetClearValue BackBufferRenderTarget::GetClearValue() const
 }
 
 /*
-			// Render Target of a part of the window
+			// Render Target of a part of the render or output size
 */
 
-ScaledRenderTarget::ScaledRenderTarget(Graphics& graphics, DXGI_FORMAT format, unsigned int level)
+ScaledRenderTarget::ScaledRenderTarget(Graphics& graphics, DXGI_FORMAT format, unsigned int level, TargetSize followedSize)
 	:
 	RenderTarget(format),
-	m_level(level)
+	m_level(level),
+	m_followedSize(followedSize)
 {
 	HRESULT hr;
 
@@ -407,8 +411,9 @@ GraphicsTexture ScaledRenderTarget::CreateTexture(Graphics& graphics) const
 {
 	static constexpr DirectX::XMFLOAT4 clearValue = { 0.0f, 0.0f, 0.0f, 0.0f };
 
-	const unsigned int width = m_allocated ? std::max(graphics.GetWidth() >> m_level, 1u) : 1u;
-	const unsigned int height = m_allocated ? std::max(graphics.GetHeight() >> m_level, 1u) : 1u;
+	const DirectX::XMUINT2 followed = graphics.GetSize(m_followedSize);
+	const unsigned int width = m_allocated ? std::max(followed.x >> m_level, 1u) : 1u;
+	const unsigned int height = m_allocated ? std::max(followed.y >> m_level, 1u) : 1u;
 
 	return GraphicsTexture(graphics, GraphicsTextureDimensions(width, height), m_format, RenderTargetClearValue(clearValue), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
 }

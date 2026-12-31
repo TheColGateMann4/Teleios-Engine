@@ -46,6 +46,9 @@ Graphics::Graphics(HWND hWnd, DXGI_FORMAT renderTargetFormat)
 
 				m_width = renderTargetDesc.Width;
 				m_height = renderTargetDesc.Height;
+
+				m_renderWidth = m_width;
+				m_renderHeight = m_height;
 			}
 
 			m_swapChainBuffer = std::make_shared<SwapChainRenderTarget>(*this, renderTargetFormat, bufferList);
@@ -196,17 +199,14 @@ void Graphics::FinishInitialization()
 	graphicsBufferAllocatorManager.Update(*this);
 }
 
-void Graphics::Resize(unsigned int width, unsigned int height)
+void Graphics::Resize(unsigned int width, unsigned int height, std::optional<DirectX::XMUINT2> upscaledSceneSize)
 {
 	THROW_INTERNAL_ERROR_IF("Tried to resize to an empty size", width == 0 || height == 0);
+	THROW_INTERNAL_ERROR_IF("Tried to set an empty scene size", upscaledSceneSize && (upscaledSceneSize->x == 0 || upscaledSceneSize->y == 0));
 
 	HRESULT hr;
 
-	// nothing may use the old resources anymore
-	for (Fence& fence : m_graphicFences)
-		fence.WaitForGPU(*this);
-
-	resourceDeleter.ReleaseAll();
+	ReleaseForResize();
 
 	// ResizeBuffers fails while there are references to the buffers
 	m_swapChainBuffer->ReleaseBuffers();
@@ -225,13 +225,66 @@ void Graphics::Resize(unsigned int width, unsigned int height)
 
 	m_width = width;
 	m_height = height;
+	m_renderWidth = upscaledSceneSize ? upscaledSceneSize->x : width;
+	m_renderHeight = upscaledSceneSize ? upscaledSceneSize->y : height;
+	m_upscaled = upscaledSceneSize.has_value();
 
 	m_swapChainBuffer->SetBuffers(*this, bufferList);
-	m_backBuffer->Resize(*this);
-	m_depthStencilView->Resize(*this);
-	renderer.OnResize(*this);
+	RecreateSceneTargets();
 
 	m_currentBufferIndex = GetCurrentBufferIndexFromSwapchain();
+}
+
+void Graphics::SetSceneSize(unsigned int width, unsigned int height, bool upscaled)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to set an empty scene size", width == 0 || height == 0);
+	THROW_INTERNAL_ERROR_IF("Scene which isn't upscaled has to be of the size of the window", !upscaled && (width != m_width || height != m_height));
+
+	if (width == m_renderWidth && height == m_renderHeight && upscaled == m_upscaled)
+		return;
+
+	ReleaseForResize();
+
+	m_renderWidth = width;
+	m_renderHeight = height;
+	m_upscaled = upscaled;
+
+	RecreateSceneTargets();
+}
+
+void Graphics::ReleaseForResize()
+{
+	// nothing may use the old resources anymore
+	for (Fence& fence : m_graphicFences)
+		fence.WaitForGPU(*this);
+
+	resourceDeleter.ReleaseAll();
+}
+
+void Graphics::RecreateSceneTargets()
+{
+	m_backBuffer->Resize(*this);
+	m_depthStencilView->Resize(*this);
+
+	if (!m_upscaled)
+	{
+		// passes which still hold them let go in OnResize below
+		m_outputBuffer.reset();
+		m_outputDepthStencilView.reset();
+	}
+	else if (!m_outputBuffer)
+	{
+		// upscalers write it as an unordered access view
+		m_outputBuffer = std::make_shared<BackBufferRenderTarget>(*this, sceneColorFormat, DirectX::XMUINT2{}, TargetSize::Output, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+		m_outputDepthStencilView = std::make_shared<DepthStencilViewMultiResource>(*this, DirectX::XMFLOAT2{}, TargetSize::Output);
+	}
+	else
+	{
+		m_outputBuffer->Resize(*this);
+		m_outputDepthStencilView->Resize(*this);
+	}
+
+	renderer.OnResize(*this);
 }
 
 void Graphics::CleanupResources()
@@ -318,6 +371,16 @@ std::shared_ptr<DepthStencilViewMultiResource> Graphics::GetDepthStencil()
 	return m_depthStencilView;
 }
 
+std::shared_ptr<BackBufferRenderTarget> Graphics::GetOutputBuffer()
+{
+	return m_upscaled ? m_outputBuffer : m_backBuffer;
+}
+
+std::shared_ptr<DepthStencilViewMultiResource> Graphics::GetOutputDepthStencil()
+{
+	return m_upscaled ? m_outputDepthStencilView : m_depthStencilView;
+}
+
 unsigned int Graphics::GetWidth() const noexcept
 {
 	return m_width;
@@ -326,6 +389,29 @@ unsigned int Graphics::GetWidth() const noexcept
 unsigned int Graphics::GetHeight() const noexcept
 {
 	return m_height;
+}
+
+unsigned int Graphics::GetRenderWidth() const noexcept
+{
+	return m_renderWidth;
+}
+
+unsigned int Graphics::GetRenderHeight() const noexcept
+{
+	return m_renderHeight;
+}
+
+DirectX::XMUINT2 Graphics::GetSize(TargetSize targetSize) const noexcept
+{
+	if (targetSize == TargetSize::Output)
+		return { m_width, m_height };
+
+	return { m_renderWidth, m_renderHeight };
+}
+
+bool Graphics::IsUpscaled() const noexcept
+{
+	return m_upscaled;
 }
 
 

@@ -3,6 +3,7 @@
 #include "Includes/WRLNoWarnings.h"
 
 #include "Graphics/Resources/GraphicsTexture.h"
+#include "Graphics/TargetSize.h"
 
 class Graphics;
 
@@ -65,7 +66,8 @@ private:
 class DepthStencilViewMultiResource : public DepthStencilViewBase
 {
 public:
-	DepthStencilViewMultiResource(Graphics& graphics, DirectX::XMFLOAT2 dimensions = {});
+	// without dimensions the textures follow 'followedSize'
+	DepthStencilViewMultiResource(Graphics& graphics, DirectX::XMFLOAT2 dimensions = {}, TargetSize followedSize = TargetSize::Render);
 
 public:
 	virtual const D3D12_CPU_DESCRIPTOR_HANDLE& GetDescriptor(Graphics& graphics) const override;
@@ -82,7 +84,7 @@ public:
 
 	virtual DepthStencilClearValue GetClearValue() const override;
 
-	// takes the size of the window again, where no size was given. The GraphicsTexture objects stay, views of them have to be written again
+	// takes the followed size again, where no size was given. The GraphicsTexture objects stay, views of them have to be written again
 	void Resize(Graphics& graphics);
 
 	// used by the next Resize
@@ -94,7 +96,8 @@ private:
 private:
 	std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> m_descriptors;
 	std::vector<std::shared_ptr<GraphicsTexture>> m_textures;
-	DirectX::XMFLOAT2 m_requestedDimensions; // zero follows the window
+	DirectX::XMFLOAT2 m_requestedDimensions; // zero follows m_followedSize
+	TargetSize m_followedSize;
 };
 
 // one texture with several slices, each with its own view. One copy for all frames, since all work is on one queue

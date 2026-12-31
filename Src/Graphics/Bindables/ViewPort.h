@@ -1,5 +1,6 @@
 #pragma once
 #include "Bindable.h"
+#include "Graphics/TargetSize.h"
 
 class Graphics;
 class Pipeline;
@@ -7,7 +8,8 @@ class Pipeline;
 class ViewPort : public Bindable, public CommandListBindable
 {
 public:
-	ViewPort(Graphics& graphics, DirectX::XMFLOAT2 dimensions = {});
+	// without dimensions the view port follows 'followedSize'
+	ViewPort(Graphics& graphics, DirectX::XMFLOAT2 dimensions = {}, TargetSize followedSize = TargetSize::Render);
 
 public:
 	const D3D12_VIEWPORT& GetViewport() const;
@@ -21,9 +23,9 @@ public:
 	void SetRequestedDimensions(DirectX::XMFLOAT2 dimensions);
 
 public:
-	static std::shared_ptr<ViewPort> GetResource(Graphics& graphics, DirectX::XMFLOAT2 dimensions = {});
+	static std::shared_ptr<ViewPort> GetResource(Graphics& graphics, DirectX::XMFLOAT2 dimensions = {}, TargetSize followedSize = TargetSize::Render);
 
-	static std::string GetIdentifier(DirectX::XMFLOAT2 dimensions);
+	static std::string GetIdentifier(DirectX::XMFLOAT2 dimensions, TargetSize followedSize);
 
 private:
 	void SetDimensions(float width, float height);
@@ -31,5 +33,6 @@ private:
 private:
 	D3D12_VIEWPORT m_viewport = {};
 	D3D12_RECT m_viewportRect = {};
-	DirectX::XMFLOAT2 m_requestedDimensions; // zero follows the window
+	DirectX::XMFLOAT2 m_requestedDimensions; // zero follows m_followedSize
+	TargetSize m_followedSize;
 };

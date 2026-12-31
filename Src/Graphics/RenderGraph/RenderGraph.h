@@ -37,7 +37,7 @@ public:
 	// buffers of the visible particles. Records copies, so it has to be outside of render passes
 	void PrepareParticles(Graphics& graphics, Pipeline& pipeline, Scene& scene);
 
-	// resizes the render targets of the graph and writes all views of window-sized textures again
+	// resizes the render targets of the graph and writes all views of resized textures again
 	void OnResize(Graphics& graphics);
 
 	// submits jobs that passes created
@@ -76,7 +76,7 @@ private:
 	DecalPass* m_pDecalPass = nullptr;
 	WaterPass* m_pWaterPass = nullptr;
 
-	// of the size of the window
+	// of the render size
 	std::vector<std::shared_ptr<BackBufferRenderTarget>> m_renderTargets;
 	std::vector<std::shared_ptr<ShaderResourceViewMultiResource>> m_resourceViews;
 };

@@ -39,6 +39,11 @@ void RenderPass::SetDepthStencilView(std::shared_ptr<DepthStencilViewBase> depth
 	m_depthStencil = { depthStencil, loadop, storeop };
 }
 
+void RenderPass::ReplaceRenderTarget(size_t index, std::shared_ptr<RenderTarget> renderTarget)
+{
+	m_renderTargets.at(index).resource = std::move(renderTarget);
+}
+
 const std::vector<RenderPass::RenderTargetData>& RenderPass::GetRenderTargets() const
 {
 	return m_renderTargets;

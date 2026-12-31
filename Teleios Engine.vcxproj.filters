@@ -200,6 +200,7 @@
     <ClCompile Include="Src\Scene\EnvironmentInspector.cpp" />
     <ClCompile Include="Src\Scene\PostProcessInspector.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\PostProcessPass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\OutputDepthPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\BloomPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\AmbientOcclusionPass.cpp" />
     <ClCompile Include="Src\Scene\PrimitiveMesh.cpp" />
@@ -285,6 +286,7 @@
     <ClInclude Include="Src\Graphics\Core\Fence.h" />
     <ClInclude Include="Src\Graphics\Core\FrameResourceDeleter.h" />
     <ClInclude Include="Src\Graphics\Core\Graphics.h" />
+    <ClInclude Include="Src\Graphics\TargetSize.h" />
     <ClInclude Include="Src\Graphics\Imgui\ImguiLayer.h" />
     <ClInclude Include="Src\Graphics\Imgui\ImguiManager.h" />
     <ClInclude Include="Src\Includes\CppIncludes.h" />
@@ -465,6 +467,7 @@
     <ClInclude Include="Src\Scene\EnvironmentInspector.h" />
     <ClInclude Include="Src\Scene\PostProcessInspector.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\PostProcessPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\OutputDepthPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\BloomPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\AmbientOcclusionPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\AmbientOcclusionConstants.h" />
@@ -515,6 +518,7 @@
     <CopyFileToFolders Include="ThirdParty\agilitysdk\bin\x64\D3D12Core.dll" />
     <CopyFileToFolders Include="ThirdParty\agilitysdk\bin\x64\d3d12SDKLayers.dll" />
     <CopyFileToFolders Include="Src\Shaders\PS_PostProcess.hlsl" />
+    <CopyFileToFolders Include="Src\Shaders\PS_OutputDepth.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_BloomDownsample.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_BloomUpsample.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_AmbientOcclusion.hlsl" />

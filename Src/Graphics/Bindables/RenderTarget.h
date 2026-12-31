@@ -4,6 +4,7 @@
 
 #include "Bindable.h"
 #include "Graphics/Resources/GraphicsTexture.h"
+#include "Graphics/TargetSize.h"
 
 class Graphics;
 
@@ -106,8 +107,8 @@ private:
 class BackBufferRenderTarget : public RenderTarget
 {
 public:
-	// without a size the targets are of the size of the window
-	BackBufferRenderTarget(Graphics& graphics, DXGI_FORMAT format, DirectX::XMUINT2 size = {});
+	// without a size the targets follow 'followedSize'
+	BackBufferRenderTarget(Graphics& graphics, DXGI_FORMAT format, DirectX::XMUINT2 size = {}, TargetSize followedSize = TargetSize::Render, D3D12_RESOURCE_FLAGS additionalFlags = D3D12_RESOURCE_FLAG_NONE);
 
 public:
 	virtual const D3D12_CPU_DESCRIPTOR_HANDLE& GetDescriptor(Graphics& graphics) const override;
@@ -122,7 +123,7 @@ public:
 
 	virtual RenderTargetClearValue GetClearValue() const override;
 
-	// takes the size of the window again. The GraphicsTexture objects stay, views of them have to be written again
+	// takes the followed size again. The GraphicsTexture objects stay, views of them have to be written again
 	void Resize(Graphics& graphics);
 	void Resize(Graphics& graphics, DirectX::XMUINT2 size);
 
@@ -133,16 +134,18 @@ private:
 
 private:
 	std::vector<OwningRenderTargetData> m_ownedRenderTargets;
-	DirectX::XMUINT2 m_requestedSize; // zero follows the window
+	DirectX::XMUINT2 m_requestedSize; // zero follows m_followedSize
+	TargetSize m_followedSize;
+	D3D12_RESOURCE_FLAGS m_additionalFlags;
 };
 
-// a single texture of a part of the window, for passes which write and read it within one frame.
+// a single texture of a part of the render or output size, for passes which write and read it within one frame.
 // It has 1x1 pixels until Allocate, so that effects which are off cost nothing
 class ScaledRenderTarget : public RenderTarget
 {
 public:
-	// each level halves the size of the window
-	ScaledRenderTarget(Graphics& graphics, DXGI_FORMAT format, unsigned int level);
+	// each level halves the followed size
+	ScaledRenderTarget(Graphics& graphics, DXGI_FORMAT format, unsigned int level, TargetSize followedSize = TargetSize::Render);
 
 public:
 	virtual const D3D12_CPU_DESCRIPTOR_HANDLE& GetDescriptor(Graphics& graphics) const override;
@@ -158,13 +161,13 @@ public:
 
 	DirectX::XMUINT2 GetSize() const;
 
-	// takes the size of the window. The GPU must not use the old texture anymore
+	// takes the followed size. The GPU must not use the old texture anymore
 	void Allocate(Graphics& graphics);
 
 	// back to 1x1, the GPU must not use the old texture anymore
 	void Release(Graphics& graphics);
 
-	// after the window changed its size
+	// after the followed size changed
 	void Resize(Graphics& graphics);
 
 private:
@@ -175,5 +178,6 @@ private:
 	std::unique_ptr<GraphicsTexture> m_texture;
 	D3D12_CPU_DESCRIPTOR_HANDLE m_descriptorHandle = {};
 	unsigned int m_level;
+	TargetSize m_followedSize;
 	bool m_allocated = false;
 };

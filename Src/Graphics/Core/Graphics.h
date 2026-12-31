@@ -17,6 +17,9 @@
 #include "Graphics/Profiler/Profiler.h"
 #include "Graphics/Core/GraphicsBufferAllocatorManager.h"
 #include "Graphics/Core/UploadRing.h"
+#include "Graphics/TargetSize.h"
+
+#include <optional>
 
 class Graphics
 {
@@ -46,11 +49,18 @@ public:
 
 	void FinishInitialization();
 
-	// recreates everything of the size of the window. Call it between frames
-	void Resize(unsigned int width, unsigned int height);
+	// recreates everything of the size of the window. Call it between frames.
+	// With a scene size the scene stays upscaled, otherwise it is drawn at the size of the window again
+	void Resize(unsigned int width, unsigned int height, std::optional<DirectX::XMUINT2> upscaledSceneSize = {});
+
+	// the size the scene is drawn at. Upscaled scenes have targets of their own at the size of the window,
+	// also when both sizes are equal. Call it between frames
+	void SetSceneSize(unsigned int width, unsigned int height, bool upscaled);
 
 private:
 	void PresentFrame(Graphics& graphics);
+	void ReleaseForResize(); // waits until the GPU uses nothing anymore
+	void RecreateSceneTargets();
 	void CleanupResources();
 
 public:
@@ -69,12 +79,21 @@ public:
 	std::shared_ptr<BackBufferRenderTarget> GetBackBuffer();
 	std::shared_ptr<DepthStencilViewMultiResource> GetDepthStencil();
 
+	// the scene after upscaling and its depth, the two above when the scene isn't upscaled
+	std::shared_ptr<BackBufferRenderTarget> GetOutputBuffer();
+	std::shared_ptr<DepthStencilViewMultiResource> GetOutputDepthStencil();
+
 #ifdef _DEBUG
 	InfoQueue* GetInfoQueue();
 #endif
 
 	unsigned int GetWidth() const noexcept;
 	unsigned int GetHeight() const noexcept;
+
+	unsigned int GetRenderWidth() const noexcept;
+	unsigned int GetRenderHeight() const noexcept;
+	DirectX::XMUINT2 GetSize(TargetSize targetSize) const noexcept;
+	bool IsUpscaled() const noexcept;
 
 private:
 	static constexpr bool CheckValidRenderTargetFormat(DXGI_FORMAT format);
@@ -102,9 +121,16 @@ private:
 	std::shared_ptr<BackBufferRenderTarget> m_backBuffer;
 	std::shared_ptr<DepthStencilViewMultiResource> m_depthStencilView;
 
+	// only while upscaled
+	std::shared_ptr<BackBufferRenderTarget> m_outputBuffer;
+	std::shared_ptr<DepthStencilViewMultiResource> m_outputDepthStencilView;
+
 private:
 	unsigned int m_width = 0;
 	unsigned int m_height = 0;
+	unsigned int m_renderWidth = 0;
+	unsigned int m_renderHeight = 0;
+	bool m_upscaled = false;
 
 	const unsigned int swapChainBufferCount = 2;
 	unsigned int m_currentBufferIndex = 0;

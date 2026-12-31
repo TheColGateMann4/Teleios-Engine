@@ -20,7 +20,7 @@ public:
 	// the targets change their states between the draws
 	virtual void SetCorrectStates(Graphics& graphics, CommandList* commandList) override;
 
-	// of half of the size of the window, black until bloom is used
+	// of half of the output size, black until bloom is used
 	std::shared_ptr<ShaderResourceView> GetResultView() const;
 
 public: // Execution

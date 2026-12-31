@@ -13,13 +13,13 @@ BloomPass::BloomPass(Graphics& graphics)
 	for (unsigned int i = 0; i < BloomMipChain::maxLevels; i++)
 	{
 		// colours without sign and alpha, half the size of the scene format
-		m_targets[i] = std::make_shared<ScaledRenderTarget>(graphics, DXGI_FORMAT_R11G11B10_FLOAT, i + 1);
+		m_targets[i] = std::make_shared<ScaledRenderTarget>(graphics, DXGI_FORMAT_R11G11B10_FLOAT, i + 1, TargetSize::Output);
 		// t1 of PostProcessPass, which reads the first one. This pass reads all of them through the descriptor heap
 		m_targetViews[i] = std::make_shared<ShaderResourceView>(graphics, m_targets[i]->GetTexture(), 0, 1);
 		m_viewPorts[i] = std::make_shared<ViewPort>(graphics, DirectX::XMFLOAT2{ 1.0f, 1.0f });
 	}
 
-	m_sceneView = std::make_shared<ShaderResourceViewMultiResource>(graphics, graphics.GetBackBuffer().get(), 0);
+	m_sceneView = std::make_shared<ShaderResourceViewMultiResource>(graphics, graphics.GetOutputBuffer().get(), 0);
 
 	// the pipeline states take the format from it
 	AddRenderTarget(m_targets.front());
@@ -107,6 +107,8 @@ void BloomPass::OnResize(Graphics& graphics)
 
 	UpdateViews(graphics);
 
+	// upscaling switches between the back buffer and a target of its own
+	m_sceneView->SetTarget(graphics.GetOutputBuffer().get());
 	m_sceneView->RewriteDescriptors(graphics);
 }
 
@@ -124,7 +126,7 @@ void BloomPass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene&
 {
 	if (m_settings.bloomIntensity > 0.0f)
 	{
-		GraphicsTexture* sceneTexture = graphics.GetBackBuffer()->GetTexture(graphics);
+		GraphicsTexture* sceneTexture = graphics.GetOutputBuffer()->GetTexture(graphics);
 		commandList->SetResourceState(graphics, sceneTexture, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
 
 		const unsigned int levels = BloomMipChain::GetLevelCount(graphics.GetWidth(), graphics.GetHeight());

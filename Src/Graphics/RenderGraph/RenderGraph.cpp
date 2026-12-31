@@ -13,6 +13,7 @@
 #include "RenderPass/Fullscreen/BloomPass.h"
 #include "RenderPass/Fullscreen/AmbientOcclusionPass.h"
 #include "RenderPass/Fullscreen/LightningPass.h"
+#include "RenderPass/Fullscreen/OutputDepthPass.h"
 #include "RenderPass/Fullscreen/SkyBoxPass.h"
 #include "RenderPass/GuiPass.h"
 #include "RenderPass/ParticlePass.h"
@@ -25,6 +26,8 @@
 #include "RenderPass/Geometry/OccludedDebugPass.h"
 #include "RenderPass/Geometry/VisibleDebugPass.h"
 
+#include "Graphics/Bindables/ViewPort.h"
+
 RenderGraph::RenderGraph() = default;
 RenderGraph::~RenderGraph() = default;
 
@@ -33,6 +36,7 @@ void RenderGraph::Initialize(Graphics& graphics)
 	{
 		std::shared_ptr<PreDepthPass> preDepthPass = std::make_shared<PreDepthPass>(graphics);
 		preDepthPass->SetDepthStencilView(graphics.GetDepthStencil(), ResourceDataOperation::clear);
+		preDepthPass->AddBindable(ViewPort::GetResource(graphics));
 
 		AddRenderPass(preDepthPass);
 	}
@@ -121,6 +125,7 @@ void RenderGraph::Initialize(Graphics& graphics)
 		std::shared_ptr<EmissivePass> emissivePass = std::make_shared<EmissivePass>(graphics);
 		emissivePass->AddRenderTarget(graphics.GetBackBuffer());
 		emissivePass->SetDepthStencilView(graphics.GetDepthStencil());
+		emissivePass->AddBindable(ViewPort::GetResource(graphics));
 
 		AddRenderPass(emissivePass);
 	}
@@ -194,22 +199,26 @@ void RenderGraph::Initialize(Graphics& graphics)
 
 	m_renderTextureViews = std::make_unique<RenderTextureViews>(graphics, cascadeShadowsSrv, spotShadowsSrv, pointShadowsSrv, forwardPointShadowsSrv);
 
+	// the debug passes are added further down, but the depth pass has to know whether they draw
+	std::shared_ptr<VisibleDebugPass> visibleDebugPass = std::make_shared<VisibleDebugPass>(graphics);
+	std::shared_ptr<OccludedDebugPass> occludedDebugPass = std::make_shared<OccludedDebugPass>(graphics);
+
+	AddRenderPass(std::make_shared<OutputDepthPass>(graphics, depthsrv, std::vector<const GeometryPass*>{ visibleDebugPass.get(), occludedDebugPass.get() }));
+
 	// before the debug passes, so that their lines don't glow
 	std::shared_ptr<BloomPass> bloomPass = std::make_shared<BloomPass>(graphics);
 	AddRenderPass(bloomPass);
 
 	{
-		std::shared_ptr<VisibleDebugPass> visibleDebugPass = std::make_shared<VisibleDebugPass>(graphics);
-		visibleDebugPass->AddRenderTarget(graphics.GetBackBuffer());
-		visibleDebugPass->SetDepthStencilView(graphics.GetDepthStencil());
+		visibleDebugPass->AddRenderTarget(graphics.GetOutputBuffer());
+		visibleDebugPass->SetDepthStencilView(graphics.GetOutputDepthStencil());
 
 		AddRenderPass(visibleDebugPass);
 	}
 
 	{
-		std::shared_ptr<OccludedDebugPass> occludedDebugPass = std::make_shared<OccludedDebugPass>(graphics);
-		occludedDebugPass->AddRenderTarget(graphics.GetBackBuffer());
-		occludedDebugPass->SetDepthStencilView(graphics.GetDepthStencil());
+		occludedDebugPass->AddRenderTarget(graphics.GetOutputBuffer());
+		occludedDebugPass->SetDepthStencilView(graphics.GetOutputDepthStencil());
 
 		AddRenderPass(occludedDebugPass);
 	}

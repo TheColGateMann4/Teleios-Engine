@@ -6,18 +6,21 @@
 
 #include "Graphics/Core/ResourceList.h"
 
-ViewPort::ViewPort(Graphics& graphics, DirectX::XMFLOAT2 dimensions)
+ViewPort::ViewPort(Graphics& graphics, DirectX::XMFLOAT2 dimensions, TargetSize followedSize)
 	:
-	m_requestedDimensions(dimensions)
+	m_requestedDimensions(dimensions),
+	m_followedSize(followedSize)
 {
 	m_viewport.TopLeftX = 0;
 	m_viewport.TopLeftY = 0;
 	m_viewport.MinDepth = 0.0f;
 	m_viewport.MaxDepth = 1.0f;
 
+	const DirectX::XMUINT2 followed = graphics.GetSize(followedSize);
+
 	SetDimensions(
-		dimensions.x == 0.0f ? graphics.GetWidth() : dimensions.x,
-		dimensions.y == 0.0f ? graphics.GetHeight() : dimensions.y
+		dimensions.x == 0.0f ? followed.x : dimensions.x,
+		dimensions.y == 0.0f ? followed.y : dimensions.y
 	);
 }
 
@@ -50,11 +53,11 @@ const D3D12_RECT& ViewPort::GetViewportRect() const
 
 void ViewPort::BindToCommandList(Graphics& graphics, CommandList* commandList)
 {
-	// the window can change its size, only between frames
+	// the followed size can change, only between frames
 	if (m_requestedDimensions.x == 0.0f)
-		SetDimensions(graphics.GetWidth(), m_viewport.Height);
+		SetDimensions(graphics.GetSize(m_followedSize).x, m_viewport.Height);
 	if (m_requestedDimensions.y == 0.0f)
-		SetDimensions(m_viewport.Width, graphics.GetHeight());
+		SetDimensions(m_viewport.Width, graphics.GetSize(m_followedSize).y);
 
 	commandList->SetViewPort(graphics, this);
 }
@@ -64,17 +67,18 @@ BindableType ViewPort::GetBindableType() const
 	return BindableType::bindable_viewPort;
 }
 
-std::shared_ptr<ViewPort> ViewPort::GetResource(Graphics& graphics, DirectX::XMFLOAT2 dimensions)
+std::shared_ptr<ViewPort> ViewPort::GetResource(Graphics& graphics, DirectX::XMFLOAT2 dimensions, TargetSize followedSize)
 {
-	return ResourceList::GetResource<ViewPort>(graphics, dimensions);
+	return ResourceList::GetResource<ViewPort>(graphics, dimensions, followedSize);
 }
 
-std::string ViewPort::GetIdentifier(DirectX::XMFLOAT2 dimensions)
+std::string ViewPort::GetIdentifier(DirectX::XMFLOAT2 dimensions, TargetSize followedSize)
 {
 	std::string resultString = "ViewPort#";
 
 	resultString += std::to_string(dimensions.x);
 	resultString += std::to_string(dimensions.y);
+	resultString += followedSize == TargetSize::Output ? "#Output" : "#Render";
 
 	return resultString;
 }
