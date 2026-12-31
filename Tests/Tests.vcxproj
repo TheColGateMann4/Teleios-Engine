@@ -76,6 +76,7 @@
     <ClCompile Include="Src\LightTests.cpp" />
     <ClCompile Include="Src\DayNightTests.cpp" />
     <ClCompile Include="Src\ShadowTests.cpp" />
+    <ClCompile Include="Src\ViewModelTests.cpp" />
     <ClCompile Include="Src\TransparentSortingTests.cpp" />
     <ClCompile Include="Src\RenderViewSelectionTests.cpp" />
     <ClCompile Include="Src\ParticleTests.cpp" />

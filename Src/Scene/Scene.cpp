@@ -27,6 +27,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SkinComponent.h"
 #include "Components/TransformComponent.h"
+#include "Components/ViewModelComponent.h"
 
 #include "Systems/AnimationSystem.h"
 #include "Systems/AudioSceneSystem.h"
@@ -926,6 +927,7 @@ void Scene::UploadCameraAndLightBuffers(Graphics& graphics)
 	DynamicConstantBuffer::ArrayData cameraArray = m_cameraBuffer->GetData().GetArrayData("cameraBuffers");
 
 	CameraSystem::WriteCameraBuffer(m_registry, cameraArray);
+	CameraSystem::WriteViewModelCamera(GetActiveCameraComponent(), cameraArray);
 	LightSystem::WriteShadowCameras(m_shadowViews, cameraArray);
 	LightSystem::WriteLighting(m_registry, m_activeCamera, m_environment, m_lighting);
 
@@ -984,6 +986,15 @@ void Scene::InitializeNewMeshes(Graphics& graphics)
 	Renderer& renderer = graphics.GetRenderer();
 
 	InitializeNewMaterials(graphics);
+
+	// view models are decided when a mesh is initialized, which only these two changes can make wrong
+	if (const size_t viewModels = m_registry.Count<ViewModelComponent>(); viewModels != m_viewModelCount || (viewModels != 0 && m_hierarchyRevision != m_viewModelRevision))
+	{
+		MeshSystem::CheckViewModels(m_registry);
+
+		m_viewModelCount = viewModels;
+		m_viewModelRevision = m_hierarchyRevision;
+	}
 
 	if (!MeshSystem::InitializeNewMeshes(graphics, *this, m_sceneIndices, m_changedEntities))
 		return;

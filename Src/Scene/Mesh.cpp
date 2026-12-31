@@ -28,6 +28,11 @@ void Mesh::SetSkinned(std::shared_ptr<InputLayout> depthInputLayout)
 	m_depthInputLayout = std::move(depthInputLayout);
 }
 
+void Mesh::SetViewModel()
+{
+	m_isViewModel = true;
+}
+
 RenderTechnique& Mesh::GetTechnique(RenderJob::JobType type)
 {
 	RenderTechnique* targetTechnique = m_GetTechnique(type);
@@ -66,6 +71,13 @@ void Mesh::CreateImplicitTechniques(Graphics& graphics, Pipeline& pipeline)
 
 	if (geometryTechnique == nullptr)
 		return;
+
+	// in neither the depth buffer nor the shadow maps, also if the material was transparent
+	if (m_isViewModel)
+	{
+		geometryTechnique->SetType(RenderJob::JobType::ViewModel);
+		return;
+	}
 
 	const Material* material = geometryTechnique->GetStep(0).GetMaterial();
 

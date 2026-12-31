@@ -70,7 +70,8 @@ class Material
 
 public:
 	// a skinned material only fits meshes whose vertices have bones, since the vertex shader belongs to the material
-	Material(Graphics& graphics, std::string filePath, MaterialProperties::MaterialProperties properties, bool isSkinned = false);
+	// a view model material is lit in one pass, see GetViewModelVariant
+	Material(Graphics& graphics, std::string filePath, MaterialProperties::MaterialProperties properties, bool isSkinned = false, bool isViewModel = false);
 
 	// metalness roughness materials for objects made in code. Register them with Scene::AddMaterial
 	static std::shared_ptr<Material> CreateColored(Graphics& graphics, DirectX::XMFLOAT3 albedo, float roughness, float metalness, float opacity = 1.0f); // transparent below an opacity of 1
@@ -85,6 +86,10 @@ public:
 
 	// blended with what is behind it, by TransparentPass
 	bool IsTransparent() const;
+
+	// this material as view models need it: lit in one pass and opaque, also if this one is transparent.
+	// Created on first use, InitializeGraphicResources has to be called on it
+	std::shared_ptr<Material> GetViewModelVariant(Graphics& graphics);
 
 	void Bind(Graphics& graphics, CommandList* commandList);
 
@@ -105,6 +110,9 @@ private:
 	MeshBindableContainer m_bindableContainer;
 	std::shared_ptr<MaterialBindings> m_materialBindings;
 	MaterialProperties::MaterialProperties m_properties = {};
+	std::shared_ptr<Material> m_viewModelVariant;
+	std::string m_filePath;
+	bool m_isSkinned = false;
 
 	ObjectRasterizerStateOptions m_rasterizerOptions = {};
 	bool m_initialized = false;

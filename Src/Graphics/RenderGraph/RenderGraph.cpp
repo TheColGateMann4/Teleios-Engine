@@ -8,6 +8,7 @@
 #include "RenderPass/Geometry/EmissivePass.h"
 #include "RenderPass/Geometry/ShadowPass.h"
 #include "RenderPass/Geometry/TransparentPass.h"
+#include "RenderPass/Geometry/ViewModelPass.h"
 #include "RenderPass/Fullscreen/FullscreenPlaceholderPass.h"
 #include "RenderPass/Fullscreen/LightningPass.h"
 #include "RenderPass/Fullscreen/SkyBoxPass.h"
@@ -133,6 +134,17 @@ void RenderGraph::Initialize(Graphics& graphics)
 		particlePass->AddBindable(forwardPointShadowsSrv);
 
 		AddRenderPass(particlePass);
+	}
+
+	// over everything of the scene, debug lines still come after
+	{
+		std::shared_ptr<ViewModelPass> viewModelPass = std::make_shared<ViewModelPass>(graphics);
+		viewModelPass->AddRenderTarget(graphics.GetBackBuffer());
+		viewModelPass->AddBindable(cascadeShadowsSrv);
+		viewModelPass->AddBindable(spotShadowsSrv);
+		viewModelPass->AddBindable(forwardPointShadowsSrv);
+
+		AddRenderPass(viewModelPass);
 	}
 
 	m_renderTextureViews = std::make_unique<RenderTextureViews>(graphics, cascadeShadowsSrv, spotShadowsSrv, pointShadowsSrv, forwardPointShadowsSrv);

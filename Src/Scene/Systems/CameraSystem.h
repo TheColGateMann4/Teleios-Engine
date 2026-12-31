@@ -5,6 +5,7 @@
 class Graphics;
 class Input;
 class Registry;
+struct CameraComponent;
 
 namespace CameraSystem
 {
@@ -16,4 +17,7 @@ namespace CameraSystem
 	unsigned int Update(Graphics& graphics, Registry& registry, Entity activeCamera, Entity selectedEntity, bool activeCameraSwitched, bool forceChanged);
 
 	void WriteCameraBuffer(const Registry& registry, DynamicConstantBuffer::ArrayData& cameraArray);
+
+	// view of the camera with its view model projection, into the slot of view models
+	void WriteViewModelCamera(const CameraComponent& camera, DynamicConstantBuffer::ArrayData& cameraArray);
 }

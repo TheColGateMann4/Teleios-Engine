@@ -40,7 +40,7 @@ public:  // enlisting and pushing jobs
 	void RemoveRenderData(const std::vector<std::uint8_t>& removedIndices);
 
 	// adds steps assigned since the last call to jobs of alike steps, creating jobs where needed
-	void InitializeJobs(Graphics& graphics, Pipeline& pipeline);
+	virtual void InitializeJobs(Graphics& graphics, Pipeline& pipeline);
 
 	RenderPassRasterizerStateOptions GetRasterizerOptions() const;
 

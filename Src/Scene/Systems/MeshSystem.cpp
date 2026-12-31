@@ -7,10 +7,12 @@
 #include "Scene/Material.h"
 #include "Scene/RenderTechnique.h"
 #include "Scene/SceneIndexAllocator.h"
+#include "Scene/Components/HierarchyComponent.h"
 #include "Scene/Components/IdComponent.h"
 #include "Scene/Components/MaterialComponent.h"
 #include "Scene/Components/MeshComponent.h"
 #include "Scene/Components/TransformComponent.h"
+#include "Scene/Components/ViewModelComponent.h"
 
 #include "Macros/ErrorMacros.h"
 
@@ -30,6 +32,31 @@ namespace
 				for (RenderGraphicsGeometryStep& step : technique.GetSteps())
 					step.SetMaterial(material);
 		}
+	}
+
+	// lit meshes of view models are drawn with a variant of their material, which is lit in one pass
+	void MakeViewModel(Graphics& graphics, Mesh& part)
+	{
+		if (!part.HasTechnique(RenderJob::JobType::GBuffer))
+			return;
+
+		for (RenderGraphicsGeometryStep& step : part.GetTechnique(RenderJob::JobType::GBuffer).GetSteps())
+		{
+			Material* material = step.GetMaterial();
+
+			THROW_INTERNAL_ERROR_IF("Lit meshes of view models need a material", material == nullptr);
+
+			std::shared_ptr<Material> variant = material->GetViewModelVariant(graphics);
+
+			// the constants of a new variant need their space before they are written. Does nothing if nothing grew
+			graphics.GetGraphicsBufferAllocatorManager()->Update(graphics);
+
+			variant->InitializeGraphicResources(graphics, graphics.GetRenderer().GetPipeline());
+
+			step.SetMaterial(std::move(variant));
+		}
+
+		part.SetViewModel();
 	}
 
 	bool CastsShadow(MeshComponent& mesh)
@@ -52,6 +79,40 @@ void MeshSystem::UpdateBoundingBox(MeshComponent& mesh)
 				mesh.boundingBox.Add(step.GetBoundingBox());
 
 	mesh.boundingBoxChanged = true;
+}
+
+bool MeshSystem::IsViewModel(const Registry& registry, Entity entity)
+{
+	while (!entity.IsNull())
+	{
+		if (registry.Has<ViewModelComponent>(entity))
+			return true;
+
+		const HierarchyComponent* hierarchy = registry.TryGet<HierarchyComponent>(entity);
+		entity = hierarchy ? hierarchy->parent : Entity{};
+	}
+
+	return false;
+}
+
+void MeshSystem::CheckViewModels(Registry& registry)
+{
+	registry.ForEach<MeshComponent>([&](Entity entity, MeshComponent& mesh)
+		{
+			if (!mesh.initialized)
+				return;
+
+			const bool isViewModel = IsViewModel(registry, entity);
+
+			for (Mesh& part : mesh.meshes)
+			{
+				// others, such as debug lines, are drawn as always
+				const bool isLit = part.HasTechnique(RenderJob::JobType::GBuffer) || part.HasTechnique(RenderJob::JobType::Transparent);
+
+				THROW_OBJECT_STATE_ERROR_IF("ViewModelComponent has to be added before the meshes of the entity are initialized, and can't be removed",
+					isViewModel ? isLit : part.HasTechnique(RenderJob::JobType::ViewModel));
+			}
+		});
 }
 
 bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneIndexAllocator& sceneIndices, std::vector<Entity>& changed)
@@ -82,6 +143,10 @@ bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneInde
 
 		if (const MaterialComponent* materials = registry.TryGet<MaterialComponent>(entity))
 			SetMaterials(scene, mesh, *materials);
+
+		if (IsViewModel(registry, entity))
+			for (Mesh& part : mesh.meshes)
+				MakeViewModel(graphics, part);
 
 		for (Mesh& part : mesh.meshes)
 			part.Initialize(graphics, pipeline);

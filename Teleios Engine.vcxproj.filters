@@ -122,6 +122,7 @@
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\LightningPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\EmissivePass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\TransparentPass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelPass.cpp" />
     <ClCompile Include="Src\Graphics\Profiler\CPUProfiler.cpp" />
     <ClCompile Include="Src\Graphics\Profiler\GPUProfiler.cpp" />
     <ClCompile Include="Src\Graphics\Profiler\Profiler.cpp" />
@@ -331,6 +332,7 @@
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\LightningPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\EmissivePass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\TransparentPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelPass.h" />
     <ClInclude Include="Src\Graphics\Profiler\CPUProfiler.h" />
     <ClInclude Include="Src\Graphics\Profiler\GPUProfiler.h" />
     <ClInclude Include="Src\Graphics\Profiler\Profiler.h" />
@@ -422,6 +424,7 @@
     <ClInclude Include="Src\Scene\Components\AnimatorComponent.h" />
     <ClInclude Include="Src\Scene\Components\JointAttachmentComponent.h" />
     <ClInclude Include="Src\Scene\Components\SkinComponent.h" />
+    <ClInclude Include="Src\Scene\Components\ViewModelComponent.h" />
     <ClInclude Include="Src\Scene\Systems\AnimationSystem.h" />
     <ClInclude Include="Src\Scene\Systems\AudioSceneSystem.h" />
     <ClInclude Include="Src\Scene\Systems\TransformSystem.h" />

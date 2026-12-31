@@ -282,6 +282,10 @@ private:
 	std::vector<RenderTextureView> m_renderTextureViews;
 	std::uint64_t m_frame = 0; // updates, for the intervals of render textures
 
+	// of the last check of the view models
+	size_t m_viewModelCount = 0;
+	std::uint64_t m_viewModelRevision = 0;
+
 	SceneEnvironment m_environment;
 	LightingData m_lighting; // kept to reuse the memory
 	std::shared_ptr<LightBuffer> m_sceneLightingBuffer;

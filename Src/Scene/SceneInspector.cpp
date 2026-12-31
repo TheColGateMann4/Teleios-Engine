@@ -480,6 +480,7 @@ void SceneInspector::DrawAdditionalProperties(Graphics& graphics, Scene& scene, 
 		ImGui::SliderFloat("AspectRatio", &settings.aspectRatio, 0.1f, 2.0f);
 		ImGui::SliderFloat("NearZ", &settings.nearZ, 0.001f, 100.0f);
 		ImGui::SliderFloat("FarZ", &settings.farZ, settings.nearZ + 0.01f, 800.0f);
+		ImGui::SliderAngle("View model Fov", &settings.viewModelFovAngleY, 1.0f, 179.0f);
 	}
 
 	LightInspector::Draw(registry, entity);

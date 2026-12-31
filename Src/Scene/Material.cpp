@@ -6,9 +6,11 @@
 #include "Graphics/Bindables/RenderTexture.h"
 #include "Macros/ErrorMacros.h"
 
-Material::Material(Graphics& graphics, std::string filePath, MaterialProperties::MaterialProperties properties, bool isSkinned)
+Material::Material(Graphics& graphics, std::string filePath, MaterialProperties::MaterialProperties properties, bool isSkinned, bool isViewModel)
 	:
-	m_properties(properties)
+	m_properties(properties),
+	m_filePath(filePath),
+	m_isSkinned(isSkinned)
 {
 	std::vector<ShaderMacro> shaderMacros;
 
@@ -189,11 +191,13 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 
 	shaderMacros.push_back({ L"INPUT_NORMAL" }); // model objects will always have normals since we will generate them with assimp if they do not
 
-	// transparent surfaces are shaded at once, by the lights of the pass
+	const bool isForwardLit = m_properties.isTransparent || isViewModel;
+
+	// transparent surfaces and view models are shaded at once, by the lights of the pass
 	{
 		std::vector<ShaderMacro> pixelMacros = shaderMacros;
 
-		if (m_properties.isTransparent)
+		if (isForwardLit)
 			pixelMacros.push_back({ L"FORWARD_LIT" });
 
 		if (m_properties.isUnlit)
@@ -205,7 +209,7 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 		m_bindableContainer.AddBindable(Shader::GetResource(graphics, L"PS_GBuffer", ShaderType::PixelShader, pixelMacros));
 	}
 
-	if (m_properties.isTransparent)
+	if (isForwardLit)
 		shaderMacros.push_back({ L"OUTPUT_CAMAERAPOS" });
 
 	if (isSkinned)
@@ -271,6 +275,20 @@ const MeshBindableContainer& Material::GetBindableContainer() const
 bool Material::IsTransparent() const
 {
 	return m_properties.isTransparent;
+}
+
+std::shared_ptr<Material> Material::GetViewModelVariant(Graphics& graphics)
+{
+	if (!m_viewModelVariant)
+	{
+		MaterialProperties::MaterialProperties properties = m_properties;
+		properties.isTransparent = false;
+		properties.opacity = 1.0f;
+
+		m_viewModelVariant = std::make_shared<Material>(graphics, m_filePath, properties, m_isSkinned, true);
+	}
+
+	return m_viewModelVariant;
 }
 
 void Material::Bind(Graphics& graphics, CommandList* commandList)

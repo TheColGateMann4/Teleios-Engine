@@ -183,3 +183,12 @@ void CameraSystem::WriteCameraBuffer(const Registry& registry, DynamicConstantBu
 			*cameraArray.Get<DynamicConstantBuffer::ElementType::Matrix>(camera.cameraIndex, "projection") = camera.projection;
 		});
 }
+
+void CameraSystem::WriteViewModelCamera(const CameraComponent& camera, DynamicConstantBuffer::ArrayData& cameraArray)
+{
+	const CameraSettings& settings = camera.settings;
+
+	*cameraArray.Get<DynamicConstantBuffer::ElementType::Matrix>(SceneLimits::viewModelCameraSlot, "view") = camera.view;
+	*cameraArray.Get<DynamicConstantBuffer::ElementType::Matrix>(SceneLimits::viewModelCameraSlot, "projection") =
+		DirectX::XMMatrixPerspectiveFovLH(settings.viewModelFovAngleY, settings.aspectRatio, settings.viewModelNearZ, settings.viewModelFarZ);
+}

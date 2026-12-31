@@ -14,6 +14,7 @@ RenderJob::JobGroup RenderJob::GetJobGroup(JobType jobType)
 		case JobType::VisibleDebug:
 		case JobType::OccludedDebug:
 		case JobType::Transparent:
+		case JobType::ViewModel:
 			return JobGroup::Geometry;
 
 		default:

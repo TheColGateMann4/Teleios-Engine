@@ -261,6 +261,10 @@ PSOut PSMain(
     const float alpha = saturate(opacity);
 #endif
     
+#ifdef UNLIT
+    // shows its own colour, as screens do
+    const float3 color = saturate(diffuse) * alpha;
+#else
     Surface surface;
     surface.viewPosition = viewPosition;
     surface.N = normalize(normal);
@@ -284,6 +288,7 @@ PSOut PSMain(
     
     const ReflectedLight light = ShadeLights(surface);
     const float3 color = saturate(light.diffuse * alpha + light.specular);
+#endif
     
     psout.color = float4(ApplyFog(color, viewPosition, alpha), alpha);
 #else

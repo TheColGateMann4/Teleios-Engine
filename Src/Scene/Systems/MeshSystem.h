@@ -15,6 +15,12 @@ namespace MeshSystem
 {
 	void UpdateBoundingBox(MeshComponent& mesh);
 
+	// the entity or one of its ancestors has a ViewModelComponent
+	bool IsViewModel(const Registry& registry, Entity entity);
+
+	// throws if an initialized lit mesh has become a view model, or stopped being one
+	void CheckViewModels(Registry& registry);
+
 	// resolves materials, initializes meshes which are new, assigns their scene indices and submits their jobs. True if there were any
 	// new meshes and ones whose bounding box changed are appended to 'changed'
 	bool InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneIndexAllocator& sceneIndices, std::vector<Entity>& changed);

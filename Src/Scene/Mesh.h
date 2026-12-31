@@ -23,6 +23,9 @@ public:
 	// the vertices have bones. The position buffer of the steps has them too, and this is its layout
 	void SetSkinned(std::shared_ptr<InputLayout> depthInputLayout);
 
+	// before Initialize: the lit technique goes to ViewModelPass, and there is no depth technique
+	void SetViewModel();
+
 	RenderTechnique& GetTechnique(RenderJob::JobType type);
 	bool HasTechnique(RenderJob::JobType type);
 
@@ -47,4 +50,5 @@ private:
 protected:
 	std::vector<RenderTechnique> m_techniques;
 	std::shared_ptr<InputLayout> m_depthInputLayout; // only for skinned meshes
+	bool m_isViewModel = false;
 };

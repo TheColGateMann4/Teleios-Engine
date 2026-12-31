@@ -10,6 +10,11 @@ struct CameraSettings
 	float nearZ = 0.1f;
 	float farZ = 400.0f;
 	bool matchViewportAspect = true;
+
+	// projection of view models, while this is the active camera
+	float viewModelFovAngleY = _pi * 55.0f / 180.0f;
+	float viewModelNearZ = 0.01f;
+	float viewModelFarZ = 10.0f;
 };
 
 struct CameraComponent
