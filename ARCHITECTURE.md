@@ -317,7 +317,7 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - `Entity::FromUserData(body->GetUserData())` turns a query hit back into its entity.
 - `PhysX_64.dll` delay-loads `PhysXCommon_64.dll`, so vcpkg does not copy that DLL by itself. A call in the `PhysXFoundation` constructor makes the application import it: do not remove it.
 - `PxFoundation` is one per process and is shared by all worlds through `PhysXFoundation::GetShared`.
-- Not there yet: contact and trigger events, character controller, vehicles, joints, mesh and heightfield shapes. See [ROADMAP.md](ROADMAP.md).
+- Not there yet: contact and trigger events, joints, mesh and heightfield shapes. Character controllers and vehicles belong to the game. See [ROADMAP.md](ROADMAP.md).
 
 ## Audio (`Src/Audio/`)
 
