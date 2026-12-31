@@ -122,6 +122,8 @@
     <ClCompile Include="Src\Assets\AssetFile.cpp" />
     <ClCompile Include="Src\Assets\AssetIndex.cpp" />
     <ClCompile Include="Src\Assets\AssetLibrary.cpp" />
+    <ClCompile Include="Src\Assets\ModelContent.cpp" />
+    <ClCompile Include="Src\Assets\TextureFile.cpp" />
     <ClCompile Include="Src\Scene\RenderTechnique.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsStep.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\Steps\RenderStep.cpp" />
@@ -379,6 +381,8 @@
     <ClInclude Include="Src\Assets\AssetFile.h" />
     <ClInclude Include="Src\Assets\AssetIndex.h" />
     <ClInclude Include="Src\Assets\AssetLibrary.h" />
+    <ClInclude Include="Src\Assets\ModelContent.h" />
+    <ClInclude Include="Src\Assets\TextureFile.h" />
     <ClInclude Include="Src\Scene\RenderTechnique.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsStep.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\Steps\RenderStep.h" />

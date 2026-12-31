@@ -80,7 +80,7 @@ Each is one or more commits.
 
 9, 11, 12 and 13 follow when their parts are in.
 
-State: 1 to 5 are on `master` and tested together (495 tests in Debug, 493 in Release, without the network suites). Part 6 is made in two steps: 6a the importer library and tool, which write the files, 6b the engine loads only them and assimp leaves it. 6a is written in the main tree. The worktrees are free.
+State: 1 to 5 and 6a are on `master` (506 tests in Debug, 504 in Release, without the network suites). 6b is written in the main tree. The worktrees are free.
 
 Design of 6a, for its brief:
 
@@ -89,7 +89,16 @@ Design of 6a, for its brief:
 - Settings of textures: `usage=data`, `mips=no`, `compression=no`. Without settings it is a color image.
 - Imported again only if source, settings, files it depends on or the version of the importer changed. Debug and Release build at the same time, so the tool holds a lock on the content folder.
 
+Design of 6b, for its brief:
+
+- One `AssetLibrary` for the process, opened when it is first used, from `ContentPaths::GetContentFolder`. Not owned by the applications as planned first: textures, animation sets and particles are loaded by functions which know no application, and headless programs without assets then need no content folder.
+- Everything which reads sources moves to `Importer/`: `ModelReader`, `AnimationImporter`, `FbxImporter`, the glTF readers, ufbx, `TextureProcessor`. The DDS cache is deleted, imported textures take its place.
+- `Sandbox` and `Tests` run the importer after they are built. Debug reads `Build/Content/`, Release a copy beside the executable.
+- `Assets/` is still copied in Release for audio, until part 7.
+
 Notes for later parts:
+
+- The sky picture is 134 MB of the 283 MB of imported files, since it isn't compressed. BC6H would make it 8 MB. Compare the picture before changing it.
 
 - Part 6: assimp is only in `ModelReader`, `AnimationImporter`, `FbxImporter` and three test files. rapidjson becomes a dependency of our own. What has to be in the first asset list is in [importer-project-setup.md](../research/importer-project-setup.md). `AddModelsFromFile` puts the folder of the model before texture paths.
 - Geometry keys use the path as it was passed, so two spellings of a path load the geometry twice. Asset ids solve that.

@@ -1,0 +1,64 @@
+# Assets of the engine, one on each line: path, id, type and settings, separated by tabs.
+# To add one run "AssetImporter add <file> [name=value ...]", textures of models are added by themselves.
+Assets/Images/brickwall.jpg	4f1f018c62a9869f	texture
+Assets/Images/wooden_studio_09_4k.hdr	3a59db797f4bc27a	texture	compression=no	mips=no	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/ABeautifulGame.gltf	fc43b513255d4451	model
+Assets/Models/glTF/ABeautifulGame/glTF/Bishop_black_ORM.jpg	2bcf6b79a22a3c6e	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/Bishop_white_ORM.jpg	c0307d5a112f8d36	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/Castle_ORM.jpg	f03ea8ae56937b81	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/Castle_normal.jpg	cc8a73f1342508d8	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/Chessboard_ORM.jpg	6eccecf150c00774	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/King_black_ORM.jpg	7baa565035885241	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/King_black_normal.jpg	0866ffef651a9ec1	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/King_white_ORM.jpg	168c028fadeeaeef	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/King_white_normal.jpg	c763a33d55e469e6	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/Knight_ORM.jpg	9ac3683e6f0eb92d	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/Knight_normal.jpg	5b662be375156648	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/Pawn_ORM.jpg	25528db87f19813e	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/Pawn_normal.jpg	5238372b007943f7	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/Queen_black_ORM.jpg	ca4d8d41e4e30697	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/Queen_black_normal.jpg	c28dbdd447d43078	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/Queen_white_ORM.jpg	9aeb7bf395d168aa	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/Queen_white_normal.jpg	efd790346a93bbae	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/bishop_black_base_color.jpg	d9d1e09f5b89bb86	texture
+Assets/Models/glTF/ABeautifulGame/glTF/bishop_black_normal.jpg	5f18915d4117aa30	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/bishop_white_base_color.jpg	f621348e6fd73fbf	texture
+Assets/Models/glTF/ABeautifulGame/glTF/bishop_white_normal.jpg	eb2f7b548a97d5a6	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/castle_black_base_color.jpg	2269b06ccacb1786	texture
+Assets/Models/glTF/ABeautifulGame/glTF/castle_white_base_color.jpg	2cf7cc7808afb317	texture
+Assets/Models/glTF/ABeautifulGame/glTF/chessboard_base_color.jpg	2c5169bcfcd7da06	texture
+Assets/Models/glTF/ABeautifulGame/glTF/chessboard_normal.jpg	03c6723567a54ad9	texture	usage=data
+Assets/Models/glTF/ABeautifulGame/glTF/king_black_base_color.jpg	c654507909c1ecda	texture
+Assets/Models/glTF/ABeautifulGame/glTF/king_white_base_color.jpg	163cfda9042bdbf6	texture
+Assets/Models/glTF/ABeautifulGame/glTF/knight_black_base_color.jpg	0e510b9ea2eab5a4	texture
+Assets/Models/glTF/ABeautifulGame/glTF/knight_white_base_color.jpg	b8bc39875810cc11	texture
+Assets/Models/glTF/ABeautifulGame/glTF/pawn_black_base_color.jpg	ada2f05442f75bdf	texture
+Assets/Models/glTF/ABeautifulGame/glTF/pawn_white_base_color.jpg	99bc3251a17c975b	texture
+Assets/Models/glTF/ABeautifulGame/glTF/queen_black_base_color.jpg	24cd7d723b0268f0	texture
+Assets/Models/glTF/ABeautifulGame/glTF/queen_white_base_color.jpg	3afa516a23bb89c2	texture
+Assets/Models/glTF/AnimatedCube/glTF/AnimatedCube.gltf	c0a53c4ec789d2fb	model
+Assets/Models/glTF/AnimatedCube/glTF/AnimatedCube_BaseColor.png	3e31e483019c8488	texture
+Assets/Models/glTF/AnimatedCube/glTF/AnimatedCube_MetallicRoughness.png	6d2d8e7ea061aca8	texture	usage=data
+Assets/Models/glTF/BoxTextured/glTF/BoxTextured.gltf	7b668fcbb6367f7f	model
+Assets/Models/glTF/BoxTextured/glTF/CesiumLogoFlat.png	6fc0dc56ae282c7d	texture
+Assets/Models/glTF/BrainStem/glTF/BrainStem.gltf	23a175bc2cc9f9c9	model
+Assets/Models/glTF/CesiumMan/glTF/CesiumMan.gltf	b1cbf8f1199dd89f	model
+Assets/Models/glTF/CesiumMan/glTF/CesiumMan_img0.jpg	ac4276dd17f22625	texture
+Assets/Models/glTF/DamagedHelmet/glTF/DamagedHelmet.gltf	771b48ae4772c2cb	model
+Assets/Models/glTF/DamagedHelmet/glTF/Default_albedo.jpg	6ef6040e73486629	texture
+Assets/Models/glTF/DamagedHelmet/glTF/Default_metalRoughness.jpg	e8c5257f3e7a77d1	texture	usage=data
+Assets/Models/glTF/DamagedHelmet/glTF/Default_normal.jpg	b16d2d53c87aa870	texture	usage=data
+Assets/Models/glTF/Duck/glTF/Duck.gltf	e84e4535e0269158	model
+Assets/Models/glTF/Duck/glTF/DuckCM.png	d2c4f2cdbb844a71	texture
+Assets/Models/glTF/Fox/glTF/Fox.gltf	5f9e960a96d578b0	model
+Assets/Models/glTF/Fox/glTF/Texture.png	5bb44fe4b31a7a40	texture
+Assets/Models/glTF/InterpolationTest/glTF/InterpolationTest.gltf	d51af8729664161a	model
+Assets/Models/glTF/InterpolationTest/glTF/l.jpg	db8a905ea598dbee	texture
+Assets/Models/glTF/NormalTangentTest/glTF/NormalTangentTest.gltf	6d39630229fa9147	model
+Assets/Models/glTF/NormalTangentTest/glTF/NormalTangentTest_BaseColor.png	d8f071479302d48a	texture
+Assets/Models/glTF/NormalTangentTest/glTF/NormalTangentTest_Normal.png	34aad4a312e18ecc	texture	usage=data
+Assets/Models/glTF/NormalTangentTest/glTF/NormalTangentTest_OcclusionRoughnessMetallic.png	89c5c8cb1ea8f831	texture	usage=data
+Assets/Models/glTF/RecursiveSkeletons/glTF/RecursiveSkeletons.gltf	4ecddd99d58e3906	model
+Assets/Models/glTF/RiggedFigure/glTF/RiggedFigure.gltf	e22a8a53be98674e	model
+Assets/Models/glTF/RiggedSimple/glTF/RiggedSimple.gltf	c5ba254288b5c5e9	model
+Assets/Models/glTF/SimpleSkin/glTF/SimpleSkin.gltf	c201886776f719cc	model

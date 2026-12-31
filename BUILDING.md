@@ -1,12 +1,14 @@
 # Building Teleios Engine
 
-The solution has three projects:
+The solution has five projects:
 
 | Project | Output | What it is |
 | --- | --- | --- |
 | `Teleios Engine` | `Build\<Configuration>\TeleiosEngine.lib` | The engine, as a static library |
 | `Sandbox` | `Build\<Configuration>\Sandbox.exe` | A small application that links the engine and shows a test scene |
 | `Tests` | `Build\<Configuration>\Tests.exe` | Automated tests for everything that needs no GPU |
+| `Importer` | `Build\<Configuration>\Importer.lib` | Imports assets, used by the tool and the tests |
+| `AssetImporter` | `Build\<Configuration>\AssetImporter.exe` | Command line tool which imports assets |
 
 ## What you need
 
@@ -84,6 +86,19 @@ These work with every sample except networking, together with its own arguments:
 | `-fullscreen`, `-no-vsync` | borderless fullscreen, and no waiting for the monitor. In the window, Alt+Enter and the Performance window change both |
 
 `Sandbox.exe -upscaler-test` goes through every quality and preset, prints a table with timings and returns 0 if all of them worked. It takes about 2 minutes. `-duration <seconds>` sets the time for each of them, `-screenshots <folder>` saves a picture of each.
+
+## Import assets
+
+`AssetImporter.exe` imports what is listed in `Assets\AssetList.txt` into `Build\Content\`, only what changed. It needs no window or GPU, and the engine doesn't load these files yet.
+
+```bat
+cd /d "C:\Projects\Teleios Engine\Build\Release"
+AssetImporter.exe
+AssetImporter.exe add Assets/Images/brickwall.jpg usage=data
+AssetImporter.exe list
+```
+
+`add` puts a model or texture into the list, relative to the root of the repository. `--force` imports everything again, `--root <folder>` and `--content <folder>` use other folders. The exit code is 1 if an asset failed.
 
 ## Networking playground
 

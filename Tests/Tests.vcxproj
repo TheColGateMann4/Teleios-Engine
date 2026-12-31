@@ -44,6 +44,9 @@
     <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
   </PropertyGroup>
   <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(TeleiosEngineDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
     </Link>
@@ -105,6 +108,7 @@
     <ClCompile Include="Src\JobSystemTests.cpp" />
     <ClCompile Include="Src\SerializationTests.cpp" />
     <ClCompile Include="Src\AssetTests.cpp" />
+    <ClCompile Include="Src\ImporterTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\NetworkTestTools.h" />
@@ -112,6 +116,9 @@
     <ClInclude Include="Src\TestApplication.h" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Importer\Importer.vcxproj">
+      <Project>{7a2f1d64-9c3b-4e8a-b0d5-3f6c8e219a47}</Project>
+    </ProjectReference>
     <ProjectReference Include="..\Teleios Engine.vcxproj">
       <Project>{b468bb1e-5593-44b3-bb51-c679345ad8c5}</Project>
     </ProjectReference>

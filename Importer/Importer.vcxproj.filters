@@ -1,0 +1,16 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="AssetImport.cpp" />
+    <ClCompile Include="ContentLock.cpp" />
+    <ClCompile Include="ImportState.cpp" />
+    <ClCompile Include="ModelImport.cpp" />
+    <ClCompile Include="TextureImport.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="AssetImport.h" />
+    <ClInclude Include="ContentLock.h" />
+    <ClInclude Include="ImportState.h" />
+    <ClInclude Include="TypeImporter.h" />
+  </ItemGroup>
+</Project>

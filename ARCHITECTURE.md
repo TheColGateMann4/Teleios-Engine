@@ -18,6 +18,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Animation | `Src/Animation/` (data, sampling, import), `Src/Scene/Systems/AnimationSystem.cpp` (playback on entities), `Src/Scene/SkinMatrixStorage.cpp` and `Src/Graphics/Bindables/SkinBuffers.cpp` (matrices for the GPU) |
 | Describing types, saving and loading objects | `Src/Serialization/` |
 | Asset ids, the asset list, imported files | `Src/Assets/` |
+| Importing assets, the `AssetImporter` tool | `Importer/`, `AssetImporter/` |
 | Worker threads, work for the main thread | `Src/System/JobSystem.cpp` |
 | Running without a window or GPU | `Src/HeadlessApplication.cpp` |
 | Automated tests | `Tests/Src/`, one file per topic |
@@ -44,7 +45,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 
 ## 2. Library and ownership
 
-The solution has three projects. `Teleios Engine` is a **static library** (`TeleiosEngine.lib`). `Sandbox` is an application that links it and holds the entry point and the test scenes. `Tests` is a console program with the automated tests. Game and demo code belongs in an application, never in `Src/`.
+The solution has five projects. `Teleios Engine` is a **static library** (`TeleiosEngine.lib`). `Sandbox` is an application that links it and holds the entry point and the test scenes. `Tests` is a console program with the automated tests. `Importer` is a static library which imports assets, and `AssetImporter` its console program; the engine knows neither. Game and demo code belongs in an application, never in `Src/`.
 
 An application derives from `Application` and overrides:
 
@@ -294,14 +295,27 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 
 ## Assets (`Src/Assets/`)
 
-- **Nothing loads through the library yet**, and no application owns one. There is no `Assets/AssetList.txt` and nothing writes imported files.
+- **Nothing loads through the library yet**, and no application owns one. The engine still reads the sources; the importer below writes the files.
 - `AssetId` is a random 64 bit number, 0 is no asset. An asset keeps it when its file changes or moves.
 - `AssetList` is the text list `Assets/AssetList.txt`: path, id, type and settings as `name=value` on one line, separated by tabs and sorted by path, so that git can merge it. An entry is one path, type and settings, so an image used as color and as data is two assets. Errors throw with the line number.
 - Every imported file is an `AssetFile`: a header with container version, type, type version, size and XXH64 of the content, then the content. It is written beside the file and renamed. **Raise the type version when the layout of a content changes**, so old files are refused.
 - `AssetIndex` lists the imported files of a content folder (`ContentPaths::GetContentFolder`, "Content/").
 - `AssetLibrary` reads that index once and is constant afterwards, so workers may use it without a lock. `Find(path, type, settings)` wants exactly these settings. Paths are compared without regard to slashes and the case of ASCII letters.
 - The numbers of `AssetType` are in files. Never change them.
-- Nothing here needs `Graphics`, `Scene` or third-party headers.
+- `ModelContent` is the content of an imported model (`ModelData`, structure by descriptions, vertices and keys as blocks), `TextureFile` that of a texture (format, original format, whether alpha is opaque, then a DDS) and the names of its settings. Reading checks every count and index and throws. A model with a render texture can't be written.
+- Nothing here needs `Graphics` or a device. `ModelContent` uses the data types of `Src/Scene/` and `Src/Animation/`, `TextureFile` uses DirectXTex.
+
+## Importer (`Importer/`, `AssetImporter/`)
+
+- `AssetImport::Import` reads `Assets/AssetList.txt` under a root and writes `<id>.asset` files, `AssetIndex.bin` and `ImportState.bin` into a content folder, `Build/Content/` for the tool. `AssetImporter.exe` is described in [BUILDING.md](BUILDING.md). **No build step runs it yet.**
+- Models come first, since the textures of their materials are added to the list: albedo as a color image, all others with `usage=data`. The choice follows `Material.cpp`: change both together. Then all other assets, one job each.
+- Settings of textures are `usage=data`, `mips=no` and `compression=no`, without any it is a color image. Models have none. Audio, scene, prefab and data entries are errors.
+- An asset is imported again if its entry, one of the versions, its imported file or a file it depends on changed (buffers of glTF, `.mtl` of OBJ, a `.dds` beside an image). The same size and write time count as unchanged, another time with the same hash too. Textures of FBX models are not watched.
+- **Raise the version of a `TypeImporter` when the same source gives another content**, also after changes of `ModelReader` or `TextureProcessor`, and `ModelContent::version` or `TextureFile::version` when the layout changes. Otherwise nothing is imported again.
+- An entry whose source is gone is removed from the list. Only files which are named like imported ones are ever deleted from the content folder.
+- A failed asset is listed at the end and makes the exit code 1. Its older imported file stays in the index if the engine could still read it.
+- A lock on the content folder lets one process import at a time. It goes away with the process.
+- Paths are handled as by the engine, in the code page of Windows: textures with other than ASCII characters in their full path can't be read.
 
 ## Serialization (`Src/Serialization/`)
 
