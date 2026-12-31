@@ -20,6 +20,9 @@ namespace PhysXConversions
 	physx::PxVec3 ToDirection(const DirectX::XMFLOAT3& direction);
 	float ToDistance(float maxDistance, float limit);
 
+	physx::PxRigidDynamicLockFlags ToPx(const PhysicsAxisLock& value);
+	PhysicsAxisLock FromPx(physx::PxRigidDynamicLockFlags value);
+
 	float CheckSize(float size);
 	physx::PxBoxGeometry ToBoxGeometry(const DirectX::XMFLOAT3& halfExtents);
 }

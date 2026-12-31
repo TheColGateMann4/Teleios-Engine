@@ -82,6 +82,11 @@ void PhysXFoundation::ThrowIfErrorsReported()
 	THROW_INTERNAL_ERROR_IF(errors.c_str(), !errors.empty());
 }
 
+std::string PhysXFoundation::TakeErrors()
+{
+	return m_errorCallback.TakeErrors();
+}
+
 void PhysXFoundation::Release()
 {
 	if (m_pPhysics != nullptr)

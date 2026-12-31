@@ -5,6 +5,7 @@
 #include <physx/PxPhysicsAPI.h>
 
 class PhysXFoundation;
+class PhysXGeometry;
 
 // internal to the PhysX backend
 class PhysXWorld : public PhysicsWorld
@@ -44,7 +45,6 @@ private:
 
 private:
 	physx::PxMaterial& GetMaterial(float friction, float restitution);
-	physx::PxConvexMesh& GetPyramid(const DirectX::XMFLOAT3& halfExtents);
 
 	std::vector<physx::PxActor*> GetActors() const;
 
@@ -59,7 +59,7 @@ private:
 	std::unique_ptr<physx::PxScene, Releaser> m_scene;
 
 	std::map<std::pair<float, float>, physx::PxMaterial*> m_materials; // key: friction, restitution
-	std::map<std::array<float, 3>, physx::PxConvexMesh*> m_pyramids; // key: half extents
+	std::unique_ptr<PhysXGeometry> m_geometry;
 
 	physx::PxU32 m_layerMasks[layerCount] = {};
 

@@ -31,4 +31,37 @@ public: // simulation
 	// force and impulse are consumed by the next fixed step only
 	virtual void AddForce(const DirectX::XMFLOAT3& force) = 0;
 	virtual void AddImpulse(const DirectX::XMFLOAT3& impulse) = 0;
+
+	// position is in world space
+	virtual void AddForceAtPosition(const DirectX::XMFLOAT3& force, const DirectX::XMFLOAT3& position) = 0;
+	virtual void AddImpulseAtPosition(const DirectX::XMFLOAT3& impulse, const DirectX::XMFLOAT3& position) = 0;
+
+	virtual void AddTorque(const DirectX::XMFLOAT3& torque) = 0;
+	virtual void AddAngularImpulse(const DirectX::XMFLOAT3& impulse) = 0;
+
+	// velocity of a point which moves with the body, position is in world space
+	virtual DirectX::XMFLOAT3 GetVelocityAtPosition(const DirectX::XMFLOAT3& position) const = 0;
+
+	// always true for a static body
+	virtual bool IsSleeping() const = 0;
+	virtual void WakeUp() = 0;
+
+public: // properties of dynamic and kinematic bodies, for static ones the getters return zero or false and the setters throw
+	virtual float GetMass() const = 0;
+	virtual void SetMass(float mass) = 0; // inertia follows
+
+	// local
+	virtual DirectX::XMFLOAT3 GetCenterOfMass() const = 0;
+	virtual void SetCenterOfMass(const DirectX::XMFLOAT3& centerOfMass) = 0;
+
+	virtual float GetLinearDamping() const = 0;
+	virtual void SetLinearDamping(float damping) = 0;
+	virtual float GetAngularDamping() const = 0;
+	virtual void SetAngularDamping(float damping) = 0;
+
+	virtual PhysicsAxisLock GetLockedAxes() const = 0;
+	virtual void SetLockedAxes(const PhysicsAxisLock& lockedAxes) = 0;
+
+	virtual bool GetGravityEnabled() const = 0;
+	virtual void SetGravityEnabled(bool enabled) = 0;
 };

@@ -62,6 +62,43 @@ namespace PhysXConversions
 		return std::min(maxDistance, limit);
 	}
 
+	physx::PxRigidDynamicLockFlags ToPx(const PhysicsAxisLock& value)
+	{
+		using Flag = physx::PxRigidDynamicLockFlag;
+
+		physx::PxRigidDynamicLockFlags result;
+
+		if (value.linearX)
+			result |= Flag::eLOCK_LINEAR_X;
+		if (value.linearY)
+			result |= Flag::eLOCK_LINEAR_Y;
+		if (value.linearZ)
+			result |= Flag::eLOCK_LINEAR_Z;
+		if (value.angularX)
+			result |= Flag::eLOCK_ANGULAR_X;
+		if (value.angularY)
+			result |= Flag::eLOCK_ANGULAR_Y;
+		if (value.angularZ)
+			result |= Flag::eLOCK_ANGULAR_Z;
+
+		return result;
+	}
+
+	PhysicsAxisLock FromPx(physx::PxRigidDynamicLockFlags value)
+	{
+		using Flag = physx::PxRigidDynamicLockFlag;
+
+		PhysicsAxisLock result;
+		result.linearX = value & Flag::eLOCK_LINEAR_X;
+		result.linearY = value & Flag::eLOCK_LINEAR_Y;
+		result.linearZ = value & Flag::eLOCK_LINEAR_Z;
+		result.angularX = value & Flag::eLOCK_ANGULAR_X;
+		result.angularY = value & Flag::eLOCK_ANGULAR_Y;
+		result.angularZ = value & Flag::eLOCK_ANGULAR_Z;
+
+		return result;
+	}
+
 	float CheckSize(float size)
 	{
 		THROW_INTERNAL_ERROR_IF("Size of physics shape has to be positive", !(size > 0.0f) || !std::isfinite(size));

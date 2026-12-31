@@ -14,6 +14,18 @@ enum class PhysicsMotionType
 	Dynamic
 };
 
+// axes of the world along or around which a body can't move
+struct PhysicsAxisLock
+{
+	bool linearX = false;
+	bool linearY = false;
+	bool linearZ = false;
+
+	bool angularX = false;
+	bool angularY = false;
+	bool angularZ = false;
+};
+
 struct PhysicsBodyDescription
 {
 	std::shared_ptr<const PhysicsShape> shape; // required
@@ -23,6 +35,14 @@ struct PhysicsBodyDescription
 	DirectX::XMFLOAT4 rotation = { 0.0f, 0.0f, 0.0f, 1.0f }; // quaternion
 
 	float mass = 1.0f; // used by dynamic and kinematic bodies
+
+	// used by dynamic and kinematic bodies
+	std::optional<DirectX::XMFLOAT3> centerOfMass; // local, calculated from the shapes when empty
+	float linearDamping = 0.0f;
+	float angularDamping = 0.05f;
+	bool gravityEnabled = true;
+	PhysicsAxisLock lockedAxes;
+
 	unsigned int layer = 0; // 0 - 31
 	bool isTrigger = false;
 

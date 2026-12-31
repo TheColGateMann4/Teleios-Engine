@@ -3,6 +3,7 @@
 #include "Physics/PhysX/PhysXBody.h"
 #include "Physics/PhysX/PhysXConversions.h"
 #include "Physics/PhysX/PhysXFoundation.h"
+#include "Physics/PhysX/PhysXGeometry.h"
 
 #include <algorithm>
 
@@ -15,24 +16,6 @@ using PhysXConversions::ToPx;
 
 namespace
 {
-	// same corners as the drawn pyramid
-	physx::PxConvexMesh* CookPyramid(physx::PxPhysics& physics, const DirectX::XMFLOAT3& halfExtents)
-	{
-		const float x = halfExtents.x;
-		const float y = halfExtents.y;
-		const float z = halfExtents.z;
-
-		const physx::PxVec3 vertices[] = { { 0.0f, y, 0.0f }, { -x, -y, -z }, { x, -y, -z }, { x, -y, z }, { -x, -y, z } };
-
-		physx::PxConvexMeshDesc description;
-		description.points.count = static_cast<physx::PxU32>(std::size(vertices));
-		description.points.stride = sizeof(physx::PxVec3);
-		description.points.data = vertices;
-		description.flags = physx::PxConvexFlag::eCOMPUTE_CONVEX;
-
-		return PxCreateConvexMesh(physx::PxCookingParams(physics.getTolerancesScale()), description, physics.getPhysicsInsertionCallback());
-	}
-
 	// constantBlock holds one mask of colliding layers for every layer, layer index of shape is in word0
 	physx::PxFilterFlags FilterShader(
 		physx::PxFilterObjectAttributes attributes0, physx::PxFilterData filterData0,
@@ -53,7 +36,7 @@ namespace
 		return physx::PxFilterFlag::eDEFAULT;
 	}
 
-	// shapes keep layer in word0 and trigger flag in word1 of their query filter data
+	// shapes keep layer in word0, trigger flag in word1 and part index in word2 of their query filter data
 	class QueryFilterCallback : public physx::PxQueryFilterCallback
 	{
 	public:
@@ -151,6 +134,7 @@ PhysXWorld::PhysXWorld(const PhysicsWorldOptions& options)
 	std::fill(std::begin(m_layerMasks), std::end(m_layerMasks), 0xFFFFFFFF);
 
 	m_foundation = PhysXFoundation::GetShared();
+	m_geometry = std::make_unique<PhysXGeometry>(m_foundation);
 
 	m_dispatcher.reset(physx::PxDefaultCpuDispatcherCreate(options.GetWorkerThreadCount()));
 
@@ -184,9 +168,6 @@ PhysXWorld::~PhysXWorld()
 
 	for (auto& [key, pMaterial] : m_materials)
 		pMaterial->release();
-
-	for (auto& [key, pMesh] : m_pyramids)
-		pMesh->release();
 }
 
 void PhysXWorld::Update(float deltaTime, const std::function<void(float)>& onFixedStep)
@@ -258,51 +239,22 @@ std::unique_ptr<PhysicsBody> PhysXWorld::CreateBody(const PhysicsBodyDescription
 	THROW_INTERNAL_ERROR_IF("Physics layer has to be in range from 0 to 31", description.layer >= layerCount);
 	THROW_INTERNAL_ERROR_IF("Mass of physics body has to be positive", !isStatic && (!(description.mass > 0.0f) || !std::isfinite(description.mass)));
 
-	// geometry
-	physx::PxGeometryHolder geometry;
-	physx::PxTransform shapePose(physx::PxIdentity);
+	const std::vector<PhysXShapePart> parts = m_geometry->GetParts(shape);
+
+	const bool hasTriangleMesh = std::any_of(parts.begin(), parts.end(), [](const PhysXShapePart& part) { return part.geometry.getType() == physx::PxGeometryType::eTRIANGLEMESH; });
+
+	THROW_INTERNAL_ERROR_IF("Dynamic physics body can't have a triangle mesh, only static and kinematic ones", hasTriangleMesh && description.motionType == PhysicsMotionType::Dynamic);
+	THROW_INTERNAL_ERROR_IF("Trigger can't have a triangle mesh", hasTriangleMesh && description.isTrigger);
+
+	if (!isStatic)
 	{
-		switch (shape.GetType())
-		{
-			case PhysicsShapeType::Box:
-				geometry.storeAny(ToBoxGeometry(static_cast<const PhysicsBoxShape&>(shape).GetHalfExtents()));
-				break;
+		THROW_INTERNAL_ERROR_IF("Damping of physics body has to be zero or positive", !(description.linearDamping >= 0.0f) || !std::isfinite(description.linearDamping));
+		THROW_INTERNAL_ERROR_IF("Damping of physics body has to be zero or positive", !(description.angularDamping >= 0.0f) || !std::isfinite(description.angularDamping));
 
-			case PhysicsShapeType::Sphere:
-				geometry.storeAny(physx::PxSphereGeometry(static_cast<const PhysicsSphereShape&>(shape).GetRadius()));
-				break;
-
-			case PhysicsShapeType::Capsule:
-			{
-				const PhysicsCapsuleShape& capsule = static_cast<const PhysicsCapsuleShape&>(shape);
-
-				const float radius = capsule.GetRadius();
-				const float halfHeight = capsule.GetHeight() * 0.5f - radius;
-
-				// capsule which is not taller than its caps is a sphere
-				if (halfHeight > 0.0f)
-				{
-					geometry.storeAny(physx::PxCapsuleGeometry(radius, halfHeight));
-
-					// PhysX capsules are aligned to the X axis
-					shapePose.q = physx::PxQuat(physx::PxHalfPi, physx::PxVec3(0.0f, 0.0f, 1.0f));
-				}
-				else
-					geometry.storeAny(physx::PxSphereGeometry(radius));
-
-				break;
-			}
-
-			case PhysicsShapeType::Pyramid:
-				geometry.storeAny(physx::PxConvexMeshGeometry(&GetPyramid(static_cast<const PhysicsPyramidShape&>(shape).GetHalfExtents())));
-				break;
-
-			default:
-				THROW_INTERNAL_ERROR("Unknown physics shape type");
-		}
+		if (description.centerOfMass)
+			ToPx(*description.centerOfMass); // throws when it is not finite
 	}
 
-	physx::PxMaterial& material = GetMaterial(description.friction, description.restitution);
 	const physx::PxTransform pose = ToPx(description.position, description.rotation);
 
 	// released automatically until a body takes it over
@@ -316,31 +268,44 @@ std::unique_ptr<PhysicsBody> PhysXWorld::CreateBody(const PhysicsBodyDescription
 	m_foundation->ThrowIfErrorsReported();
 	THROW_INTERNAL_ERROR_IF("Failed to create physics body", pActor == nullptr);
 
-	// shape
+	physx::PxRigidDynamic* pRigidDynamic = pActor->is<physx::PxRigidDynamic>();
+
+	// has to be set before shapes, PhysX takes triangle meshes only on kinematic bodies
+	if (description.motionType == PhysicsMotionType::Kinematic)
+		pRigidDynamic->setRigidBodyFlag(physx::PxRigidBodyFlag::eKINEMATIC, true);
+
+	// shapes
 	{
 		physx::PxShapeFlags shapeFlags = physx::PxShapeFlag::eSCENE_QUERY_SHAPE | physx::PxShapeFlag::eVISUALIZATION;
 		shapeFlags |= description.isTrigger ? physx::PxShapeFlag::eTRIGGER_SHAPE : physx::PxShapeFlag::eSIMULATION_SHAPE;
 
-		physx::PxShape* pShape = physx::PxRigidActorExt::createExclusiveShape(*pActor, geometry.any(), material, shapeFlags);
-
-		if (pShape == nullptr)
+		for (physx::PxU32 partIndex = 0; partIndex < parts.size(); partIndex++)
 		{
-			m_foundation->ThrowIfErrorsReported();
-			THROW_INTERNAL_ERROR("Failed to create physics shape");
-		}
+			const PhysXShapePart& part = parts[partIndex];
+			physx::PxMaterial& material = GetMaterial(part.friction.value_or(description.friction), part.restitution.value_or(description.restitution));
 
-		pShape->setLocalPose(shapePose);
-		pShape->setSimulationFilterData(physx::PxFilterData(description.layer, 0, 0, 0));
-		pShape->setQueryFilterData(physx::PxFilterData(description.layer, description.isTrigger ? 1u : 0u, 0, 0));
+			physx::PxShape* pShape = physx::PxRigidActorExt::createExclusiveShape(*pActor, part.geometry.any(), material, shapeFlags);
+
+			if (pShape == nullptr)
+			{
+				m_foundation->ThrowIfErrorsReported();
+				THROW_INTERNAL_ERROR("Failed to create physics shape");
+			}
+
+			pShape->setLocalPose(part.pose);
+			pShape->setSimulationFilterData(physx::PxFilterData(description.layer, 0, partIndex, 0));
+			pShape->setQueryFilterData(physx::PxFilterData(description.layer, description.isTrigger ? 1u : 0u, partIndex, 0));
+		}
 	}
 
-	if (physx::PxRigidDynamic* pRigidDynamic = pActor->is<physx::PxRigidDynamic>())
+	if (pRigidDynamic != nullptr)
 	{
-		// trigger shapes have to be included, otherwise trigger body would have no mass
-		physx::PxRigidBodyExt::setMassAndUpdateInertia(*pRigidDynamic, description.mass, nullptr, true);
+		PhysXGeometry::UpdateMass(*pRigidDynamic, description.mass, description.centerOfMass);
 
-		if (description.motionType == PhysicsMotionType::Kinematic)
-			pRigidDynamic->setRigidBodyFlag(physx::PxRigidBodyFlag::eKINEMATIC, true);
+		pRigidDynamic->setLinearDamping(description.linearDamping);
+		pRigidDynamic->setAngularDamping(description.angularDamping);
+		pRigidDynamic->setActorFlag(physx::PxActorFlag::eDISABLE_GRAVITY, !description.gravityEnabled);
+		pRigidDynamic->setRigidDynamicLockFlags(PhysXConversions::ToPx(description.lockedAxes));
 	}
 
 	std::unique_ptr<PhysXBody> body = std::make_unique<PhysXBody>(m_foundation, pActor.get(), description);
@@ -431,19 +396,6 @@ physx::PxMaterial& PhysXWorld::GetMaterial(float friction, float restitution)
 	return *pMaterial;
 }
 
-physx::PxConvexMesh& PhysXWorld::GetPyramid(const DirectX::XMFLOAT3& halfExtents)
-{
-	physx::PxConvexMesh*& pMesh = m_pyramids[{ { halfExtents.x, halfExtents.y, halfExtents.z } }];
-
-	if (pMesh == nullptr)
-		pMesh = CookPyramid(m_foundation->GetPhysics(), halfExtents);
-
-	m_foundation->ThrowIfErrorsReported();
-	THROW_INTERNAL_ERROR_IF("Failed to create pyramid collision mesh", pMesh == nullptr);
-
-	return *pMesh;
-}
-
 std::vector<physx::PxActor*> PhysXWorld::GetActors() const
 {
 	const physx::PxActorTypeFlags types = physx::PxActorTypeFlag::eRIGID_STATIC | physx::PxActorTypeFlag::eRIGID_DYNAMIC;
@@ -467,8 +419,10 @@ std::vector<PhysicsBody*> PhysXWorld::Overlap(const physx::PxGeometry& geometry,
 	std::vector<PhysicsBody*> result;
 	result.reserve(collector.hits.size());
 
+	// hits are for each shape, a body is listed once
 	for (const physx::PxOverlapHit& hit : collector.hits)
-		result.push_back(GetBody(hit.actor));
+		if (PhysicsBody* pBody = GetBody(hit.actor); std::find(result.begin(), result.end(), pBody) == result.end())
+			result.push_back(pBody);
 
 	return result;
 }

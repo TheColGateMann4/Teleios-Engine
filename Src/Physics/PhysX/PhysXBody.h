@@ -33,6 +33,35 @@ public: // simulation
 	virtual void AddForce(const DirectX::XMFLOAT3& force) override;
 	virtual void AddImpulse(const DirectX::XMFLOAT3& impulse) override;
 
+	virtual void AddForceAtPosition(const DirectX::XMFLOAT3& force, const DirectX::XMFLOAT3& position) override;
+	virtual void AddImpulseAtPosition(const DirectX::XMFLOAT3& impulse, const DirectX::XMFLOAT3& position) override;
+
+	virtual void AddTorque(const DirectX::XMFLOAT3& torque) override;
+	virtual void AddAngularImpulse(const DirectX::XMFLOAT3& impulse) override;
+
+	virtual DirectX::XMFLOAT3 GetVelocityAtPosition(const DirectX::XMFLOAT3& position) const override;
+
+	virtual bool IsSleeping() const override;
+	virtual void WakeUp() override;
+
+public: // properties
+	virtual float GetMass() const override;
+	virtual void SetMass(float mass) override;
+
+	virtual DirectX::XMFLOAT3 GetCenterOfMass() const override;
+	virtual void SetCenterOfMass(const DirectX::XMFLOAT3& centerOfMass) override;
+
+	virtual float GetLinearDamping() const override;
+	virtual void SetLinearDamping(float damping) override;
+	virtual float GetAngularDamping() const override;
+	virtual void SetAngularDamping(float damping) override;
+
+	virtual PhysicsAxisLock GetLockedAxes() const override;
+	virtual void SetLockedAxes(const PhysicsAxisLock& lockedAxes) override;
+
+	virtual bool GetGravityEnabled() const override;
+	virtual void SetGravityEnabled(bool enabled) override;
+
 public: // used by the world
 	// releases the actor, afterwards the body can only be destroyed
 	void Detach();
@@ -42,6 +71,9 @@ private:
 	physx::PxRigidDynamic& GetRigidDynamic() const;
 	physx::PxRigidDynamic& GetSimulatedBody() const;
 
+	// wakes a sleeping body, kinematic ones have no sleep to end
+	static void WakeIfSimulated(physx::PxRigidDynamic& rigidDynamic);
+
 private:
 	std::shared_ptr<PhysXFoundation> m_foundation; // errors are reported through it
 	physx::PxRigidActor* m_pActor = nullptr;
@@ -49,4 +81,5 @@ private:
 	unsigned int m_layer;
 	bool m_isTrigger;
 	void* m_pUserData = nullptr;
+	std::optional<DirectX::XMFLOAT3> m_centerOfMass; // set by hand, kept when mass changes
 };

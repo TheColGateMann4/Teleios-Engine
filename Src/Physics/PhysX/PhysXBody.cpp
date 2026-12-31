@@ -2,6 +2,7 @@
 #include "Macros/ErrorMacros.h"
 #include "Physics/PhysX/PhysXConversions.h"
 #include "Physics/PhysX/PhysXFoundation.h"
+#include "Physics/PhysX/PhysXGeometry.h"
 
 using PhysXConversions::FromPx;
 using PhysXConversions::ToPx;
@@ -13,7 +14,8 @@ PhysXBody::PhysXBody(std::shared_ptr<PhysXFoundation> foundation, physx::PxRigid
 	m_motionType(description.motionType),
 	m_layer(description.layer),
 	m_isTrigger(description.isTrigger),
-	m_pUserData(description.userData)
+	m_pUserData(description.userData),
+	m_centerOfMass(description.centerOfMass)
 {
 	m_pActor->userData = this;
 }
@@ -123,6 +125,184 @@ void PhysXBody::AddImpulse(const DirectX::XMFLOAT3& impulse)
 {
 	GetSimulatedBody().addForce(ToPx(impulse), physx::PxForceMode::eIMPULSE);
 	m_foundation->ThrowIfErrorsReported();
+}
+
+void PhysXBody::AddForceAtPosition(const DirectX::XMFLOAT3& force, const DirectX::XMFLOAT3& position)
+{
+	physx::PxRigidBodyExt::addForceAtPos(GetSimulatedBody(), ToPx(force), ToPx(position), physx::PxForceMode::eFORCE);
+	m_foundation->ThrowIfErrorsReported();
+}
+
+void PhysXBody::AddImpulseAtPosition(const DirectX::XMFLOAT3& impulse, const DirectX::XMFLOAT3& position)
+{
+	physx::PxRigidBodyExt::addForceAtPos(GetSimulatedBody(), ToPx(impulse), ToPx(position), physx::PxForceMode::eIMPULSE);
+	m_foundation->ThrowIfErrorsReported();
+}
+
+void PhysXBody::AddTorque(const DirectX::XMFLOAT3& torque)
+{
+	GetSimulatedBody().addTorque(ToPx(torque), physx::PxForceMode::eFORCE);
+	m_foundation->ThrowIfErrorsReported();
+}
+
+void PhysXBody::AddAngularImpulse(const DirectX::XMFLOAT3& impulse)
+{
+	GetSimulatedBody().addTorque(ToPx(impulse), physx::PxForceMode::eIMPULSE);
+	m_foundation->ThrowIfErrorsReported();
+}
+
+DirectX::XMFLOAT3 PhysXBody::GetVelocityAtPosition(const DirectX::XMFLOAT3& position) const
+{
+	const physx::PxVec3 point = ToPx(position);
+	const physx::PxRigidDynamic* pRigidDynamic = GetActor().is<physx::PxRigidDynamic>();
+
+	if (pRigidDynamic == nullptr)
+		return { 0.0f, 0.0f, 0.0f };
+
+	// linear velocity is that of the center of mass
+	const physx::PxVec3 center = pRigidDynamic->getGlobalPose().transform(pRigidDynamic->getCMassLocalPose().p);
+
+	return FromPx(pRigidDynamic->getLinearVelocity() + pRigidDynamic->getAngularVelocity().cross(point - center));
+}
+
+bool PhysXBody::IsSleeping() const
+{
+	const physx::PxRigidDynamic* pRigidDynamic = GetActor().is<physx::PxRigidDynamic>();
+
+	return pRigidDynamic == nullptr || pRigidDynamic->isSleeping();
+}
+
+void PhysXBody::WakeUp()
+{
+	GetSimulatedBody().wakeUp();
+	m_foundation->ThrowIfErrorsReported();
+}
+
+float PhysXBody::GetMass() const
+{
+	const physx::PxRigidDynamic* pRigidDynamic = GetActor().is<physx::PxRigidDynamic>();
+
+	return pRigidDynamic == nullptr ? 0.0f : pRigidDynamic->getMass();
+}
+
+void PhysXBody::SetMass(float mass)
+{
+	physx::PxRigidDynamic& rigidDynamic = GetRigidDynamic();
+
+	THROW_INTERNAL_ERROR_IF("Mass of physics body has to be positive", !(mass > 0.0f) || !std::isfinite(mass));
+
+	PhysXGeometry::UpdateMass(rigidDynamic, mass, m_centerOfMass);
+	m_foundation->ThrowIfErrorsReported();
+}
+
+DirectX::XMFLOAT3 PhysXBody::GetCenterOfMass() const
+{
+	const physx::PxRigidDynamic* pRigidDynamic = GetActor().is<physx::PxRigidDynamic>();
+
+	if (pRigidDynamic == nullptr)
+		return { 0.0f, 0.0f, 0.0f };
+
+	return FromPx(pRigidDynamic->getCMassLocalPose().p);
+}
+
+void PhysXBody::SetCenterOfMass(const DirectX::XMFLOAT3& centerOfMass)
+{
+	physx::PxRigidDynamic& rigidDynamic = GetRigidDynamic();
+
+	ToPx(centerOfMass); // throws before anything is changed
+
+	PhysXGeometry::UpdateMass(rigidDynamic, rigidDynamic.getMass(), centerOfMass);
+	m_centerOfMass = centerOfMass;
+
+	WakeIfSimulated(rigidDynamic);
+	m_foundation->ThrowIfErrorsReported();
+}
+
+float PhysXBody::GetLinearDamping() const
+{
+	const physx::PxRigidDynamic* pRigidDynamic = GetActor().is<physx::PxRigidDynamic>();
+
+	return pRigidDynamic == nullptr ? 0.0f : pRigidDynamic->getLinearDamping();
+}
+
+void PhysXBody::SetLinearDamping(float damping)
+{
+	physx::PxRigidDynamic& rigidDynamic = GetRigidDynamic();
+
+	THROW_INTERNAL_ERROR_IF("Damping of physics body has to be zero or positive", !(damping >= 0.0f) || !std::isfinite(damping));
+
+	rigidDynamic.setLinearDamping(damping);
+	m_foundation->ThrowIfErrorsReported();
+}
+
+float PhysXBody::GetAngularDamping() const
+{
+	const physx::PxRigidDynamic* pRigidDynamic = GetActor().is<physx::PxRigidDynamic>();
+
+	return pRigidDynamic == nullptr ? 0.0f : pRigidDynamic->getAngularDamping();
+}
+
+void PhysXBody::SetAngularDamping(float damping)
+{
+	physx::PxRigidDynamic& rigidDynamic = GetRigidDynamic();
+
+	THROW_INTERNAL_ERROR_IF("Damping of physics body has to be zero or positive", !(damping >= 0.0f) || !std::isfinite(damping));
+
+	rigidDynamic.setAngularDamping(damping);
+	m_foundation->ThrowIfErrorsReported();
+}
+
+PhysicsAxisLock PhysXBody::GetLockedAxes() const
+{
+	const physx::PxRigidDynamic* pRigidDynamic = GetActor().is<physx::PxRigidDynamic>();
+
+	if (pRigidDynamic == nullptr)
+		return {};
+
+	return PhysXConversions::FromPx(pRigidDynamic->getRigidDynamicLockFlags());
+}
+
+void PhysXBody::SetLockedAxes(const PhysicsAxisLock& lockedAxes)
+{
+	physx::PxRigidDynamic& rigidDynamic = GetRigidDynamic();
+
+	const physx::PxRigidDynamicLockFlags previous = rigidDynamic.getRigidDynamicLockFlags();
+	const physx::PxRigidDynamicLockFlags next = PhysXConversions::ToPx(lockedAxes);
+
+	rigidDynamic.setRigidDynamicLockFlags(next);
+
+	// an axis which was unlocked can let the body move again
+	if ((static_cast<unsigned int>(previous) & ~static_cast<unsigned int>(next)) != 0)
+		WakeIfSimulated(rigidDynamic);
+
+	m_foundation->ThrowIfErrorsReported();
+}
+
+bool PhysXBody::GetGravityEnabled() const
+{
+	const physx::PxRigidDynamic* pRigidDynamic = GetActor().is<physx::PxRigidDynamic>();
+
+	return pRigidDynamic != nullptr && !(pRigidDynamic->getActorFlags() & physx::PxActorFlag::eDISABLE_GRAVITY);
+}
+
+void PhysXBody::SetGravityEnabled(bool enabled)
+{
+	physx::PxRigidDynamic& rigidDynamic = GetRigidDynamic();
+
+	const bool wasEnabled = !(rigidDynamic.getActorFlags() & physx::PxActorFlag::eDISABLE_GRAVITY);
+
+	rigidDynamic.setActorFlag(physx::PxActorFlag::eDISABLE_GRAVITY, !enabled);
+
+	if (enabled && !wasEnabled)
+		WakeIfSimulated(rigidDynamic);
+
+	m_foundation->ThrowIfErrorsReported();
+}
+
+void PhysXBody::WakeIfSimulated(physx::PxRigidDynamic& rigidDynamic)
+{
+	if (!(rigidDynamic.getRigidBodyFlags() & physx::PxRigidBodyFlag::eKINEMATIC) && rigidDynamic.getScene() != nullptr)
+		rigidDynamic.wakeUp();
 }
 
 physx::PxRigidActor& PhysXBody::GetActor() const

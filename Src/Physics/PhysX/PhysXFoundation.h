@@ -41,6 +41,9 @@ public:
 
 	void ThrowIfErrorsReported();
 
+	// returns and clears collected errors, for callers which add to the message or ignore them
+	std::string TakeErrors();
+
 private:
 	void Release();
 
