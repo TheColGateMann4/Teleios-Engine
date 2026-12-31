@@ -1,6 +1,6 @@
 # Milestone 1: physics and input
 
-- **Status:** in progress
+- **Status:** done
 - **Date:** 2026-12-31
 
 ## Goal
@@ -35,6 +35,11 @@ Input:
 
 Input was done in a second worktree at the same time as physics. It is on `master`, and the worktree is removed.
 
+Sample:
+
+- The course owns its bodies and joints, and the sample moves the entities. So the tests use the same course without a window.
+- The character is moved only by casts. Physics doesn't push it, except out of what it overlaps.
+
 ## Parts
 
 Each is one or more commits.
@@ -47,5 +52,5 @@ Each is one or more commits.
 6. [x] Mouse wheel, text input, gamepads
 7. [x] Input actions which can be rebound
 8. [x] Fullscreen, VSync which can be turned off
-9. [ ] Sample
-10. [ ] Docs, roadmap
+9. [x] Sample
+10. [x] Docs, roadmap

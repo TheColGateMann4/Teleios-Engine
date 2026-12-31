@@ -37,22 +37,7 @@ Decided:
 
 ## Milestones
 
-In order of work. Each ends with something that can be run and checked.
-
-### 1. Physics and input
-Physics:
-- Casts and overlaps with any shape, and the vector which pushes a shape out of what it overlaps. Today there are only rays, sphere casts, and overlaps of spheres and boxes
-- Trigger and contact events
-- Mesh colliders, static and convex, and several shapes for one body
-- Force at a point, torque, center of mass, damping and locked axes
-- Joints with limits
-
-Input and window:
-- Mouse wheel, text input and gamepads
-- Input actions which can be rebound
-- Fullscreen, and VSync which can be turned off. `Present` always waits for it today
-
-**Done when:** a sample has a walking character with slopes and steps, a door opened by a trigger, a simple vehicle and a chain of joints, all written without PhysX headers.
+In order of work. Each ends with something that can be run and checked. Milestone 1, physics and input, is finished.
 
 ### 2. Scenes and assets
 - Save and load scenes, with a format version and stable ids. Components of the game can be registered and are saved too

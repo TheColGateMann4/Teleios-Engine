@@ -50,7 +50,7 @@ An application derives from `Application` and overrides:
 - `OnUpdate(float deltaTime)`: per-frame logic. Called after physics and the `Normal` systems.
 - `OnLateUpdate(float deltaTime)`: called after the `Late` systems, right before `Scene::Update`. For work that follows other objects.
 
-Sandbox without arguments opens the launcher (`Sandbox/Src/Launcher/`): a Win32 window drawn with Direct2D, without `Graphics`, which starts `Sandbox.exe` again with the argument of the picked card. A new sample needs an entry in `LauncherSamples.cpp`, a 640x360 JPEG in `Sandbox/Launcher/` and a line in `Sandbox.rc`. `Sandbox.exe -physics`, or an argument which names no sample, starts `PhysicsSampleApplication`. `Sandbox.exe -models` starts `SandboxApplication`, the model scene. `Sandbox.exe -ecs` starts `EcsSampleApplication`, which shows the entity component system. `Sandbox.exe -audio` starts `AudioSampleApplication`, for listening to positional audio. `Sandbox.exe -networking` starts the networking playground in `Sandbox/Src/Networking/`: a window for server, client or peer, or no window with `-dedicated`, `-introducer` and `-selftest`. All arguments are in [BUILDING.md](BUILDING.md). `Sandbox.exe -animation` starts `AnimationSampleApplication`, with skinned characters and a crowd.
+Sandbox without arguments opens the launcher (`Sandbox/Src/Launcher/`): a Win32 window drawn with Direct2D, without `Graphics`, which starts `Sandbox.exe` again with the argument of the picked card. A new sample needs an entry in `LauncherSamples.cpp`, a 640x360 JPEG in `Sandbox/Launcher/` and a line in `Sandbox.rc`. `Sandbox.exe -physics`, or an argument which names no sample, starts `PhysicsSampleApplication`. `Sandbox.exe -playground` starts `PlaygroundSampleApplication`, with a walking character, a vehicle, joints and input actions, all game code in `Sandbox/Src/Playground/`. `Sandbox.exe -models` starts `SandboxApplication`, the model scene. `Sandbox.exe -ecs` starts `EcsSampleApplication`, which shows the entity component system. `Sandbox.exe -audio` starts `AudioSampleApplication`, for listening to positional audio. `Sandbox.exe -networking` starts the networking playground in `Sandbox/Src/Networking/`: a window for server, client or peer, or no window with `-dedicated`, `-introducer` and `-selftest`. All arguments are in [BUILDING.md](BUILDING.md). `Sandbox.exe -animation` starts `AnimationSampleApplication`, with skinned characters and a crowd.
 
 `Application` in the tree below means that derived object.
 
@@ -297,6 +297,7 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - **Game code uses `InputActionMap`**, not keys: named actions with bindings which can be changed, saved and loaded. It has no state of its own and calculates everything from `Input`. Use one map for each way of playing, such as walking and driving, and `SetEnabled`.
 - Give looking with the mouse and with a stick separate actions: the first is a movement, the second a speed.
 - While ImGui uses the keyboard or mouse, `IsKeyboardCaptured` and `IsMouseCaptured` are true. Actions and the free camera follow them, the plain getters such as `GetKeyDown` don't.
+- Escape always switches the mouse look, in `Application::Update`. An application which uses the key too has to switch it back, as `PlaygroundControls` does.
 - `GamepadBackend` is abstract, XInput is in `Src/System/XInput/`, which only `Gamepad.cpp` may include. It knows Xbox compatible pads only. Pads read as neutral and don't vibrate while the window has no focus.
 - `Window::SetFullscreen` is borderless, on the monitor the window is on. Alt+Enter does the same. The new size comes through the usual resize.
 - The thread of the window is aware of the DPI, so all sizes are real pixels. ImGui is scaled by the DPI, but not sizes which are written as pixels in the code.
@@ -341,7 +342,7 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - `Entity::FromUserData(body->GetUserData())` turns a query hit back into its entity.
 - `PhysX_64.dll` delay-loads `PhysXCommon_64.dll`, so vcpkg does not copy that DLL by itself. A call in the `PhysXFoundation` constructor makes the application import it: do not remove it.
 - `PxFoundation` is one per process and is shared by all worlds through `PhysXFoundation::GetShared`.
-- Not there yet: heightfield shapes. Character controllers and vehicles belong to the game. See [ROADMAP.md](ROADMAP.md).
+- Not there yet: heightfield shapes. Character controllers and vehicles belong to the game: `PlayerCharacter` and `Vehicle` of the playground sample show how to build them from queries and forces. See [ROADMAP.md](ROADMAP.md).
 
 ## Audio (`Src/Audio/`)
 

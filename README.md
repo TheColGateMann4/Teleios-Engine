@@ -33,6 +33,7 @@ Each one also starts directly, for example `Sandbox.exe -outdoor`:
 | `-outdoor` | A street with sun, cascaded shadows, street lamps and a full day and night |
 | `-world-gfx` | 200 000 blades of grass in the wind, a lake, decals and levels of detail |
 | `-models` | glTF, FBX and OBJ models |
+| `-playground` | Walk, climb, open doors and drive a car. The panel shows the keys, which can be changed |
 | `-physics` | Shoot balls at things. **F** shoots, **G** pushes, **R** resets |
 | `-particles` | Campfire, explosion, sparks and rain |
 | `-animation` | Skinned characters, cross-fades and a crowd |
@@ -126,7 +127,8 @@ Got an RTX card? Add `-upscaler dlss -quality performance` to any of them but ne
 
 ### Everything else
 
-- **Physics** - PhysX 5 with fixed steps and interpolation, so movement is smooth at any frame rate.
+- **Physics** - PhysX 5 with fixed steps and interpolation, so movement is smooth at any frame rate. Joints, events, and queries with any shape.
+- **Input** - Keyboard, mouse and Xbox gamepads, with actions which can be rebound.
 - **Audio** - Steam Audio with HRTF: walls muffle a sound, open doors let it through, rooms echo.
 - **Animation** - Skinning, blending, layers, bone masks and things held in hands. 1000 animated foxes take 1.4 ms of CPU time.
 - **Networking** - Own reliable UDP next to TCP, client-server or peer to peer with hole punching, and entities that sync themselves.
