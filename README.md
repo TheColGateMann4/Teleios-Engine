@@ -1,102 +1,180 @@
 # 🔥Teleios Engine — DirectX 12 Engine
 <div align="center"> 
-  <img src="Showcase/deferred.png" alt="Engine banner"> 
+  <img src="Showcase/sponzaCurtains.jpg" alt="Sponza at night, lit by a few lamps"> 
   <br>
   <br>
-  <b>Futuristic DirectX 12 engine optimized for performance, modern rendering techniques, and advanced visual effects.</b> 
+  <b>A DirectX 12 game engine in C++23, written from scratch: deferred renderer, physics, 3D audio, animation and networking in one static library.</b> 
 </div>
 
 
 ## 🎯 Vision
 
-This engine is designed for:
+It started as a place to learn how DirectX 12 really works. Now it is growing towards one goal: everything an open-world multiplayer survival game needs, in a library that a game simply links.
 
-- Exploring low-level graphics workflows and resource management in DirectX 12.
-- Rapid prototyping of real-time visual effects with high flexibility.
-- Learning to design modular, scalable rendering pipeline.
+- The low-level parts are ours: render graph, memory, descriptors, frame sync, shaders.
+- Where a great library exists, it does the work behind our own interface: PhysX, Steam Audio, EnTT, DLSS.
+- A game never sees any of them, only Teleios headers.
+
+What comes next is in the [roadmap](ROADMAP.md).
 
 
-## 🚀 Properties:
+## 🎮 Try it
 
-- **Scalable Structure** - Engine is carefully organized for clarity and maintainability, making it easy to extend and scale.
-- **Bindless Binding System** - Uses global descriptor table, with per-material root constants to get given texture by index.
-- **Deferred Rendering System** - Outputs material data to G-Buffers, then a lighting pass computes the final result.
-- **Physically Based Rendering** - Fully supports metalness-roughness and specular-glossiness PBR, and handles complex scenes like Intel Sponza.
-- **Dynamic Shader System** - Shaders are generated on-the-fly using macros, allowing flexible “one-source-fits-all” workflows.
-- **Global Resource List** - Every resource has its own ID and is assigned to global table, which allows us to share them between objects.
-- **Post-Processing** - Editable effects like Depth of Field and Fog.
-- **Compute Shaders** - Uses compute shaders for GPU-side calculations.
-- **Multi-Camera and Multi-Light support** - Allows multiple cameras and lights on scene. Which are also read from model files.
-- **Shadow Mapping** - Point Lights cast shadows onto the scene
-
-## 📸 Gallery:
-
+Start `Sandbox.exe` and pick a sample:
 
 <div align="center"> 
-   Deferred Rendering System<br>
+  <img src="Showcase/launcher.png" width="90%" alt="Window of Sandbox in which a sample is picked"> 
+</div>
+
+Each one also starts directly, for example `Sandbox.exe -outdoor`:
+
+| Argument | What you get |
+| --- | --- |
+| `-outdoor` | A street with sun, cascaded shadows, street lamps and a full day and night |
+| `-world-gfx` | 200 000 blades of grass in the wind, a lake, decals and levels of detail |
+| `-models` | glTF, FBX and OBJ models |
+| `-physics` | Shoot balls at things. **F** shoots, **G** pushes, **R** resets |
+| `-particles` | Campfire, explosion, sparks and rain |
+| `-animation` | Skinned characters, cross-fades and a crowd |
+| `-anim-layers` | Aiming while walking, a weapon with a working scope, mirrors |
+| `-ecs` | Entities, components and systems |
+| `-audio` | Sound that goes around corners. Put headphones on |
+| `-networking` | Server, client and peer to peer, with a simulated bad connection if you like |
+
+Got an RTX card? Add `-upscaler dlss -quality performance` to any of them but networking, or switch it live in the inspector.
+
+**Insert** hides the interface, **Escape** frees the mouse, and **W A S E** with **Space** and **Ctrl** fly the camera, **Shift** makes it faster.
+
+
+## 📸 Gallery
+
+<div align="center"> 
+   Sponza, ACES tone mapping, bloom and ambient occlusion<br>
+   <img src="Showcase/sponzaGallery.jpg" width="45%" alt="Sponza from the upper floor"> 
+   <img src="Showcase/sponzaHall.jpg" width="45%" alt="Sponza between the curtains"> 
+</div>
+
+<div align="center"> 
+   Street, morning and night<br>
+   <img src="Showcase/street.jpg" width="45%" alt="Street in the morning with long shadows"> 
+   <img src="Showcase/streetNight.jpg" width="45%" alt="The same street at night, lit by lamps"> 
+</div>
+
+<div align="center"> 
+   Grass, water and decals<br>
+   <img src="Showcase/lake.jpg" width="45%" alt="Lake surrounded by grass and trees"> 
+   <img src="Showcase/decals.jpg" width="45%" alt="Decals on ground, walls and a metal ball"> 
+</div>
+
+<div align="center"> 
+   Particles<br>
+   <img src="Showcase/campfire.jpg" width="45%" alt="Campfire with smoke and embers"> 
+   <img src="Showcase/rain.jpg" width="45%" alt="Rain at night next to a campfire"> 
+</div>
+
+<div align="center"> 
+   Animation, and a scope which renders its own view<br>
+   <img src="Showcase/animation.jpg" width="45%" alt="Fox, astronaut and robot walking"> 
+   <img src="Showcase/scope.jpg" width="45%" alt="First-person weapon with a scope in front of two mirrors"> 
+</div>
+
+<div align="center"> 
+   A glTF chess set and the physics playground<br>
+   <img src="Showcase/chess.jpg" width="45%" alt="Chess set of marble"> 
+   <img src="Showcase/physics.jpg" width="45%" alt="Boxes, balls, pyramids and a ramp in the physics sample"> 
+</div>
+
+<div align="center"> 
+   Deferred lighting<br>
    <img src="Showcase/deferred.png" width="45%" alt="Deferred lights"> 
    <img src="Showcase/deferred1.png" width="45%" alt="Deferred colored lights"> 
 </div>
 
 <div align="center"> 
-   Old Sponza with Fog<br>
+   DLSS, zoomed in: a quarter of the pixels, and smoother edges than native<br>
+   <img src="Showcase/dlss.png" width="90%" alt="The same street drawn natively, stretched from half the resolution, and upscaled by DLSS"> 
+</div>
+
+<details>
+<summary><b>From the archive</b>: Sponza with the fog and depth of field of older versions</summary>
+<br>
+<div align="center"> 
    <img src="Showcase/sponzaFog1.png" width="45%" alt="Sponza scene with fog"> 
    <img src="Showcase/sponzaFog2.png" width="45%" alt="Sponza scene fog variation"> 
+   <img src="Showcase/sponzaDepthOfField1.png" width="45%" alt="Depth of field on Sponza"> 
+   <img src="Showcase/sponzaDepthOfField2.png" width="45%" alt="Depth of field variation"> 
+   <img src="Showcase/sponzaTree.png" width="30%" alt="Sponza with trees"> 
+   <img src="Showcase/sponzaTreeFog.png" width="30%" alt="Sponza with trees and fog"> 
+   <img src="Showcase/sponzaTreeDepthOfField.png" width="30%" alt="Sponza with trees and depth of field"> 
 </div>
+</details>
 
 
-<div align="center">
-   Old Sponza with Depth of Field <br>
-   <img src="Showcase/sponzaDepthOfField1.png" width="45%" alt="Depth of Field effect on Sponza"> 
-   <img src="Showcase/sponzaDepthOfField2.png" width="45%" alt="Depth of Field variation"> 
-</div>
+## 🚀 What's inside
 
+### Rendering
 
-<div align="center">
-   New Sponza with Fog & Depth of Field<br>
-   <img src="Showcase/sponzaTree.png" width="30%" alt="Sponza trees scene"> 
-   <img src="Showcase/sponzaTreeFog.png" width="30%" alt="Sponza trees with fog"> 
-   <img src="Showcase/sponzaTreeDepthOfField.png" width="30%" alt="Sponza trees with depth of field"> 
-</div>
+- **Deferred PBR** - Metalness-roughness and specular-glossiness materials, with a forward pass for everything transparent.
+- **Render graph** - Passes say what they read and write. Root signatures are built from what a draw binds, nobody writes them by hand.
+- **Bindless textures** - One descriptor heap, materials only pass indices.
+- **Automatic instancing** - Alike meshes become one draw. Objects that don't move cost almost nothing.
+- **Light and shadow** - Up to 64 point and 64 spot lights, a sun with 4 shadow cascades, and shadow maps that are only redrawn when something in them changed.
+- **Outdoors** - Sky, fog, day and night cycle, grass, trees, water, decals and levels of detail.
+- **HDR and post-processing** - Bloom, ambient occlusion, exposure, tone mapping and color grading.
+- **Particles** - Up to 200 000 at once, as sprites or meshes, and they collide with the world.
+- **DLSS** - Super Resolution and DLAA, with every quality mode and model preset to choose from. It sits behind an interface made for more upscalers to come.
+
+### Everything else
+
+- **Physics** - PhysX 5 with fixed steps and interpolation, so movement is smooth at any frame rate.
+- **Audio** - Steam Audio with HRTF: walls muffle a sound, open doors let it through, rooms echo.
+- **Animation** - Skinning, blending, layers, bone masks and things held in hands. 1000 animated foxes take 1.4 ms of CPU time.
+- **Networking** - Own reliable UDP next to TCP, client-server or peer to peer with hole punching, and entities that sync themselves.
+- **Entities** - EnTT behind a small API, with systems, timers and C++23 coroutines.
+- **Headless mode** - The same game code without window and GPU, for dedicated servers.
+- **Tools** - Scene inspector, CPU and GPU timings of every pass, audio debugger.
+
 
 ## 📁 Project Overview
 
 ```
-Build/			   # Build directory
-ThirdParty/		   # Third-party SDKs and external libraries
-Assets/			   # Assets that will be used in rendering
-Showcase/		   # Images made inside the engine
-Sandbox/		   # Application that links the engine and shows a test scene
-Src/			   # Engine source code, built as TeleiosEngine.lib
-├─ Physics/	   # Physics, built on NVIDIA PhysX
-├─ System/		   # Platform abstraction layer
-├─ Graphics/       # Rendering engine
-│ ├─ Core/		   # Core DX12 systems
-│ ├─ Data/		   # CPU-side rendering data management
+Sandbox/           # The samples above
+Tests/             # Automated tests of everything that needs no GPU
+Examples/          # Smallest application that uses the engine
+Showcase/          # Images made inside the engine
+Assets/            # Models, textures and sounds
+VcpkgPorts/        # Packages which vcpkg doesn't have, or not the way we need them
+Src/               # Engine source code, built as TeleiosEngine.lib
+├─ Graphics/       # Renderer
+│ ├─ Core/         # Device, command lists, descriptors, memory
 │ ├─ Bindables/    # GPU resources and pipeline bindings
 │ ├─ Resources/    # GPU resource wrappers
-│ ├─ Imgui/        # ImGui integration
-│ ├─ Profiler/     # GPU/CPU profiling tools
-│ └─ RenderGraph/  # Render pipeline scheduling system
-│ ├─ RenderJob/    # Individual rendering jobs
-│ ├─ RenderPass/   # Rendering passes
-│ │ ├─ Fullscreen/ # Fullscreen effects and post-processing
-│ │ └─ Geometry/   # Geometry rendering passes
-│ └─ Steps/        # Render graph execution steps
-├─ Scene/		   # Scene management and objects
-│ └─ Objects/	   # Renderable scene objects
-├─ Shaders/		   # HLSL shaders
-├─ Error/		   # Error handling system
-├─ Includes/	   # Global includes
-└─ Macros/		   # Global macros and utilities
+│ ├─ RenderGraph/  # Passes and the jobs they draw
+│ ├─ Upscaling/    # DLSS, and whatever comes next
+│ ├─ Profiler/     # CPU and GPU timings
+│ └─ Imgui/        # ImGui integration
+├─ Scene/          # Entities, components, systems, model import
+├─ Ecs/            # Registry, built on EnTT
+├─ Physics/        # Physics, built on NVIDIA PhysX
+├─ Audio/          # Audio, built on Steam Audio and miniaudio
+├─ Animation/      # Skeletons, clips and blending
+├─ Particles/      # Particle simulation
+├─ Networking/     # TCP, UDP and peer to peer
+├─ Shaders/        # HLSL shaders, compiled when the engine starts
+└─ System/         # Window, input, time
 ```
+
+How it all fits together is in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+
 ## 🛠 Building
 
 ### 📋 Requirements
-- Visual Studio 2022+
-- Git LFS
+- Windows, Visual Studio 2022+
+- Git
 - Vcpkg
 - Developer Mode turned ON
+- A GPU with DirectX 12, an RTX card for DLSS
 
 ### 📥 Cloning
 
@@ -105,26 +183,13 @@ git clone https://github.com/TheColGateMann4/Teleios-Engine.git
 cd Teleios-Engine
 ```
 
-### 🔧 Dependencies
-
-- External dependencies are managed automatically using vcpkg.
-
-```bash
-vcpkg install
-```
-
-### 📦 Assets
-
-- Assets (models, textures, etc.) are managed using Git LFS.
-- After cloning the repository, download the required assets:
-
-```bash
-git lfs install
-git lfs pull
-```
+Then open `Teleios Engine.sln`, pick `Release | x64` and run `Sandbox`. The first build downloads and compiles all dependencies through vcpkg, so get a coffee. Command line builds, tests and common problems are in [BUILDING.md](BUILDING.md).
 
 ### ⚠️ Without Developer Mode enabled, DirectX12 initialization will fail. ⚠️ 
-### ⚡ DirectX12 Preview Package
 
-- The engine uses a preview version of DirectX 12.
-- To run the engine, Developer Mode must be enabled on Windows.
+The engine uses a preview version of DirectX 12, which Windows only allows in Developer Mode.
+
+
+## 📜 License
+
+[Apache 2.0](LICENSE). Libraries and models keep their own licenses. If you release something with DLSS in it, read what NVIDIA asks for in [BUILDING.md](BUILDING.md#release-an-application-with-dlss).
