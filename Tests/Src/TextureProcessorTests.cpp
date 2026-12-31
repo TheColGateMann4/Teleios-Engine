@@ -1,0 +1,249 @@
+#include "Graphics/Bindables/TextureProcessor.h"
+#include "Error/ErrorHandler.h"
+#include "System/JobSystem.h"
+#include "AudioTestTools.h"
+
+#include <doctest/doctest.h>
+
+#include <DirectXTex.h>
+
+#include <chrono>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace
+{
+	// a folder with small images made for the test, removed afterwards
+	struct ImageFolder
+	{
+		std::filesystem::path path;
+
+		ImageFolder()
+		{
+			path = std::filesystem::temp_directory_path() /
+				("TeleiosTextureProcessor_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+
+			std::filesystem::create_directories(path);
+		}
+
+		~ImageFolder()
+		{
+			std::error_code error;
+			std::filesystem::remove_all(path, error);
+		}
+
+		std::string File(const char* name) const
+		{
+			return (path / name).string();
+		}
+	};
+
+	DirectX::ScratchImage MakeImage(size_t size, bool withAlpha)
+	{
+		DirectX::ScratchImage image;
+		REQUIRE(SUCCEEDED(image.Initialize2D(DXGI_FORMAT_R8G8B8A8_UNORM, size, size, 1, 1)));
+
+		const DirectX::Image& picture = *image.GetImage(0, 0, 0);
+
+		for (size_t y = 0; y < size; y++)
+			for (size_t x = 0; x < size; x++)
+			{
+				uint8_t* pixel = picture.pixels + y * picture.rowPitch + x * 4;
+
+				pixel[0] = static_cast<uint8_t>(x * 3);
+				pixel[1] = static_cast<uint8_t>(y * 5);
+				pixel[2] = static_cast<uint8_t>((x ^ y) * 7);
+				pixel[3] = static_cast<uint8_t>(withAlpha ? x * 4 : 255);
+			}
+
+		return image;
+	}
+
+	void WritePNG(const std::string& path, bool withAlpha)
+	{
+		const ComScope com;
+		const DirectX::ScratchImage image = MakeImage(64, withAlpha);
+
+		REQUIRE(SUCCEEDED(DirectX::SaveToWICFile(*image.GetImage(0, 0, 0), DirectX::WIC_FLAGS_NONE,
+			DirectX::GetWICCodec(DirectX::WIC_CODEC_PNG), std::filesystem::path(path).c_str())));
+	}
+
+	void WriteTGA(const std::string& path)
+	{
+		const DirectX::ScratchImage image = MakeImage(32, true);
+
+		REQUIRE(SUCCEEDED(DirectX::SaveToTGAFile(*image.GetImage(0, 0, 0), std::filesystem::path(path).c_str())));
+	}
+
+	void WriteHDR(const std::string& path)
+	{
+		DirectX::ScratchImage image;
+		REQUIRE(SUCCEEDED(image.Initialize2D(DXGI_FORMAT_R32G32B32A32_FLOAT, 32, 16, 1, 1)));
+
+		float* values = reinterpret_cast<float*>(image.GetPixels());
+
+		for (size_t i = 0; i < image.GetPixelsSize() / sizeof(float); i++)
+			values[i] = static_cast<float>(i % 13);
+
+		REQUIRE(SUCCEEDED(DirectX::SaveToHDRFile(*image.GetImage(0, 0, 0), std::filesystem::path(path).c_str())));
+	}
+
+	bool AreIdentical(const DirectX::ScratchImage& first, const DirectX::ScratchImage& second)
+	{
+		const DirectX::TexMetadata& a = first.GetMetadata();
+		const DirectX::TexMetadata& b = second.GetMetadata();
+
+		return a.width == b.width && a.height == b.height && a.mipLevels == b.mipLevels && a.format == b.format &&
+			first.GetPixelsSize() == second.GetPixelsSize() &&
+			std::memcmp(first.GetPixels(), second.GetPixels(), first.GetPixelsSize()) == 0;
+	}
+
+	// checks that the processed image is what the info promised
+	DirectX::ScratchImage ProcessAndCheck(const std::string& path, const TextureSettings& settings, const TextureInfo& info)
+	{
+		DirectX::ScratchImage image = TextureProcessor::Process(path, settings, info);
+
+		const DirectX::TexMetadata& metadata = image.GetMetadata();
+
+		CHECK(metadata.width == info.width);
+		CHECK(metadata.height == info.height);
+		CHECK(metadata.mipLevels == info.mipLevels);
+		// as for the upload, the settings decide about sRGB, not the image
+		const DXGI_FORMAT format = TextureProcessor::GetCorrectedFormat(metadata.format);
+		CHECK((settings.srgb ? TextureProcessor::GetSRGBFormat(format) : TextureProcessor::GetLinearFormat(format)) == info.format);
+
+		return image;
+	}
+
+	std::string GetErrorOfReading(const std::string& path)
+	{
+		try
+		{
+			TextureProcessor::ReadInfo(path, TextureProcessor::MakeSettings(TextureType::texture_albedo));
+		}
+		catch (const ErrorHandler::Exception& exception)
+		{
+			return exception.what();
+		}
+
+		return {};
+	}
+}
+
+TEST_SUITE("TextureProcessor")
+{
+	TEST_CASE("color images get mips and BC1, sRGB only for albedo")
+	{
+		const std::string path = AudioTestTools::GetAssetPath("Images/brickwall.jpg");
+
+		const TextureSettings albedo = TextureProcessor::MakeSettings(TextureType::texture_albedo);
+		const TextureInfo info = TextureProcessor::ReadInfo(path, albedo);
+
+		CHECK(info.width == 1024);
+		CHECK(info.height == 1024);
+		CHECK(info.mipLevels == 11);
+		CHECK(info.format == DXGI_FORMAT_BC1_UNORM_SRGB);
+		CHECK_FALSE(info.compressWithAlpha);
+		CHECK_FALSE(info.handMadeImagePath.has_value());
+		CHECK(TextureProcessor::GetCacheSettings(albedo, info) == "srgb=1;mips=1;compress=1");
+
+		ProcessAndCheck(path, albedo, info);
+
+		const TextureSettings normal = TextureProcessor::MakeSettings(TextureType::texture_normal);
+		const TextureInfo normalInfo = TextureProcessor::ReadInfo(path, normal);
+
+		CHECK(normalInfo.format == DXGI_FORMAT_BC1_UNORM);
+		CHECK(TextureProcessor::GetCacheSettings(normal, normalInfo) == "srgb=0;mips=1;compress=1");
+	}
+
+	TEST_CASE("albedo with alpha gets BC3")
+	{
+		const ImageFolder folder;
+		WritePNG(folder.File("alpha.png"), true);
+		WriteTGA(folder.File("alpha.tga"));
+
+		const TextureSettings settings = TextureProcessor::MakeSettings(TextureType::texture_albedo);
+
+		for (const char* name : { "alpha.png", "alpha.tga" })
+		{
+			const TextureInfo info = TextureProcessor::ReadInfo(folder.File(name), settings);
+
+			CHECK(info.compressWithAlpha);
+			CHECK(info.format == DXGI_FORMAT_BC3_UNORM_SRGB);
+			CHECK(TextureProcessor::GetCacheSettings(settings, info) == "srgb=1;mips=1;compress=1;alpha=bc3");
+
+			ProcessAndCheck(folder.File(name), settings, info);
+		}
+	}
+
+	TEST_CASE("mips and compression can be left out")
+	{
+		const ImageFolder folder;
+		WritePNG(folder.File("plain.png"), false);
+		WriteHDR(folder.File("sky.hdr"));
+
+		const TextureSettings settings = TextureProcessor::MakeSettings(TextureType::texture_none, TextureFlags::NoMipMapping | TextureFlags::NoCompression);
+
+		const TextureInfo info = TextureProcessor::ReadInfo(folder.File("plain.png"), settings);
+
+		CHECK(info.mipLevels == 1);
+		CHECK_FALSE(DirectX::IsCompressed(info.format));
+		ProcessAndCheck(folder.File("plain.png"), settings, info);
+
+		const TextureInfo hdrInfo = TextureProcessor::ReadInfo(folder.File("sky.hdr"), settings);
+
+		CHECK(hdrInfo.width == 32);
+		CHECK(hdrInfo.height == 16);
+		CHECK(hdrInfo.mipLevels == 1);
+		CHECK(hdrInfo.format == DXGI_FORMAT_R32G32B32A32_FLOAT);
+		ProcessAndCheck(folder.File("sky.hdr"), settings, hdrInfo);
+	}
+
+	TEST_CASE("errors name the file")
+	{
+		const ImageFolder folder;
+
+		CHECK(GetErrorOfReading(folder.File("missing.png")).find("missing.png") != std::string::npos);
+
+		std::ofstream(folder.File("unknown.xyz")) << "text";
+		CHECK(GetErrorOfReading(folder.File("unknown.xyz")).find("unknown.xyz") != std::string::npos);
+
+		std::ofstream(folder.File("broken.png")) << "text";
+		CHECK(GetErrorOfReading(folder.File("broken.png")).find("broken.png") != std::string::npos);
+	}
+
+	TEST_CASE("jobs make the same bytes as the main thread")
+	{
+		const ImageFolder folder;
+		WritePNG(folder.File("alpha.png"), true);
+		WritePNG(folder.File("plain.png"), false);
+		WriteTGA(folder.File("alpha.tga"));
+
+		const std::vector<std::string> paths = { folder.File("alpha.png"), folder.File("plain.png"), folder.File("alpha.tga") };
+		const TextureSettings settings = TextureProcessor::MakeSettings(TextureType::texture_albedo);
+
+		// the first use of WIC may be on a thread which ends before the others
+		std::thread([&] { TextureProcessor::ReadInfo(paths[0], settings); }).join();
+
+		std::vector<DirectX::ScratchImage> expected;
+
+		for (const std::string& path : paths)
+			expected.push_back(TextureProcessor::Process(path, settings, TextureProcessor::ReadInfo(path, settings)));
+
+		JobSystem jobs(4);
+		std::vector<Job<DirectX::ScratchImage>> results;
+
+		for (size_t i = 0; i < 24; i++)
+			results.push_back(jobs.Run([path = paths[i % paths.size()], settings]
+				{
+					return TextureProcessor::Process(path, settings, TextureProcessor::ReadInfo(path, settings), false);
+				}));
+
+		for (size_t i = 0; i < results.size(); i++)
+			CHECK(AreIdentical(results[i].Get(), expected[i % paths.size()]));
+	}
+}

@@ -31,7 +31,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Order of the scene update, runtime creation and destruction | `Src/Scene/Scene.cpp` |
 | Model loading and material properties | `Src/Scene/ModelReader.cpp` (file to plain data, `ModelData.h`), `Src/Scene/ModelImporter.cpp` (data to entities), `Src/Scene/ModelMesh.cpp`, `Src/Scene/Material.cpp`, `Src/Scene/MaterialProperties.h` |
 | Texture indices passed to shaders | `Src/Graphics/Bindables/MaterialBindings.cpp` |
-| Texture loading, mips, compression | `Src/Graphics/Bindables/Texture.cpp` |
+| Texture loading, mips, compression | `Src/Graphics/Bindables/TextureProcessor.cpp` (on the CPU, without `Graphics`), `Src/Graphics/Bindables/Texture.cpp` (cache and upload) |
 | DDS cache: file names, atomic writes, cleanup | `Src/Graphics/Bindables/TextureCache.cpp` |
 | Shader compilation | `Src/Graphics/Bindables/Shader.cpp` |
 | GPU memory, descriptors, frame sync | `Src/Graphics/Core/`, `Src/Graphics/Resources/` |
@@ -462,7 +462,7 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | Changing PSO or root signature state at runtime | Revision tracking exists, but nothing calls `RenderGraphicsGeometryJob::Update`, so jobs never rebuild. | `GeometryPass::Update` |
 | `RootSignatureConstants::SetUpdated(bool)` | Hides the base `SetUpdated()`. It re-uploads the constants but does not bump the revision. | `RootSignatureConstants.h` |
 | Constant buffer space | Never given back. Use root constants for per-entity data, as the camera frustum lines do. | `ConstantBufferHeap` |
-| Hand-made `.dds` files | An uncompressed one which already has mips leaves an empty image when mip generation is on. | `Texture::ReadAndUploadData` |
+| Hand-made `.dds` files | An uncompressed one which already has mips throws. | `TextureProcessor::Process` |
 | Child processes and sockets | Sockets are inheritable handles. A child started with handle inheritance keeps the port of its parent taken: pass only the wanted handles with `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, as `NetworkSampleProcesses` does. | `Src/Networking/Socket/Socket.cpp` |
 | Keys of the samples while typing | Samples which use `GetKeyDown` react to keys which are typed in an ImGui field. Use `InputActionMap`, or check `IsKeyboardCaptured`. | `Sandbox/Src/` |
 | Audio in Debug | 16 reflecting sources take about 6 times real time to mix, so the sound drops out. Release needs a quarter of real time. | |

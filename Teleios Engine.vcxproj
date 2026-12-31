@@ -340,6 +340,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Graphics\Core\UploadRing.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\Texture.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\TextureCache.cpp" />
+    <ClCompile Include="Src\Graphics\Bindables\TextureProcessor.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\UnorderedAccessView.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\VertexBuffer.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\ViewPort.cpp" />
@@ -602,6 +603,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Graphics\Core\UploadRing.h" />
     <ClInclude Include="Src\Graphics\Bindables\Texture.h" />
     <ClInclude Include="Src\Graphics\Bindables\TextureCache.h" />
+    <ClInclude Include="Src\Graphics\Bindables\TextureProcessor.h" />
     <ClInclude Include="Src\Graphics\Bindables\UnorderedAccessView.h" />
     <ClInclude Include="Src\Graphics\Bindables\VertexBuffer.h" />
     <ClInclude Include="Src\Graphics\Bindables\ViewPort.h" />

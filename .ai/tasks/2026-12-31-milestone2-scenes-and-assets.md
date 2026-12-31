@@ -60,7 +60,7 @@ Each is one or more commits.
 2. [x] Type descriptions and binary serialization, `831b785`
 3. [x] Asset ids, list, index, file container, library
 4. [x] Meshes and materials from plain data instead of assimp, `04247f3`
-5. [ ] Processing of textures apart from their upload
+5. [x] Processing of textures apart from their upload
 6. [ ] Importer library and tool, model and texture files, engine without assimp
 7. [ ] Audio assets, OGG
 8. [ ] Saving and loading scenes
@@ -80,7 +80,14 @@ Each is one or more commits.
 
 9, 11, 12 and 13 follow when their parts are in.
 
-State: 1 to 4 are on `master`. 5 is finished on `stream/textures` and comes next.
+State: 1 to 5 are on `master` and tested together (495 tests in Debug, 493 in Release, without the network suites). Part 6 is made in two steps: 6a the importer library and tool, which write the files, 6b the engine loads only them and assimp leaves it. 6a is written in the main tree. The worktrees are free.
+
+Design of 6a, for its brief:
+
+- `Importer/` is a static library, `AssetImporter/` the console program. The engine knows neither. The formats of the content are in `Src/Assets/`, since the engine reads them.
+- Model: `ModelData` with descriptions for its structure and raw blocks for vertices, indices, influences and keys, which are too many for reading value by value in Debug. Texture: a few facts, then a DDS.
+- Settings of textures: `usage=data`, `mips=no`, `compression=no`. Without settings it is a color image.
+- Imported again only if source, settings, files it depends on or the version of the importer changed. Debug and Release build at the same time, so the tool holds a lock on the content folder.
 
 Notes for later parts:
 
