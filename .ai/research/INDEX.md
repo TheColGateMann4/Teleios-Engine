@@ -9,5 +9,8 @@ One line per report. Check here before starting new research, and use the freshn
 | [networking-api.md](networking-api.md) | Exact signatures, exceptions, limits and examples of networking and entity sync | `21defdb` |
 | [skinning-render-path.md](skinning-render-path.md) | Vertex layouts, shader and PSO keys, buffers, instancing, culling and import, as needed for skinned meshes | `21defdb` |
 | [animation-import-and-libraries.md](animation-import-and-libraries.md) | What assimp gives for skins and clips, skinning formula, ozz-animation, usable test models | `21defdb` |
+| [dlss-sdk.md](dlss-sdk.md) | DLSS on D3D12: files, API order, inputs, modes, presets, measured times on a RTX 2070 Super | SDK `v310.9.16` |
+| [upscaling-render-path.md](upscaling-render-path.md) | Passes, targets and everything that depends on the window size, resize chain, command list state, before upscaling | `29a687d` |
+| [motion-and-camera-data.md](motion-and-camera-data.md) | Who may see jitter, missing data of the last frame, mip bias, camera cuts, before upscaling | `29a687d` |
 
 General engine knowledge is in `ARCHITECTURE.md`.
