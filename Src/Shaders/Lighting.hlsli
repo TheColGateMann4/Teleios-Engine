@@ -109,6 +109,7 @@ struct Surface
     float3 F0;
     float roughness;
     float metalness;
+    float occlusion; // part of the ambient light which arrives, the lights are not affected
 };
 
 // reflected light, apart since transparent surfaces only dim the diffuse part
@@ -444,7 +445,7 @@ float3 ShadeAmbient(Surface surface)
 {
     const float3 worldNormal = mul((float3x3)t_sceneLighting[0].inverseView, surface.N);
 
-    return lerp(t_sceneLighting[0].ambientGround, t_sceneLighting[0].ambientSky, saturate(worldNormal.y * 0.5f + 0.5f)) * surface.diffuse;
+    return lerp(t_sceneLighting[0].ambientGround, t_sceneLighting[0].ambientSky, saturate(worldNormal.y * 0.5f + 0.5f)) * surface.diffuse * surface.occlusion;
 }
 
 // the ambient light is part of the diffuse one

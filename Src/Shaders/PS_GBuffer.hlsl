@@ -271,6 +271,8 @@ PSOut PSMain(
     surface.N = normalize(normal);
     surface.V = normalize(-viewPosition);
     surface.diffuse = saturate(diffuse);
+    // the screen space occlusion is that of the surfaces in the G-buffer
+    surface.occlusion = 1.0f;
     
     // the same values as PS_Lightning reads from the G-buffer
 #if defined(METALNESS_PIPELINE)

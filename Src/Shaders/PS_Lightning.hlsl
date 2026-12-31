@@ -31,6 +31,45 @@ float3 GetCameraViewPosition(float4 clipPosition)
     return view.xyz / view.w;
 }
 
+#ifdef AMBIENT_OCCLUSION
+// half of the size of the window, R: occlusion, G: view depth of the pixel it was computed for
+Texture2D t_ambientOcclusion : register(t5);
+
+// the four nearest values, without those of surfaces at another depth
+float GetAmbientOcclusion(int2 pixel, float viewDepth)
+{
+    int2 size;
+    t_ambientOcclusion.GetDimensions(size.x, size.y);
+
+    // 1x1 while the effect is off
+    if (size.x <= 1)
+        return 1.0f;
+
+    // texel k was computed for the pixel 2k
+    const int2 base = pixel / 2;
+    const float2 part = (pixel - base * 2) * 0.5f;
+
+    float result = 0.0f;
+    float totalWeight = 0.0f;
+
+    for (int y = 0; y < 2; y++)
+        for (int x = 0; x < 2; x++)
+        {
+            const float2 value = t_ambientOcclusion.Load(int3(min(base + int2(x, y), size - 1), 0)).rg;
+
+            const float bilinear = (x ? part.x : 1.0f - part.x) * (y ? part.y : 1.0f - part.y);
+            const float difference = abs(value.g - viewDepth) / viewDepth;
+            // the small part decides if all of them are of other surfaces
+            const float weight = bilinear * saturate(1.0f - difference * 20.0f) + 0.00001f / (difference + 0.001f);
+
+            result += value.r * weight;
+            totalWeight += weight;
+        }
+
+    return result / totalWeight;
+}
+#endif
+
 #define FLAG_WORKFLOW_METALNESS (1 << 0)
 #define FLAG_WORKFLOW_SPECULAR (1 << 1)
 #define FLAG_UNLIT (1 << 2)
@@ -40,7 +79,7 @@ uint GetFlags(float flagData)
     return (uint)round(flagData * 255.0f);
 }
 
-float4 PSMain(float2 textureCoords : TEXCOORDS) : SV_TARGET
+float4 PSMain(float2 textureCoords : TEXCOORDS, float4 position : SV_POSITION) : SV_TARGET
 {
     const float4 rt0sample = t_rt0.Sample(s_sampler, textureCoords);
     const float4 rt1sample = t_rt1.Sample(s_sampler, textureCoords);
@@ -88,6 +127,11 @@ float4 PSMain(float2 textureCoords : TEXCOORDS) : SV_TARGET
     surface.F0 = F0;
     surface.roughness = roughness;
     surface.metalness = metalness;
+#ifdef AMBIENT_OCCLUSION
+    surface.occlusion = GetAmbientOcclusion(int2(position.xy), viewPosition.z);
+#else
+    surface.occlusion = 1.0f;
+#endif
 
     const ReflectedLight light = ShadeLights(surface);
 

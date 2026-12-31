@@ -161,6 +161,9 @@ public:
 	// takes the size of the window. The GPU must not use the old texture anymore
 	void Allocate(Graphics& graphics);
 
+	// back to 1x1, the GPU must not use the old texture anymore
+	void Release(Graphics& graphics);
+
 	// after the window changed its size
 	void Resize(Graphics& graphics);
 

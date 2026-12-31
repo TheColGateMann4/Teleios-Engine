@@ -38,7 +38,17 @@ void LightningPass::Initialize(Graphics& graphics, Scene& scene)
 	m_step->AddBindable(StaticSampler::GetResource(graphics));
 	m_step->AddBindable(StaticSampler::GetResource(graphics, D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT, D3D12_TEXTURE_ADDRESS_MODE_BORDER, {{ ShaderVisibilityGraphic::PixelShader, 1, 1 }}, D3D12_COMPARISON_FUNC_LESS_EQUAL));
 	m_step->AddBindable(BlendState::GetResource(graphics, {}));
-	m_step->AddBindable(Shader::GetResource(graphics, L"PS_Lightning", ShaderType::PixelShader)); // ps
+	{
+		std::vector<ShaderMacro> macros;
+
+		if (m_ambientOcclusion)
+		{
+			m_step->AddBindable(m_ambientOcclusion); // t5
+			macros.push_back({ L"AMBIENT_OCCLUSION" });
+		}
+
+		m_step->AddBindable(Shader::GetResource(graphics, L"PS_Lightning", ShaderType::PixelShader, macros)); // ps
+	}
 	m_step->AddBindable(Shader::GetResource(graphics, L"VS_Fullscreen", ShaderType::VertexShader)); // vs
 	m_step->AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE)); // topology
 	m_step->AddBindable(GetViewPort(graphics)); // vp
@@ -98,6 +108,11 @@ void LightningPass::PreDraw(Graphics& graphics, CommandList* commandList)
 void LightningPass::PostDraw(Graphics& graphics, CommandList* commandList)
 {
 
+}
+
+void LightningPass::SetAmbientOcclusion(std::shared_ptr<ShaderResourceView> ambientOcclusion)
+{
+	m_ambientOcclusion = std::move(ambientOcclusion);
 }
 
 void LightningPass::SetView(Graphics& graphics, const CameraComponent& camera)

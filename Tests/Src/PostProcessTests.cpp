@@ -1,4 +1,5 @@
 // the settings of the post-processing as the shaders get them
+#include "Graphics/RenderGraph/AmbientOcclusionConstants.h"
 #include "Graphics/RenderGraph/BloomMipChain.h"
 #include "Graphics/RenderGraph/PostProcessConstants.h"
 #include "Scene/Scene.h"
@@ -92,6 +93,31 @@ TEST_SUITE("PostProcess")
 		CHECK(constants.bloomIntensity == 1.0f);
 		CHECK(constants.bloomThreshold == 0.25f);
 		CHECK(constants.bloomKnee == 0.25f);
+	}
+
+	TEST_CASE("Ambient occlusion draws only while it has an effect")
+	{
+		AmbientOcclusionSettings settings;
+
+		CHECK_FALSE(GetAmbientOcclusionConstants(settings).active);
+
+		settings.enabled = true;
+		CHECK(GetAmbientOcclusionConstants(settings).active);
+
+		settings.intensity = 0.0f;
+		CHECK_FALSE(GetAmbientOcclusionConstants(settings).active);
+
+		settings.intensity = 1.0f;
+		settings.radius = -1.0f;
+		settings.power = 0.0f;
+		settings.fadeDistance = 0.0f;
+
+		const AmbientOcclusionConstants constants = GetAmbientOcclusionConstants(settings);
+
+		CHECK_FALSE(constants.active);
+		CHECK(constants.radius == 0.0f);
+		CHECK(constants.power > 0.0f);
+		CHECK(constants.fadeDistance > 0.0f);
 	}
 
 	TEST_CASE("The bloom chain halves the window up to six times")

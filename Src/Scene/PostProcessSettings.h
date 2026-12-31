@@ -22,14 +22,14 @@ struct BloomSettings
 	float scatter = 0.7f; // how wide the glow is, 0 to 1
 };
 
-// no pass reads these yet
+// darkens the ambient light, not the lights, in creases and where things touch
 struct AmbientOcclusionSettings
 {
 	bool enabled = false;
-	float radius = 0.5f; // in metres
+	float radius = 0.5f; // in metres, how far around a point it looks for what covers it
 	float intensity = 1.0f;
-	float power = 1.0f;
-	float fadeDistance = 100.0f; // from the camera
+	float power = 1.0f; // above 1 the darkening is stronger in creases than on open surfaces
+	float fadeDistance = 100.0f; // from the camera, further away there is none
 };
 
 struct PostProcessSettings

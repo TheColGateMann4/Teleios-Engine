@@ -191,6 +191,7 @@
     <ClCompile Include="Src\Scene\PostProcessInspector.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\PostProcessPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\BloomPass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\AmbientOcclusionPass.cpp" />
     <ClCompile Include="Src\Scene\PrimitiveMesh.cpp" />
     <ClCompile Include="Src\Scene\LightSphereMesh.cpp" />
     <ClCompile Include="Src\Scene\ModelMesh.cpp" />
@@ -441,6 +442,8 @@
     <ClInclude Include="Src\Scene\PostProcessInspector.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\PostProcessPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\BloomPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\AmbientOcclusionPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\AmbientOcclusionConstants.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\BloomMipChain.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\PostProcessConstants.h" />
     <ClInclude Include="Src\Scene\SceneEnvironment.h" />
@@ -482,5 +485,7 @@
     <CopyFileToFolders Include="Src\Shaders\PS_PostProcess.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_BloomDownsample.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_BloomUpsample.hlsl" />
+    <CopyFileToFolders Include="Src\Shaders\PS_AmbientOcclusion.hlsl" />
+    <CopyFileToFolders Include="Src\Shaders\PS_AmbientOcclusionBlur.hlsl" />
   </ItemGroup>
 </Project>

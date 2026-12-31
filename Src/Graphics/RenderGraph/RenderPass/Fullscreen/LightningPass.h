@@ -19,6 +19,9 @@ public:
 
 
 public:
+	// of AmbientOcclusionPass, has to be set before Initialize. Without it the ambient light arrives everywhere
+	void SetAmbientOcclusion(std::shared_ptr<ShaderResourceView> ambientOcclusion);
+
 	// the camera whose picture is drawn, Update takes the active one. Records a copy, so outside of render passes
 	void SetView(Graphics& graphics, const CameraComponent& camera);
 
@@ -31,4 +34,5 @@ private:
 	ShaderResourceView* pointShadows = nullptr;
 	ShaderResourceView* cascadeShadows = nullptr;
 	ShaderResourceView* spotShadows = nullptr;
+	std::shared_ptr<ShaderResourceView> m_ambientOcclusion;
 };

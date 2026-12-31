@@ -63,6 +63,7 @@ float3 GetParticleLight(float3 viewPosition, float3 normal)
     surface.F0 = float3(0.0f, 0.0f, 0.0f);
     surface.roughness = 1.0f;
     surface.metalness = 0.0f;
+    surface.occlusion = 1.0f;
 
     return ShadeLights(surface).diffuse;
 }

@@ -384,6 +384,15 @@ void ScaledRenderTarget::Allocate(Graphics& graphics)
 	Resize(graphics);
 }
 
+void ScaledRenderTarget::Release(Graphics& graphics)
+{
+	m_allocated = false;
+
+	*m_texture = CreateTexture(graphics);
+
+	CreateView(graphics);
+}
+
 void ScaledRenderTarget::Resize(Graphics& graphics)
 {
 	if (!m_allocated)

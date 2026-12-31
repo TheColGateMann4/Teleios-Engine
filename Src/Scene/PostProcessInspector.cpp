@@ -35,5 +35,12 @@ void PostProcessInspector::Draw(PostProcessSettings& settings)
 	ImGui::SliderFloat("bloomIntensity", &bloom.intensity, 0.0f, 1.0f, "%.3f");
 	ImGui::SliderFloat("bloomScatter", &bloom.scatter, 0.0f, 1.0f);
 
+	AmbientOcclusionSettings& ambientOcclusion = settings.ambientOcclusion;
+	ImGui::Checkbox("ambientOcclusion", &ambientOcclusion.enabled);
+	ImGui::SliderFloat("occlusionRadius", &ambientOcclusion.radius, 0.05f, 3.0f, "%.2f m");
+	ImGui::SliderFloat("occlusionIntensity", &ambientOcclusion.intensity, 0.0f, 3.0f);
+	ImGui::SliderFloat("occlusionPower", &ambientOcclusion.power, 0.5f, 4.0f);
+	ImGui::SliderFloat("occlusionFadeDistance", &ambientOcclusion.fadeDistance, 10.0f, 400.0f, "%.0f");
+
 	ImGui::PopID();
 }

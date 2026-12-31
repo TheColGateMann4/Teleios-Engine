@@ -11,6 +11,7 @@
 #include "RenderPass/Geometry/ViewModelPass.h"
 #include "RenderPass/Fullscreen/PostProcessPass.h"
 #include "RenderPass/Fullscreen/BloomPass.h"
+#include "RenderPass/Fullscreen/AmbientOcclusionPass.h"
 #include "RenderPass/Fullscreen/LightningPass.h"
 #include "RenderPass/Fullscreen/SkyBoxPass.h"
 #include "RenderPass/GuiPass.h"
@@ -72,6 +73,9 @@ void RenderGraph::Initialize(Graphics& graphics)
 	m_renderTargets = { rt0, rt1, rt2 };
 	m_resourceViews = { rt0srv, rt1srv, rt2srv, depthsrv };
 
+	std::shared_ptr<AmbientOcclusionPass> ambientOcclusionPass = std::make_shared<AmbientOcclusionPass>(graphics, rt2srv, depthsrv);
+	AddRenderPass(ambientOcclusionPass);
+
 	{
 		std::shared_ptr<LightningPass> lightningPass = std::make_shared<LightningPass>(graphics);
 		lightningPass->AddRenderTarget(graphics.GetBackBuffer());
@@ -82,6 +86,7 @@ void RenderGraph::Initialize(Graphics& graphics)
 		lightningPass->AddBindable(rt2srv);
 		lightningPass->AddBindable(depthsrv);
 		lightningPass->AddBindable(pointShadowsSrv);
+		lightningPass->SetAmbientOcclusion(ambientOcclusionPass->GetResultView());
 
 		AddRenderPass(lightningPass);
 	}

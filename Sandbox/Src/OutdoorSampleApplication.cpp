@@ -100,6 +100,8 @@ void OutdoorSampleApplication::InitializeScene()
 		postProcess.bloom.knee = 0.2f; // nothing of the daylight scene glows
 		postProcess.bloom.intensity = 0.5f;
 		postProcess.bloom.scatter = 0.85f;
+		postProcess.ambientOcclusion.enabled = true;
+		postProcess.ambientOcclusion.radius = 1.0f;
 	}
 	environment.sky.mode = SkyMode::Gradient;
 	environment.fog.enabled = true;
