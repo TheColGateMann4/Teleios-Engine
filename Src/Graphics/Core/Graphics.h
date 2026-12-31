@@ -50,6 +50,10 @@ public:
 	// The interface is part of the picture unless ImguiLayer is hidden
 	void RequestScreenshot(std::filesystem::path path);
 
+	// on by default. Off presents at once, which may tear
+	void SetVSync(bool vsync) noexcept;
+	bool GetVSync() const noexcept;
+
 	void WaitForGPU();
 	void WaitForSubmittedFrames(); // for all command lists which were executed, can be called while one is recorded
 	void WaitForGPUIfNeeded(); // sets fence value for frame pushed to gpu, and waits for next buffer to be free to start drawing
@@ -148,6 +152,7 @@ private:
 	unsigned int m_renderWidth = 0;
 	unsigned int m_renderHeight = 0;
 	bool m_upscaled = false;
+	bool m_vsync = true;
 
 	const unsigned int swapChainBufferCount = 2;
 	unsigned int m_currentBufferIndex = 0;

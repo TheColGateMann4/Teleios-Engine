@@ -41,6 +41,16 @@ std::string GetUpscalingDetails(Graphics& graphics)
 	return text;
 }
 
+std::string GetWindowDetails(const Graphics& graphics, bool isFullscreen)
+{
+	char text[96];
+
+	std::snprintf(text, sizeof(text), "%s %ux%u, vsync %s", isFullscreen ? "fullscreen" : "window",
+		graphics.GetWidth(), graphics.GetHeight(), graphics.GetVSync() ? "on" : "off");
+
+	return text;
+}
+
 SampleReport::SampleReport(std::string_view commandLine)
 {
 	constexpr std::string_view argument = "-report ";

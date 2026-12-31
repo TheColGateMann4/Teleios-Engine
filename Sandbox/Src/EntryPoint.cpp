@@ -57,6 +57,9 @@ int WINAPI WinMain
 			return RunLauncher();
 	}
 
+	// the samples size their windows from the screen before Window makes the thread aware of the DPI, which it has to be for real pixels
+	SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
 	// "-networking" has its own arguments and console, so it is taken before all other samples
 	if (IsNetworkSampleCommandLine(commandLine))
 		return RunNetworkSample(commandLine);

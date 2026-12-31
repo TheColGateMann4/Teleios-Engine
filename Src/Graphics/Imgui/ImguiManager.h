@@ -4,6 +4,7 @@
 #include "Includes/WRLNoWarnings.h"
 
 class Graphics;
+struct ImGuiStyle;
 
 class ImguiManager
 {
@@ -25,8 +26,16 @@ public: // descriptors of ImGui textures
 	void FreeDescriptor(D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle);
 
 private:
+	// fonts and sizes follow the DPI of the monitor the window is on
+	void UpdateDpiScale();
+
+private:
 	// ImGui keeps raw handles, so it has its own heap, which never moves
 	Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> pDescriptorHeap;
 	std::vector<unsigned int> m_freeDescriptors;
 	unsigned int m_descriptorIncrementSize = 0;
+
+	HWND m_hWnd = nullptr;
+	std::unique_ptr<ImGuiStyle> m_unscaledStyle; // as at 100 %
+	float m_dpiScale = 1.0f;
 };

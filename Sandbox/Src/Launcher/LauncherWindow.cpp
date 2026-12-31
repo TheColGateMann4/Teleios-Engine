@@ -255,7 +255,7 @@ LRESULT LauncherWindow::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam
 
 void LauncherWindow::CreateLauncherWindow()
 {
-	// only this window is aware of the DPI of its monitor, the samples keep the behaviour which they had
+	// only for this window, the thread gets its old awareness back. The samples set their own
 	const DPI_AWARENESS_CONTEXT previousContext = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
 	WNDCLASSEXW windowClass = {};

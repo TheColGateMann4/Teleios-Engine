@@ -49,12 +49,12 @@ void Profiler::BeginFrame(float deltaTime)
 	}
 }
 
-void Profiler::Draw(bool visible)
+void Profiler::Draw(bool visible, const std::function<void()>& drawSettings)
 {
 	DrawOverlay();
 
 	if (visible)
-		DrawWindow();
+		DrawWindow(drawSettings);
 }
 
 CPUProfiler& Profiler::GetCPUProfiler()
@@ -95,13 +95,16 @@ void Profiler::DrawOverlay() const
 	ImGui::PopStyleColor();
 }
 
-void Profiler::DrawWindow() const
+void Profiler::DrawWindow(const std::function<void()>& drawSettings) const
 {
 	ImGui::SetNextWindowPos(ImVec2(10.0f, 80.0f), ImGuiCond_FirstUseEver);
 	ImGui::SetNextWindowSize(ImVec2(440.0f, 640.0f), ImGuiCond_FirstUseEver);
 
 	if (ImGui::Begin("Performance"))
 	{
+		if (drawSettings)
+			drawSettings();
+
 		ImGui::Text("Frame: %.2f ms, max %.2f ms", m_cpuProfiler.GetTotal().average, m_cpuProfiler.GetTotal().maximum);
 		ImGui::Text("CPU work: %.2f ms, max %.2f ms", m_cpuProfiler.GetWork().average, m_cpuProfiler.GetWork().maximum);
 		ImGui::Text("GPU: %.2f ms, max %.2f ms", m_gpuProfiler.GetTotal().average, m_gpuProfiler.GetTotal().maximum);

@@ -19,6 +19,8 @@ void SrvDescriptorFreeFn(ImGui_ImplDX12_InitInfo* info, D3D12_CPU_DESCRIPTOR_HAN
 }
 
 ImguiManager::ImguiManager(Graphics& graphics, HWND hWnd)
+	:
+	m_hWnd(hWnd)
 {
 	HRESULT hr;
 
@@ -31,6 +33,7 @@ ImguiManager::ImguiManager(Graphics& graphics, HWND hWnd)
 
 	// setting style for our imgui layer
 	ImGui::StyleColorsDark();
+	m_unscaledStyle = std::make_unique<ImGuiStyle>(ImGui::GetStyle());
 
 	THROW_INTERNAL_ERROR_IF("Failed to initialize imgui win32 backend", !ImGui_ImplWin32_Init(hWnd));
 
@@ -103,6 +106,8 @@ void ImguiManager::BeginFrame(Graphics& graphics)
 	infoQueue->SetMuteInfoMessages(true);
 #endif
 
+	UpdateDpiScale();
+
 	{
 		THROW_INFO_ERROR(ImGui_ImplDX12_NewFrame());
 		THROW_INFO_ERROR(ImGui_ImplWin32_NewFrame());
@@ -112,6 +117,23 @@ void ImguiManager::BeginFrame(Graphics& graphics)
 #ifdef _DEBUG
 	infoQueue->SetMuteInfoMessages(false);
 #endif
+}
+
+void ImguiManager::UpdateDpiScale()
+{
+	const float dpiScale = ImGui_ImplWin32_GetDpiScaleForHwnd(m_hWnd);
+
+	if (dpiScale == m_dpiScale)
+		return;
+
+	// scaled from the unscaled style, since sizes which are scaled again and again lose precision
+	ImGuiStyle style = *m_unscaledStyle;
+	style.FontSizeBase = ImGui::GetStyle().FontSizeBase; // chosen by ImGui in the first frame
+	style.ScaleAllSizes(dpiScale);
+	style.FontScaleDpi = dpiScale;
+
+	ImGui::GetStyle() = style;
+	m_dpiScale = dpiScale;
 }
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);

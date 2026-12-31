@@ -189,6 +189,10 @@ SampleArguments ParseSampleArguments(std::string_view commandLine)
 			arguments.screenshot = next();
 		else if (argument == "-exit")
 			arguments.exit = true;
+		else if (argument == "-no-vsync")
+			arguments.vsync = false;
+		else if (argument == "-fullscreen")
+			arguments.fullscreen = true;
 		else if (argument == "-report")
 			hasReport = true;
 		// other samples have a "-duration" of their own

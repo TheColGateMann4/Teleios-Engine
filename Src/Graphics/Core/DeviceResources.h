@@ -18,10 +18,14 @@ public:
 	ID3D12CommandQueue* GetCommandQueue();
 	IDXGISwapChain* GetSwapChain();
 
+	// presents without VSync may tear, which variable refresh rate needs
+	bool IsTearingSupported() const;
+
 private:
 	Microsoft::WRL::ComPtr<IDXGIFactory2> pFactory;
 	Microsoft::WRL::ComPtr<ID3D12Debug6> pDebugController;
 	Microsoft::WRL::ComPtr<ID3D12Device15> pDevice;
 	Microsoft::WRL::ComPtr<ID3D12CommandQueue> pCommandQueue;
 	Microsoft::WRL::ComPtr<IDXGISwapChain> pSwapChain;
+	bool m_isTearingSupported = false;
 };

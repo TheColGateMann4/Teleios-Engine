@@ -23,6 +23,9 @@ UpscalerTestApplication::UpscalerTestApplication(unsigned int width, unsigned in
 	m_duration(arguments.testDuration),
 	m_screenshotFolder(arguments.testScreenshotFolder)
 {
+	graphics.SetVSync(arguments.vsync);
+	window.SetFullscreen(arguments.fullscreen);
+
 	CreateCombinations();
 }
 

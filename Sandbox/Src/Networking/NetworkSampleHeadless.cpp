@@ -70,7 +70,7 @@ namespace
 			SystemParametersInfoA(SPI_GETWORKAREA, 0, &area, 0);
 
 			RECT frame = {};
-			AdjustWindowRect(&frame, WS_CAPTION | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU, FALSE);
+			AdjustWindowRectExForDpi(&frame, WS_CAPTION | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU, FALSE, 0, GetDpiForSystem());
 
 			width = static_cast<unsigned int>((area.right - area.left) / 2 - (frame.right - frame.left));
 			height = static_cast<unsigned int>((area.bottom - area.top) / 2 - (frame.bottom - frame.top));

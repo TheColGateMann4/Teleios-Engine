@@ -41,17 +41,16 @@ Window::Window(UINT32 width, UINT32 height, const char* name)
 	m_height(height),
 	m_gamepads(GamepadBackend::Create())
 {
+	// sizes are real pixels of the monitor, otherwise fullscreen is scaled by Windows. Stays set for this thread
+	if (SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) == nullptr)
+		THROW_LAST_ERROR;
+
 	// Window initialization
 	{
-		RECT rWindow = { NULL };
+		RECT rWindow = { 0, 0, static_cast<LONG>(width), static_cast<LONG>(height) };
 
-		rWindow.left = 100;
-		rWindow.right = width + rWindow.left;
-
-		rWindow.top = 100;
-		rWindow.bottom = height + rWindow.top;
-
-		if (AdjustWindowRect(&rWindow, windowStyle, FALSE) == 0)
+		// the monitor of the window isn't known before it is created
+		if (AdjustWindowRectExForDpi(&rWindow, windowStyle, FALSE, 0, GetDpiForSystem()) == 0)
 			THROW_LAST_ERROR;
 
 		this->m_hWnd = CreateWindowExW(
@@ -69,6 +68,14 @@ Window::Window(UINT32 width, UINT32 height, const char* name)
 
 		if (this->m_hWnd == NULL)
 			THROW_LAST_ERROR;
+
+		if (GetDpiForWindow(m_hWnd) != GetDpiForSystem())
+		{
+			const SIZE size = GetWindowSize(m_hWnd, width, height);
+
+			if (SetWindowPos(m_hWnd, nullptr, 0, 0, size.cx, size.cy, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) == 0)
+				THROW_LAST_ERROR;
+		}
 
 		ShowWindow(m_hWnd, SW_SHOW);
 	}
@@ -147,6 +154,77 @@ bool Window::ConsumeResize(unsigned int& width, unsigned int& height)
 	height = m_height;
 
 	return true;
+}
+
+void Window::SetFullscreen(bool fullscreen)
+{
+	if (fullscreen == m_fullscreen)
+		return;
+
+	if (fullscreen)
+	{
+		if (IsIconic(m_hWnd))
+			ShowWindow(m_hWnd, SW_RESTORE);
+
+		m_windowedStyle = static_cast<DWORD>(GetWindowLongPtrW(m_hWnd, GWL_STYLE));
+		m_windowedPlacement.length = sizeof(m_windowedPlacement);
+
+		if (GetWindowPlacement(m_hWnd, &m_windowedPlacement) == 0)
+			THROW_LAST_ERROR;
+
+		m_fullscreen = true;
+
+		// a window which stays maximized would keep its maximized size
+		SetWindowLongPtrW(m_hWnd, GWL_STYLE, (m_windowedStyle & ~(WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MAXIMIZE)) | WS_POPUP);
+
+		CoverMonitor();
+	}
+	else
+	{
+		// the placement maximizes the window again if it was
+		SetWindowLongPtrW(m_hWnd, GWL_STYLE, m_windowedStyle & ~WS_MAXIMIZE);
+
+		if (SetWindowPlacement(m_hWnd, &m_windowedPlacement) == 0)
+			THROW_LAST_ERROR;
+
+		if (SetWindowPos(m_hWnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED) == 0)
+			THROW_LAST_ERROR;
+
+		// cleared last, so that a change of DPI while moving back doesn't resize the restored window
+		m_fullscreen = false;
+	}
+
+	// the client area can move without getting another size
+	if (m_lockCursor && ::GetForegroundWindow() == m_hWnd)
+		LockCursor(true, false);
+}
+
+bool Window::IsFullscreen() const
+{
+	return m_fullscreen;
+}
+
+void Window::CoverMonitor()
+{
+	MONITORINFO monitor = {};
+	monitor.cbSize = sizeof(monitor);
+
+	if (GetMonitorInfoW(MonitorFromWindow(m_hWnd, MONITOR_DEFAULTTONEAREST), &monitor) == 0)
+		THROW_LAST_ERROR;
+
+	const RECT& area = monitor.rcMonitor;
+
+	if (SetWindowPos(m_hWnd, HWND_TOP, area.left, area.top, area.right - area.left, area.bottom - area.top,
+		SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED) == 0)
+		THROW_LAST_ERROR;
+}
+
+SIZE Window::GetWindowSize(HWND hWnd, unsigned int clientWidth, unsigned int clientHeight) const
+{
+	RECT area = { 0, 0, static_cast<LONG>(clientWidth), static_cast<LONG>(clientHeight) };
+	AdjustWindowRectExForDpi(&area, static_cast<DWORD>(GetWindowLongPtrW(hWnd, GWL_STYLE)), FALSE, 0, GetDpiForWindow(hWnd));
+
+	return { area.right - area.left, area.bottom - area.top };
 }
 
 void Window::LockCursor(bool lock, bool updateStatus)
@@ -355,13 +433,39 @@ LRESULT Window::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 		case WM_GETMINMAXINFO:
 		{
-			RECT minimumRect = { 0, 0, minClientWidth, minClientHeight };
-			AdjustWindowRect(&minimumRect, windowStyle, FALSE);
+			const SIZE minimumSize = GetWindowSize(hWnd, minClientWidth, minClientHeight);
 
 			MINMAXINFO* info = reinterpret_cast<MINMAXINFO*>(lParam);
-			info->ptMinTrackSize = { minimumRect.right - minimumRect.left, minimumRect.bottom - minimumRect.top };
+			info->ptMinTrackSize = { minimumSize.cx, minimumSize.cy };
 
 			return 0;
+		}
+
+		case WM_DPICHANGED:
+		{
+			// fullscreen covers its monitor whatever the DPI is
+			if (!m_fullscreen)
+			{
+				const RECT& suggested = *reinterpret_cast<const RECT*>(lParam);
+
+				SetWindowPos(hWnd, nullptr, suggested.left, suggested.top, suggested.right - suggested.left, suggested.bottom - suggested.top,
+					SWP_NOZORDER | SWP_NOACTIVATE);
+			}
+
+			return 0;
+		}
+
+		case WM_DISPLAYCHANGE:
+		{
+			// the resolution of the monitor may be another one now. CoverMonitor throws, which can't leave this function
+			MONITORINFO monitor = {};
+			monitor.cbSize = sizeof(monitor);
+
+			if (m_fullscreen && !m_minimized && GetMonitorInfoW(MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST), &monitor) != 0)
+				SetWindowPos(hWnd, nullptr, monitor.rcMonitor.left, monitor.rcMonitor.top, monitor.rcMonitor.right - monitor.rcMonitor.left,
+					monitor.rcMonitor.bottom - monitor.rcMonitor.top, SWP_NOZORDER | SWP_NOACTIVATE);
+
+			break;
 		}
 
 		case WM_ACTIVATE:
@@ -404,6 +508,15 @@ LRESULT Window::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		/*
 					Keyboard 
 		*/ 
+
+		case WM_SYSCHAR:
+		{
+			// Alt+Enter toggles fullscreen, Windows would beep for it
+			if (wParam == VK_RETURN)
+				return 0;
+
+			break;
+		}
 
 		case WM_SYSKEYDOWN:
 		case WM_KEYDOWN:

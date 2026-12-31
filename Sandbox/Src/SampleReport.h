@@ -43,6 +43,9 @@ private:
 // upscaler, sizes and GPU memory, or why it isn't used
 std::string GetUpscalingDetails(Graphics& graphics);
 
+// size of the window, VSync and fullscreen
+std::string GetWindowDetails(const Graphics& graphics, bool isFullscreen);
+
 // a sample which can print a report. GetReportDetails of the sample is added to it, if it has one
 template<class Sample>
 class ReportingSample : public Sample
@@ -57,6 +60,9 @@ public:
 	{
 		if (m_arguments.upscaling)
 			this->graphics.GetUpscaling().SetSettings(*m_arguments.upscaling);
+
+		this->graphics.SetVSync(m_arguments.vsync);
+		this->window.SetFullscreen(m_arguments.fullscreen);
 	}
 
 protected:
@@ -76,7 +82,7 @@ protected:
 		if constexpr (requires(Sample& sample) { sample.GetReportDetails(); })
 			details = this->GetReportDetails() + ", ";
 
-		m_report.Print(details + GetUpscalingDetails(this->graphics));
+		m_report.Print(details + GetUpscalingDetails(this->graphics) + ", " + GetWindowDetails(this->graphics, this->window.IsFullscreen()));
 
 		if (!m_arguments.screenshot.empty())
 		{

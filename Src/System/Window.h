@@ -29,6 +29,10 @@ public:
 
 	bool IsMinimized() const;
 
+	// borderless over the whole monitor the window is on. The new size arrives through ConsumeResize
+	void SetFullscreen(bool fullscreen);
+	bool IsFullscreen() const;
+
 	// true once after the client area got a new size
 	bool ConsumeResize(unsigned int& width, unsigned int& height);
 
@@ -47,6 +51,10 @@ private:
 	void PushMouseButton(HWND hWnd, unsigned short button, bool isDown);
 	bool IsAnyMouseButtonHeld() const;
 	void ReleaseMouseButtons();
+
+	void CoverMonitor();
+	// size of the whole window with a client area of the given size, at the DPI of its monitor
+	SIZE GetWindowSize(HWND hWnd, unsigned int clientWidth, unsigned int clientHeight) const;
 
 private:
 	class WindowClass
@@ -79,6 +87,11 @@ private:
 
 	bool m_minimized = false;
 	bool m_resizePending = false;
+
+	// the window as it was before it became fullscreen
+	bool m_fullscreen = false;
+	DWORD m_windowedStyle = 0;
+	WINDOWPLACEMENT m_windowedPlacement = {};
 
 	bool m_focused = false;
 	bool m_lockCursor = false;

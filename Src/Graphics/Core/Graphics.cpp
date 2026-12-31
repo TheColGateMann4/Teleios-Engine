@@ -215,6 +215,16 @@ void Graphics::SaveScreenshot()
 	THROW_ERROR_AT_GFX_INIT(DirectX::SaveToWICFile(picture, DirectX::WIC_FLAGS_NONE, DirectX::GetWICCodec(DirectX::WIC_CODEC_PNG), path.c_str()));
 }
 
+void Graphics::SetVSync(bool vsync) noexcept
+{
+	m_vsync = vsync;
+}
+
+bool Graphics::GetVSync() const noexcept
+{
+	return m_vsync;
+}
+
 void Graphics::PresentFrame(Graphics& graphics)
 {
 	HRESULT hr;
@@ -225,7 +235,10 @@ void Graphics::PresentFrame(Graphics& graphics)
 	if(pPreviousFrameFence->GetValue() != 0)
 		THROW_INFO_ERROR(GetDeviceResources().GetCommandQueue()->Wait(pPreviousFrameFence->Get(), pPreviousFrameFence->GetValue()));
 
-	const HRESULT presentResult = GetDeviceResources().GetSwapChain()->Present(1, NULL);
+	const UINT syncInterval = m_vsync ? 1 : 0;
+	const UINT presentFlags = !m_vsync && GetDeviceResources().IsTearingSupported() ? DXGI_PRESENT_ALLOW_TEARING : 0;
+
+	const HRESULT presentResult = GetDeviceResources().GetSwapChain()->Present(syncInterval, presentFlags);
 
 	// a success code: nothing of the window can be seen, for example on a locked screen
 	const bool isOccluded = presentResult == DXGI_STATUS_OCCLUDED;

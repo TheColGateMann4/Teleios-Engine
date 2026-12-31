@@ -62,6 +62,20 @@ TEST_CASE("size, screenshot and runs which end by themselves")
 	CHECK(test.testScreenshotFolder == "pictures");
 }
 
+TEST_CASE("vsync and fullscreen")
+{
+	const SampleArguments defaults = ParseSampleArguments("-physics");
+
+	CHECK(defaults.vsync);
+	CHECK_FALSE(defaults.fullscreen);
+
+	const SampleArguments arguments = ParseSampleArguments("-physics -no-vsync -fullscreen");
+
+	CHECK_FALSE(arguments.vsync);
+	CHECK(arguments.fullscreen);
+	CHECK_FALSE(arguments.upscaling.has_value());
+}
+
 TEST_CASE("wrong and missing values throw")
 {
 	for (const char* commandLine : { "-upscaler fsr", "-quality", "-quality high", "-preset g", "-render-scale 0.05", "-render-scale 2", "-render-scale half",

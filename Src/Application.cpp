@@ -131,6 +131,10 @@ void Application::Update()
 	if (window.input.GetKeyDown(VK_INSERT) && !window.input.IsKeyboardCaptured())
 		imguiLayer.ToggleVisibility(!imguiLayer.IsVisible());
 
+	// Alt+Enter, also while text is typed
+	if (window.input.GetKeyDown(VK_RETURN) && window.input.GetKey(VK_MENU))
+		window.SetFullscreen(!window.IsFullscreen());
+
 	if(window.input.GetKeyDown(VK_ESCAPE))
 	{
 		window.LockCursor(!window.GetCursorLocked());
@@ -153,7 +157,20 @@ void Application::Update()
 			window.input.DrawImguiWindow(imguiLayer.IsVisible());
 			graphics.GetRenderer().DrawImguiWindow(graphics);
 			imguiLayer.DrawDemoWindow();
-			graphics.GetProfiler().Draw(imguiLayer.IsVisible());
+			graphics.GetProfiler().Draw(imguiLayer.IsVisible(), [this]()
+				{
+					bool vsync = graphics.GetVSync();
+
+					if (ImGui::Checkbox("VSync", &vsync))
+						graphics.SetVSync(vsync);
+
+					ImGui::SameLine();
+
+					bool fullscreen = window.IsFullscreen();
+
+					if (ImGui::Checkbox("Fullscreen", &fullscreen))
+						window.SetFullscreen(fullscreen);
+				});
 			AudioDebugWindow::Draw(*audio, imguiLayer.IsVisible());
 		}
 	}

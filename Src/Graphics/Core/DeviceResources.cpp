@@ -48,6 +48,17 @@ void DeviceResources::InitializeGraphicsResources(Graphics& graphics, HWND hWnd,
 		THROW_ERROR(pDevice->CreateCommandQueue(&commandQueueDesc, IID_PPV_ARGS(&pCommandQueue)));
 	}
 
+	// support of tearing
+	{
+		Microsoft::WRL::ComPtr<IDXGIFactory5> factory;
+		BOOL isSupported = FALSE;
+
+		// older systems don't know the interface or the feature
+		m_isTearingSupported = SUCCEEDED(pFactory.As(&factory))
+			&& SUCCEEDED(factory->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &isSupported, sizeof(isSupported)))
+			&& isSupported == TRUE;
+	}
+
 	// Creating swap chain
 	{
 		DXGI_SWAP_CHAIN_DESC swapChainDesc = {};
@@ -65,9 +76,12 @@ void DeviceResources::InitializeGraphicsResources(Graphics& graphics, HWND hWnd,
 		swapChainDesc.OutputWindow = hWnd;
 		swapChainDesc.Windowed = TRUE;
 		swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-		swapChainDesc.Flags = 0;
+		swapChainDesc.Flags = m_isTearingSupported ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
 
 		THROW_ERROR(pFactory->CreateSwapChain(pCommandQueue.Get(), &swapChainDesc, &pSwapChain));
+
+		// Alt+Enter is handled by the application, DXGI would switch to exclusive fullscreen
+		THROW_ERROR(pFactory->MakeWindowAssociation(hWnd, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES));
 	}
 }
 
@@ -94,4 +108,9 @@ ID3D12CommandQueue* DeviceResources::GetCommandQueue()
 IDXGISwapChain* DeviceResources::GetSwapChain()
 {
 	return pSwapChain.Get();
+}
+
+bool DeviceResources::IsTearingSupported() const
+{
+	return m_isTearingSupported;
 }
