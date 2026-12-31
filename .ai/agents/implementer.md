@@ -22,11 +22,21 @@ If the brief contradicts the code, or needs a decision it does not cover, **stop
 
 - Build or run the engine unless the brief says `Build: yes`.
 - Commit, push, or discard changes with `git checkout`, `git restore`, `git reset` or `git stash`.
+- Create branches or worktrees. The main agent does that.
 - Edit `.ai/`, `CLAUDE.md`, `ARCHITECTURE.md` or `CODE_STYLE.md` unless the brief says so.
 
 ## Before finishing
 
-Read your own `git diff`. Check that nothing unrelated changed, every caller of a changed function still matches, and each "Done when" item holds.
+Read your own `git diff`. Check that nothing unrelated changed, every caller of a changed function still matches, and each "Done when" item holds. Remove temporary code, fakes and environment variables.
+
+## When the brief says to build
+
+- Build incrementally, Debug and Release. 0 errors, and no new warnings on lines you changed.
+- Run what the brief names. In Debug the debug layer turns its warnings into exceptions.
+- Leave out the `Network` and `Replication` suites and everything with `-networking` unless the brief asks for them: the firewall may ask the user.
+- End only programs you started, by their process id.
+- If a result surprises you, find the cause before you fix it, and say whether it is confirmed or a guess.
+- Report numbers, not impressions, and compare them with the state before.
 
 ## Reply format
 

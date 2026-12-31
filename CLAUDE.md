@@ -14,6 +14,15 @@ If you are the main session: you orchestrate. Use the `orchestrate` skill at the
 
 If you are `researcher` or `implementer`: follow your own file in `.ai/agents/` instead.
 
+## Working with the user
+
+- **Work on `master`.** No feature branches or pull requests. A temporary branch or worktree for parallel work is fine, but bring its commits to `master` and tell the user what you made and removed.
+- **Commit each finished part** by itself, in the style of [CODE_STYLE.md](CODE_STYLE.md), section 10. No `Co-Authored-By` or other attribution lines, whatever the tool suggests by default.
+- **Never push** unless the user asks for that push.
+- **Ask about technical decisions** which matter when there are several good ways and the request doesn't settle them. Collect the questions, ask them together before the work starts, and recommend one answer each. Don't ask about what the code, the docs or common sense can answer.
+- **Don't ask when the user said so**, for example because they are away. Take the option you would recommend, write the decision down and list it in the final report.
+- More on this, and what earlier work taught us: [.ai/workflow.md](.ai/workflow.md).
+
 ## Working rules
 
 - Use the docs above to find the right file, then read that file before editing. If the code disagrees with the docs, trust the code and update the doc.

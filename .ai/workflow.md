@@ -6,13 +6,14 @@ The user has asked for this setup, so using these two agents for work on this pr
 
 ## Steps
 
-1. **Understand.** Read the request. Ask the user only about decisions that are theirs.
+1. **Understand.** Read the request and split larger work into parts which can be committed one by one. Settle open decisions as described in "Asking or deciding".
 2. **Check what is known.** `ARCHITECTURE.md`, then `research/INDEX.md`. Apply the freshness check from `README.md`.
 3. **Research the gaps.** Send the researcher specific questions. Skip this when the answers are already known. Independent topics can go to separate researchers at the same time.
 4. **Decide.** Choose the approach yourself. Open the key source lines a decision depends on: the researcher runs on a smaller model and can be wrong.
-5. **Brief the implementer.** Use the template below. Run one implementer at a time unless the files do not overlap.
+5. **Brief the implementer.** Use the template below. Run one implementer at a time unless the files do not overlap, see "Parallel work".
 6. **Review.** Read the actual `git diff`, not just the summary. Check it against the brief, `CODE_STYLE.md`, matching C++ and HLSL slots, and both project files. Send corrections back to the same implementer.
-7. **Finish.** Update `ARCHITECTURE.md` if behaviour changed, `research/INDEX.md` if a report was added or changed, and the task file if there is one. Tell the user what changed and what was not checked.
+7. **Test and commit.** Build, run and test the part as described in "Testing", then commit it. Then start the next part.
+8. **Finish.** Update `ARCHITECTURE.md` if behaviour changed, `research/INDEX.md` if a report was added or changed, and the task file if there is one. Tell the user what changed, what was decided without them and what was not checked.
 
 For a question that needs no code change, stop after step 4 and answer.
 
@@ -34,7 +35,7 @@ Files: <files to change, with the lines that matter>
 Facts: <what the implementer must know, or the report to read>
 Do not touch: <limits, including the user's uncommitted changes>
 Done when: <checks to perform>
-Build: no, or yes if the user agreed
+Build: <yes, with configurations and what to run, or no>
 ```
 
 Agents start without this conversation. Put everything they need in the request.
@@ -43,8 +44,56 @@ Agents start without this conversation. Put everything they need in the request.
 
 Use `.ai/tasks/<YYYY-MM-DD>-<name>.md` only for work that spans several steps or sessions. Contents: goal, decisions, status, what is left. Mark it `Status: done` when finished.
 
+## Asking or deciding
+
+| Situation | What to do |
+| --- | --- |
+| Several good options, the choice changes the result, and request, code and docs don't settle it | Ask before the work starts. All questions together, each with a recommended answer and what the others would mean |
+| Only one sensible option, or easy to change later | Decide, and mention it in the report |
+| The user is away or said not to ask | Never stop for a question. Take the recommended option and write it into the task file. Skip what only the user can allow, and report it as not done |
+| Pushing, deleting work of others, anything outside of this repository | Always needs a clear yes. Being away is not a yes |
+
+If an instruction can be read in two ways and one of them can't be undone, do the safe part and ask about the rest.
+
+## Git
+
+- The rules are in `CLAUDE.md`: `master`, one commit for each part, no attribution, no push.
+- `Teleios Engine.sln`, `SandboxApplication.cpp` and others may have changes of the user. Look at `git status` first, stage by name, never use `git add -A`, and check at the end that their changes are still there.
+- To reorder or rewrite commits which are not pushed, do it in a temporary worktree, compare the resulting tree with the old one, then move the branch.
+- **Name every branch and worktree you created or deleted in the final report.** A branch which silently disappears looks like lost work.
+
+## Parallel work
+
+- Fix the interface between two parts first and commit it. After that, two implementers can work on both sides of it.
+- The second one gets a git worktree of its own. Bring its commits over with `git cherry-pick`, then build and test the combined state: what passed in two trees can still fail in one.
+- In a worktree under `%TEMP%`, incremental builds missed changed headers, and samples crashed at the start because of it. Delete the object folders there after changes of headers. `-t:Rebuild` was followed by missing vcpkg DLLs in that worktree. The causes were not confirmed.
+- An agent which stops at a usage limit keeps its context. Look at `git status`, then continue the same one with a message instead of starting a new one.
+
+## Testing
+
+- The user wants thorough work: Debug and Release, the whole of `Tests.exe`, and every mode a feature has on the real hardware. For graphics that includes looking at the pictures yourself.
+- **A fake or a mock is not the test.** The self test of the upscalers passed with a fake one, and found two bugs in its first run with DLSS. Always do the last run with the real thing.
+- A value which is too good is a finding: 0 ms meant that nothing was measured. Let tests fail on such values.
+- Compare numbers with a build of the state before the change. Measure GPU times with nothing else running, and look for samples left over from earlier runs first.
+- Networking tests can open a firewall dialog, so only run them while the user is there.
+- Samples end by themselves with `-report <seconds> -exit`, and `-screenshot` saves the picture. Prefer that to capturing windows. ImGui follows the real mouse: don't take it over, report clicking as not checked.
+- End only programs which you started, by process id. In Git Bash, `kill` and `timeout` can leave a sample running: use `Start-Process -PassThru` and `Stop-Process -Id` in PowerShell.
+- `Build/<Configuration>/imgui.ini` is the window layout of the user. Save it before a test which could change it, and restore it.
+- Debug layer warnings become exceptions, so a run in Debug without one counts as a check of the D3D12 calls.
+
+## Commands and context
+
+- Filter output (`tail`, `grep`, `--stat`, `-v:m`) and write long logs to a file in the scratch folder.
+- Run independent slow things at the same time, such as both configurations with `-m:4` each or several test suites, and long ones in the background. Exception: GPU measurements run alone.
+- Use absolute paths, since `cd` carries over to later commands.
+- Save findings which will be needed again in `.ai/research/`, and progress in the task file, before moving on to the next part. A session can be cut off or summarized at any time.
+
+## Texts for people
+
+README and similar texts keep their present tone: concrete, short, a bit of fun, with real screenshots. No marketing phrases, nothing which the engine can't do, and measured numbers only.
+
 ## Rules
 
-- Build, run or commit only when the user has asked for it.
+- Building, testing and committing belong to every requested change and need no extra permission. Pushing does.
 - If an agent fails twice on the same point, stop and rethink the brief instead of repeating it.
 - If the agents are not available in a session, say so and do the work directly with the same rules.

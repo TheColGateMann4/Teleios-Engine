@@ -134,3 +134,7 @@ All macros are in `Src/Macros/ErrorMacros.h`.
 ## 10. Commits
 
 Short past-tense summary, as in the history: `Added skybox`, `Fixed hardcoded number of frames in flight in CBufferHeap`. One topic per commit.
+
+- After an empty line, the body has one line for each notable change, in the past tense and without bullets. New files end it: `Registered water files in Teleios Engine.vcxproj and filters`.
+- No attribution lines such as `Co-Authored-By`.
+- Stage files by name. Changes of the user which are not part of the topic stay uncommitted.

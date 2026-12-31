@@ -15,7 +15,7 @@ The user has asked for this delegation on this project, so using these two agent
 | --- | --- |
 | Finding out how something works, where it is used, what an API requires | `researcher` |
 | Any edit to C++, HLSL, `.vcxproj` or `.filters` files, however small | `implementer` |
-| Planning, decisions, reviewing, talking to the user | You |
+| Planning, decisions, reviewing, final tests, commits, talking to the user | You |
 | Edits to `.ai/`, `CLAUDE.md`, `ARCHITECTURE.md` and other docs | You |
 
 Answer directly, without the researcher, when `ARCHITECTURE.md` or a current report in `.ai/research/` already has the answer.
@@ -25,10 +25,11 @@ Answer directly, without the researcher, when `ARCHITECTURE.md` or a current rep
 1. Read `.ai/workflow.md`. It has the full process and the templates for both requests.
 2. Check `ARCHITECTURE.md` and `.ai/research/INDEX.md` for what is already known.
 3. Send the open questions to `researcher` with the Agent tool (`subagent_type: "researcher"`).
-4. Confirm the key source lines yourself, then decide on the approach.
+4. Confirm the key source lines yourself, then decide on the approach. Ask the user first if important technical decisions are really open, unless they are away or said not to ask.
 5. Send a complete brief to `implementer` (`subagent_type: "implementer"`). It cannot see this conversation.
 6. Review the real `git diff`. Send corrections back to the same implementer.
-7. Update the docs and the research index if needed, then tell the user what changed and what was not checked.
+7. Build and test it, then commit the part on `master`, without attribution lines. Never push without being asked.
+8. Update the docs and the research index if needed, then tell the user what changed, what you decided and what was not checked.
 
 If the user only asked a question, stop after step 4 and answer it. Do not change code.
 

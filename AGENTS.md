@@ -299,4 +299,4 @@ Before finishing a change:
 4. All D3D12 calls check results with the appropriate `THROW_ERROR` / `THROW_INFO_ERROR` macro.
 5. Replaced or freed in-flight GPU resources are handed to `FrameResourceDeleter`.
 6. Formatting uses tabs (C++) / 4 spaces (HLSL), Allman braces, CRLF, `#pragma once`, and concise *why*-oriented `//` comments.
-7. Keep commit messages short, imperative/past-tense summaries matching git history (e.g., `Added skybox`, `Reworked DescriptorHeap to use reallocation`, `Fixed hardcoded number of frames in flight in CBufferHeap`).
+7. Commits follow section 10 of [CODE_STYLE.md](CODE_STYLE.md): on `master`, one topic each, past tense, no attribution lines. Never push unless the user asks. How to work with the user is in [CLAUDE.md](CLAUDE.md).

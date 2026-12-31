@@ -7,7 +7,7 @@ Read this file first. It describes the whole folder, so there is no need to list
 | Path | What it holds | Who writes it |
 | --- | --- | --- |
 | `.ai/README.md` | This guide | Main agent |
-| `.ai/workflow.md` | How the main agent splits work between the other two | Main agent |
+| `.ai/workflow.md` | How the main agent splits work, when it asks or decides, git, testing, and lessons from earlier work | Main agent |
 | `.ai/agents/researcher.md` | Full instructions for the researcher | Main agent |
 | `.ai/agents/implementer.md` | Full instructions for the implementer | Main agent |
 | `.ai/research/INDEX.md` | One line per saved report. Check it before starting new research | Main agent |
@@ -29,7 +29,7 @@ Outside this folder:
 
 | Role | Model | Does | Does not |
 | --- | --- | --- | --- |
-| Main agent | the session's model | Plans, delegates, decides, reviews, talks to the user | Write engine code itself |
+| Main agent | the session's model | Plans, delegates, decides, reviews, tests, commits, talks to the user | Write engine code itself, push without being asked |
 | `researcher` | Haiku | Reads code and docs, reports facts with file and line | Change code, make decisions |
 | `implementer` | Sonnet | Writes all code from a brief | Widen the scope, commit |
 
@@ -55,5 +55,6 @@ A report with uncommitted source files says so; treat findings about those files
 
 - One topic per report. Update an existing report instead of adding a second one.
 - Facts that every task needs belong in `ARCHITECTURE.md`, not here.
+- When the user corrects how you work, add the rule to `CLAUDE.md` or `workflow.md`, in one place, and remove what it replaces.
 - If you add, move or remove anything in this folder, update the table above.
 - No secrets, personal data, build output or long code dumps.
