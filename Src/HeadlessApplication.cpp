@@ -51,6 +51,8 @@ void HeadlessApplication::Step(float deltaTime)
 
 	scene.ApplyPhysicsPoses(physics->GetInterpolationAlpha());
 
+	jobs.UpdateMainThread(0.002f);
+
 	scene.RunSystems(UpdateStage::Normal, deltaTime);
 
 	scene.UpdateTimersAndCoroutines(deltaTime);

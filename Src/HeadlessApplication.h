@@ -3,6 +3,7 @@
 #include "Scene/Scene.h"
 #include "Physics/PhysicsWorld.h"
 #include "Audio/AudioSystem.h"
+#include "System/JobSystem.h"
 
 #include <atomic>
 
@@ -51,6 +52,9 @@ private:
 	std::atomic<bool> m_isExitRequested = false;
 
 protected:
+	// jobs may not use the scene, the registry, Graphics, ResourceList or the profiler, none of them has locks
+	// what a job captures has to live until it is done: members of a derived application are destroyed before the job system
+	JobSystem jobs; // has to outlive the scene, audio and physics
 	std::unique_ptr<PhysicsWorld> physics; // has to outlive the scene, whose entities own bodies
 	std::unique_ptr<AudioSystem> audio; // has to outlive the scene, whose entities own sources and geometry
 	Scene scene;

@@ -27,6 +27,7 @@ GamepadReading XInputBackend::Read(unsigned int index)
 		return reading;
 
 	reading.isConnected = true;
+	reading.type = GamepadType::XInput;
 
 	// in the order of GamepadButton
 	static constexpr WORD buttonMasks[] = {
@@ -42,12 +43,20 @@ GamepadReading XInputBackend::Read(unsigned int index)
 	for (size_t button = 0; button < std::size(buttonMasks); button++)
 		reading.buttons[button] = (state.Gamepad.wButtons & buttonMasks[button]) != 0;
 
+	const float leftTrigger = static_cast<float>(state.Gamepad.bLeftTrigger) / 255.0f;
+	const float rightTrigger = static_cast<float>(state.Gamepad.bRightTrigger) / 255.0f;
+
 	reading.axes[static_cast<size_t>(GamepadAxis::LeftX)] = GetStickValue(state.Gamepad.sThumbLX);
 	reading.axes[static_cast<size_t>(GamepadAxis::LeftY)] = GetStickValue(state.Gamepad.sThumbLY);
 	reading.axes[static_cast<size_t>(GamepadAxis::RightX)] = GetStickValue(state.Gamepad.sThumbRX);
 	reading.axes[static_cast<size_t>(GamepadAxis::RightY)] = GetStickValue(state.Gamepad.sThumbRY);
-	reading.axes[static_cast<size_t>(GamepadAxis::LeftTrigger)] = static_cast<float>(state.Gamepad.bLeftTrigger) / 255.0f;
-	reading.axes[static_cast<size_t>(GamepadAxis::RightTrigger)] = static_cast<float>(state.Gamepad.bRightTrigger) / 255.0f;
+	reading.axes[static_cast<size_t>(GamepadAxis::LeftTrigger)] = leftTrigger;
+	reading.axes[static_cast<size_t>(GamepadAxis::RightTrigger)] = rightTrigger;
+
+	reading.triggerFeedback[static_cast<size_t>(GamepadTrigger::Left)].pressure = leftTrigger;
+	reading.triggerFeedback[static_cast<size_t>(GamepadTrigger::Left)].isPressed = state.Gamepad.bLeftTrigger >= XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
+	reading.triggerFeedback[static_cast<size_t>(GamepadTrigger::Right)].pressure = rightTrigger;
+	reading.triggerFeedback[static_cast<size_t>(GamepadTrigger::Right)].isPressed = state.Gamepad.bRightTrigger >= XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
 
 	return reading;
 }

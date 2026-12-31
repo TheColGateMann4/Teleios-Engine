@@ -215,6 +215,12 @@ void Application::Update()
 	}
 
 	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Main thread jobs");
+
+		jobs.UpdateMainThread(0.002f);
+	}
+
+	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Normal systems");
 
 		scene.RunSystems(UpdateStage::Normal, deltaTime);

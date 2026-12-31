@@ -1,3 +1,4 @@
+#include "System/DualSense/DualSenseProtocol.h"
 #include "System/Gamepad.h"
 #include "System/Input.h"
 #include "System/InputActions.h"
@@ -47,6 +48,9 @@ namespace
 		std::array<int, maxGamepads> readCounts = {};
 		std::array<float, maxGamepads> low = {};
 		std::array<int, maxGamepads> vibrationCounts = {};
+		std::array<GamepadTriggerEffect, maxGamepads> leftTriggerEffect = {};
+		std::array<GamepadTriggerEffect, maxGamepads> rightTriggerEffect = {};
+		std::array<int, maxGamepads> triggerEffectCounts = {};
 	};
 
 	class FakeBackend : public GamepadBackend
@@ -67,6 +71,13 @@ namespace
 		{
 			m_pads.low[index] = low;
 			m_pads.vibrationCounts[index]++;
+		}
+
+		virtual void SetTriggerEffects(unsigned int index, const GamepadTriggerEffect& left, const GamepadTriggerEffect& right) override
+		{
+			m_pads.leftTriggerEffect[index] = left;
+			m_pads.rightTriggerEffect[index] = right;
+			m_pads.triggerEffectCounts[index]++;
 		}
 
 	private:
@@ -345,7 +356,7 @@ TEST_SUITE("Input")
 		CHECK(pads.low[0] == 0.0f);
 	}
 
-	TEST_CASE("The XInput backend reads all pads")
+	TEST_CASE("The gamepad backend reads all pads")
 	{
 		const std::unique_ptr<GamepadBackend> backend = GamepadBackend::Create();
 
@@ -359,6 +370,191 @@ TEST_SUITE("Input")
 				CHECK(value <= 1.0f);
 			}
 		}
+	}
+
+	TEST_CASE("Adaptive trigger effects are sent on change and cleared without focus or at exit")
+	{
+		FakePads pads;
+		pads.readings[0] = MakeReading();
+		pads.readings[0].type = GamepadType::DualSense;
+		pads.readings[0].supportsAdaptiveTriggers = true;
+		pads.readings[0].triggerFeedback[static_cast<size_t>(GamepadTrigger::Left)] = { GamepadTriggerFeedbackState::Resisting, 0.4f, 0.5f, false };
+		pads.readings[0].triggerFeedback[static_cast<size_t>(GamepadTrigger::Right)] = { GamepadTriggerFeedbackState::Completed, 0.9f, 0.7f, true };
+
+		Input input;
+		input.SetGamepadDeadZone(0.2f, 0.5f);
+		std::chrono::steady_clock::time_point time{ std::chrono::seconds(20) };
+
+		const GamepadTriggerEffect weapon = GamepadTriggerEffect::Weapon(0.3f, 0.7f, 0.9f);
+		const GamepadTriggerEffect feedback = GamepadTriggerEffect::Feedback(0.2f, 0.6f);
+
+		{
+			GamepadPoller poller(std::make_unique<FakeBackend>(pads));
+
+			input.SetGamepadTriggerEffect(GamepadTrigger::Left, feedback);
+			input.SetGamepadTriggerEffect(GamepadTrigger::Right, weapon);
+
+			for (int frame = 0; frame < 5; frame++)
+			{
+				input.Update();
+				poller.Poll(input, true, time);
+				time += std::chrono::milliseconds(10);
+			}
+
+			CHECK(input.GetGamepadType(0) == GamepadType::DualSense);
+			CHECK(input.GamepadSupportsAdaptiveTriggers(0));
+			CHECK(input.GetGamepadTriggerPressure(GamepadTrigger::Left, 0) == doctest::Approx(0.4f));
+			CHECK(input.GetGamepadTriggerPressure(GamepadTrigger::Right, 0) == doctest::Approx(0.9f));
+			CHECK(input.GetGamepadTriggerFeedbackState(GamepadTrigger::Left, 0) == GamepadTriggerFeedbackState::Resisting);
+			CHECK(input.GetGamepadTriggerFeedbackState(GamepadTrigger::Right, 0) == GamepadTriggerFeedbackState::Completed);
+			CHECK(input.GetGamepadTriggerFeedbackState(GamepadTrigger::Right) == GamepadTriggerFeedbackState::Completed);
+			CHECK(pads.leftTriggerEffect[0] == feedback);
+			CHECK(pads.rightTriggerEffect[0] == weapon);
+			CHECK(pads.triggerEffectCounts[0] == 1);
+
+			// losing focus keeps type/capability and releases trigger resistance
+			input.Update();
+			poller.Poll(input, false, time);
+
+			CHECK(input.GetGamepadType(0) == GamepadType::DualSense);
+			CHECK(input.GamepadSupportsAdaptiveTriggers(0));
+			CHECK(pads.leftTriggerEffect[0] == GamepadTriggerEffect::Off());
+			CHECK(pads.rightTriggerEffect[0] == GamepadTriggerEffect::Off());
+
+			// regaining focus restores the effects
+			input.Update();
+			poller.Poll(input, true, time);
+
+			CHECK(pads.leftTriggerEffect[0] == feedback);
+			CHECK(pads.rightTriggerEffect[0] == weapon);
+		}
+
+		// cleared at exit
+		CHECK(pads.leftTriggerEffect[0] == GamepadTriggerEffect::Off());
+		CHECK(pads.rightTriggerEffect[0] == GamepadTriggerEffect::Off());
+	}
+
+	TEST_CASE("DualSense device IDs and input reports are parsed correctly")
+	{
+		CHECK(DualSenseProtocol::GetDeviceType(DualSenseProtocol::vendorId, DualSenseProtocol::productIdDualSense) == GamepadType::DualSense);
+		CHECK(DualSenseProtocol::GetDeviceType(DualSenseProtocol::vendorId, DualSenseProtocol::productIdDualSenseEdge) == GamepadType::DualSenseEdge);
+		CHECK_FALSE(DualSenseProtocol::GetDeviceType(0x045E, 0x028E).has_value());
+
+		const GamepadTriggerEffect leftEffect = GamepadTriggerEffect::Feedback(0.2f, 0.8f);
+		const GamepadTriggerEffect rightEffect = GamepadTriggerEffect::Weapon(0.3f, 0.7f, 1.0f);
+
+		// USB input report 0x01
+		std::array<uint8_t, DualSenseProtocol::usbInputReportSize> usbReport = {};
+		usbReport[0] = DualSenseProtocol::usbInputReportId;
+		usbReport[1] = 255; // left X right
+		usbReport[2] = 0;   // left Y up (inverted)
+		usbReport[3] = 0;   // right X left
+		usbReport[4] = 255; // right Y down (inverted)
+		usbReport[5] = 128; // L2 analog
+		usbReport[6] = 255; // R2 analog
+		usbReport[8] = 0x20 | 0x01; // Cross (A) + D-pad NE (Up + Right)
+		usbReport[9] = 0x02 | 0x08 | 0x20 | 0x40; // R1 + R2 digital + Options (Start) + L3
+		usbReport[42] = static_cast<uint8_t>((2u << 4) | 6u); // R2 Completed, stop 6/9
+		usbReport[43] = static_cast<uint8_t>((1u << 4) | 3u); // L2 Resisting, stop 3/9
+
+		GamepadReading usbReading = {};
+		REQUIRE(DualSenseProtocol::ParseInputReport(usbReport.data(), usbReport.size(), false, GamepadType::DualSense, leftEffect, rightEffect, usbReading));
+		CHECK(usbReading.isConnected);
+		CHECK(usbReading.type == GamepadType::DualSense);
+		CHECK(usbReading.supportsAdaptiveTriggers);
+		CHECK(usbReading.axes[static_cast<size_t>(GamepadAxis::LeftX)] == doctest::Approx(1.0f));
+		CHECK(usbReading.axes[static_cast<size_t>(GamepadAxis::LeftY)] == doctest::Approx(1.0f));
+		CHECK(usbReading.axes[static_cast<size_t>(GamepadAxis::RightX)] == doctest::Approx(-1.0f));
+		CHECK(usbReading.axes[static_cast<size_t>(GamepadAxis::RightY)] == doctest::Approx(-1.0f));
+		CHECK(usbReading.axes[static_cast<size_t>(GamepadAxis::LeftTrigger)] == doctest::Approx(128.0f / 255.0f));
+		CHECK(usbReading.axes[static_cast<size_t>(GamepadAxis::RightTrigger)] == doctest::Approx(1.0f));
+		CHECK(usbReading.buttons[static_cast<size_t>(GamepadButton::A)]);
+		CHECK(usbReading.buttons[static_cast<size_t>(GamepadButton::Up)]);
+		CHECK(usbReading.buttons[static_cast<size_t>(GamepadButton::Right)]);
+		CHECK_FALSE(usbReading.buttons[static_cast<size_t>(GamepadButton::Down)]);
+		CHECK(usbReading.buttons[static_cast<size_t>(GamepadButton::RightShoulder)]);
+		CHECK(usbReading.buttons[static_cast<size_t>(GamepadButton::Start)]);
+		CHECK(usbReading.buttons[static_cast<size_t>(GamepadButton::LeftStick)]);
+		CHECK(usbReading.triggerFeedback[static_cast<size_t>(GamepadTrigger::Left)].state == GamepadTriggerFeedbackState::Resisting);
+		CHECK(usbReading.triggerFeedback[static_cast<size_t>(GamepadTrigger::Left)].stopPosition == doctest::Approx(3.0f / 9.0f));
+		CHECK(usbReading.triggerFeedback[static_cast<size_t>(GamepadTrigger::Right)].state == GamepadTriggerFeedbackState::Completed);
+		CHECK(usbReading.triggerFeedback[static_cast<size_t>(GamepadTrigger::Right)].stopPosition == doctest::Approx(6.0f / 9.0f));
+		CHECK(usbReading.triggerFeedback[static_cast<size_t>(GamepadTrigger::Right)].isPressed);
+
+		// Bluetooth extended input report 0x31 (common payload shifted by +1 byte for seq_tag)
+		std::array<uint8_t, DualSenseProtocol::btInputReportSize> btReport = {};
+		btReport[0] = DualSenseProtocol::btInputReportId;
+		btReport[1] = 0x10; // seq_tag
+		btReport[6] = 200; // L2 analog
+		btReport[9] = 0x80; // Triangle (Y)
+		btReport[44] = static_cast<uint8_t>((1u << 4) | 4u); // L2 Resisting, stop 4/9
+
+		GamepadReading btReading = {};
+		REQUIRE(DualSenseProtocol::ParseInputReport(btReport.data(), btReport.size(), true, GamepadType::DualSenseEdge, leftEffect, GamepadTriggerEffect::Off(), btReading));
+		CHECK(btReading.type == GamepadType::DualSenseEdge);
+		CHECK(btReading.supportsAdaptiveTriggers);
+		CHECK(btReading.axes[static_cast<size_t>(GamepadAxis::LeftTrigger)] == doctest::Approx(200.0f / 255.0f));
+		CHECK(btReading.buttons[static_cast<size_t>(GamepadButton::Y)]);
+		CHECK(btReading.triggerFeedback[static_cast<size_t>(GamepadTrigger::Left)].state == GamepadTriggerFeedbackState::Resisting);
+		CHECK(btReading.triggerFeedback[static_cast<size_t>(GamepadTrigger::Right)].state == GamepadTriggerFeedbackState::Inactive);
+
+		// Bluetooth basic fallback report 0x01
+		std::array<uint8_t, DualSenseProtocol::btBasicInputReportSize> btBasic = {};
+		btBasic[0] = DualSenseProtocol::btBasicInputReportId;
+		btBasic[5] = 0x10 | 0x08; // Square (X) + D-pad released
+		btBasic[6] = 0x04; // L2 digital
+
+		GamepadReading basicReading = {};
+		REQUIRE(DualSenseProtocol::ParseInputReport(btBasic.data(), btBasic.size(), true, GamepadType::DualSense, leftEffect, rightEffect, basicReading));
+		CHECK_FALSE(basicReading.supportsAdaptiveTriggers);
+		CHECK(basicReading.buttons[static_cast<size_t>(GamepadButton::X)]);
+		CHECK(basicReading.axes[static_cast<size_t>(GamepadAxis::LeftTrigger)] == doctest::Approx(1.0f));
+		CHECK(basicReading.axes[static_cast<size_t>(GamepadAxis::RightTrigger)] == doctest::Approx(0.0f));
+	}
+
+	TEST_CASE("DualSense output reports encode rumble, adaptive triggers and Bluetooth CRC32")
+	{
+		const GamepadTriggerEffect leftEffect = GamepadTriggerEffect::Feedback(0.0f, 0.5f);
+		const GamepadTriggerEffect rightEffect = GamepadTriggerEffect::Weapon(0.3f, 0.7f, 1.0f);
+
+		// USB output report 0x02
+		std::array<uint8_t, DualSenseProtocol::usbOutputReportSize> usbOut = {};
+		REQUIRE(DualSenseProtocol::BuildOutputReport(false, 0, 0.5f, 1.0f, leftEffect, rightEffect, usbOut.data(), usbOut.size()) == DualSenseProtocol::usbOutputReportSize);
+		CHECK(usbOut[0] == DualSenseProtocol::usbOutputReportId);
+		CHECK((usbOut[1] & 0x0F) == 0x0F);
+		CHECK(usbOut[3] == 255); // high frequency (right motor)
+		CHECK(usbOut[4] == 128); // low frequency (left motor)
+		CHECK(usbOut[11] == DualSenseProtocol::triggerModeWeapon);
+		CHECK(usbOut[14] == 7); // strength 8 -> value 7
+		CHECK(usbOut[22] == DualSenseProtocol::triggerModeFeedback);
+
+		// zero strength encodes as Off
+		uint8_t mode = 0;
+		std::array<uint8_t, 10> params = {};
+		DualSenseProtocol::EncodeTriggerEffect(GamepadTriggerEffect::Feedback(0.2f, 0.0f), mode, params);
+		CHECK(mode == DualSenseProtocol::triggerModeOff);
+
+		// vibration encodes mode 0x26 and frequency in params[8]
+		DualSenseProtocol::EncodeTriggerEffect(GamepadTriggerEffect::Vibration(0.0f, 0.75f, 40.0f), mode, params);
+		CHECK(mode == DualSenseProtocol::triggerModeVibration);
+		CHECK(params[8] == 40);
+
+		// Bluetooth output report 0x31
+		std::array<uint8_t, DualSenseProtocol::btOutputReportSize> btOut = {};
+		REQUIRE(DualSenseProtocol::BuildOutputReport(true, 5, 0.25f, 0.75f, leftEffect, rightEffect, btOut.data(), btOut.size()) == DualSenseProtocol::btOutputReportSize);
+		CHECK(btOut[0] == DualSenseProtocol::btOutputReportId);
+		CHECK(btOut[1] == (5u << 4));
+		CHECK(btOut[2] == DualSenseProtocol::btOutputTag);
+		CHECK(btOut[3] == 0x0F);
+		CHECK(btOut[13] == DualSenseProtocol::triggerModeWeapon);
+		CHECK(btOut[24] == DualSenseProtocol::triggerModeFeedback);
+
+		const uint32_t expectedCrc = DualSenseProtocol::ComputeOutputCrc32(btOut.data(), btOut.size() - 4);
+		const uint32_t storedCrc = static_cast<uint32_t>(btOut[74])
+			| (static_cast<uint32_t>(btOut[75]) << 8)
+			| (static_cast<uint32_t>(btOut[76]) << 16)
+			| (static_cast<uint32_t>(btOut[77]) << 24);
+		CHECK(storedCrc == expectedCrc);
 	}
 
 	TEST_CASE("Actions follow their bindings")

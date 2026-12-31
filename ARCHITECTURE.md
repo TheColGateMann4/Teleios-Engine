@@ -298,7 +298,7 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - Give looking with the mouse and with a stick separate actions: the first is a movement, the second a speed.
 - While ImGui uses the keyboard or mouse, `IsKeyboardCaptured` and `IsMouseCaptured` are true. Actions and the free camera follow them, the plain getters such as `GetKeyDown` don't.
 - Escape always switches the mouse look, in `Application::Update`. An application which uses the key too has to switch it back, as `PlaygroundControls` does.
-- `GamepadBackend` is abstract, XInput is in `Src/System/XInput/`, which only `Gamepad.cpp` may include. It knows Xbox compatible pads only. Pads read as neutral and don't vibrate while the window has no focus.
+- `GamepadBackend` is abstract; `Gamepad.cpp` combines `Src/System/XInput/` (Xbox compatible pads) and `Src/System/DualSense/` (PS5 DualSense and DualSense Edge over Windows HID, USB and Bluetooth, including adaptive trigger effects and feedback state reporting). Only `Gamepad.cpp` may include from those folders. Pads read as neutral, don't vibrate and release adaptive trigger effects while the window has no focus.
 - `Window::SetFullscreen` is borderless, on the monitor the window is on. Alt+Enter does the same. The new size comes through the usual resize.
 - The thread of the window is aware of the DPI, so all sizes are real pixels. ImGui is scaled by the DPI, but not sizes which are written as pixels in the code.
 - `Graphics::SetVSync(false)` presents at once. Nothing limits the frame rate then, so **multiply by `deltaTime`**: thousands of frames per second are possible.

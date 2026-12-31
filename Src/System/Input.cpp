@@ -37,6 +37,31 @@ namespace
 			text += static_cast<char>(0x80 | (codePoint & 0x3F));
 		}
 	}
+
+	const char* GetGamepadTypeName(GamepadType type)
+	{
+		switch (type)
+		{
+			case GamepadType::XInput: return "XInput";
+			case GamepadType::DualSense: return "DualSense";
+			case GamepadType::DualSenseEdge: return "DualSense Edge";
+			case GamepadType::Unknown: break;
+		}
+
+		return "Unknown";
+	}
+
+	const char* GetTriggerFeedbackStateName(GamepadTriggerFeedbackState state)
+	{
+		switch (state)
+		{
+			case GamepadTriggerFeedbackState::Inactive: return "Inactive";
+			case GamepadTriggerFeedbackState::Resisting: return "Resisting";
+			case GamepadTriggerFeedbackState::Completed: return "Completed";
+		}
+
+		return "Unknown";
+	}
 }
 
 /*
@@ -231,16 +256,41 @@ void Input::Gamepads::DrawImguiWindow() const
 		if (!reading.isConnected)
 			continue;
 
-		ImGui::Text("pad %u: left { %.2f, %.2f }, right { %.2f, %.2f }, triggers { %.2f, %.2f }", index,
+		ImGui::Text("pad %u (%s): left { %.2f, %.2f }, right { %.2f, %.2f }, triggers { %.2f, %.2f }", index,
+			GetGamepadTypeName(reading.type),
 			GetPadAxis(reading, GamepadAxis::LeftX), GetPadAxis(reading, GamepadAxis::LeftY),
 			GetPadAxis(reading, GamepadAxis::RightX), GetPadAxis(reading, GamepadAxis::RightY),
 			GetPadAxis(reading, GamepadAxis::LeftTrigger), GetPadAxis(reading, GamepadAxis::RightTrigger));
+
+		if (reading.supportsAdaptiveTriggers)
+		{
+			const GamepadTriggerFeedback& left = reading.triggerFeedback[static_cast<size_t>(GamepadTrigger::Left)];
+			const GamepadTriggerFeedback& right = reading.triggerFeedback[static_cast<size_t>(GamepadTrigger::Right)];
+
+			ImGui::Text("  L2 pressure %.2f (%s, stop %.2f) | R2 pressure %.2f (%s, stop %.2f)",
+				left.pressure, GetTriggerFeedbackStateName(left.state), left.stopPosition,
+				right.pressure, GetTriggerFeedbackStateName(right.state), right.stopPosition);
+		}
 	}
 }
 
 bool Input::Gamepads::IsConnected(unsigned int index) const
 {
 	return index < maxGamepads && m_pads[index].reading.isConnected;
+}
+
+GamepadType Input::Gamepads::GetType(unsigned int index) const
+{
+	return index < maxGamepads && m_pads[index].reading.isConnected ? m_pads[index].reading.type : GamepadType::Unknown;
+}
+
+bool Input::Gamepads::SupportsAdaptiveTriggers(std::optional<unsigned int> index) const
+{
+	for (unsigned int pad = 0; pad < maxGamepads; pad++)
+		if ((!index || *index == pad) && m_pads[pad].reading.isConnected && m_pads[pad].reading.supportsAdaptiveTriggers)
+			return true;
+
+	return false;
 }
 
 bool Input::Gamepads::GetButton(GamepadButton button, std::optional<unsigned int> index, bool previous) const
@@ -327,6 +377,56 @@ float Input::Gamepads::GetAxis(GamepadAxis axis, std::optional<unsigned int> ind
 	return result;
 }
 
+float Input::Gamepads::GetTriggerPressure(GamepadTrigger trigger, std::optional<unsigned int> index) const
+{
+	if (trigger >= GamepadTrigger::Count)
+		return 0.0f;
+
+	float result = 0.0f;
+
+	for (unsigned int pad = 0; pad < maxGamepads; pad++)
+	{
+		if (index && *index != pad)
+			continue;
+
+		const float pressure = m_pads[pad].reading.triggerFeedback[static_cast<size_t>(trigger)].pressure;
+
+		if (pressure > result)
+			result = pressure;
+	}
+
+	return result;
+}
+
+GamepadTriggerFeedback Input::Gamepads::GetTriggerFeedback(GamepadTrigger trigger, unsigned int index) const
+{
+	if (index >= maxGamepads || trigger >= GamepadTrigger::Count)
+		return {};
+
+	return m_pads[index].reading.triggerFeedback[static_cast<size_t>(trigger)];
+}
+
+GamepadTriggerFeedbackState Input::Gamepads::GetTriggerFeedbackState(GamepadTrigger trigger, std::optional<unsigned int> index) const
+{
+	if (trigger >= GamepadTrigger::Count)
+		return GamepadTriggerFeedbackState::Inactive;
+
+	GamepadTriggerFeedbackState result = GamepadTriggerFeedbackState::Inactive;
+
+	for (unsigned int pad = 0; pad < maxGamepads; pad++)
+	{
+		if (index && *index != pad)
+			continue;
+
+		const GamepadTriggerFeedbackState state = m_pads[pad].reading.triggerFeedback[static_cast<size_t>(trigger)].state;
+
+		if (static_cast<int>(state) > static_cast<int>(result))
+			result = state;
+	}
+
+	return result;
+}
+
 void Input::Gamepads::SetVibration(float low, float high, std::optional<unsigned int> index)
 {
 	for (unsigned int pad = 0; pad < maxGamepads; pad++)
@@ -347,6 +447,34 @@ float Input::Gamepads::GetVibrationLow(unsigned int index) const
 float Input::Gamepads::GetVibrationHigh(unsigned int index) const
 {
 	return index < maxGamepads ? m_pads[index].vibrationHigh : 0.0f;
+}
+
+void Input::Gamepads::SetTriggerEffect(GamepadTrigger trigger, const GamepadTriggerEffect& effect, std::optional<unsigned int> index)
+{
+	if (trigger >= GamepadTrigger::Count)
+		return;
+
+	GamepadTriggerEffect clamped = effect;
+	clamped.start = std::clamp(clamped.start, 0.0f, 1.0f);
+	clamped.end = std::clamp(clamped.end, 0.0f, 1.0f);
+	clamped.strength = std::clamp(clamped.strength, 0.0f, 1.0f);
+	clamped.frequency = std::clamp(clamped.frequency, 0.0f, 255.0f);
+
+	for (unsigned int pad = 0; pad < maxGamepads; pad++)
+	{
+		if (index && *index != pad)
+			continue;
+
+		m_pads[pad].triggerEffects[static_cast<size_t>(trigger)] = clamped;
+	}
+}
+
+GamepadTriggerEffect Input::Gamepads::GetTriggerEffect(GamepadTrigger trigger, unsigned int index) const
+{
+	if (index >= maxGamepads || trigger >= GamepadTrigger::Count)
+		return {};
+
+	return m_pads[index].triggerEffects[static_cast<size_t>(trigger)];
 }
 
 void Input::Gamepads::SetDeadZone(float stick, float trigger)
@@ -483,6 +611,44 @@ void Input::SetGamepadVibration(float low, float high, std::optional<unsigned in
 	gamepads.SetVibration(low, high, index);
 }
 
+GamepadType Input::GetGamepadType(unsigned int index) const
+{
+	return gamepads.GetType(index);
+}
+
+bool Input::GamepadSupportsAdaptiveTriggers(std::optional<unsigned int> index) const
+{
+	return gamepads.SupportsAdaptiveTriggers(index);
+}
+
+float Input::GetGamepadTriggerPressure(GamepadTrigger trigger, std::optional<unsigned int> index) const
+{
+	return gamepads.GetTriggerPressure(trigger, index);
+}
+
+GamepadTriggerFeedback Input::GetGamepadTriggerFeedback(GamepadTrigger trigger, unsigned int index) const
+{
+	return gamepads.GetTriggerFeedback(trigger, index);
+}
+
+GamepadTriggerFeedbackState Input::GetGamepadTriggerFeedbackState(GamepadTrigger trigger, std::optional<unsigned int> index) const
+{
+	return gamepads.GetTriggerFeedbackState(trigger, index);
+}
+
+void Input::SetGamepadTriggerEffect(GamepadTrigger trigger, const GamepadTriggerEffect& effect, std::optional<unsigned int> index)
+{
+	gamepads.SetTriggerEffect(trigger, effect, index);
+}
+
+void Input::ResetGamepadTriggerEffects(std::optional<unsigned int> index)
+{
+	const GamepadTriggerEffect off = GamepadTriggerEffect::Off();
+
+	gamepads.SetTriggerEffect(GamepadTrigger::Left, off, index);
+	gamepads.SetTriggerEffect(GamepadTrigger::Right, off, index);
+}
+
 void Input::SetGamepadDeadZone(float stick, float trigger)
 {
 	gamepads.SetDeadZone(stick, trigger);
@@ -614,4 +780,9 @@ float Input::GetGamepadVibrationLow(unsigned int index) const
 float Input::GetGamepadVibrationHigh(unsigned int index) const
 {
 	return gamepads.GetVibrationHigh(index);
+}
+
+GamepadTriggerEffect Input::GetGamepadTriggerEffect(GamepadTrigger trigger, unsigned int index) const
+{
+	return gamepads.GetTriggerEffect(trigger, index);
 }

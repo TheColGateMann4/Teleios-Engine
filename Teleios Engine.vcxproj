@@ -310,6 +310,8 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\System\Gamepad.cpp" />
     <ClCompile Include="Src\System\InputActions.cpp" />
     <ClCompile Include="Src\System\XInput\XInputBackend.cpp" />
+    <ClCompile Include="Src\System\DualSense\DualSenseProtocol.cpp" />
+    <ClCompile Include="Src\System\DualSense\DualSenseBackend.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\InputLayout.cpp" />
     <ClCompile Include="Src\Macros\KeyMacros.h" />
     <ClCompile Include="Src\Macros\ErrorMacros.h" />
@@ -344,6 +346,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\System\Window.cpp" />
     <ClCompile Include="Src\System\ContentPaths.cpp" />
     <ClCompile Include="Src\System\Time.cpp" />
+    <ClCompile Include="Src\System\JobSystem.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\VisibleDebugPass.cpp" />
     <ClCompile Include="Src\Ecs\SystemScheduler.cpp" />
     <ClCompile Include="Src\Scene\Components\TransformComponent.cpp" />
@@ -563,6 +566,8 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\System\Gamepad.h" />
     <ClInclude Include="Src\System\InputActions.h" />
     <ClInclude Include="Src\System\XInput\XInputBackend.h" />
+    <ClInclude Include="Src\System\DualSense\DualSenseProtocol.h" />
+    <ClInclude Include="Src\System\DualSense\DualSenseBackend.h" />
     <ClInclude Include="Src\Graphics\Bindables\InputLayout.h" />
     <ClInclude Include="Src\Error\MessageMap.h" />
     <ClInclude Include="Src\Scene\ModelImporter.h" />
@@ -596,6 +601,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Includes\WRLNoWarnings.h" />
     <ClInclude Include="Src\System\ContentPaths.h" />
     <ClInclude Include="Src\System\Time.h" />
+    <ClInclude Include="Src\System\JobSystem.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\VisibleDebugPass.h" />
     <ClInclude Include="Src\Ecs\Entity.h" />
     <ClInclude Include="Src\Ecs\Registry.h" />
