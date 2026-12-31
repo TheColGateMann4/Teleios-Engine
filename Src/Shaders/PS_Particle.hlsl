@@ -29,11 +29,11 @@ float4 PSMain(VSOut input) : SV_TARGET
     if (behind <= 0.0f)
         discard;
 
-    const uint textureIndex = NonUniformResourceIndex(emitter.textureIndex);
-    float4 sampled = t_textures[textureIndex].Sample(s_sampler, input.textureCoords);
+    const uint textureIndex = emitter.textureIndex;
+    float4 sampled = t_textures[NonUniformResourceIndex(textureIndex)].Sample(s_sampler, input.textureCoords);
 
     if (input.frameBlend > 0.0f)
-        sampled = lerp(sampled, t_textures[textureIndex].Sample(s_sampler, input.nextTextureCoords), input.frameBlend);
+        sampled = lerp(sampled, t_textures[NonUniformResourceIndex(textureIndex)].Sample(s_sampler, input.nextTextureCoords), input.frameBlend);
 
     float alpha = input.color.a * sampled.a;
 
