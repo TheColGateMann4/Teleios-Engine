@@ -156,6 +156,7 @@
     <ClCompile Include="Src\Scene\Foliage.cpp" />
     <ClCompile Include="Src\Scene\Decals.cpp" />
     <ClCompile Include="Src\Scene\Water.cpp" />
+    <ClCompile Include="Src\Scene\WorldInspector.cpp" />
     <ClCompile Include="Src\Scene\Systems\RenderViewSelection.cpp" />
     <ClCompile Include="Src\Scene\Systems\ShadowCascades.cpp" />
     <ClCompile Include="Src\Scene\Systems\MeshSystem.cpp" />
@@ -405,6 +406,7 @@
     <ClInclude Include="Src\Scene\Foliage.h" />
     <ClInclude Include="Src\Scene\Decals.h" />
     <ClInclude Include="Src\Scene\Water.h" />
+    <ClInclude Include="Src\Scene\WorldInspector.h" />
     <ClInclude Include="Src\Scene\Systems\RenderViewSelection.h" />
     <ClInclude Include="Src\Scene\Systems\ShadowCascades.h" />
     <ClInclude Include="Src\Scene\Systems\MeshSystem.h" />

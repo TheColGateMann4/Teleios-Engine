@@ -6,6 +6,7 @@
 #include "ParticleInspector.h"
 #include "EnvironmentInspector.h"
 #include "PostProcessInspector.h"
+#include "WorldInspector.h"
 #include "RenderTechnique.h"
 
 #include "Components/AnimatorComponent.h"
@@ -64,6 +65,8 @@ void SceneInspector::Draw(Graphics& graphics, Scene& scene)
 					DrawAnimationProperties(scene, m_selected);
 
 					ParticleInspector::Draw(scene, m_selected);
+
+					WorldInspector::Draw(scene, m_selected);
 
 					ImGui::NewLine();
 
