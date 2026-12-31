@@ -414,6 +414,7 @@ void AnimationLayerSampleApplication::OnUpdate(float deltaTime)
 	if (window.input.GetKeyDown(KEY_R))
 		m_isScopeRaised = !m_isScopeRaised;
 
+	UpdateGamepad(deltaTime);
 	DrawPanel();
 	UpdateCharacter(deltaTime);
 
@@ -479,6 +480,58 @@ void AnimationLayerSampleApplication::UpdateCharacter(float deltaTime)
 		animator.AimJointAt(m_headJoint, m_headAxis, localTarget, 1.0f);
 	else
 		animator.ClearJointOverride(m_headJoint);
+}
+
+void AnimationLayerSampleApplication::UpdateGamepad(float deltaTime)
+{
+	Input& input = window.input;
+
+	if (m_recoilTime > 0.0f)
+	{
+		m_recoilTime = std::max(m_recoilTime - deltaTime, 0.0f);
+
+		if (m_recoilTime <= 0.0f)
+			input.SetGamepadVibration(0.0f, 0.0f);
+	}
+
+	if (!input.IsGamepadConnected())
+		return;
+
+	if (input.GetGamepadButtonDown(GamepadButton::A))
+		m_isWalking = !m_isWalking;
+
+	// L2 raises the scope with light continuous resistance; R2 fires once past the half-pull break point
+	const float leftPressure = input.GetGamepadTriggerPressure(GamepadTrigger::Left);
+	m_isScopeRaised = leftPressure > 0.25f || input.GetKey(KEY_R) ? true : m_isScopeRaised;
+
+	if (leftPressure <= 0.25f && !input.GetKey(KEY_R) && input.GetGamepadAxis(GamepadAxis::LeftTrigger) == 0.0f && input.GetPreviousGamepadAxis(GamepadAxis::LeftTrigger) > 0.0f)
+		m_isScopeRaised = false;
+
+	input.SetGamepadTriggerEffect(GamepadTrigger::Left, GamepadTriggerEffect::Feedback(0.15f, 0.6f));
+
+	const GamepadTriggerFeedback rightFeedback = input.GetGamepadTriggerFeedback(GamepadTrigger::Right, 0);
+	const bool pastBreakPoint = input.GamepadSupportsAdaptiveTriggers()
+		? rightFeedback.state == GamepadTriggerFeedbackState::Completed
+		: rightFeedback.pressure > 0.65f;
+
+	if (!m_hasFiredShot)
+	{
+		input.SetGamepadTriggerEffect(GamepadTrigger::Right, GamepadTriggerEffect::Weapon(0.45f, 0.55f, 1.0f));
+
+		if (pastBreakPoint)
+		{
+			m_hasFiredShot = true;
+			m_shotsFired++;
+			m_recoilTime = 0.12f;
+			input.SetGamepadVibration(0.8f, 0.4f);
+			// release resistance right after firing so the trigger stops holding
+			input.SetGamepadTriggerEffect(GamepadTrigger::Right, GamepadTriggerEffect::Off());
+		}
+	}
+	else if (rightFeedback.pressure < 0.2f)
+	{
+		m_hasFiredShot = false;
+	}
 }
 
 // the camera is at the mirrored eye and looks at the middle of the mirror. Without an off-center projection this is only
@@ -547,6 +600,30 @@ void AnimationLayerSampleApplication::DrawPanel()
 
 		if (ImGui::SliderInt("Monitor every n-th frame", &m_monitorInterval, 1, 60) && scene.IsAlive(m_monitorCamera))
 			scene.GetRegistry().Get<CameraRenderTargetComponent>(m_monitorCamera).updateInterval = static_cast<unsigned int>(std::max(m_monitorInterval, 1));
+
+		ImGui::Separator();
+
+		const Input& input = window.input;
+
+		if (input.IsGamepadConnected())
+		{
+			const GamepadType type = input.GetGamepadType(0);
+			const char* typeName = type == GamepadType::DualSenseEdge ? "DualSense Edge"
+				: (type == GamepadType::DualSense ? "DualSense" : "XInput");
+
+			ImGui::Text("Gamepad: %s (adaptive: %s)", typeName, input.GamepadSupportsAdaptiveTriggers() ? "yes" : "no");
+			ImGui::Text("L2: %.2f | R2: %.2f | Shots: %u",
+				input.GetGamepadTriggerPressure(GamepadTrigger::Left),
+				input.GetGamepadTriggerPressure(GamepadTrigger::Right),
+				m_shotsFired);
+
+			if (ImGui::Button("Reset trigger effects"))
+				window.input.ResetGamepadTriggerEffects();
+		}
+		else
+		{
+			ImGui::TextUnformatted("Gamepad: none");
+		}
 	}
 
 	ImGui::End();

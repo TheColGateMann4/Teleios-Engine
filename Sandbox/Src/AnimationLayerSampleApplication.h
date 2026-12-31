@@ -38,6 +38,7 @@ private: // scene
 
 private: // update
 	void UpdateCharacter(float deltaTime);
+	void UpdateGamepad(float deltaTime);
 	void UpdateMirrorCamera();
 	void DrawPanel();
 
@@ -70,4 +71,9 @@ private:
 	bool m_isScopeRaised = false;
 	bool m_areTexturesOn = true;
 	int m_monitorInterval = 4;
+
+	// gamepad demo
+	bool m_hasFiredShot = false;
+	unsigned int m_shotsFired = 0;
+	float m_recoilTime = 0.0f;
 };
