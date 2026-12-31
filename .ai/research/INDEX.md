@@ -14,5 +14,9 @@ One line per report. Check here before starting new research, and use the freshn
 | [motion-and-camera-data.md](motion-and-camera-data.md) | Who may see jitter, missing data of the last frame, mip bias, camera cuts, before upscaling | `29a687d` |
 | [physics-extension.md](physics-extension.md) | PhysX 5.5 rules for meshes, casts, events and joints, and physics before milestone 1 | `dac56d1` |
 | [input-and-window.md](input-and-window.md) | Input, window, present and DPI before milestone 1, gamepad libraries compared | `dac56d1` |
+| [model-geometry-and-import.md](model-geometry-and-import.md) | From a model file to GPU buffers, vertex layouts, animation types, `ResourceList` keys, before milestone 2 | `afacff3` |
+| [material-texture-audio-sources.md](material-texture-audio-sources.md) | What materials, textures, clips, decals and particles are made from, what can't be read back, OGG | `afacff3` |
+| [scene-state-for-saving.md](scene-state-for-saving.md) | What each component lacks for saving, ids, load order, state outside of components | `afacff3` |
+| [threads-and-loading.md](threads-and-loading.md) | Threads, what blocks a frame while loading, what may run on a worker | `afacff3` |
 
 General engine knowledge is in `ARCHITECTURE.md`.
