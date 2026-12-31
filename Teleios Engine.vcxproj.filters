@@ -153,6 +153,7 @@
     <ClCompile Include="Src\Scene\Systems\ShadowSelection.cpp" />
     <ClCompile Include="Src\Scene\Systems\ShadowViewCache.cpp" />
     <ClCompile Include="Src\Scene\Systems\LodSelection.cpp" />
+    <ClCompile Include="Src\Scene\Foliage.cpp" />
     <ClCompile Include="Src\Scene\Systems\RenderViewSelection.cpp" />
     <ClCompile Include="Src\Scene\Systems\ShadowCascades.cpp" />
     <ClCompile Include="Src\Scene\Systems\MeshSystem.cpp" />
@@ -174,6 +175,7 @@
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\ParticleDrawPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\ParticlePass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\ParticleMeshPass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\FoliagePass.cpp" />
     <ClCompile Include="Src\Particles\ParticleDescription.cpp" />
     <ClCompile Include="Src\Particles\ParticleShapes.cpp" />
     <ClCompile Include="Src\Particles\ParticleSimulation.cpp" />
@@ -396,6 +398,7 @@
     <ClInclude Include="Src\Scene\Systems\ShadowSelection.h" />
     <ClInclude Include="Src\Scene\Systems\ShadowViewCache.h" />
     <ClInclude Include="Src\Scene\Systems\LodSelection.h" />
+    <ClInclude Include="Src\Scene\Foliage.h" />
     <ClInclude Include="Src\Scene\Systems\RenderViewSelection.h" />
     <ClInclude Include="Src\Scene\Systems\ShadowCascades.h" />
     <ClInclude Include="Src\Scene\Systems\MeshSystem.h" />
@@ -419,6 +422,7 @@
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\ParticleDrawPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\ParticlePass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\ParticleMeshPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\FoliagePass.h" />
     <ClInclude Include="Src\Scene\Components\ParticleEffectComponent.h" />
     <ClInclude Include="Src\Particles\ParticleDescription.h" />
     <ClInclude Include="Src\Particles\ParticleShapes.h" />
@@ -436,6 +440,7 @@
     <ClInclude Include="Src\Scene\Components\SkinComponent.h" />
     <ClInclude Include="Src\Scene\Components\ViewModelComponent.h" />
     <ClInclude Include="Src\Scene\Components\LodComponent.h" />
+    <ClInclude Include="Src\Scene\Components\FoliageComponent.h" />
     <ClInclude Include="Src\Scene\Systems\AnimationSystem.h" />
     <ClInclude Include="Src\Scene\Systems\AudioSceneSystem.h" />
     <ClInclude Include="Src\Scene\Systems\TransformSystem.h" />
@@ -475,7 +480,9 @@
     <CopyFileToFolders Include="Src\Shaders\VS_Particle.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_Particle.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\VS_ParticleMesh.hlsl" />
+    <CopyFileToFolders Include="Src\Shaders\VS_Foliage.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_ParticleMesh.hlsl" />
+    <CopyFileToFolders Include="Src\Shaders\PS_Foliage.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\Particle.hlsli" />
     <CopyFileToFolders Include="Src\Shaders\PS_LightSource.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_Texture.hlsl" />

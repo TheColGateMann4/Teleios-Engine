@@ -30,6 +30,7 @@
     <ClCompile Include="Src\ShadowTests.cpp" />
     <ClCompile Include="Src\ShadowViewCacheTests.cpp" />
     <ClCompile Include="Src\LodTests.cpp" />
+    <ClCompile Include="Src\FoliageTests.cpp" />
     <ClCompile Include="Src\PostProcessTests.cpp" />
     <ClCompile Include="Src\ViewModelTests.cpp" />
     <ClCompile Include="Src\TransparentSortingTests.cpp" />

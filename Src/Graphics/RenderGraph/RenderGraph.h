@@ -16,6 +16,7 @@ class ShaderResourceViewMultiResource;
 class RenderTexture;
 class RenderTextureViews;
 class ShadowPass;
+class FoliagePass;
 
 class RenderGraph
 {
@@ -69,6 +70,7 @@ private:
 	std::shared_ptr<ParticleRenderData> m_particleData;
 	std::unique_ptr<RenderTextureViews> m_renderTextureViews;
 	const RenderPass* m_pShadowPass = nullptr; // render textures are drawn after it
+	FoliagePass* m_pFoliagePass = nullptr;
 
 	// of the size of the window
 	std::vector<std::shared_ptr<BackBufferRenderTarget>> m_renderTargets;

@@ -16,6 +16,7 @@
 #include "RenderPass/Fullscreen/SkyBoxPass.h"
 #include "RenderPass/GuiPass.h"
 #include "RenderPass/ParticlePass.h"
+#include "RenderPass/FoliagePass.h"
 #include "RenderPass/ParticleMeshPass.h"
 #include "ParticleRenderData.h"
 #include "RenderTextureViews.h"
@@ -58,6 +59,18 @@ void RenderGraph::Initialize(Graphics& graphics)
 		geometryPass->SetDepthStencilView(graphics.GetDepthStencil());
 	
 		AddRenderPass(geometryPass);
+	}
+
+	// into the same targets, but with a depth test of its own, so it needs no depth draw
+	{
+		std::shared_ptr<FoliagePass> foliagePass = std::make_shared<FoliagePass>(graphics);
+		foliagePass->AddRenderTarget(rt0);
+		foliagePass->AddRenderTarget(rt1);
+		foliagePass->AddRenderTarget(rt2);
+		foliagePass->SetDepthStencilView(graphics.GetDepthStencil());
+		m_pFoliagePass = foliagePass.get();
+
+		AddRenderPass(foliagePass);
 	}
 
 	std::shared_ptr<ShaderResourceViewMultiResource> rt0srv = std::make_shared<ShaderResourceViewMultiResource>(graphics, rt0.get(), 0);
@@ -284,6 +297,8 @@ void RenderGraph::RemoveRenderData(const std::vector<std::uint8_t>& removedIndic
 void RenderGraph::PrepareDraws(Graphics& graphics, CommandList* commandList, Scene& scene)
 {
 	m_renderTextureViews->Prepare(graphics, commandList, scene);
+
+	m_pFoliagePass->Prepare(graphics, commandList, scene);
 
 	size_t maxInstances = m_renderTextureViews->GetMaxInstanceCount(scene);
 
