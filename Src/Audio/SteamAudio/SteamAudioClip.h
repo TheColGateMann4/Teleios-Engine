@@ -11,7 +11,7 @@ public:
 	static constexpr unsigned int maxChannelCount = 8;
 
 public:
-	// decodes the whole file or only checks it, depending on mode
+	// the imported sound of a source path. Decodes all of it or only checks its headers, depending on mode
 	static std::shared_ptr<SteamAudioClip> Load(const std::string& path, AudioLoadMode mode, unsigned int engineSampleRate);
 
 	static std::shared_ptr<SteamAudioClip> Create(std::span<const float> samples, unsigned int channelCount, unsigned int sampleRate, unsigned int engineSampleRate);
@@ -23,7 +23,10 @@ public:
 
 public: // used by sources
 	bool IsStreamed() const;
-	const std::string& GetPath() const;
+	const std::string& GetPath() const; // of the source
+
+	// under which the resource manager opens the imported file, only for streamed clips
+	const std::string& GetStreamName() const;
 
 	// interleaved, at the data rate. Empty for streamed clips
 	const std::vector<float>& GetSamples() const;
@@ -36,5 +39,6 @@ private:
 	float m_duration = 0.0f;
 	bool m_isStreamed = false;
 	std::string m_path;
+	std::string m_streamName;
 	std::vector<float> m_samples;
 };

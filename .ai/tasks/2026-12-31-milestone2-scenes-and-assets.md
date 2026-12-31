@@ -62,7 +62,7 @@ Each is one or more commits.
 4. [x] Meshes and materials from plain data instead of assimp, `402d905`
 5. [x] Processing of textures apart from their upload
 6. [x] Importer library and tool, model and texture files, engine without assimp
-7. [ ] Audio assets, OGG
+7. [x] Audio assets, OGG (never tried with a real `.ogg`)
 8. [ ] Saving and loading scenes
 9. [ ] Colliders from models, also headless
 10. [ ] Prefabs and definitions
@@ -72,15 +72,16 @@ Each is one or more commits.
 
 ## Streams
 
+The user asked for streams again on 2027-01-01, at most two implementers at once.
+
 | Stream | Parts | Where | Waits for |
 | --- | --- | --- | --- |
-| A | 2, 3, then 8 and 10 | main tree | nothing |
-| B | 4, then 6 | worktree `Teleios-models` | 6 waits for 3 and 5 |
-| C | 5, 7 | worktree `Teleios-textures` | nothing |
+| A | 9 | main tree | nothing |
+| B | 8a, 8b, then 10 | worktree `Teleios-models`, branch `stream/scenes` | 8b waits for 8a |
 
-9, 11, 12 and 13 follow when their parts are in.
+11, 12 and 13 follow when their parts are in. The worktree `Teleios-textures` is free.
 
-State: 1 to 6 are on `master` (504 tests in Debug, 502 in Release, without the network suites). 7 is next, in the main tree. The worktrees are free.
+State: 1 to 7 are on `master` (510 tests in Debug, 508 in Release, without the network suites). 8a and 9 are being written.
 
 Design of 6a, for its brief:
 
@@ -96,10 +97,29 @@ Design of 6b, for its brief:
 - `Sandbox` and `Tests` run the importer after they are built. Debug reads `Build/Content/`, Release a copy beside the executable.
 - `Assets/` is still copied in Release for audio, until part 7.
 
+Design of 7, for its brief:
+
+- Imported audio is a few facts (channels, sample rate, length in frames), then the bytes of the source as they are. The importer decodes the whole file once, which checks it and counts the length. miniaudio can't tell the length of a streamed OGG (it returns 0), so the engine takes it from the facts, for all formats.
+- `LoadClip` takes the path of the source and loads through the asset library, like models and textures. Streams read the imported file from the disk through file callbacks of miniaudio, which skip the headers.
+- OGG through `stb_vorbis` of the vcpkg package `stb`, compiled in with miniaudio.
+- The Release copy of `Assets/` ends. Tests which read sources use the source tree in both configurations.
+
+Design of 8a, everything of a scene file which needs no GPU, for its brief:
+
+- Components are saved through a table of component types: name, whether an entity has it, write, read. Plain ones need only a type description. Games register their own.
+- The file: settings of the scene, materials, table of physics shapes, then all entities with id, name and children, then their components. Entities come first, so that references between components can be resolved in any order.
+- Materials of a model are not saved, since the model brings them. Otherwise a changed model would keep its old materials. Materials made in code are kept as plain data beside the GPU object.
+- Shapes are a table, since bodies share them. Parts of a compound are indices into it.
+- The transform of a moving body is saved as the pose of the body, not the interpolated one. So saving a loaded scene gives the same bytes, which the tests check.
+- Unknown components are skipped and reported. A damaged file throws, and the scene has no new entities afterwards.
+- What can't be saved yet is reported by the save, never lost silently.
+
+8b adds what needs Graphics or audio: meshes of primitives, lights and cameras, models by node, levels of detail, animators, skins, attachments, decals, foliage, render textures, audio sources and geometry, and `.scene` files in the importer.
+
 Notes for later parts:
 
 - Release starts 0.1 to 0.17 s slower since 6b, Debug `-models` 1.2 s faster. The guess, not measured, is the sky picture, which is read, hashed and copied at each start. Measure it in part 11.
 - FBX, OBJ and hand made `.dds` files were not tried with the importer on real files.
-- Part 7 starts when 6b is committed. The user said that OGG needs no test file: say in the report and in the docs that it was not tested with a real file.
+- The user said that OGG needs no test file: say in the final report that it was not tested with a real file.
 - The sky picture is 134 MB of the 283 MB of imported files, since it isn't compressed. BC6H would make it 8 MB. Compare the picture before changing it.
 

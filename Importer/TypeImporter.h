@@ -35,3 +35,4 @@ struct TypeImporter
 
 extern const TypeImporter modelImporter;
 extern const TypeImporter textureImporter;
+extern const TypeImporter audioImporter;

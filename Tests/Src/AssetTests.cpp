@@ -2,6 +2,7 @@
 #include "Assets/AssetIndex.h"
 #include "Assets/AssetLibrary.h"
 #include "Assets/AssetList.h"
+#include "Assets/AudioFile.h"
 #include "Error/ErrorHandler.h"
 #include "System/ContentPaths.h"
 #include "System/JobSystem.h"
@@ -10,6 +11,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -549,6 +551,151 @@ TEST_SUITE("Assets")
 		AssetIndex::Save(folder.path, twice);
 
 		CHECK_THROWS_AS(AssetLibrary{ folder.path }, ErrorHandler::InternalException);
+	}
+
+	TEST_CASE("The content of a file is found without reading it")
+	{
+		const TemporaryFolder folder;
+		const std::filesystem::path path = folder.path / "file";
+
+		AssetFile::Write(path, AssetType::Audio, 2, ToBytes("0123456789"));
+
+		const AssetFile::ContentRange range = AssetFile::FindContent(path, AssetType::Audio, 2);
+		CHECK(range.offset == AssetFile::headerSize);
+		CHECK(range.size == 10);
+
+		// the hash is not checked, everything else of the header is
+		Patch(path, AssetFile::headerSize, 'X');
+		CHECK(AssetFile::FindContent(path, AssetType::Audio, 2).size == 10);
+		CHECK_THROWS_AS(AssetFile::FindContent(path, AssetType::Model, 2), ErrorHandler::InternalException);
+		CHECK_THROWS_AS(AssetFile::FindContent(path, AssetType::Audio, 3), ErrorHandler::InternalException);
+
+		std::filesystem::resize_file(path, std::filesystem::file_size(path) - 1);
+		CHECK_THROWS_AS(AssetFile::FindContent(path, AssetType::Audio, 2), ErrorHandler::InternalException);
+
+		CHECK_THROWS_AS(AssetFile::FindContent(folder.path / "missing", AssetType::Audio, 2), ErrorHandler::InternalException);
+	}
+
+	TEST_CASE("A section of a file shows only its part")
+	{
+		const TemporaryFolder folder;
+		const std::filesystem::path path = folder.path / "file";
+
+		WriteText(path, "before0123456789after");
+
+		AssetFile::Section section(path, 6, 10);
+		CHECK(section.GetSize() == 10);
+		CHECK(section.Tell() == 0);
+
+		std::vector<std::byte> buffer(4);
+		CHECK(section.Read(buffer) == 4);
+		CHECK(buffer == ToBytes("0123"));
+		CHECK(section.Tell() == 4);
+
+		// ends with the part
+		buffer.resize(100);
+		CHECK(section.Read(buffer) == 6);
+		buffer.resize(6);
+		CHECK(buffer == ToBytes("456789"));
+		CHECK(section.Read(buffer) == 0);
+
+		CHECK(section.Seek(8));
+		CHECK(section.Read(buffer) == 2);
+		CHECK(buffer[0] == std::byte{ '8' });
+
+		CHECK(section.Seek(3));
+		CHECK_FALSE(section.Seek(11));
+		CHECK(section.Tell() == 3);
+
+		CHECK(section.Seek(10));
+		CHECK(section.Read(buffer) == 0);
+
+		CHECK(section.Seek(0));
+		CHECK(section.Read(buffer) == 6);
+		CHECK(buffer == ToBytes("012345"));
+
+		CHECK_THROWS_AS(AssetFile::Section(path, 6, 100), ErrorHandler::InternalException);
+		CHECK_THROWS_AS(AssetFile::Section(path, 100, 0), ErrorHandler::InternalException);
+		CHECK_THROWS_AS(AssetFile::Section(folder.path / "missing", 0, 0), ErrorHandler::InternalException);
+	}
+
+	TEST_CASE("Audio content comes back and its source can be read from the file")
+	{
+		const TemporaryFolder folder;
+		const std::filesystem::path path = folder.path / "sound";
+
+		const AudioContent audio = { { 2, 44100, 123456789012ull }, ToBytes("the bytes of a sound file") };
+		const std::vector<std::byte> content = AudioFile::Write(audio);
+
+		CHECK(content.size() == AudioFile::headerSize + audio.source.size());
+
+		const AudioContent read = AudioFile::Read(content);
+		CHECK(read.format.channelCount == 2);
+		CHECK(read.format.sampleRate == 44100);
+		CHECK(read.format.frameCount == 123456789012ull);
+		CHECK(read.source == audio.source);
+
+		AssetFile::Write(path, AssetType::Audio, AudioFile::version, content);
+
+		const AudioSourceLocation location = AudioFile::Locate(path);
+		CHECK(location.format.frameCount == read.format.frameCount);
+		CHECK(location.offset == AssetFile::headerSize + AudioFile::headerSize);
+		CHECK(location.size == audio.source.size());
+
+		AssetFile::Section section(path, location.offset, location.size);
+		std::vector<std::byte> source(audio.source.size() + 100);
+		source.resize(section.Read(source));
+		CHECK(source == audio.source);
+	}
+
+	TEST_CASE("Damaged audio content is refused")
+	{
+		const TemporaryFolder folder;
+		const std::filesystem::path path = folder.path / "sound";
+
+		const AudioContent audio = { { 1, 48000, 10 }, ToBytes("source") };
+		const std::vector<std::byte> content = AudioFile::Write(audio);
+
+		const auto checkRefused = [&path](const std::vector<std::byte>& damaged, const char* reason)
+			{
+				std::string message;
+
+				try
+				{
+					AudioFile::Read(damaged);
+				}
+				catch (const ErrorHandler::InternalException& exception)
+				{
+					message = exception.GetErrorString();
+				}
+
+				CAPTURE(message);
+				CHECK(message.find(reason) != std::string::npos);
+
+				AssetFile::Write(path, AssetType::Audio, AudioFile::version, damaged);
+				CHECK_THROWS_AS(AudioFile::Locate(path), ErrorHandler::InternalException);
+			};
+
+		const auto patched = [&content](size_t offset, auto value)
+			{
+				std::vector<std::byte> result = content;
+				std::memcpy(result.data() + offset, &value, sizeof(value));
+				return result;
+			};
+
+		checkRefused(patched(0, std::uint32_t(0)), "channels");
+		checkRefused(patched(0, std::uint32_t(9)), "channels");
+		checkRefused(patched(4, std::uint32_t(999)), "sample rate");
+		checkRefused(patched(4, std::uint32_t(384001)), "sample rate");
+		checkRefused(patched(8, std::uint64_t(0)), "no samples");
+		checkRefused(patched(16, std::uint64_t(0)), "empty");
+		checkRefused(patched(16, std::uint64_t(5)), "size of the content");
+		checkRefused(patched(16, std::numeric_limits<std::uint64_t>::max()), "size of the content");
+		checkRefused({ content.begin(), content.begin() + AudioFile::headerSize - 1 }, "too short");
+		checkRefused({ content.begin(), content.end() - 1 }, "size of the content");
+
+		CHECK_THROWS_AS(AudioFile::Write({ { 0, 48000, 10 }, ToBytes("source") }), ErrorHandler::InternalException);
+		CHECK_THROWS_AS(AudioFile::Write({ { 1, 48000, 10 }, {} }), ErrorHandler::InternalException);
 	}
 
 	TEST_CASE("The content folder can be set")

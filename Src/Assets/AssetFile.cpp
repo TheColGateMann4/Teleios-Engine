@@ -97,61 +97,142 @@ void AssetFile::Write(const std::filesystem::path& path, AssetType type, std::ui
 	WriteAtomically(path, header.GetData(), content);
 }
 
+namespace
+{
+	void Fail(const std::filesystem::path& path, const std::string& reason)
+	{
+		THROW_INTERNAL_ERROR(std::format("{}: {}", path.string(), reason).c_str());
+	}
+
+	struct Header
+	{
+		std::uint64_t size = 0; // of the content
+		std::uint64_t hash = 0;
+	};
+
+	// leaves the file at the start of the content
+	Header ReadHeader(std::ifstream& file, const std::filesystem::path& path, AssetType expectedType, std::uint32_t expectedTypeVersion)
+	{
+		if (!file)
+			Fail(path, "file is missing or can't be opened");
+
+		const std::streamoff fileSize = file.seekg(0, std::ios::end).tellg();
+
+		if (fileSize < static_cast<std::streamoff>(AssetFile::headerSize))
+			Fail(path, "file is too short");
+
+		std::array<std::byte, AssetFile::headerSize> headerBytes;
+		file.seekg(0);
+		file.read(reinterpret_cast<char*>(headerBytes.data()), static_cast<std::streamsize>(headerBytes.size()));
+
+		if (!file)
+			Fail(path, "file could not be read");
+
+		PacketReader header(headerBytes);
+
+		if (header.Read<std::uint32_t>() != AssetFile::magicNumber)
+			Fail(path, "not an imported file");
+
+		if (const std::uint32_t version = header.Read<std::uint32_t>(); version != AssetFile::containerVersion)
+			Fail(path, std::format("has container version {} instead of {}, import it again", version, AssetFile::containerVersion));
+
+		if (const AssetType type = header.Read<AssetType>(); type != expectedType)
+			Fail(path, std::format("has asset type {} instead of {}", static_cast<std::uint32_t>(type), static_cast<std::uint32_t>(expectedType)));
+
+		if (const std::uint32_t version = header.Read<std::uint32_t>(); version != expectedTypeVersion)
+			Fail(path, std::format("has type version {} instead of {}, import it again", version, expectedTypeVersion));
+
+		Header result;
+		result.size = header.Read<std::uint64_t>();
+		result.hash = header.Read<std::uint64_t>();
+
+		// compared before the content is allocated, the size may be damaged
+		if (result.size != static_cast<std::uint64_t>(fileSize) - AssetFile::headerSize)
+			Fail(path, "size of the content doesn't fit the size of the file");
+
+		return result;
+	}
+}
+
 std::vector<std::byte> AssetFile::Read(const std::filesystem::path& path, AssetType expectedType, std::uint32_t expectedTypeVersion)
 {
-	const auto fail = [&path](const std::string& reason)
-		{
-			THROW_INTERNAL_ERROR(std::format("{}: {}", path.string(), reason).c_str());
-		};
+	std::ifstream file(path, std::ios::binary);
+	const Header header = ReadHeader(file, path, expectedType, expectedTypeVersion);
 
-	std::ifstream file(path, std::ios::binary | std::ios::ate);
-
-	if (!file)
-		fail("file is missing or can't be opened");
-
-	const std::streamoff fileSize = file.tellg();
-
-	if (fileSize < static_cast<std::streamoff>(headerSize))
-		fail("file is too short");
-
-	std::array<std::byte, headerSize> headerBytes;
-	file.seekg(0);
-	file.read(reinterpret_cast<char*>(headerBytes.data()), static_cast<std::streamsize>(headerBytes.size()));
-
-	if (!file)
-		fail("file could not be read");
-
-	PacketReader header(headerBytes);
-
-	if (header.Read<std::uint32_t>() != magicNumber)
-		fail("not an imported file");
-
-	if (const std::uint32_t version = header.Read<std::uint32_t>(); version != containerVersion)
-		fail(std::format("has container version {} instead of {}, import it again", version, containerVersion));
-
-	if (const AssetType type = header.Read<AssetType>(); type != expectedType)
-		fail(std::format("has asset type {} instead of {}", static_cast<std::uint32_t>(type), static_cast<std::uint32_t>(expectedType)));
-
-	if (const std::uint32_t version = header.Read<std::uint32_t>(); version != expectedTypeVersion)
-		fail(std::format("has type version {} instead of {}, import it again", version, expectedTypeVersion));
-
-	const std::uint64_t size = header.Read<std::uint64_t>();
-	const std::uint64_t hash = header.Read<std::uint64_t>();
-
-	// compared before the content is allocated, the size may be damaged
-	if (size != static_cast<std::uint64_t>(fileSize) - headerSize)
-		fail("size of the content doesn't fit the size of the file");
-
-	std::vector<std::byte> content(static_cast<size_t>(size));
+	std::vector<std::byte> content(static_cast<size_t>(header.size));
 	file.read(reinterpret_cast<char*>(content.data()), static_cast<std::streamsize>(content.size()));
 
 	if (!file)
-		fail("file could not be read");
+		Fail(path, "file could not be read");
 
-	if (Hash(content) != hash)
-		fail("content is damaged, its hash is wrong");
+	if (Hash(content) != header.hash)
+		Fail(path, "content is damaged, its hash is wrong");
 
 	return content;
+}
+
+AssetFile::ContentRange AssetFile::FindContent(const std::filesystem::path& path, AssetType expectedType, std::uint32_t expectedTypeVersion)
+{
+	std::ifstream file(path, std::ios::binary);
+	const Header header = ReadHeader(file, path, expectedType, expectedTypeVersion);
+
+	return { headerSize, header.size };
+}
+
+AssetFile::Section::Section(const std::filesystem::path& path, std::uint64_t offset, std::uint64_t size)
+	:
+	m_file(path, std::ios::binary),
+	m_offset(offset),
+	m_size(size)
+{
+	if (!m_file)
+		Fail(path, "file is missing or can't be opened");
+
+	const std::streamoff fileSize = m_file.seekg(0, std::ios::end).tellg();
+
+	if (fileSize < 0 || offset > static_cast<std::uint64_t>(fileSize) || size > static_cast<std::uint64_t>(fileSize) - offset)
+		Fail(path, "file is shorter than the part of it which is wanted");
+
+	m_file.seekg(static_cast<std::streamoff>(offset));
+}
+
+size_t AssetFile::Section::Read(std::span<std::byte> destination) noexcept
+{
+	const size_t count = static_cast<size_t>(std::min<std::uint64_t>(destination.size(), m_size - m_position));
+
+	if (count == 0)
+		return 0;
+
+	m_file.read(reinterpret_cast<char*>(destination.data()), static_cast<std::streamsize>(count));
+	const size_t readCount = static_cast<size_t>(m_file.gcount());
+	m_file.clear();
+
+	m_position += readCount;
+
+	return readCount;
+}
+
+bool AssetFile::Section::Seek(std::uint64_t position) noexcept
+{
+	if (position > m_size || !m_file.seekg(static_cast<std::streamoff>(m_offset + position)))
+	{
+		m_file.clear();
+		return false;
+	}
+
+	m_position = position;
+
+	return true;
+}
+
+std::uint64_t AssetFile::Section::Tell() const noexcept
+{
+	return m_position;
+}
+
+std::uint64_t AssetFile::Section::GetSize() const noexcept
+{
+	return m_size;
 }
 
 void AssetFile::WriteAtomically(const std::filesystem::path& path, std::span<const std::byte> data, std::span<const std::byte> moreData)

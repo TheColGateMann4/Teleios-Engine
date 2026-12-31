@@ -19,6 +19,7 @@
 		"steam-audio",
 		"nvidia-dlss",
 		"miniaudio",
+		"stb",
 		"entt",
 		"doctest"
 	],

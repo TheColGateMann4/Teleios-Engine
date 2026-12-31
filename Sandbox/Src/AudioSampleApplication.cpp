@@ -8,7 +8,6 @@
 #include "Scene/Components/PointLightComponent.h"
 #include "Scene/Components/PrimitiveComponent.h"
 #include "Scene/Components/TransformComponent.h"
-#include "System/ContentPaths.h"
 
 #include <imgui.h>
 
@@ -277,9 +276,9 @@ void AudioSampleApplication::CreateAudioObjects()
 		description.isSpatial = false;
 		description.bus = m_musicBus.get();
 
-		m_fileSources[file_wav] = audio->CreateSource(audio->LoadClip(ContentPaths::ResolveAsset(soundDirectory + "Melody.wav")), description);
-		m_fileSources[file_flac] = audio->CreateSource(audio->LoadClip(ContentPaths::ResolveAsset(soundDirectory + "Melody.flac")), description);
-		m_fileSources[file_mp3] = audio->CreateSource(audio->LoadClip(ContentPaths::ResolveAsset(soundDirectory + "Melody.mp3"), AudioLoadMode::Stream), description);
+		m_fileSources[file_wav] = audio->CreateSource(audio->LoadClip(soundDirectory + "Melody.wav"), description);
+		m_fileSources[file_flac] = audio->CreateSource(audio->LoadClip(soundDirectory + "Melody.flac"), description);
+		m_fileSources[file_mp3] = audio->CreateSource(audio->LoadClip(soundDirectory + "Melody.mp3", AudioLoadMode::Stream), description);
 	}
 }
 

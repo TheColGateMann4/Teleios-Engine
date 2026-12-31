@@ -83,7 +83,8 @@ public: // once per frame, after objects moved
 	virtual float GetReflectionsVolume() const = 0;
 
 public: // clips
-	// throws if the file is missing or can't be decoded
+	// path of the source, like "Assets/Audio/Melody.wav", which has to be imported (WAV, FLAC, MP3 or OGG Vorbis).
+	// Throws if it isn't. A streamed clip is read from the imported file while it plays
 	virtual std::shared_ptr<AudioClip> LoadClip(const std::string& path, AudioLoadMode mode = AudioLoadMode::Decode) = 0;
 
 	// samples are interleaved

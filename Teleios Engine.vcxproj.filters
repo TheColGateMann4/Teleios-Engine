@@ -36,6 +36,7 @@
     <ClCompile Include="Src\Audio\SteamAudio\SteamAudioSimulation.cpp" />
     <ClCompile Include="Src\Audio\SteamAudio\SteamAudioSource.cpp" />
     <ClCompile Include="Src\Audio\SteamAudio\SteamAudioSystem.cpp" />
+    <ClCompile Include="Src\Audio\SteamAudio\SteamAudioVfs.cpp" />
     <ClCompile Include="Src\Audio\SteamAudio\SteamAudioVoice.cpp" />
     <ClCompile Include="Src\Physics\PhysicsShape.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXBody.cpp" />
@@ -121,6 +122,7 @@
     <ClCompile Include="Src\Assets\AssetLibrary.cpp" />
     <ClCompile Include="Src\Assets\ModelContent.cpp" />
     <ClCompile Include="Src\Assets\TextureFile.cpp" />
+    <ClCompile Include="Src\Assets\AudioFile.cpp" />
     <ClCompile Include="Src\Scene\RenderTechnique.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsStep.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\Steps\RenderStep.cpp" />
@@ -277,6 +279,7 @@
     <ClInclude Include="Src\Audio\SteamAudio\SteamAudioSimulation.h" />
     <ClInclude Include="Src\Audio\SteamAudio\SteamAudioSource.h" />
     <ClInclude Include="Src\Audio\SteamAudio\SteamAudioSystem.h" />
+    <ClInclude Include="Src\Audio\SteamAudio\SteamAudioVfs.h" />
     <ClInclude Include="Src\Audio\SteamAudio\SteamAudioVoice.h" />
     <ClInclude Include="Src\Physics\PhysicsBody.h" />
     <ClInclude Include="Src\Physics\PhysicsJoint.h" />
@@ -374,6 +377,7 @@
     <ClInclude Include="Src\Assets\AssetLibrary.h" />
     <ClInclude Include="Src\Assets\ModelContent.h" />
     <ClInclude Include="Src\Assets\TextureFile.h" />
+    <ClInclude Include="Src\Assets\AudioFile.h" />
     <ClInclude Include="Src\Scene\RenderTechnique.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsStep.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\Steps\RenderStep.h" />

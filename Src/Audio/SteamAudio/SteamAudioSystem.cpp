@@ -4,6 +4,7 @@
 #include "Audio/SteamAudio/SteamAudioConversions.h"
 #include "Audio/SteamAudio/SteamAudioGeometry.h"
 #include "Audio/SteamAudio/SteamAudioReverbVolume.h"
+#include "Audio/SteamAudio/SteamAudioVfs.h"
 #include "Macros/ErrorMacros.h"
 
 #include <algorithm>
@@ -177,6 +178,8 @@ void SteamAudioSystem::CreateMixer()
 	ma_resource_manager_config resourceConfig = ma_resource_manager_config_init();
 	resourceConfig.decodedFormat = ma_format_f32;
 	resourceConfig.decodedSampleRate = m_options.GetSampleRate();
+	resourceConfig.ppCustomDecodingBackendVTables = SoundDecoding::GetBackends(resourceConfig.customDecodingBackendCount);
+	resourceConfig.pVFS = SteamAudioVfs::Get(); // streams read from imported files
 
 	// offline sources load streamed data themselves, so nothing depends on timing
 	if (m_options.IsOffline())

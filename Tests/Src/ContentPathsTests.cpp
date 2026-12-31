@@ -6,18 +6,19 @@
 
 namespace
 {
-#ifdef _DEBUG
-	// debug tests run from Build/Debug and read assets from the source tree. Other test files
-	// give paths like "Assets/..." to the engine, so the root is set for the whole program before main
-	const struct DebugAssetRoot
+	// tests run from Build/<configuration> and read source files from the source tree. Other test files
+	// give paths like "Assets/..." to the engine, so the root is set for the whole program before main.
+	// Debug tests use the imported files where the importer writes them
+	const struct TestFolders
 	{
-		DebugAssetRoot()
+		TestFolders()
 		{
 			ContentPaths::SetAssetRoot("../../");
+#ifdef _DEBUG
 			ContentPaths::SetContentFolder("../Content/");
-		}
-	} debugAssetRoot;
 #endif
+		}
+	} testFolders;
 
 	// puts the folders back, also when a check fails
 	struct SavedFolders

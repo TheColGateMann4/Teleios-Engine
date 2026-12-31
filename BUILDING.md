@@ -17,7 +17,7 @@ The solution has five projects:
 - Windows Developer Mode turned on
 - An internet connection for the first build
 
-vcpkg installs the libraries listed in `vcpkg.json`. The first build after a clean checkout compiles all of them, including PhysX, so it takes much longer than later builds. `steam-audio` comes from our own patched copy of its port, in `VcpkgPorts/`.
+vcpkg installs the libraries listed in `vcpkg.json`. The first build after a clean checkout compiles all of them, including PhysX, so it takes much longer than later builds. `steam-audio` comes from our own patched copy of its port, in `VcpkgPorts/`. `stb` is there for its Vorbis decoder, `stb_vorbis.c`, which the engine compiles.
 
 ## Check that the code builds
 
@@ -51,13 +51,13 @@ A successful build does **not** check the shaders. They compile when the program
 ## Other builds
 
 - **Faster everyday build:** replace `/t:Rebuild` with `/t:Build` to compile only what changed.
-- **Release:** use `/p:Configuration=Release`. This also copies `Assets/` and the shaders beside the executable.
+- **Release:** use `/p:Configuration=Release`. This also copies the imported assets and the shaders beside the executable. `Assets/` is not copied, a `Build\Release\Assets` folder of an older build can be deleted.
 
 Always build the solution, not a single `.vcxproj`, because include paths depend on the solution folder.
 
 ## Run
 
-The working directory must be `Build\<Configuration>\`, because Debug finds shaders and assets through `..\..\`. Visual Studio is already set up for this. From cmd:
+The working directory must be `Build\<Configuration>\`, because Debug finds shaders through `..\..\` and imported assets through `..\Content\`. Visual Studio is already set up for this. From cmd:
 
 ```bat
 cd /d "C:\Projects\Teleios Engine\Build\Debug"
@@ -89,9 +89,9 @@ These work with every sample except networking, together with its own arguments:
 
 ## Import assets
 
-The engine loads models and textures only from imported files. `AssetImporter.exe` imports what is listed in `Assets\AssetList.txt` into `Build\Content\`, only what changed, and needs no window or GPU. Building `Sandbox` or `Tests` runs it by itself, and an asset which fails makes the build fail. Release builds copy the files to `Build\Release\Content\`.
+The engine loads models, textures and audio only from imported files. `AssetImporter.exe` imports what is listed in `Assets\AssetList.txt` into `Build\Content\`, only what changed, and needs no window or GPU. Building `Sandbox` or `Tests` runs it by itself, and an asset which fails makes the build fail. Release builds copy the files to `Build\Release\Content\`.
 
-To use a new model or texture, add it and build again, or run `AssetImporter.exe` without arguments. The textures of a model are added by themselves. A texture which code loads alone needs its settings: `usage=data` for everything but color (albedo) images, `mips=no` and `compression=no` for the flags of `Texture`. Commit `Assets\AssetList.txt`, it holds the ids.
+To use a new model, texture or sound, add it and build again, or run `AssetImporter.exe` without arguments. The textures of a model are added by themselves. A texture which code loads alone needs its settings: `usage=data` for everything but color (albedo) images, `mips=no` and `compression=no` for the flags of `Texture`. Commit `Assets\AssetList.txt`, it holds the ids.
 
 ```bat
 cd /d "C:\Projects\Teleios Engine\Build\Release"
@@ -100,7 +100,7 @@ AssetImporter.exe add Assets/Images/brickwall.jpg usage=data
 AssetImporter.exe list
 ```
 
-`add` puts a model or texture into the list, relative to the root of the repository or the working directory. `--force` imports everything again, `--root <folder>` and `--content <folder>` use other folders. The exit code is 1 if an asset failed.
+`add` puts a model (`.gltf`, `.obj`, `.fbx`), a texture (`.png`, `.jpg`, `.bmp`, `.gif`, `.tif`, `.tga`, `.hdr`) or a sound (`.wav`, `.flac`, `.mp3`, `.ogg` with Vorbis) into the list, relative to the root of the repository or the working directory. Only textures have settings. `--force` imports everything again, `--root <folder>` and `--content <folder>` use other folders. The exit code is 1 if an asset failed.
 
 ## Networking playground
 
@@ -131,7 +131,7 @@ The vcpkg copy on the machine is older than `vcpkg.json` needs. Update it with `
 
 ## Run the automated tests
 
-`Tests.exe` needs no window, GPU or sound device. Run it from its own folder:
+`Tests.exe` needs no window, GPU or sound device. It uses the imported assets, and reads source files from `..\..\Assets\`. Run it from its own folder:
 
 ```bat
 cd /d "C:\Projects\Teleios Engine\Build\Release"

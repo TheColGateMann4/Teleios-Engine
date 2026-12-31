@@ -40,11 +40,8 @@ namespace
 
 std::string AudioTestTools::GetAssetPath(const std::string& path)
 {
-#ifdef _DEBUG
+	// source files are read from the source tree, two folders above Build/<configuration>
 	return "../../Assets/" + path;
-#else
-	return "Assets/" + path;
-#endif
 }
 
 AudioSystemOptions AudioTestTools::GetOptions()

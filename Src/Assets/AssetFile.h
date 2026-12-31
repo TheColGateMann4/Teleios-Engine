@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <span>
 #include <string>
@@ -25,6 +26,41 @@ namespace AssetFile
 
 	// the content. Throws with the file name and the reason if the file doesn't fit
 	std::vector<std::byte> Read(const std::filesystem::path& path, AssetType expectedType, std::uint32_t expectedTypeVersion);
+
+	// where the content is in the file
+	struct ContentRange
+	{
+		std::uint64_t offset = 0;
+		std::uint64_t size = 0;
+	};
+
+	// like Read, but only the header and the size are checked: nothing of the content is read or hashed
+	ContentRange FindContent(const std::filesystem::path& path, AssetType expectedType, std::uint32_t expectedTypeVersion);
+
+	// reads a part of a file without loading it. Positions are relative to the part, which is all that can be reached.
+	// Only the constructor throws, so it can be used on threads of libraries
+	class Section
+	{
+	public:
+		// throws if the file can't be opened or ends before the part does
+		Section(const std::filesystem::path& path, std::uint64_t offset, std::uint64_t size);
+
+	public:
+		// less than asked for at the end of the part
+		size_t Read(std::span<std::byte> destination) noexcept;
+
+		// false for a position outside of the part, the current one stays then. The end is inside of it
+		bool Seek(std::uint64_t position) noexcept;
+
+		std::uint64_t Tell() const noexcept;
+		std::uint64_t GetSize() const noexcept;
+
+	private:
+		std::ifstream m_file;
+		std::uint64_t m_offset = 0;
+		std::uint64_t m_size = 0;
+		std::uint64_t m_position = 0;
+	};
 
 	// the same way of writing for any file, the second part follows the first
 	void WriteAtomically(const std::filesystem::path& path, std::span<const std::byte> data, std::span<const std::byte> moreData = {});

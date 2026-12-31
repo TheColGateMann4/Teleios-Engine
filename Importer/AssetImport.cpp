@@ -158,6 +158,7 @@ namespace
 
 		const TypeImporter* importer = entry.type == AssetType::Model ? &modelImporter
 			: entry.type == AssetType::Texture ? &textureImporter
+			: entry.type == AssetType::Audio ? &audioImporter
 			: nullptr;
 
 		if (importer == nullptr)
@@ -507,6 +508,11 @@ bool AssetImport::Add(const Options& options, const std::filesystem::path& path,
 	{
 		type = AssetType::Texture;
 		(void)TextureFile::GetSettings(settings); // throws for unknown ones
+	}
+	else if (isOneOf({ ".wav", ".flac", ".mp3", ".ogg" }))
+	{
+		type = AssetType::Audio;
+		THROW_INTERNAL_ERROR_IF("Audio files have no settings", !settings.empty());
 	}
 	else
 	{

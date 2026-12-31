@@ -14,6 +14,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Window, fullscreen, window messages | `Src/System/Window.cpp` |
 | Physics | `Src/Physics/` (interface), `Src/Physics/PhysX/` (implementation), `Src/Scene/Systems/PhysicsSystem.cpp` (link to entities) |
 | Audio | `Src/Audio/` (interface), `Src/Audio/SteamAudio/` (implementation), `Src/Scene/Systems/AudioSceneSystem.cpp` (link to entities) |
+| Imported audio files | `Src/Assets/AudioFile.cpp`, `Importer/AudioImport.cpp`, `Src/Audio/SteamAudio/SteamAudioVfs.cpp` (streams) |
 | Networking | `Src/Networking/` (interface), `Src/Networking/Socket/` (implementation), `Src/Scene/Replication/` (entity sync) |
 | Animation | `Src/Animation/` (data, sampling, sharing of sets), `Src/Scene/Systems/AnimationSystem.cpp` (playback on entities), `Src/Scene/SkinMatrixStorage.cpp` and `Src/Graphics/Bindables/SkinBuffers.cpp` (matrices for the GPU) |
 | Describing types, saving and loading objects | `Src/Serialization/` |
@@ -295,7 +296,7 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 
 ## Assets (`Src/Assets/`)
 
-- **The running engine loads models and textures from imported files only.** `AssetLibrary::GetShared()` is the one library of the process, opened on first use from `ContentPaths::GetContentFolder()`, also headless. `ModelContent::Load`, `TextureFile::Load` and `AnimationSets::Load` take the path of the source. Audio is still read from `Assets/`.
+- **The running engine loads models, textures and audio from imported files only.** It reads nothing from `Assets/`. `AssetLibrary::GetShared()` is the one library of the process, opened on first use from `ContentPaths::GetContentFolder()`, also headless. `ModelContent::Load`, `TextureFile::Load`, `AudioFile::Load`, `AnimationSets::Load` and `AudioSystem::LoadClip` take the path of the source.
 - An asset is named by its source path at runtime. `Find` ignores slashes, the case of ASCII letters and `.` and `..`; `Require` throws with the command which adds a missing asset. The asset root of `ContentPaths` doesn't matter for them.
 - `AssetId` is a random 64 bit number, 0 is no asset. An asset keeps it when its file changes or moves.
 - `AssetList` is the text list `Assets/AssetList.txt`: path, id, type and settings as `name=value` on one line, separated by tabs and sorted by path, so that git can merge it. An entry is one path, type and settings, so an image used as color and as data is two assets. Errors throw with the line number.
@@ -304,6 +305,8 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - `AssetLibrary` reads that index once and is constant afterwards, so workers may use it without a lock. `Find(path, type, settings)` wants exactly these settings.
 - The numbers of `AssetType` are in files. Never change them.
 - `ModelContent` is the content of an imported model (`ModelData`, structure by descriptions, vertices and keys as blocks), `TextureFile` that of a texture (format, original format, whether alpha is opaque, then a DDS) and the names of its settings. Reading checks every count and index and throws. A model with a render texture can't be written.
+- `AudioFile` is the content of an imported sound: channels, sample rate, length in frames, then the bytes of the source file unchanged. It needs no audio library.
+- `AssetFile::Read` checks the hash of the whole content. To read a file piece by piece, `AssetFile::FindContent` checks only the header and the size, and `AssetFile::Section` reads a part of the file. `AudioFile::Locate` finds the source in an imported sound with these.
 - Nothing here needs `Graphics` or a device. `ModelContent` uses the data types of `Src/Scene/` and `Src/Animation/`, `TextureFile` uses DirectXTex.
 
 ## Importer (`Importer/`, `AssetImporter/`)
@@ -311,8 +314,9 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - `AssetImport::Import` reads `Assets/AssetList.txt` under a root and writes `<id>.asset` files, `AssetIndex.bin` and `ImportState.bin` into a content folder, `Build/Content/` for the tool. `AssetImporter.exe` is described in [BUILDING.md](BUILDING.md).
 - `TeleiosEngine.Content.targets`, imported by applications (`Sandbox`, `Tests`, `Examples/MinimalApplication`), runs it after they are built. A failed asset fails the build. In Release it copies the content to `Content/` beside the executable, Debug applications set the content folder to `Build/Content/`.
 - It holds everything which reads sources: `ModelReader`, `AnimationImporter` (assimp), `FbxImporter` (ufbx), the glTF readers (rapidjson) and `TextureProcessor` (WIC). Nothing in `Src/` may include these libraries.
+- Audio (`AudioImport.cpp`) is decoded completely with miniaudio of the engine, which checks it and counts the frames at the rate of the file. A file which starts like OGG has to be Vorbis. Audio has no settings, and more than 8 channels or no samples are errors.
 - Models come first, since the textures of their materials are added to the list: albedo as a color image, all others with `usage=data`. The choice follows `Material.cpp`: change both together. Then all other assets, one job each.
-- Settings of textures are `usage=data`, `mips=no` and `compression=no`, without any it is a color image. Models have none. Audio, scene, prefab and data entries are errors.
+- Settings of textures are `usage=data`, `mips=no` and `compression=no`, without any it is a color image. Models and audio have none. Scene, prefab and data entries are errors.
 - An asset is imported again if its entry, one of the versions, its imported file or a file it depends on changed (buffers of glTF, `.mtl` of OBJ, a `.dds` beside an image). The same size and write time count as unchanged, another time with the same hash too. Textures of FBX models are not watched.
 - **Raise the version of a `TypeImporter` when the same source gives another content**, also after changes of `ModelReader` or `TextureProcessor`, and `ModelContent::version` or `TextureFile::version` when the layout changes. Otherwise nothing is imported again.
 - An entry whose source is gone is removed from the list. If none of the listed files exist, the import throws and leaves the list alone. Only files which are named like imported ones are ever deleted from the content folder.
@@ -416,7 +420,9 @@ void Describe(TypeBuilder<DoorComponent>& type)
 - **Voice limits and distant fallbacks**: `AudioSystemOptions` caps active voices (`SetMaxActiveVoices`, default 64), ranking by `priority` then effective loudness with 1.15x hysteresis; virtualized voices fade to silence, skip simulation and DSP, and keep advancing playback time so non-looping clips and one-shots still finish. Beyond `SetHrtfMaxDistance` (default 40 m), spatial rendering crossfades from HRTF to stereo panning. Beyond `SetDetailedSimulationDistance` (default 60 m), pathfinding and transmission are skipped and occlusion uses single-raycast mode.
 - **Reverb override volumes** (`AudioReverbVolume`, `AudioReverbVolumeComponent`): oriented boxes evaluated at the listener position with smoothstep falloff over `fadeDistance`, ranked by `priority`, weight, then smallest box volume. The winning volume feeds the shared `SteamAudioReverbNode` and scales geometric reflections by `reflectionsScale`.
 - **Debug panel**: `AudioDebugWindow::Draw` (`Src/Scene/AudioDebugWindow.{h,cpp}`) renders the `"Audio"` ImGui window when ImGui is visible, showing `AudioSystem::GetDebugStats()` (device, output mode, lock-free audio thread ms/peak/load, reflection sim ms, pathfinder ms, active/virtualized/reflecting voice counts, geometry/reverb counts) and `GetDebugSources()` (scrollable table plus path waypoints). `SceneInspector` shows audio source, geometry and reverb volume properties.
-- Plays WAV, FLAC and MP3, either decoded into memory or streamed (`AudioLoadMode`). `LoadClip` uses the path as given: add `../../` in Debug yourself.
+- Plays WAV, FLAC, MP3 and OGG Vorbis, either decoded into memory or streamed (`AudioLoadMode`). `LoadClip` takes the path of the source, such as `Assets/Audio/Melody.wav`, and throws if it isn't imported.
+- A streamed clip reads the source inside of its imported file while it plays, through `SteamAudioVfs`, the files of the resource manager of miniaudio. Its channels, rate and duration are the stored ones: miniaudio gives a length of 0 for a Vorbis stream. Looping does not need the length. Seeking backwards in such a stream, also when it loops, opens its decoder again and decodes up to the position.
+- `SoundDecoding` (`MiniaudioInclude.h`) adds the Vorbis decoder before the built-in ones, because miniaudio would try MP3 on OGG data first. Every decoder and the resource manager have to use it. `MiniaudioImplementation.cpp` compiles `stb_vorbis` too.
 - `Scene::AddAudioSource`, `Scene::AddAudioGeometry` and `Scene::AddAudioReverbVolume` link entities to audio, one of each per entity. Use child entities for more. A source does not start by itself. Pose comes from the entity's world transform; scale is built into geometry when it is added, and later scale changes are ignored.
 - `PrimitiveMesh::GetAudioMesh(description, material)` gives the acoustic mesh of a basic shape. Geometry only moves if `isMovable` was set.
 - Destroying an entity destroys its source and cuts the sound. Use `AudioSystem::PlayOneShot` for sounds that must outlive their entity.
@@ -483,6 +489,8 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | Child processes and sockets | Sockets are inheritable handles. A child started with handle inheritance keeps the port of its parent taken: pass only the wanted handles with `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, as `NetworkSampleProcesses` does. | `Src/Networking/Socket/Socket.cpp` |
 | Keys of the samples while typing | Samples which use `GetKeyDown` react to keys which are typed in an ImGui field. Use `InputActionMap`, or check `IsKeyboardCaptured`. | `Sandbox/Src/` |
 | Audio in Debug | 16 reflecting sources take about 6 times real time to mix, so the sound drops out. Release needs a quarter of real time. | |
+| OGG Vorbis | Never tried with a real file, there is none in the repository. Only the refusal of broken data is tested. A stream is decoded in another mode than a clip in memory, so its length may differ a little. | `SteamAudioVfs`, `MiniaudioImplementation.cpp` |
+| Importing a sound which plays | A streamed clip which is playing holds its imported file open, so importing a changed source fails until it is destroyed. | `SteamAudioVfs.cpp` |
 | Network security | Nothing is encrypted and nobody is authenticated. Tokens only keep out those who can't read the traffic. Don't send passwords. | `Src/Networking/` |
 | UDP server with several addresses | Windows picks the address of a reply. If it is not the one the client connected to, the client ignores it. | `UdpSocket` |
 | Meeting server and player on one machine | A player who joins through `localhost` can't be reached by players from the internet. Join through the LAN or public address. | `SocketPeer::HandleJoin` |
@@ -566,5 +574,5 @@ Implement `GetBindableType`, a static `GetResource` that goes through `ResourceL
 - `Tests.exe` covers audio, ECS, physics, input, networking, entity sync, headless mode, assets, the importer and animation without drawing, not rendering. Verify rendering by building and running with the D3D12 debug layer (on in Debug); validation messages become exceptions through `THROW_ERROR` / `THROW_INFO_ERROR`.
 - New engine files must be added to both `Teleios Engine.vcxproj` and `Teleios Engine.vcxproj.filters`; application files to `Sandbox/Sandbox.vcxproj` and its `.filters`. Shaders are `CopyFileToFolders` items: copy an existing entry.
 - Shaders compile **at runtime** with DXC, so a successful build does not prove HLSL is valid. In Debug, shader warnings are errors.
-- Debug reads shaders and audio from the source tree (`../../`) and imported files from `Build/Content/` (`../Content/`), Release all of them from beside the executable. The working directory must be `Build/<Configuration>/`.
+- Debug reads shaders from the source tree (`../../`) and imported files from `Build/Content/` (`../Content/`), Release both from beside the executable. The working directory must be `Build/<Configuration>/`.
 - The include folder is `Src/Includes` on disk but `Src/includes` in git. Do not "fix" this in an unrelated change.

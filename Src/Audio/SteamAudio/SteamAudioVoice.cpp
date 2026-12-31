@@ -68,7 +68,7 @@ SteamAudioVoice::SteamAudioVoice(const SteamAudioVoiceContext& context, std::sha
 			// looping has to be known before the first pages are decoded
 			const ma_uint32 flags = MA_RESOURCE_MANAGER_DATA_SOURCE_FLAG_STREAM | (isLooping ? MA_RESOURCE_MANAGER_DATA_SOURCE_FLAG_LOOPING : 0u);
 			THROW_INTERNAL_ERROR_IF(("Failed to stream audio file: " + m_clip->GetPath()).c_str(),
-				ma_resource_manager_data_source_init(m_context.pResourceManager, m_clip->GetPath().c_str(), flags, nullptr, &m_stream) != MA_SUCCESS);
+				ma_resource_manager_data_source_init(m_context.pResourceManager, m_clip->GetStreamName().c_str(), flags, nullptr, &m_stream) != MA_SUCCESS);
 
 			m_isStreamInitialized = true;
 			m_isStreamLooping = isLooping;

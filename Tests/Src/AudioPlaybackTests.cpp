@@ -4,7 +4,6 @@
 #include <doctest/doctest.h>
 
 #include <chrono>
-#include <fstream>
 #include <limits>
 #include <thread>
 
@@ -98,7 +97,7 @@ TEST_SUITE("Audio")
 					CAPTURE(file);
 					CAPTURE(static_cast<int>(mode));
 
-					const std::shared_ptr<AudioClip> clip = audio->LoadClip(GetAssetPath(std::string("Audio/") + file), mode);
+					const std::shared_ptr<AudioClip> clip = audio->LoadClip(std::string("Assets/Audio/") + file, mode);
 
 					CHECK(clip->GetChannelCount() == channelCount);
 					CHECK(clip->GetSampleRate() == 48000);
@@ -113,35 +112,24 @@ TEST_SUITE("Audio")
 		check("Melody.mp3", 2, 3.999f, 4.1f); // encoders pad MP3
 	}
 
-	TEST_CASE("Missing and undecodable files throw")
+	TEST_CASE("Files which are not imported throw")
 	{
 		const std::unique_ptr<AudioSystem> audio = CreateSystem();
 
-		CHECK_THROWS_AS(audio->LoadClip(GetAssetPath("Audio/NoSuchFile.wav")), ErrorHandler::Exception);
-
-		const std::filesystem::path path = std::filesystem::temp_directory_path() / "TeleiosTestBroken.wav";
-
-		{
-			std::ofstream file(path, std::ios::binary);
-			file << "this is not a sound file, only some text which is long enough to hold a header";
-		}
-
-		CHECK_THROWS_AS(audio->LoadClip(path.string(), AudioLoadMode::Decode), ErrorHandler::Exception);
-		CHECK_THROWS_AS(audio->LoadClip(path.string(), AudioLoadMode::Stream), ErrorHandler::Exception);
-
-		std::filesystem::remove(path);
+		CHECK_THROWS_AS(audio->LoadClip("Assets/Audio/NoSuchFile.wav", AudioLoadMode::Decode), ErrorHandler::Exception);
+		CHECK_THROWS_AS(audio->LoadClip("Assets/Audio/NoSuchFile.wav", AudioLoadMode::Stream), ErrorHandler::Exception);
 	}
 
 	TEST_CASE("Decoded and streamed files sound the same")
 	{
-		for (const char* file : { "Audio/Melody.wav", "Audio/Melody.flac", "Audio/Melody.mp3" })
+		for (const char* file : { "Assets/Audio/Melody.wav", "Assets/Audio/Melody.flac", "Assets/Audio/Melody.mp3" })
 		{
 			CAPTURE(file);
 
 			const auto render = [file](AudioLoadMode mode)
 				{
 					const std::unique_ptr<AudioSystem> audio = CreateSystem();
-					const std::unique_ptr<AudioSource> source = audio->CreateSource(audio->LoadClip(GetAssetPath(file), mode), NonSpatial());
+					const std::unique_ptr<AudioSource> source = audio->CreateSource(audio->LoadClip(file, mode), NonSpatial());
 					source->Play();
 
 					// longer than one page of a stream
@@ -585,6 +573,10 @@ TEST_SUITE("Audio")
 		const std::unique_ptr<AudioSource> source = audio->CreateSource(clip, description, MakePose(1.0f, 0.0f, 2.0f));
 		source->Play();
 
+		// read by the job thread of the system, a stream which failed to load would end
+		const std::unique_ptr<AudioSource> streamed = audio->CreateSource(audio->LoadClip("Assets/Audio/Melody.mp3", AudioLoadMode::Stream), description);
+		streamed->Play();
+
 		std::vector<std::unique_ptr<AudioSource>> sources;
 
 		const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
@@ -604,46 +596,20 @@ TEST_SUITE("Audio")
 		}
 
 		CHECK(source->IsPlaying());
-		CHECK(audio->GetPlayingSourceCount() == sources.size() + 1);
+		CHECK(streamed->IsPlaying());
+		CHECK(audio->GetPlayingSourceCount() == sources.size() + 2);
 	}
 
 	TEST_CASE("Streams loop and rewind like decoded clips")
 	{
-		// a file shorter than one page of a stream, 16 bit mono
-		const std::filesystem::path shortPath = std::filesystem::temp_directory_path() / "TeleiosTestShort.wav";
-
-		{
-			const std::vector<float> noise = MakeNoise(0.5f, 0.1f);
-			const std::uint32_t dataSize = static_cast<std::uint32_t>(noise.size() * sizeof(std::int16_t));
-
-			std::ofstream file(shortPath, std::ios::binary);
-
-			const auto write = [&file](std::uint32_t value, unsigned int size) { file.write(reinterpret_cast<const char*>(&value), size); };
-
-			file << "RIFF";
-			write(36 + dataSize, 4);
-			file << "WAVEfmt ";
-			write(16, 4);
-			write(1, 2); // PCM
-			write(1, 2); // channels
-			write(sampleRate, 4);
-			write(sampleRate * 2, 4);
-			write(2, 2);
-			write(16, 2);
-			file << "data";
-			write(dataSize, 4);
-
-			for (const float sample : noise)
-				write(static_cast<std::uint16_t>(static_cast<std::int16_t>(sample * 32767.0f)), 2);
-		}
-
 		struct File
 		{
 			std::string path;
 			float duration;
 		};
 
-		for (const File& file : { File{ shortPath.string(), 0.1f }, File{ GetAssetPath("Audio/Melody.wav"), 4.0f }, File{ GetAssetPath("Audio/Melody.flac"), 4.0f } })
+		// the first one is shorter than one page of a stream
+		for (const File& file : { File{ "Assets/Audio/Clap.wav", 0.25f }, File{ "Assets/Audio/Melody.wav", 4.0f }, File{ "Assets/Audio/Melody.flac", 4.0f } })
 		{
 			CAPTURE(file.path);
 
@@ -707,7 +673,5 @@ TEST_SUITE("Audio")
 			CHECK(MaxDifference(expected, Render(*audio, length)) < 0.001f);
 			CHECK(turnedOn->IsPlaying());
 		}
-
-		std::filesystem::remove(shortPath);
 	}
 }

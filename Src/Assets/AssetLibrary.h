@@ -28,6 +28,9 @@ public:
 	// nullptr if there is none
 	const AssetInfo* GetInfo(AssetId id) const;
 
+	// the imported file, throws if there is no asset with this id and type
+	std::filesystem::path GetFilePath(AssetId id, AssetType type) const;
+
 	// content of the imported file
 	std::vector<std::byte> Load(AssetId id, AssetType type, std::uint32_t typeVersion) const;
 

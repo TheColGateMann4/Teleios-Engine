@@ -92,12 +92,17 @@ const AssetInfo* AssetLibrary::GetInfo(AssetId id) const
 	return found == m_assets.end() ? nullptr : &found->second;
 }
 
-std::vector<std::byte> AssetLibrary::Load(AssetId id, AssetType type, std::uint32_t typeVersion) const
+std::filesystem::path AssetLibrary::GetFilePath(AssetId id, AssetType type) const
 {
 	const AssetInfo* info = GetInfo(id);
 
 	THROW_INTERNAL_ERROR_IF(std::format("There is no asset with id {}", id.ToString()).c_str(), info == nullptr);
 	THROW_INTERNAL_ERROR_IF(std::format("Asset {} is a {}, not a {}", info->path, GetAssetTypeName(info->type), GetAssetTypeName(type)).c_str(), info->type != type);
 
-	return AssetFile::Read(m_contentFolder / info->fileName, type, typeVersion);
+	return m_contentFolder / info->fileName;
+}
+
+std::vector<std::byte> AssetLibrary::Load(AssetId id, AssetType type, std::uint32_t typeVersion) const
+{
+	return AssetFile::Read(GetFilePath(id, type), type, typeVersion);
 }

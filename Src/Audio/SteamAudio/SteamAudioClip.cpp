@@ -1,5 +1,8 @@
 #include "SteamAudioClip.h"
+#include "Assets/AssetLibrary.h"
+#include "Assets/AudioFile.h"
 #include "Audio/SteamAudio/MiniaudioInclude.h"
+#include "Audio/SteamAudio/SteamAudioVfs.h"
 #include "Macros/ErrorMacros.h"
 
 namespace
@@ -12,11 +15,12 @@ namespace
 				ma_decoder_uninit(&decoder);
 		}
 
-		bool Open(const std::string& path, unsigned int sampleRate)
+		// data has to stay until the decoder is destroyed
+		bool Open(std::span<const std::byte> data, unsigned int sampleRate)
 		{
-			// zero keeps the channels, and the rate of the file
-			const ma_decoder_config config = ma_decoder_config_init(ma_format_f32, 0, sampleRate);
-			isInitialized = ma_decoder_init_file(path.c_str(), &config, &decoder) == MA_SUCCESS;
+			// zero keeps the channels of the file
+			const ma_decoder_config config = SoundDecoding::MakeDecoderConfig(0, sampleRate);
+			isInitialized = ma_decoder_init_memory(data.data(), data.size(), &config, &decoder) == MA_SUCCESS;
 
 			return isInitialized;
 		}
@@ -28,43 +32,39 @@ namespace
 
 std::shared_ptr<SteamAudioClip> SteamAudioClip::Load(const std::string& path, AudioLoadMode mode, unsigned int engineSampleRate)
 {
-	std::error_code errorCode;
-
-	THROW_INTERNAL_ERROR_IF(("Audio file does not exist: " + path).c_str(), !std::filesystem::is_regular_file(path, errorCode));
-
-	const std::string decodeError = "Audio file can't be decoded, WAV, FLAC and MP3 are supported: " + path;
+	const AssetLibrary& library = AssetLibrary::GetShared();
+	const AssetId id = library.Require(path, AssetType::Audio);
 
 	std::shared_ptr<SteamAudioClip> clip = std::make_shared<SteamAudioClip>();
 	clip->m_path = path;
 	clip->m_isStreamed = mode == AudioLoadMode::Stream;
 	clip->m_dataSampleRate = engineSampleRate;
 
-	// the file is opened once at its own rate for information about it
-	ma_uint64 fileFrameCount = 0;
-	{
-		Decoder file;
-		THROW_INTERNAL_ERROR_IF(decodeError.c_str(), !file.Open(path, 0));
-
-		clip->m_channelCount = file.decoder.outputChannels;
-		clip->m_sampleRate = file.decoder.outputSampleRate;
-
-		if (ma_decoder_get_length_in_pcm_frames(&file.decoder, &fileFrameCount) != MA_SUCCESS)
-			fileFrameCount = 0;
-	}
-
-	THROW_INTERNAL_ERROR_IF(("Audio file has more than 8 channels: " + path).c_str(), clip->m_channelCount > maxChannelCount);
-
 	if (clip->m_isStreamed)
 	{
-		THROW_INTERNAL_ERROR_IF(decodeError.c_str(), fileFrameCount == 0);
+		const std::filesystem::path importedFile = library.GetFilePath(id, AssetType::Audio);
+		const AudioFormat format = AudioFile::Locate(importedFile).format;
 
-		clip->m_duration = static_cast<float>(static_cast<double>(fileFrameCount) / clip->m_sampleRate);
+		clip->m_streamName = SteamAudioVfs::MakeName(importedFile);
+		clip->m_channelCount = format.channelCount;
+		clip->m_sampleRate = format.sampleRate;
+
+		// the stored length, miniaudio doesn't know the length of a Vorbis stream
+		clip->m_duration = static_cast<float>(static_cast<double>(format.frameCount) / format.sampleRate);
 
 		return clip;
 	}
 
+	const AudioContent content = AudioFile::Read(library.Load(id, AssetType::Audio, AudioFile::version));
+
+	clip->m_channelCount = content.format.channelCount;
+	clip->m_sampleRate = content.format.sampleRate;
+
+	const std::string decodeError = "Imported audio file can't be decoded, import it again: " + path;
+
 	Decoder data;
-	THROW_INTERNAL_ERROR_IF(decodeError.c_str(), !data.Open(path, engineSampleRate));
+	THROW_INTERNAL_ERROR_IF(decodeError.c_str(), !data.Open(content.source, engineSampleRate));
+	THROW_INTERNAL_ERROR_IF(decodeError.c_str(), data.decoder.outputChannels != clip->m_channelCount);
 
 	constexpr ma_uint64 chunkFrames = 4096;
 	const size_t channelCount = clip->m_channelCount;
@@ -157,6 +157,11 @@ bool SteamAudioClip::IsStreamed() const
 const std::string& SteamAudioClip::GetPath() const
 {
 	return m_path;
+}
+
+const std::string& SteamAudioClip::GetStreamName() const
+{
+	return m_streamName;
 }
 
 const std::vector<float>& SteamAudioClip::GetSamples() const

@@ -6,6 +6,7 @@
 #include "Assets/AssetFile.h"
 #include "Assets/AssetIndex.h"
 #include "Assets/AssetLibrary.h"
+#include "Assets/AudioFile.h"
 #include "Assets/ModelContent.h"
 #include "Assets/TextureFile.h"
 #include "Error/ErrorHandler.h"
@@ -699,8 +700,8 @@ TEST_SUITE("Importer")
 		CHECK_THROWS(AssetImport::Add(project.options, "Assets/image.png", { { "usage", "other" } }));
 		CHECK_THROWS(AssetImport::Add(project.options, "Assets/missing.png"));
 
-		WriteBytes(project.root / "Assets" / "sound.wav", {});
-		CHECK_THROWS(AssetImport::Add(project.options, "Assets/sound.wav"));
+		WriteBytes(project.root / "Assets" / "level.scene", {});
+		CHECK_THROWS(AssetImport::Add(project.options, "Assets/level.scene"));
 
 		REQUIRE(AssetImport::Import(project.options).errors.empty());
 
@@ -711,11 +712,129 @@ TEST_SUITE("Importer")
 		CHECK_FALSE(DirectX::IsSRGB(TextureFile::Read(AssetFile::Read(linear, AssetType::Texture, TextureFile::version)).format));
 
 		AssetList list = project.GetList();
-		list.Add("Assets/sound.wav", AssetType::Audio);
+		list.Add("Assets/level.scene", AssetType::Scene);
 		list.Save(project.root / AssetImport::listPath);
 
 		const AssetImport::Result result = AssetImport::Import(project.options);
-		CHECK(project.HasError("sound.wav", "can't be imported yet", result));
+		CHECK(project.HasError("level.scene", "can't be imported yet", result));
+	}
+
+	TEST_CASE("Audio files are stored with their facts and unchanged bytes")
+	{
+		TemporaryProject project;
+
+		struct File
+		{
+			const char* name;
+			std::uint32_t channelCount;
+			std::uint64_t minimumFrames;
+			std::uint64_t maximumFrames;
+		};
+
+		// values taken from the headers of the files, encoders pad MP3
+		const File files[] = { { "Clap.wav", 1, 12000, 12000 }, { "Melody.wav", 2, 192000, 192000 },
+			{ "Melody.flac", 2, 192000, 192000 }, { "Melody.mp3", 2, 192000, 196800 } };
+
+		for (const File& file : files)
+		{
+			fs::copy("../../Assets/Audio/" + std::string(file.name), project.root / "Assets" / file.name);
+			CHECK(AssetImport::Add(project.options, "Assets/" + std::string(file.name)));
+		}
+
+		const AssetImport::Result result = AssetImport::Import(project.options);
+		REQUIRE(result.errors.empty());
+		CHECK(result.imported == 4);
+
+		for (const File& file : files)
+		{
+			CAPTURE(file.name);
+
+			const fs::path imported = project.GetImported("Assets/" + std::string(file.name), AssetType::Audio);
+			const AudioContent audio = AudioFile::Read(AssetFile::Read(imported, AssetType::Audio, AudioFile::version));
+
+			CHECK(audio.format.channelCount == file.channelCount);
+			CHECK(audio.format.sampleRate == 48000);
+			CHECK(audio.format.frameCount >= file.minimumFrames);
+			CHECK(audio.format.frameCount <= file.maximumFrames);
+			CHECK(audio.source == ReadBytes(project.root / "Assets" / file.name));
+		}
+
+		CHECK(AssetImport::Import(project.options).unchanged == 4);
+	}
+
+	TEST_CASE("Audio which can't be used is refused with the reason")
+	{
+		TemporaryProject project;
+
+		// a 16 bit PCM file
+		const auto writeWave = [&project](const char* name, std::uint16_t channelCount, std::uint32_t frameCount)
+			{
+				const std::uint32_t dataSize = frameCount * channelCount * sizeof(std::int16_t);
+				std::vector<std::byte> bytes;
+
+				const auto add = [&bytes](const void* data, size_t size)
+					{
+						const std::byte* begin = static_cast<const std::byte*>(data);
+						bytes.insert(bytes.end(), begin, begin + size);
+					};
+				const auto add16 = [&add](std::uint16_t value) { add(&value, sizeof(value)); };
+				const auto add32 = [&add](std::uint32_t value) { add(&value, sizeof(value)); };
+
+				add("RIFF", 4);
+				add32(36 + dataSize);
+				add("WAVEfmt ", 8);
+				add32(16);
+				add16(1); // PCM
+				add16(channelCount);
+				add32(48000);
+				add32(48000 * channelCount * sizeof(std::int16_t));
+				add16(static_cast<std::uint16_t>(channelCount * sizeof(std::int16_t)));
+				add16(16);
+				add("data", 4);
+				add32(dataSize);
+				bytes.resize(bytes.size() + dataSize);
+
+				WriteBytes(project.root / "Assets" / name, bytes);
+			};
+
+		const auto writeText = [&project](const char* name, const std::string& text)
+			{
+				WriteBytes(project.root / "Assets" / name, std::as_bytes(std::span(text)));
+			};
+
+		const std::string text = "this is not a sound file, only some text which is long enough to hold a header";
+
+		writeText("text.wav", text);
+		writeText("text.ogg", text);
+		writeText("garbage.ogg", "OggS" + text);
+		writeText("empty.flac", "");
+		writeWave("channels.wav", 9, 100);
+		writeWave("silent.wav", 1, 0);
+		writeWave("eight.wav", 8, 100);
+
+		for (const char* name : { "text.wav", "text.ogg", "garbage.ogg", "empty.flac", "channels.wav", "silent.wav", "eight.wav" })
+			CHECK(AssetImport::Add(project.options, "Assets/" + std::string(name)));
+
+		CHECK_THROWS(AssetImport::Add(project.options, "Assets/eight.wav", { { "usage", "data" } }));
+
+		AssetImport::Result result = AssetImport::Import(project.options);
+
+		CHECK(result.errors.size() == 6);
+		CHECK(result.imported == 1);
+		CHECK(project.HasError("text.wav", "can't be decoded", result));
+		CHECK(project.HasError("text.ogg", "can't be decoded", result));
+		CHECK(project.HasError("garbage.ogg", "can't be decoded", result));
+		CHECK(project.HasError("empty.flac", "can't be decoded", result));
+		CHECK(project.HasError("channels.wav", "more than 8 channels", result));
+		CHECK(project.HasError("silent.wav", "no samples", result));
+
+		// settings which were written into the list by hand
+		AssetList list = project.GetList();
+		list.Add("Assets/eight.wav", AssetType::Audio, { { "usage", "data" } });
+		list.Save(project.root / AssetImport::listPath);
+
+		result = AssetImport::Import(project.options);
+		CHECK(project.HasError("eight.wav", "no settings", result));
 	}
 
 	TEST_CASE("Two imports on one folder")
