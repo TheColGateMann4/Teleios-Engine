@@ -1,0 +1,25 @@
+#include "LauncherSamples.h"
+
+#include "LauncherResources.h"
+
+namespace
+{
+	constexpr LauncherSample samples[] =
+	{
+		{ L"Outdoor", L"A street by day and night: cascaded sun shadows, fog, lamps, glass", L"-outdoor", IDR_LAUNCHER_OUTDOOR, 0x4F8FD8 },
+		{ L"Grass, Water & Decals", L"Grass, trees with levels of detail, decals and a lake on uneven ground", L"-world-gfx", IDR_LAUNCHER_WORLD_GFX, 0x4FA86A },
+		{ L"Models", L"A detailed glTF chess set. Press P to add a damaged helmet", L"-models", IDR_LAUNCHER_MODELS, 0xA88BD8 },
+		{ L"Physics", L"Stacks, ramps, capsules and triggers on PhysX. Press F to shoot", L"-physics", IDR_LAUNCHER_PHYSICS, 0xD86A4F },
+		{ L"Particles", L"A campfire, explosions, sparks and rain at night", L"-particles", IDR_LAUNCHER_PARTICLES, 0xE09A3A },
+		{ L"Animation", L"Skinned characters, blending, attachments and a crowd of up to 1000", L"-animation", IDR_LAUNCHER_ANIMATION, 0x3FAFB0 },
+		{ L"Animation Layers", L"Layers and aiming on a walker, and a weapon with a working scope", L"-anim-layers", IDR_LAUNCHER_ANIM_LAYERS, 0xC45C8E },
+		{ L"Entities", L"Parents and children, spawning and removal, checked while it runs", L"-ecs", IDR_LAUNCHER_ECS, 0x8A9A4A },
+		{ L"Audio", L"Positional sound, walls which block and echo. Best with headphones", L"-audio", IDR_LAUNCHER_AUDIO, 0x6A78D8 },
+		{ L"Networking", L"Server, client and peer to peer, with replicated entities", L"-networking", 0, 0xFF7A2F }
+	};
+}
+
+std::span<const LauncherSample> GetLauncherSamples()
+{
+	return samples;
+}

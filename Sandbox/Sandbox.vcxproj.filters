@@ -2,6 +2,9 @@
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <ClCompile Include="Src\EntryPoint.cpp" />
+    <ClCompile Include="Src\Launcher\LauncherWindow.cpp" />
+    <ClCompile Include="Src\Launcher\LauncherView.cpp" />
+    <ClCompile Include="Src\Launcher\LauncherSamples.cpp" />
     <ClCompile Include="Src\SandboxApplication.cpp" />
     <ClCompile Include="Src\PhysicsSampleApplication.cpp" />
     <ClCompile Include="Src\EcsSampleApplication.cpp" />
@@ -28,6 +31,10 @@
     <ClCompile Include="Src\Networking\NetworkSampleProcesses.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Src\Launcher\LauncherWindow.h" />
+    <ClInclude Include="Src\Launcher\LauncherView.h" />
+    <ClInclude Include="Src\Launcher\LauncherSamples.h" />
+    <ClInclude Include="Src\Launcher\LauncherResources.h" />
     <ClInclude Include="Src\SandboxApplication.h" />
     <ClInclude Include="Src\PhysicsSampleApplication.h" />
     <ClInclude Include="Src\EcsSampleApplication.h" />
@@ -49,5 +56,19 @@
     <ClInclude Include="Src\Networking\NetworkSampleApplicationVisuals.h" />
     <ClInclude Include="Src\Networking\NetworkSampleInterface.h" />
     <ClInclude Include="Src\Networking\NetworkSampleProcesses.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Sandbox.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="Launcher\outdoor.jpg" />
+    <Image Include="Launcher\world-gfx.jpg" />
+    <Image Include="Launcher\models.jpg" />
+    <Image Include="Launcher\physics.jpg" />
+    <Image Include="Launcher\particles.jpg" />
+    <Image Include="Launcher\animation.jpg" />
+    <Image Include="Launcher\anim-layers.jpg" />
+    <Image Include="Launcher\ecs.jpg" />
+    <Image Include="Launcher\audio.jpg" />
   </ItemGroup>
 </Project>

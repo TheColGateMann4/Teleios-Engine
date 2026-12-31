@@ -10,6 +10,7 @@
 #include "WorldGraphicsSampleApplication.h"
 #include "SampleReport.h"
 #include "Networking/NetworkSampleHeadless.h"
+#include "Launcher/LauncherWindow.h"
 #include "Error/ErrorHandler.h"
 #include "System/ContentPaths.h"
 
@@ -26,6 +27,15 @@ int WINAPI WinMain
 	ContentPaths::SetAssetRoot("../../");
 	ContentPaths::SetShaderFolder("../../Src/Shaders/");
 #endif
+
+	// without arguments, one picks the sample in a window. It has no console and no graphics device of the engine
+	{
+		const std::string_view arguments = commandLine;
+		const size_t first = arguments.find_first_not_of(' ');
+
+		if (first == std::string_view::npos || arguments.substr(first, arguments.find_last_not_of(' ') + 1 - first) == "-launcher")
+			return RunLauncher();
+	}
 
 	// "-networking" has its own arguments and console, so it is taken before all other samples
 	if (IsNetworkSampleCommandLine(commandLine))
@@ -45,7 +55,7 @@ int WINAPI WinMain
 
 		std::unique_ptr<Application> app;
 
-		// physics sample is the default, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water
+		// the launcher starts the samples with these arguments. "-physics" starts the physics sample, as does a command line without a sample, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water
 		if (std::string_view(commandLine).find("-models") != std::string_view::npos)
 			app = std::make_unique<ReportingSample<SandboxApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine");
 		else if (std::string_view(commandLine).find("-ecs") != std::string_view::npos)

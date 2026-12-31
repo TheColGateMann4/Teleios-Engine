@@ -63,9 +63,11 @@ cd /d "C:\Projects\Teleios Engine\Build\Debug"
 Sandbox.exe
 ```
 
-This starts the physics sample: **F** shoots a ball, **G** pushes the object in the centre of the view, **R** resets the scene. Its panel shows PASS or FAIL for each physics check a few seconds after start or reset. Shooting at objects before then can make a check fail.
+This opens a window to pick a sample. It hides while the sample runs and comes back when it is closed. Every argument below starts a sample directly, `Sandbox.exe -launcher` opens the window explicitly.
 
-`Sandbox.exe -models` starts the model scene instead, `Sandbox.exe -ecs` the entity component system sample, and `Sandbox.exe -audio` the audio sample, best heard with headphones. Their panels list the keys. `Sandbox.exe -animation` shows skinned characters, cross-fades and a crowd, and with `-duration <s>` it ends by itself and prints its checks. `Sandbox.exe -networking` is described below. In Visual Studio, set the argument under Sandbox > Properties > Debugging > Command Arguments.
+`Sandbox.exe -physics` starts the physics sample, as does any argument which names no sample: **F** shoots a ball, **G** pushes the object in the centre of the view, **R** resets the scene. Its panel shows PASS or FAIL for each physics check a few seconds after start or reset. Shooting at objects before then can make a check fail.
+
+`Sandbox.exe -models` starts the model scene, `Sandbox.exe -ecs` the entity component system sample, and `Sandbox.exe -audio` the audio sample, best heard with headphones. Their panels list the keys. `Sandbox.exe -animation` shows skinned characters, cross-fades and a crowd, and with `-duration <s>` it ends by itself and prints its checks. `Sandbox.exe -networking` is described below. In Visual Studio, set the argument under Sandbox > Properties > Debugging > Command Arguments.
 
 ## Networking playground
 
