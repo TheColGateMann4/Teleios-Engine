@@ -248,6 +248,21 @@ const std::vector<RenderTextureView>& Scene::GetRenderTextureViews() const
 	return m_renderTextureViews;
 }
 
+void Scene::ResetTemporalHistory()
+{
+	m_resetTemporalHistory = true;
+}
+
+bool Scene::HasMotionHistory() const
+{
+	return m_transformHistory.IsActive();
+}
+
+const std::vector<std::uint8_t>& Scene::GetMovedIndices() const
+{
+	return m_transformHistory.GetMoved();
+}
+
 void Scene::UploadViewLighting(Graphics& graphics, size_t view)
 {
 	const LightingData& lighting = m_renderTextureViews.at(view).lighting;
@@ -669,6 +684,11 @@ void Scene::Update(Graphics& graphics, float deltaTime)
 		RemoveDestroyedEntities(&graphics);
 	}
 
+	// before the cameras forget that they were switched
+	graphics.GetTemporalState().resetHistory = graphics.IsUpscaled()
+		&& (m_resetTemporalHistory || m_activeCameraSwitched || !m_transformHistory.IsActive());
+	m_resetTemporalHistory = false;
+
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Transforms");
 
@@ -786,6 +806,25 @@ void Scene::InitializeCameraBuffer(Graphics& graphics, Pipeline& pipeline)
 	m_cameraBuffer = std::make_shared<CachedConstantBuffer>(graphics, bufferData, ResourceTargets{{ShaderVisibilityGraphic::VertexShader, 1}}, true);
 
 	pipeline.AddStaticResource("cameraBuffer", m_cameraBuffer);
+
+	{
+		// has to match velocityConstants of Velocity.hlsli
+		DynamicConstantBuffer::Layout velocityLayout;
+
+		for (const char* name : { "viewProjection", "previousViewProjection", "viewModelViewProjection",
+			"previousViewModelViewProjection", "reprojection", "skyReprojection" })
+			velocityLayout.Add<DynamicConstantBuffer::ElementType::Matrix>(name);
+
+		velocityLayout.Add<DynamicConstantBuffer::ElementType::Float4>("previousCameraPosition");
+		velocityLayout.Add<DynamicConstantBuffer::ElementType::Float4>("jitterAndSize");
+
+		DynamicConstantBuffer::Data velocityData(velocityLayout);
+
+		m_velocityBuffer = std::make_shared<CachedConstantBuffer>(graphics, velocityData,
+			ResourceTargets{{ShaderVisibilityGraphic::VertexShader, 4}, {ShaderVisibilityGraphic::PixelShader, 4}}, true);
+
+		pipeline.AddStaticResource("velocityBuffer", m_velocityBuffer);
+	}
 }
 
 void Scene::InitializeLightBuffers(Graphics& graphics, Pipeline& pipeline)
@@ -805,6 +844,10 @@ void Scene::InitializeTransformBuffer(Graphics& graphics, Pipeline& pipeline)
 	m_transformBuffer = std::make_shared<TransformBuffer>(graphics);
 
 	pipeline.AddStaticResource("transformBuffer", m_transformBuffer);
+
+	m_previousTransformBuffer = std::make_shared<TransformBuffer>(graphics, 4);
+
+	pipeline.AddStaticResource("previousTransformBuffer", m_previousTransformBuffer);
 }
 
 void Scene::InitializeSkinBuffers(Graphics& graphics, Pipeline& pipeline)
@@ -814,6 +857,10 @@ void Scene::InitializeSkinBuffers(Graphics& graphics, Pipeline& pipeline)
 
 	pipeline.AddStaticResource("skinMatrixBuffer", m_skinMatrixBuffer);
 	pipeline.AddStaticResource("skinOffsetBuffer", m_skinOffsetBuffer);
+
+	m_previousSkinMatrixBuffer = std::make_shared<SkinMatrixBuffer>(graphics, 5);
+
+	pipeline.AddStaticResource("previousSkinMatrixBuffer", m_previousSkinMatrixBuffer);
 }
 
 void Scene::InitializeNewMaterials(Graphics& graphics)
@@ -876,6 +923,7 @@ void Scene::RemoveDestroyedEntities(Graphics* graphics)
 			for (const unsigned int sceneIndex : releasedIndices)
 			{
 				m_skins.Release(sceneIndex);
+				m_transformHistory.Release(sceneIndex);
 				m_lods.Remove(sceneIndex);
 				m_sceneIndices.Release(sceneIndex);
 			}
@@ -939,10 +987,13 @@ void Scene::UploadCameraAndLightBuffers(Graphics& graphics)
 
 	CameraSystem::WriteCameraBuffer(m_registry, cameraArray);
 	CameraSystem::WriteViewModelCamera(GetActiveCameraComponent(), cameraArray);
+	CameraSystem::WriteUnjitteredCamera(GetActiveCameraComponent(), cameraArray);
 	LightSystem::WriteShadowCameras(m_shadowViews, cameraArray);
 	LightSystem::WriteLighting(m_registry, m_activeCamera, m_environment, m_lighting);
 
 	m_cameraBuffer->Update(graphics);
+
+	UpdateVelocityConstants(graphics);
 
 	CommandList* commandList = graphics.GetRenderer().GetPipeline().GetGraphicCommandList();
 
@@ -978,11 +1029,57 @@ void Scene::UpdateRenderTextureViews()
 		view.camera = m_registry.Get<CameraComponent>(cameras[index]);
 		view.texture = target.texture;
 
+		// its slot in the camera buffer has the jitter of the window
+		if (cameras[index] == m_activeCamera)
+		{
+			view.camera.cameraIndex = SceneLimits::unjitteredCameraSlot;
+			view.camera.jitteredProjection = view.camera.projection;
+		}
+
 		LightSystem::WriteLighting(m_registry, cameras[index], m_environment, view.lighting);
 
 		// the cascades were fitted to the active camera
 		view.lighting.scene.cascadesByPosition = 1;
 	}
+}
+
+void Scene::UpdateVelocityConstants(Graphics& graphics)
+{
+	if (!graphics.IsUpscaled())
+	{
+		m_cameraHistory.Clear();
+		return;
+	}
+
+	const TemporalState& temporalState = graphics.GetTemporalState();
+	const CameraComponent& camera = GetActiveCameraComponent();
+
+	const CameraMotion motion = m_cameraHistory.Update(camera.view, camera.projection,
+		CameraSystem::GetViewModelProjection(camera.settings), temporalState.resetHistory);
+
+	DynamicConstantBuffer::Data& data = m_velocityBuffer->GetData();
+
+	const auto set = [&](const char* name, const DirectX::XMMATRIX& matrix)
+		{
+			*data.Get<DynamicConstantBuffer::ElementType::Matrix>(name) = matrix;
+		};
+
+	set("viewProjection", motion.viewProjection);
+	set("previousViewProjection", motion.previousViewProjection);
+	set("viewModelViewProjection", motion.viewModelViewProjection);
+	set("previousViewModelViewProjection", motion.previousViewModelViewProjection);
+	set("reprojection", motion.reprojection);
+	set("skyReprojection", motion.skyReprojection);
+
+	const float width = static_cast<float>(graphics.GetRenderWidth());
+	const float height = static_cast<float>(graphics.GetRenderHeight());
+
+	*data.Get<DynamicConstantBuffer::ElementType::Float4>("previousCameraPosition") =
+		{ motion.previousCameraPosition.x, motion.previousCameraPosition.y, motion.previousCameraPosition.z, 0.0f };
+	*data.Get<DynamicConstantBuffer::ElementType::Float4>("jitterAndSize") =
+		{ temporalState.jitter.x / width, temporalState.jitter.y / height, width, height };
+
+	m_velocityBuffer->Update(graphics);
 }
 
 void Scene::UpdateGraphicResources(Graphics& graphics)
@@ -1027,19 +1124,49 @@ void Scene::UpdateTransformBuffer(Graphics& graphics)
 	MeshSystem::CollectChanges(m_registry, m_changedEntities, m_sceneIndices.GetCount(), m_transforms, m_bounds, m_changedIndices, m_changedCasters, &m_lods);
 	m_changedEntities.clear();
 
-	m_transformBuffer->Update(graphics, graphics.GetRenderer().GetPipeline().GetGraphicCommandList(), m_transforms, m_changedIndices);
+	CommandList* commandList = graphics.GetRenderer().GetPipeline().GetGraphicCommandList();
+
+	m_transformBuffer->Update(graphics, commandList, m_transforms, m_changedIndices);
+
+	if (!graphics.IsUpscaled())
+	{
+		m_transformHistory.Clear();
+		return;
+	}
+
+	if (graphics.GetTemporalState().resetHistory)
+		m_transformHistory.Reset(m_transforms);
+	else
+		m_transformHistory.EndFrame(m_transforms, m_changedIndices);
+
+	m_previousTransformBuffer->Update(graphics, commandList, m_transformHistory.GetPrevious(), m_transformHistory.GetUploads());
 }
 
 void Scene::UpdateSkinBuffers(Graphics& graphics)
 {
+	const bool isUpscaled = graphics.IsUpscaled();
+	const bool isHistoryReset = graphics.GetTemporalState().resetHistory;
+
+	// settles what moved in the last frame, before the transforms and matrices of this one are written
+	if (isUpscaled && !isHistoryReset)
+	{
+		m_transformHistory.BeginFrame(m_transforms);
+		m_skins.BeginHistoryFrame();
+	}
+
 	m_registry.ForEach<SkinComponent, MeshComponent>([&](Entity, const SkinComponent& skin, MeshComponent& mesh)
 		{
 			if (!mesh.initialized)
 				return;
 
-			// a new pose has to redraw shadows, also when the box stays the same
-			if (m_skins.Set(mesh.sceneIndex, skin.matrices, skin.palette.size(), skin.revision) && MeshSystem::CastsShadow(mesh))
-				m_changedCasters.push_back(mesh.sceneIndex);
+			if (m_skins.Set(mesh.sceneIndex, skin.matrices, skin.palette.size(), skin.revision))
+			{
+				m_transformHistory.MarkMoved(mesh.sceneIndex);
+
+				// a new pose has to redraw shadows, also when the box stays the same
+				if (MeshSystem::CastsShadow(mesh))
+					m_changedCasters.push_back(mesh.sceneIndex);
+			}
 
 			// initialization of the mesh, after the animation of this frame, has set the box of the bind pose
 			if (mesh.boundingBoxChanged && skin.revision != 0)
@@ -1050,6 +1177,16 @@ void Scene::UpdateSkinBuffers(Graphics& graphics)
 
 	m_skinMatrixBuffer->Update(graphics, commandList, m_skins.GetMatrices(), m_skins.GetChangedMatrices());
 	m_skinOffsetBuffer->Update(graphics, commandList, m_skins.GetOffsets(), m_skins.GetChangedOffsets());
+
+	if (!isUpscaled)
+		m_skins.ClearHistory();
+	else
+	{
+		if (isHistoryReset)
+			m_skins.ResetHistory();
+
+		m_previousSkinMatrixBuffer->Update(graphics, commandList, m_skins.GetPreviousMatrices(), m_skins.GetChangedPreviousMatrices());
+	}
 
 	m_skins.ClearChanges();
 }

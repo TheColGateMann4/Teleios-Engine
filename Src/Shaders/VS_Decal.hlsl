@@ -31,7 +31,7 @@ VSOut VSMain(uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID)
     VSOut vsout;
     vsout.instance = index;
     // there is no depth test, z in the middle keeps the near and far planes from cutting faces away
-    vsout.position = float4(view.x * b_projectionX, view.y * b_projectionY, 0.5f * view.z, view.z);
+    vsout.position = float4(view.x * b_projectionX + view.z * b_offsetX, view.y * b_projectionY + view.z * b_offsetY, 0.5f * view.z, view.z);
 
     return vsout;
 }

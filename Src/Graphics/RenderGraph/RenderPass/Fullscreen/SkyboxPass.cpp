@@ -87,7 +87,7 @@ void SkyboxPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 
 void SkyboxPass::SetView(Graphics& graphics, const CameraComponent& camera)
 {
-	DirectX::XMMATRIX inverseProjection = DirectX::XMMatrixInverse(nullptr, camera.projection);
+	DirectX::XMMATRIX inverseProjection = DirectX::XMMatrixInverse(nullptr, camera.jitteredProjection);
 	DirectX::XMMATRIX inverseView = DirectX::XMMatrixInverse(nullptr, camera.view);
 
 	DynamicConstantBuffer::Data& cameraData = m_pInverseMatriesBuffer->GetData();

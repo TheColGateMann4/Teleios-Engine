@@ -19,6 +19,9 @@ class ShadowPass;
 class FoliagePass;
 class DecalPass;
 class WaterPass;
+class ScaledRenderTarget;
+class ShaderResourceView;
+class GraphicsTexture;
 
 class RenderGraph
 {
@@ -58,6 +61,9 @@ public:
 
 	RenderManager& GetRenderManager();
 
+	// motion of every pixel of the scene while it is upscaled, 1x1 otherwise. UV of the last frame minus that of this one
+	GraphicsTexture* GetVelocityTexture() const;
+
 	// of the geometry passes, as of the last PrepareDraws
 	DrawStatistics GetDrawStatistics() const;
 	
@@ -79,4 +85,8 @@ private:
 	// of the render size
 	std::vector<std::shared_ptr<BackBufferRenderTarget>> m_renderTargets;
 	std::vector<std::shared_ptr<ShaderResourceViewMultiResource>> m_resourceViews;
+
+	// only allocated while upscaled
+	std::shared_ptr<ScaledRenderTarget> m_velocityTarget;
+	std::shared_ptr<ShaderResourceView> m_velocityView;
 };

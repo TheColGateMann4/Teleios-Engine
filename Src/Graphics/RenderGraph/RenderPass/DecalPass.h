@@ -91,4 +91,6 @@ private:
 
 	std::vector<Run> m_runs;
 	DirectX::XMFLOAT4 m_projection = {}; // _11, _22, _33, _43
+	DirectX::XMFLOAT2 m_jitterOffset = {}; // _31, _32
+	float m_mipBias = 0.0f;
 };

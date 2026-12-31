@@ -221,7 +221,7 @@ void ParticleRenderData::Prepare(Graphics& graphics, Pipeline& pipeline, Scene& 
 	{
 		FrameData frame = {};
 		DirectX::XMStoreFloat4x4(&frame.view, camera.view);
-		DirectX::XMStoreFloat4x4(&frame.projection, camera.projection);
+		DirectX::XMStoreFloat4x4(&frame.projection, camera.jitteredProjection);
 		frame.depthA = frame.projection._33;
 		frame.depthB = frame.projection._43;
 		frame.billboardCount = billboardCount;

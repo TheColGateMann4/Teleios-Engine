@@ -81,6 +81,7 @@ private:
 	unsigned int m_surfaceCount = 0;
 	unsigned int m_cameraIndex = 0;
 	DirectX::XMFLOAT4 m_projection = {}; // _11, _22, _33, _43
+	DirectX::XMFLOAT2 m_jitterOffset = {}; // _31, _32
 	bool m_allocated = false;
 	std::chrono::steady_clock::time_point m_start = std::chrono::steady_clock::now(); // of the waves
 };

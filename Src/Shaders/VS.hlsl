@@ -44,8 +44,24 @@ StructuredBuffer<SkinMatrixData> skinMatrices : register(t2);
 StructuredBuffer<uint> skinOffsets : register(t3);
 #endif
 
+#ifdef OUTPUT_VELOCITY
+#include "Velocity.hlsli"
+
+// of the last frame
+StructuredBuffer<TransformModelData> previousTransforms : register(t4);
+
+#ifdef INPUT_SKINNING
+StructuredBuffer<SkinMatrixData> previousSkinMatrices : register(t5);
+#endif
+#endif
+
 struct VSOut
 {
+#ifdef OUTPUT_VELOCITY
+	float4 currentClip : CURRENT_CLIP; // without jitter
+	float4 previousClip : PREVIOUS_CLIP;
+#endif
+
 #ifdef OUTPUT_CAMAERAPOS
 	float3 cameraPosition : CAMERAPOSITION;
 #endif
@@ -66,7 +82,8 @@ struct VSOut
      float3 bitangent : BITANGENT;
 #endif	
 
-	float4 position : SV_POSITION;
+	// precise, so that the velocity variant passes the depth test against the others
+	precise float4 position : SV_POSITION;
 };
 
 VSOut VSMain(
@@ -96,6 +113,10 @@ VSOut VSMain(
 
 	)
 {
+#ifdef OUTPUT_VELOCITY
+    const float3 localPosition = position;
+#endif
+
 #ifdef INPUT_SKINNING
     {
         const uint firstMatrix = skinOffsets[instanceSceneIndices[firstInstance + instanceID]];
@@ -130,6 +151,36 @@ VSOut VSMain(
     matrix transformInCameraView = mul(transformInCameraSpace, cameras[cameraTransformIndex].projection);
     
 	VSOut vsout;
+
+#ifdef OUTPUT_VELOCITY
+    {
+        const uint sceneIndex = instanceSceneIndices[firstInstance + instanceID];
+        float3 previousPosition = localPosition;
+        
+#ifdef INPUT_SKINNING
+        const uint firstMatrix = skinOffsets[sceneIndex];
+        
+        const matrix previousSkin =
+            previousSkinMatrices[firstMatrix + blendIndices.x].transform * blendWeights.x +
+            previousSkinMatrices[firstMatrix + blendIndices.y].transform * blendWeights.y +
+            previousSkinMatrices[firstMatrix + blendIndices.z].transform * blendWeights.z +
+            previousSkinMatrices[firstMatrix + blendIndices.w].transform * blendWeights.w;
+        
+        previousPosition = mul(float4(localPosition, 1.0f), previousSkin).xyz;
+#endif
+
+        const float4 worldPosition = mul(float4(position, 1.0f), transform);
+        const float4 previousWorldPosition = mul(float4(previousPosition, 1.0f), previousTransforms[sceneIndex].transform);
+        
+#ifdef VIEW_MODEL_VELOCITY
+        vsout.currentClip = mul(worldPosition, b_viewModelViewProjection);
+        vsout.previousClip = mul(previousWorldPosition, b_previousViewModelViewProjection);
+#else
+        vsout.currentClip = mul(worldPosition, b_viewProjection);
+        vsout.previousClip = mul(previousWorldPosition, b_previousViewProjection);
+#endif
+    }
+#endif
 
 #ifdef OUTPUT_CAMAERAPOS
 	vsout.cameraPosition = (float3)mul(float4(position, 1.0f), transformInCameraSpace);

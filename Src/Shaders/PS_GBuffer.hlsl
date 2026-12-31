@@ -25,9 +25,15 @@ cbuffer modelBuffer : register(b1)
 }
 
 #ifdef TEXTURE_ANY
+    // of the pass, has to be the same as in PS_Depth
+    cbuffer mipConstants : register(b3)
+    {
+        float b_mipBias;
+    }
+
     float4 SampleTexture(uint id, float2 tc)
     {
-        return t_textures[id].Sample(s_sampler, tc);
+        return t_textures[id].SampleBias(s_sampler, tc, b_mipBias);
     }
 
     cbuffer textureIds : register(b2)

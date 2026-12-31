@@ -23,5 +23,8 @@ cbuffer decalConstants : register(b0)
     float b_projectionY; // _22
     float b_projectionZ; // _33
     float b_projectionW; // _43
+    float b_offsetX; // _31, the jitter
+    float b_offsetY; // _32
+    float b_mipBias;
     uint b_firstInstance;
 };

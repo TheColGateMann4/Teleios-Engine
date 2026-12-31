@@ -152,8 +152,16 @@ unsigned int CameraSystem::Update(Graphics& graphics, Registry& registry, Entity
 		camera.viewChanged = forced || !IsEqual(camera.view, view);
 		camera.projectionChanged = forced || projectionDiffers;
 
+		DirectX::XMMATRIX jitteredProjection = projection;
+
+		if (graphics.IsUpscaled() && entity == activeCamera)
+			jitteredProjection = OffsetProjection(projection, GetJitterOffset(graphics.GetTemporalState().jitter, graphics.GetRenderWidth(), graphics.GetRenderHeight()));
+
+		camera.projectionChanged = camera.projectionChanged || !IsEqual(camera.jitteredProjection, jitteredProjection);
+
 		camera.view = view;
 		camera.projection = projection;
+		camera.jitteredProjection = jitteredProjection;
 		camera.frustum.Update(view * projection);
 		camera.cameraIndex = slot++;
 
@@ -180,7 +188,7 @@ void CameraSystem::WriteCameraBuffer(const Registry& registry, DynamicConstantBu
 	registry.ForEach<CameraComponent>([&](Entity, const CameraComponent& camera)
 		{
 			*cameraArray.Get<DynamicConstantBuffer::ElementType::Matrix>(camera.cameraIndex, "view") = camera.view;
-			*cameraArray.Get<DynamicConstantBuffer::ElementType::Matrix>(camera.cameraIndex, "projection") = camera.projection;
+			*cameraArray.Get<DynamicConstantBuffer::ElementType::Matrix>(camera.cameraIndex, "projection") = camera.jitteredProjection;
 		});
 }
 
@@ -189,6 +197,23 @@ void CameraSystem::WriteViewModelCamera(const CameraComponent& camera, DynamicCo
 	const CameraSettings& settings = camera.settings;
 
 	*cameraArray.Get<DynamicConstantBuffer::ElementType::Matrix>(SceneLimits::viewModelCameraSlot, "view") = camera.view;
+	// the same jitter as the camera itself
+	DirectX::XMFLOAT4X4 projection;
+	DirectX::XMFLOAT4X4 jitteredProjection;
+	DirectX::XMStoreFloat4x4(&projection, camera.projection);
+	DirectX::XMStoreFloat4x4(&jitteredProjection, camera.jitteredProjection);
+
 	*cameraArray.Get<DynamicConstantBuffer::ElementType::Matrix>(SceneLimits::viewModelCameraSlot, "projection") =
-		DirectX::XMMatrixPerspectiveFovLH(settings.viewModelFovAngleY, settings.aspectRatio, settings.viewModelNearZ, settings.viewModelFarZ);
+		OffsetProjection(GetViewModelProjection(settings), { jitteredProjection._31 - projection._31, jitteredProjection._32 - projection._32 });
+}
+
+void CameraSystem::WriteUnjitteredCamera(const CameraComponent& camera, DynamicConstantBuffer::ArrayData& cameraArray)
+{
+	*cameraArray.Get<DynamicConstantBuffer::ElementType::Matrix>(SceneLimits::unjitteredCameraSlot, "view") = camera.view;
+	*cameraArray.Get<DynamicConstantBuffer::ElementType::Matrix>(SceneLimits::unjitteredCameraSlot, "projection") = camera.projection;
+}
+
+DirectX::XMMATRIX CameraSystem::GetViewModelProjection(const CameraSettings& settings)
+{
+	return DirectX::XMMatrixPerspectiveFovLH(settings.viewModelFovAngleY, settings.aspectRatio, settings.viewModelNearZ, settings.viewModelFarZ);
 }

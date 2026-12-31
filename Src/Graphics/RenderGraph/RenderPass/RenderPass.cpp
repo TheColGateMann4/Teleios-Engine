@@ -29,6 +29,11 @@ void RenderPass::OnResize(Graphics& graphics)
 
 }
 
+bool RenderPass::IsActive(const Graphics& graphics) const
+{
+	return true;
+}
+
 void RenderPass::AddRenderTarget(std::shared_ptr<RenderTarget> renderTarget, ResourceDataOperation loadop, ResourceDataOperation storeop)
 {
 	m_renderTargets.push_back({ renderTarget, loadop, storeop });

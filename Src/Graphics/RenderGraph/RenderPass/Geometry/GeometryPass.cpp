@@ -44,6 +44,20 @@ GeometryPass::GeometryPass()
 
 		AddBindable(m_instanceRootConstant);
 	}
+
+	{
+		DynamicConstantBuffer::Layout mipLayout;
+		mipLayout.Add<DynamicConstantBuffer::ElementType::Float>("mipBias");
+
+		mipLayout.GetFinished(DynamicConstantBuffer::Layout::LayoutType::data);
+
+		DynamicConstantBuffer::Data mipData(mipLayout);
+		*mipData.Get<DynamicConstantBuffer::ElementType::Float>("mipBias") = 0.0f;
+
+		m_mipBiasRootConstant = std::make_shared<RootSignatureConstants>(mipData, ResourceTargets{{ShaderVisibilityGraphic::PixelShader, 3}});
+
+		AddBindable(m_mipBiasRootConstant);
+	}
 }
 
 void GeometryPass::Initialize(Graphics& graphics, Scene& scene)
@@ -57,12 +71,24 @@ void GeometryPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 {
 	SetView(scene.GetActiveCameraComponent());
 
+	{
+		const float mipBias = graphics.IsUpscaled() ? graphics.GetTemporalState().mipBias : 0.0f;
+		float& current = *m_mipBiasRootConstant->GetData().Get<DynamicConstantBuffer::ElementType::Float>("mipBias");
+
+		if (current != mipBias)
+		{
+			current = mipBias;
+			m_mipBiasRootConstant->SetUpdated(true);
+		}
+	}
+
 	m_bindableContainer.Update();
 }
 
 void GeometryPass::SetView(const CameraComponent& camera)
 {
 	SetCameraTransformIndex(camera.cameraIndex);
+	m_visibilityIndex = camera.cameraIndex;
 }
 
 void GeometryPass::PrepareViewDraws(InstanceBuffer& instanceBuffer, const Scene& scene, size_t view)
@@ -178,7 +204,7 @@ size_t GeometryPass::GetMaxInstanceCount(const Scene& scene) const
 
 void GeometryPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& scene)
 {
-	AddDraws(instanceBuffer, scene, m_currentCameraIndex, m_draws);
+	AddDraws(instanceBuffer, scene, m_visibilityIndex, m_draws);
 }
 
 void GeometryPass::AddStatistics(DrawStatistics& statistics) const
@@ -205,26 +231,10 @@ void GeometryPass::AddDraws(InstanceBuffer& instanceBuffer, const Scene& scene, 
 	const std::uint8_t* visibility = scene.GetVisibility(cameraIndex).data();
 	const std::uint8_t* levelBits = scene.GetLevelBits();
 
-	for (const auto& job : m_jobs)
-	{
-		if (!job->IsInstancingAllowed() && !job->GetStep()->IsEnabled())
-			continue;
-
-		const auto& instances = job->GetInstances();
-
-		instanceBuffer.EnsureSpaceFor(instances.size());
-
-		const unsigned int firstInstance = instanceBuffer.GetWrittenCount();
-
-		for (const RenderGraphicsGeometryJob::Instance& instance : instances)
-			if (visibility[instance.sceneIndex] && instance.IsOfLevel(levelBits))
-				instanceBuffer.Push(instance.sceneIndex);
-
-		const unsigned int instanceCount = instanceBuffer.GetWrittenCount() - firstInstance;
-
-		if (instanceCount > 0)
-			draws.push_back({ job.get(), firstInstance, instanceCount });
-	}
+	AddFilteredDraws(instanceBuffer, draws, [&](const RenderGraphicsGeometryJob::Instance& instance)
+		{
+			return visibility[instance.sceneIndex] && instance.IsOfLevel(levelBits);
+		});
 }
 
 void GeometryPass::SetCameraTransformIndex(unsigned int cameraIndex)

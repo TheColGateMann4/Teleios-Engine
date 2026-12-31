@@ -46,6 +46,9 @@ public:
 	// the resources of the render and output size have new content, called while the GPU is idle
 	virtual void OnResize(Graphics& graphics);
 
+	// a pass which isn't is left out of the frame: no states, no execution, no timing
+	virtual bool IsActive(const Graphics& graphics) const;
+
 	// states of the targets above, passes with their own transitions override this
 	virtual void SetCorrectStates(Graphics& graphics, CommandList* commandList);
 

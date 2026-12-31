@@ -18,6 +18,7 @@
 #include "Graphics/Core/GraphicsBufferAllocatorManager.h"
 #include "Graphics/Core/UploadRing.h"
 #include "Graphics/TargetSize.h"
+#include "Graphics/Upscaling/TemporalState.h"
 
 #include <optional>
 
@@ -95,6 +96,9 @@ public:
 	DirectX::XMUINT2 GetSize(TargetSize targetSize) const noexcept;
 	bool IsUpscaled() const noexcept;
 
+	// of the upscaled scene, written before the scene is updated
+	TemporalState& GetTemporalState() noexcept;
+
 private:
 	static constexpr bool CheckValidRenderTargetFormat(DXGI_FORMAT format);
 	unsigned int GetCurrentBufferIndexFromSwapchain();
@@ -109,6 +113,7 @@ private:
 	Profiler profiler;
 	GraphicsBufferAllocatorManager graphicsBufferAllocatorManager;
 	UploadRing uploadRing;
+	TemporalState temporalState;
 
 private:
 #ifdef _DEBUG

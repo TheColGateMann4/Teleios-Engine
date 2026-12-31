@@ -8,7 +8,7 @@
 class TransformBuffer : public UploadedBuffer
 {
 public:
-	TransformBuffer(Graphics& graphics);
+	TransformBuffer(Graphics& graphics, unsigned int slot = 0); // t0, t4 for those of the last frame
 
 public:
 	virtual BindableType GetBindableType() const override;

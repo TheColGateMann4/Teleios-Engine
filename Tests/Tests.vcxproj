@@ -83,6 +83,7 @@
     <ClCompile Include="Src\WaterTests.cpp" />
     <ClCompile Include="Src\PostProcessTests.cpp" />
     <ClCompile Include="Src\ViewModelTests.cpp" />
+    <ClCompile Include="Src\TemporalHistoryTests.cpp" />
     <ClCompile Include="Src\TransparentSortingTests.cpp" />
     <ClCompile Include="Src\RenderViewSelectionTests.cpp" />
     <ClCompile Include="Src\ParticleTests.cpp" />

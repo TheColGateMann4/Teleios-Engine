@@ -19,9 +19,9 @@ namespace
 	constexpr unsigned int stride = static_cast<unsigned int>(sizeof(DirectX::XMMATRIX));
 }
 
-TransformBuffer::TransformBuffer(Graphics& graphics)
+TransformBuffer::TransformBuffer(Graphics& graphics, unsigned int slot)
 	:
-	UploadedBuffer(graphics, { ShaderVisibilityGraphic::VertexShader, 0 }, stride, SceneLimits::initialTransformCapacity)
+	UploadedBuffer(graphics, { ShaderVisibilityGraphic::VertexShader, slot }, stride, SceneLimits::initialTransformCapacity)
 {
 
 }

@@ -21,6 +21,7 @@ public:
 
 	// only for view ports which are not shared through ResourceList
 	void SetRequestedDimensions(DirectX::XMFLOAT2 dimensions);
+	void SetDepthRange(float minDepth, float maxDepth);
 
 public:
 	static std::shared_ptr<ViewPort> GetResource(Graphics& graphics, DirectX::XMFLOAT2 dimensions = {}, TargetSize followedSize = TargetSize::Render);

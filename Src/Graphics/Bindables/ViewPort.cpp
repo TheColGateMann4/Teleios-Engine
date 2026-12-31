@@ -41,6 +41,12 @@ void ViewPort::SetRequestedDimensions(DirectX::XMFLOAT2 dimensions)
 	SetDimensions(dimensions.x, dimensions.y);
 }
 
+void ViewPort::SetDepthRange(float minDepth, float maxDepth)
+{
+	m_viewport.MinDepth = minDepth;
+	m_viewport.MaxDepth = maxDepth;
+}
+
 const D3D12_VIEWPORT& ViewPort::GetViewport() const
 {
 	return m_viewport;

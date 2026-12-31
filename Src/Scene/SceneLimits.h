@@ -18,12 +18,13 @@ namespace SceneLimits
 	constexpr unsigned int spotShadowResolution = 1024;
 	constexpr unsigned int pointShadowResolution = 1024; // of each face
 
-	// has to match the default of NUM_CAMERAS in VS.hlsl. A camera takes 1 slot, a shadow view 1, view models 1
+	// has to match the default of NUM_CAMERAS in VS.hlsl. A camera takes 1 slot, a shadow view 1, view models 1,
+	// the unjittered active camera 1
 	constexpr unsigned int maxCameraSlots = 128;
 
 	// at the end of the camera buffer, the rest is for cameras
 	constexpr unsigned int shadowCameraSlots = 6 * maxPointShadows + cascadeCount + maxSpotShadows;
-	constexpr unsigned int maxCameras = maxCameraSlots - shadowCameraSlots - 1;
+	constexpr unsigned int maxCameras = maxCameraSlots - shadowCameraSlots - 2;
 
 	// order of the shadow slots, from maxCameras on: faces of the point lights, cascades, spot lights
 	constexpr unsigned int firstPointShadowSlot = maxCameras;
@@ -32,6 +33,9 @@ namespace SceneLimits
 
 	// the last slot: view of the active camera with its view model projection
 	constexpr unsigned int viewModelCameraSlot = maxCameraSlots - 1;
+
+	// before it: the active camera without the jitter of upscaling, for what is drawn after the upscaler
+	constexpr unsigned int unjitteredCameraSlot = maxCameraSlots - 2;
 
 	// cameras with a render texture which are drawn in one frame, more of them take turns
 	constexpr unsigned int maxRenderTextureViews = 4;

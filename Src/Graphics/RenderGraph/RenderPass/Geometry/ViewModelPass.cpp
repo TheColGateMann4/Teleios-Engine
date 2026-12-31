@@ -54,30 +54,12 @@ RenderJob::JobType ViewModelPass::GetWantedJob() const
 
 void ViewModelPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& scene)
 {
-	m_draws.clear();
-
 	const std::uint8_t* levelBits = scene.GetLevelBits();
 
-	for (const auto& job : m_jobs)
-	{
-		if (!job->IsInstancingAllowed() && !job->GetStep()->IsEnabled())
-			continue;
-
-		const auto& instances = job->GetInstances();
-
-		instanceBuffer.EnsureSpaceFor(instances.size());
-
-		const unsigned int firstInstance = instanceBuffer.GetWrittenCount();
-
-		for (const RenderGraphicsGeometryJob::Instance& instance : instances)
-			if (instance.IsOfLevel(levelBits))
-				instanceBuffer.Push(instance.sceneIndex);
-
-		const unsigned int instanceCount = instanceBuffer.GetWrittenCount() - firstInstance;
-
-		if (instanceCount > 0)
-			m_draws.push_back({ job.get(), firstInstance, instanceCount });
-	}
+	AddFilteredDraws(instanceBuffer, m_draws, [&](const RenderGraphicsGeometryJob::Instance& instance)
+		{
+			return instance.IsOfLevel(levelBits);
+		});
 }
 
 void ViewModelPass::OnResize(Graphics& graphics)

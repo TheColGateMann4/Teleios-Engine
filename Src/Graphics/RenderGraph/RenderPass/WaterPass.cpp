@@ -21,7 +21,7 @@
 namespace
 {
 	// in the order of the cbuffer of Water.hlsli, all of one value so that it has no padding
-	constexpr const char* floatConstants[] = { "projectionX", "projectionY", "projectionZ", "projectionW", "time" };
+	constexpr const char* floatConstants[] = { "projectionX", "projectionY", "projectionZ", "projectionW", "time", "offsetX", "offsetY" };
 }
 
 WaterPass::WaterPass(Graphics& graphics, std::shared_ptr<RenderTarget> sceneTarget, std::shared_ptr<ShaderResourceViewMultiResource> depth)
@@ -207,8 +207,9 @@ void WaterPass::Prepare(Graphics& graphics, CommandList* commandList, Scene& sce
 	m_cameraIndex = camera.cameraIndex;
 
 	DirectX::XMFLOAT4X4 projection;
-	DirectX::XMStoreFloat4x4(&projection, camera.projection);
+	DirectX::XMStoreFloat4x4(&projection, camera.jitteredProjection);
 	m_projection = { projection._11, projection._22, projection._33, projection._43 };
+	m_jitterOffset = { projection._31, projection._32 };
 }
 
 void WaterPass::OnResize(Graphics& graphics)
@@ -259,6 +260,8 @@ void WaterPass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene&
 	*data.Get<DynamicConstantBuffer::ElementType::Float>("projectionY") = m_projection.y;
 	*data.Get<DynamicConstantBuffer::ElementType::Float>("projectionZ") = m_projection.z;
 	*data.Get<DynamicConstantBuffer::ElementType::Float>("projectionW") = m_projection.w;
+	*data.Get<DynamicConstantBuffer::ElementType::Float>("offsetX") = m_jitterOffset.x;
+	*data.Get<DynamicConstantBuffer::ElementType::Float>("offsetY") = m_jitterOffset.y;
 	*data.Get<DynamicConstantBuffer::ElementType::Float>("time") = std::chrono::duration<float>(std::chrono::steady_clock::now() - m_start).count();
 	*data.Get<DynamicConstantBuffer::ElementType::Uint>("cameraTransformIndex") = m_cameraIndex;
 

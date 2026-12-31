@@ -59,7 +59,7 @@ float3 GetViewPosition(int2 pixel, float depth, float2 size)
     const float2 uv = (pixel + 0.5f) / size;
     const float z = GetViewDepth(depth);
 
-    return float3((uv * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f)) / float2(b_projectionX, b_projectionY) * z, z);
+    return float3((uv * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f) - float2(b_offsetX, b_offsetY)) / float2(b_projectionX, b_projectionY) * z, z);
 }
 
 float GetWorldHeight(float3 viewPosition)

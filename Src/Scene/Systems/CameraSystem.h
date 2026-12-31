@@ -6,6 +6,7 @@ class Graphics;
 class Input;
 class Registry;
 struct CameraComponent;
+struct CameraSettings;
 
 namespace CameraSystem
 {
@@ -20,4 +21,9 @@ namespace CameraSystem
 
 	// view of the camera with its view model projection, into the slot of view models
 	void WriteViewModelCamera(const CameraComponent& camera, DynamicConstantBuffer::ArrayData& cameraArray);
+
+	// the camera without jitter, into its own slot
+	void WriteUnjitteredCamera(const CameraComponent& camera, DynamicConstantBuffer::ArrayData& cameraArray);
+
+	DirectX::XMMATRIX GetViewModelProjection(const CameraSettings& settings);
 }

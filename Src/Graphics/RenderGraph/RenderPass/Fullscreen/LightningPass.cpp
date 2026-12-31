@@ -117,7 +117,7 @@ void LightningPass::SetAmbientOcclusion(std::shared_ptr<ShaderResourceView> ambi
 
 void LightningPass::SetView(Graphics& graphics, const CameraComponent& camera)
 {
-	DirectX::XMMATRIX inverseProjection = DirectX::XMMatrixInverse(nullptr, camera.projection);
+	DirectX::XMMATRIX inverseProjection = DirectX::XMMatrixInverse(nullptr, camera.jitteredProjection);
 	DirectX::XMMATRIX inverseView = DirectX::XMMatrixInverse(nullptr, camera.view);
 
 	DynamicConstantBuffer::Data& cameraData = m_pInverseMatriesBuffer->GetData();

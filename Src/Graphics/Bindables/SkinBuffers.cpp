@@ -7,9 +7,9 @@ namespace
 	constexpr unsigned int initialMatrixCapacity = 1024;
 }
 
-SkinMatrixBuffer::SkinMatrixBuffer(Graphics& graphics)
+SkinMatrixBuffer::SkinMatrixBuffer(Graphics& graphics, unsigned int slot)
 	:
-	UploadedBuffer(graphics, { ShaderVisibilityGraphic::VertexShader, 2 }, static_cast<unsigned int>(sizeof(DirectX::XMMATRIX)), initialMatrixCapacity)
+	UploadedBuffer(graphics, { ShaderVisibilityGraphic::VertexShader, slot }, static_cast<unsigned int>(sizeof(DirectX::XMMATRIX)), initialMatrixCapacity)
 {
 
 }

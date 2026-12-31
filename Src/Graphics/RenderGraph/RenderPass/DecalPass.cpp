@@ -30,7 +30,7 @@ namespace
 	constexpr unsigned int cubeVertices = 36;
 
 	// in the order of the cbuffer of the shaders, all of one value so that it has no padding
-	constexpr const char* floatConstants[] = { "projectionX", "projectionY", "projectionZ", "projectionW" };
+	constexpr const char* floatConstants[] = { "projectionX", "projectionY", "projectionZ", "projectionW", "offsetX", "offsetY", "mipBias" };
 
 	// blends the color and the normal by the alpha of the outputs, the flags in the alpha of rt2 stay
 	BlendStateOptions GetBlendOptions(bool writesRoughness)
@@ -248,8 +248,10 @@ void DecalPass::Prepare(Graphics& graphics, CommandList* commandList, Scene& sce
 	m_instanceBuffer->Upload(graphics, commandList);
 
 	DirectX::XMFLOAT4X4 projection;
-	DirectX::XMStoreFloat4x4(&projection, camera.projection);
+	DirectX::XMStoreFloat4x4(&projection, camera.jitteredProjection);
 	m_projection = { projection._11, projection._22, projection._33, projection._43 };
+	m_jitterOffset = { projection._31, projection._32 };
+	m_mipBias = graphics.GetTemporalState().mipBias;
 }
 
 unsigned int DecalPass::GetTexture(Graphics& graphics, const std::shared_ptr<const DecalImage>& image, bool isColor)
@@ -329,6 +331,9 @@ void DecalPass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene&
 	*data.Get<DynamicConstantBuffer::ElementType::Float>("projectionY") = m_projection.y;
 	*data.Get<DynamicConstantBuffer::ElementType::Float>("projectionZ") = m_projection.z;
 	*data.Get<DynamicConstantBuffer::ElementType::Float>("projectionW") = m_projection.w;
+	*data.Get<DynamicConstantBuffer::ElementType::Float>("offsetX") = m_jitterOffset.x;
+	*data.Get<DynamicConstantBuffer::ElementType::Float>("offsetY") = m_jitterOffset.y;
+	*data.Get<DynamicConstantBuffer::ElementType::Float>("mipBias") = m_mipBias;
 
 	commandList->BeginRenderPass(graphics, this);
 

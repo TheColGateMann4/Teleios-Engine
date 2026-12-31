@@ -24,6 +24,8 @@ cbuffer waterConstants : register(b0)
     float b_projectionZ; // _33
     float b_projectionW; // _43
     float b_time;
+    float b_offsetX; // _31, the jitter
+    float b_offsetY; // _32
     uint b_cameraTransformIndex;
 };
 

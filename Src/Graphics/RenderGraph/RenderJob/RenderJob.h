@@ -20,6 +20,8 @@ public:
 		OccludedDebug,
 		Transparent,
 		ViewModel,
+		Velocity, // of what moved, while the scene is upscaled
+		ViewModelVelocity,
 
 		Count
 	};

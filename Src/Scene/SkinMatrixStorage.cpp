@@ -20,7 +20,9 @@ bool SkinMatrixStorage::Set(unsigned int sceneIndex, std::span<const DirectX::XM
 	if (slot.count == count && slot.revision == revision)
 		return false;
 
-	if (slot.count != count)
+	const bool isNewRange = slot.count != count;
+
+	if (isNewRange)
 	{
 		Release(sceneIndex);
 
@@ -44,6 +46,20 @@ bool SkinMatrixStorage::Set(unsigned int sceneIndex, std::span<const DirectX::XM
 		std::ranges::copy(matrices, m_matrices.begin() + slot.offset);
 
 	m_changedMatrices.push_back({ slot.offset, slot.offset + count });
+
+	if (m_hasHistory)
+	{
+		m_previous.resize(m_matrices.size());
+
+		// a new range hasn't moved
+		if (isNewRange)
+		{
+			std::copy_n(m_matrices.begin() + slot.offset, count, m_previous.begin() + slot.offset);
+			m_changedPrevious.push_back({ slot.offset, slot.offset + count });
+		}
+		else
+			m_unsettled.push_back({ slot.offset, slot.offset + count });
+	}
 
 	return true;
 }
@@ -83,4 +99,52 @@ void SkinMatrixStorage::ClearChanges()
 {
 	m_changedMatrices.clear();
 	m_changedOffsets.clear();
+	m_changedPrevious.clear();
+}
+
+void SkinMatrixStorage::BeginHistoryFrame()
+{
+	for (ElementRange range : m_unsettled)
+	{
+		// freed ranges at the end are cut off
+		range.end = std::min(range.end, static_cast<unsigned int>(m_matrices.size()));
+
+		if (range.begin >= range.end)
+			continue;
+
+		std::copy(m_matrices.begin() + range.begin, m_matrices.begin() + range.end, m_previous.begin() + range.begin);
+		m_changedPrevious.push_back(range);
+	}
+
+	m_unsettled.clear();
+}
+
+void SkinMatrixStorage::ResetHistory()
+{
+	m_hasHistory = true;
+	m_previous = m_matrices;
+	m_unsettled.clear();
+
+	m_changedPrevious.clear();
+
+	if (!m_previous.empty())
+		m_changedPrevious.push_back({ 0, static_cast<unsigned int>(m_previous.size()) });
+}
+
+void SkinMatrixStorage::ClearHistory()
+{
+	m_hasHistory = false;
+	m_previous = {};
+	m_unsettled = {};
+	m_changedPrevious = {};
+}
+
+const std::vector<DirectX::XMMATRIX>& SkinMatrixStorage::GetPreviousMatrices() const
+{
+	return m_previous;
+}
+
+std::vector<ElementRange>& SkinMatrixStorage::GetChangedPreviousMatrices()
+{
+	return m_changedPrevious;
 }

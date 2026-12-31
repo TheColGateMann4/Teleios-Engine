@@ -76,6 +76,10 @@ void Mesh::CreateImplicitTechniques(Graphics& graphics, Pipeline& pipeline)
 	if (m_isViewModel)
 	{
 		geometryTechnique->SetType(RenderJob::JobType::ViewModel);
+
+		if (!HasTechnique(RenderJob::JobType::ViewModelVelocity))
+			CreateVelocityTechnique(graphics, RenderJob::JobType::ViewModelVelocity);
+
 		return;
 	}
 
@@ -90,6 +94,9 @@ void Mesh::CreateImplicitTechniques(Graphics& graphics, Pipeline& pipeline)
 
 	if (!HasTechnique(RenderJob::JobType::Depth))
 		CreateDepthTechnique(graphics, pipeline);
+
+	if (!HasTechnique(RenderJob::JobType::Velocity))
+		CreateVelocityTechnique(graphics, RenderJob::JobType::Velocity);
 }
 
 void Mesh::CreateDepthTechnique(Graphics& graphics, Pipeline& pipeline)
@@ -163,6 +170,55 @@ void Mesh::CreateDepthTechnique(Graphics& graphics, Pipeline& pipeline)
 
 		AddTechnique(std::move(depthTechnique));
 	}
+}
+
+void Mesh::CreateVelocityTechnique(Graphics& graphics, RenderJob::JobType type)
+{
+	// a view model has no lit technique of the G-buffer type anymore
+	const bool isViewModel = type == RenderJob::JobType::ViewModelVelocity;
+	RenderGraphicsGeometryStep& geometryStep = GetTechnique(isViewModel ? RenderJob::JobType::ViewModel : RenderJob::JobType::GBuffer).GetStep(0);
+
+	const MeshBindableContainer& geometryBindables = geometryStep.GetBindableContainer();
+
+	RenderTechnique velocityTechnique(type);
+
+	{
+		RenderGraphicsGeometryStep velocityStep(geometryStep.GetEntity());
+
+		velocityStep.SetInstancingAllowed(geometryStep.IsInstancingAllowed());
+
+		// no opacity test: the draw passes the depth test only on the pixels which the other draws kept
+		velocityStep.SetPositionBufferEntry(geometryBindables.GetPositionVertexBufferEntry());
+		velocityStep.SetIndexBufferEntry(geometryBindables.GetIndexBufferEntry());
+
+		if (m_depthInputLayout)
+			velocityStep.AddBindable(m_depthInputLayout);
+		else
+			velocityStep.AddBindable(geometryBindables.GetInputLayout());
+
+		velocityStep.AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE));
+
+		{
+			const Material* geometryStepMaterial = geometryStep.GetMaterial();
+
+			velocityStep.SetRasterizerOptions(geometryStepMaterial ? geometryStepMaterial->GetRasterizerOptions() : geometryStep.GetRasterizerOptions());
+		}
+
+		std::vector<ShaderMacro> vertexMacros = { { L"OUTPUT_VELOCITY" } };
+
+		if (m_depthInputLayout)
+			vertexMacros.push_back({ L"INPUT_SKINNING" });
+
+		if (isViewModel)
+			vertexMacros.push_back({ L"VIEW_MODEL_VELOCITY" });
+
+		velocityStep.AddBindable(Shader::GetResource(graphics, L"PS_Velocity", ShaderType::PixelShader));
+		velocityStep.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader, vertexMacros));
+
+		velocityTechnique.AddStep(std::move(velocityStep));
+	}
+
+	AddTechnique(std::move(velocityTechnique));
 }
 
 bool Mesh::StepHasOpacity(const RenderGraphicsGeometryStep& geometryStep)

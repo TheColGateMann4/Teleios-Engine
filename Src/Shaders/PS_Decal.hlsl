@@ -27,7 +27,7 @@ float3 GetViewPosition(int2 pixel, float2 size)
     const float z = b_projectionW / (depth - b_projectionZ);
     const float2 uv = (pixel + 0.5f) / size;
 
-    return float3((uv * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f)) / float2(b_projectionX, b_projectionY) * z, z);
+    return float3((uv * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f) - float2(b_offsetX, b_offsetY)) / float2(b_projectionX, b_projectionY) * z, z);
 }
 
 // towards the next pixel, from the neighbor whose depth is closer, so that edges of objects don't count
@@ -84,8 +84,10 @@ PSOut PSMain(VSOut input)
 
     // derivatives of the surface, those of the hardware would jump at its edges
     const float2 uv = float2(local.x + 0.5f, 0.5f - local.y);
-    const float2 uvX = mul(alongX, (float3x3)instance.viewToBox).xy * float2(1.0f, -1.0f);
-    const float2 uvY = mul(alongY, (float3x3)instance.viewToBox).xy * float2(1.0f, -1.0f);
+    // sharper mips while the upscaler adds the detail back
+    const float mipScale = exp2(b_mipBias);
+    const float2 uvX = mul(alongX, (float3x3)instance.viewToBox).xy * float2(1.0f, -1.0f) * mipScale;
+    const float2 uvY = mul(alongY, (float3x3)instance.viewToBox).xy * float2(1.0f, -1.0f) * mipScale;
 
     const float4 albedo = t_textures[NonUniformResourceIndex(instance.albedoIndex)].SampleGrad(s_sampler, uv, uvX, uvY);
 

@@ -31,6 +31,21 @@ public:
 
 	void ClearChanges();
 
+public: // matrices of the last frame at the same offsets, only kept from ResetHistory on
+	// before the calls of Set of a frame: what changed in the last frame has arrived
+	void BeginHistoryFrame();
+
+	// the last frame is taken to be this one. Starts the history
+	void ResetHistory();
+
+	// stops the history and frees its memory
+	void ClearHistory();
+
+	const std::vector<DirectX::XMMATRIX>& GetPreviousMatrices() const;
+
+	// written since the last clearing, as above
+	std::vector<ElementRange>& GetChangedPreviousMatrices();
+
 private:
 	struct Slot
 	{
@@ -46,4 +61,9 @@ private:
 	std::vector<unsigned int> m_offsets;
 	std::vector<ElementRange> m_changedMatrices;
 	std::vector<ElementRange> m_changedOffsets;
+
+	std::vector<DirectX::XMMATRIX> m_previous;
+	std::vector<ElementRange> m_changedPrevious;
+	std::vector<ElementRange> m_unsettled; // ranges whose matrices changed in this frame
+	bool m_hasHistory = false;
 };

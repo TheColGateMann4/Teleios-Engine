@@ -15,6 +15,8 @@ RenderJob::JobGroup RenderJob::GetJobGroup(JobType jobType)
 		case JobType::OccludedDebug:
 		case JobType::Transparent:
 		case JobType::ViewModel:
+		case JobType::Velocity:
+		case JobType::ViewModelVelocity:
 			return JobGroup::Geometry;
 
 		default:

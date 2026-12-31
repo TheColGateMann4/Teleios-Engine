@@ -201,6 +201,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Networking\Socket\UdpTransport.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\PostProcessPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\OutputDepthPass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\CameraVelocityPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\BloomPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\AmbientOcclusionPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderJob\GraphicsRenderJob.cpp" />
@@ -231,6 +232,8 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Graphics\RenderGraph\TransparentSorting.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\TransparentPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelPass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelVelocityPass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\VelocityPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\LightningPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\GBufferPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderJob\RenderGraphicsGeometryJob.cpp" />
@@ -369,6 +372,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\ParticlePass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\ParticleMeshPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\FoliagePass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\FoliageVelocityPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\DecalPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\WaterPass.cpp" />
     <ClCompile Include="Src\Particles\ParticleDescription.cpp" />
@@ -379,6 +383,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Particles\ParticleSorting.cpp" />
     <ClCompile Include="Src\Scene\RangeAllocator.cpp" />
     <ClCompile Include="Src\Scene\SkinMatrixStorage.cpp" />
+    <ClCompile Include="Src\Scene\TransformHistory.cpp" />
     <ClCompile Include="Src\Scene\Components\AnimatorComponent.cpp" />
     <ClCompile Include="Src\Scene\Systems\AnimationSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\AudioSceneSystem.cpp" />
@@ -419,7 +424,9 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Networking\Socket\UdpTransport.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\PostProcessPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\OutputDepthPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\CameraVelocityPass.h" />
     <ClInclude Include="Src\Graphics\TargetSize.h" />
+    <ClInclude Include="Src\Graphics\Upscaling\TemporalState.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\BloomPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\AmbientOcclusionPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\AmbientOcclusionConstants.h" />
@@ -457,6 +464,8 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Graphics\RenderGraph\TransparentSorting.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\TransparentPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelVelocityPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\VelocityPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\LightningPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\GBufferPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderJob\RenderGraphicsGeometryJob.h" />
@@ -627,6 +636,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\ParticlePass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\ParticleMeshPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\FoliagePass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\FoliageVelocityPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\DecalPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\WaterPass.h" />
     <ClInclude Include="Src\Scene\Components\ParticleEffectComponent.h" />
@@ -639,6 +649,8 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Particles\ParticleRandom.h" />
     <ClInclude Include="Src\Scene\RangeAllocator.h" />
     <ClInclude Include="Src\Scene\SkinMatrixStorage.h" />
+    <ClInclude Include="Src\Scene\CameraHistory.h" />
+    <ClInclude Include="Src\Scene\TransformHistory.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\DrawStatistics.h" />
     <ClInclude Include="Src\Animation\SkinData.h" />
     <ClInclude Include="Src\Scene\Components\AnimatorComponent.h" />
@@ -983,6 +995,18 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
       <FileType>Document</FileType>
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\Velocity.hlsli">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="Src\Shaders\Water.hlsli">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
@@ -1024,6 +1048,26 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
     </CopyFileToFolders>
     <CopyFileToFolders Include="Src\Shaders\PS_OutputDepth.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\PS_CameraVelocity.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\PS_Velocity.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>

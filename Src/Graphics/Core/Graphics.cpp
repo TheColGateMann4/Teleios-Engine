@@ -349,6 +349,11 @@ UploadRing& Graphics::GetUploadRing()
 	return uploadRing;
 }
 
+TemporalState& Graphics::GetTemporalState() noexcept
+{
+	return temporalState;
+}
+
 #ifdef _DEBUG
 InfoQueue* Graphics::GetInfoQueue()
 {

@@ -25,8 +25,9 @@ struct CameraComponent
 	// runtime data
 	DirectX::XMMATRIX view = {};
 	DirectX::XMMATRIX projection = {};
-	Frustum frustum = {};
+	DirectX::XMMATRIX jitteredProjection = {}; // what is drawn with, differs only for the active camera while upscaled
+	Frustum frustum = {}; // of the projection without jitter
 	unsigned int cameraIndex = 0; // slot in the camera buffer, assigned every frame
 	bool viewChanged = false; // true only in the frame of the change
-	bool projectionChanged = false;
+	bool projectionChanged = false; // of either projection
 };

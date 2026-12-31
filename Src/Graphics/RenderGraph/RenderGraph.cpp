@@ -9,6 +9,10 @@
 #include "RenderPass/Geometry/ShadowPass.h"
 #include "RenderPass/Geometry/TransparentPass.h"
 #include "RenderPass/Geometry/ViewModelPass.h"
+#include "RenderPass/Geometry/VelocityPass.h"
+#include "RenderPass/Geometry/ViewModelVelocityPass.h"
+#include "RenderPass/Fullscreen/CameraVelocityPass.h"
+#include "RenderPass/FoliageVelocityPass.h"
 #include "RenderPass/Fullscreen/PostProcessPass.h"
 #include "RenderPass/Fullscreen/BloomPass.h"
 #include "RenderPass/Fullscreen/AmbientOcclusionPass.h"
@@ -27,6 +31,7 @@
 #include "RenderPass/Geometry/VisibleDebugPass.h"
 
 #include "Graphics/Bindables/ViewPort.h"
+#include "Graphics/Bindables/ShaderResourceView.h"
 
 RenderGraph::RenderGraph() = default;
 RenderGraph::~RenderGraph() = default;
@@ -205,6 +210,33 @@ void RenderGraph::Initialize(Graphics& graphics)
 
 	AddRenderPass(std::make_shared<OutputDepthPass>(graphics, depthsrv, std::vector<const GeometryPass*>{ visibleDebugPass.get(), occludedDebugPass.get() }));
 
+	// motion vectors of an upscaled scene. They are written last, since view models replace depth of the scene
+	m_velocityTarget = std::make_shared<ScaledRenderTarget>(graphics, DXGI_FORMAT_R16G16_FLOAT, 0);
+	m_velocityView = std::make_shared<ShaderResourceView>(graphics, m_velocityTarget->GetTexture(), 0);
+	{
+		std::shared_ptr<ShaderResourceViewMultiResource> velocityDepthSrv = std::make_shared<ShaderResourceViewMultiResource>(graphics, graphics.GetDepthStencil().get(), 0);
+		m_resourceViews.push_back(velocityDepthSrv);
+
+		std::shared_ptr<CameraVelocityPass> cameraVelocityPass = std::make_shared<CameraVelocityPass>(graphics, std::move(velocityDepthSrv));
+		cameraVelocityPass->AddRenderTarget(m_velocityTarget, ResourceDataOperation::discard);
+		AddRenderPass(cameraVelocityPass);
+
+		std::shared_ptr<VelocityPass> velocityPass = std::make_shared<VelocityPass>(graphics);
+		velocityPass->AddRenderTarget(m_velocityTarget);
+		velocityPass->SetDepthStencilView(graphics.GetDepthStencil());
+		AddRenderPass(velocityPass);
+
+		std::shared_ptr<FoliageVelocityPass> foliageVelocityPass = std::make_shared<FoliageVelocityPass>(graphics, *m_pFoliagePass);
+		foliageVelocityPass->AddRenderTarget(m_velocityTarget);
+		foliageVelocityPass->SetDepthStencilView(graphics.GetDepthStencil());
+		AddRenderPass(foliageVelocityPass);
+
+		std::shared_ptr<ViewModelVelocityPass> viewModelVelocityPass = std::make_shared<ViewModelVelocityPass>(graphics);
+		viewModelVelocityPass->AddRenderTarget(m_velocityTarget);
+		viewModelVelocityPass->SetDepthStencilView(graphics.GetDepthStencil());
+		AddRenderPass(viewModelVelocityPass);
+	}
+
 	// before the debug passes, so that their lines don't glow
 	std::shared_ptr<BloomPass> bloomPass = std::make_shared<BloomPass>(graphics);
 	AddRenderPass(bloomPass);
@@ -250,6 +282,8 @@ void RenderGraph::InitializePasses(Graphics& graphics, Pipeline& pipeline, Scene
 
 	m_particleData->Initialize(graphics, pipeline);
 
+	m_velocityView->Initialize(graphics);
+
 	for (auto& renderPass : m_renderPasses)
 	{
 		renderPass->Initialize(graphics, scene);
@@ -275,6 +309,9 @@ void RenderGraph::OnResize(Graphics& graphics)
 
 	for (auto& resourceView : m_resourceViews)
 		resourceView->RewriteDescriptors(graphics);
+
+	graphics.IsUpscaled() ? m_velocityTarget->Allocate(graphics) : m_velocityTarget->Release(graphics);
+	m_velocityView->Initialize(graphics);
 
 	for (auto& renderPass : m_renderPasses)
 		renderPass->OnResize(graphics);
@@ -302,6 +339,10 @@ void RenderGraph::Execute(Graphics& graphics, CommandList* commandList, Scene& s
 	for (auto& renderPass : m_renderPasses)
 	{
 		RenderPass& pass = *renderPass;
+
+		if (!pass.IsActive(graphics))
+			continue;
+
 		const char* passName = typeid(pass).name() + 6; // + 6 skips "class " from type info literal
 
 		CPUProfilerScope profilerScope(cpuProfiler, passName);
@@ -359,6 +400,11 @@ void RenderGraph::AddRenderTexture(std::shared_ptr<RenderTexture> renderTexture)
 RenderManager& RenderGraph::GetRenderManager()
 {
 	return m_renderManager;
+}
+
+GraphicsTexture* RenderGraph::GetVelocityTexture() const
+{
+	return m_velocityTarget->GetTexture();
 }
 
 DrawStatistics RenderGraph::GetDrawStatistics() const

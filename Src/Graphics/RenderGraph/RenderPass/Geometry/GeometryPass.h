@@ -2,13 +2,14 @@
 #include "Graphics/RenderGraph/RenderPass/RenderPass.h"
 #include "Graphics/RenderGraph/RenderJob/GraphicsRenderData.h"
 #include "Graphics/RenderGraph/RenderJob/RenderGraphicsGeometryJob.h"
+#include "Graphics/RenderGraph/Steps/RenderGraphicsGeometryStep.h"
+#include "Graphics/Bindables/InstanceBuffer.h"
 #include "Graphics/Bindables/RasterizerState.h"
 #include "Graphics/Core/BindableContainer.h"
 #include "Graphics/RenderGraph/DrawStatistics.h"
 
 class RenderJob;
 class Material;
-class InstanceBuffer;
 struct CameraComponent;
 
 class RootSignatureConstants;
@@ -73,6 +74,34 @@ protected:
 
 	void SetCameraTransformIndex(unsigned int cameraIndex);
 
+	// draws of the instances which 'isDrawn' accepts
+	template<class Filter>
+	void AddFilteredDraws(InstanceBuffer& instanceBuffer, std::vector<Draw>& draws, const Filter& isDrawn) const
+	{
+		draws.clear();
+
+		for (const auto& job : m_jobs)
+		{
+			if (!job->IsInstancingAllowed() && !job->GetStep()->IsEnabled())
+				continue;
+
+			const auto& instances = job->GetInstances();
+
+			instanceBuffer.EnsureSpaceFor(instances.size());
+
+			const unsigned int firstInstance = instanceBuffer.GetWrittenCount();
+
+			for (const RenderGraphicsGeometryJob::Instance& instance : instances)
+				if (isDrawn(instance))
+					instanceBuffer.Push(instance.sceneIndex);
+
+			const unsigned int instanceCount = instanceBuffer.GetWrittenCount() - firstInstance;
+
+			if (instanceCount > 0)
+				draws.push_back({ job.get(), firstInstance, instanceCount });
+		}
+	}
+
 	static void AddDrawStatistics(DrawStatistics& statistics, const std::vector<Draw>& draws);
 
 	// draws of one view
@@ -87,6 +116,7 @@ protected:
 protected:
 	std::shared_ptr<RootSignatureConstants> m_cameraRootConstant;
 	std::shared_ptr<RootSignatureConstants> m_instanceRootConstant; // first instance of the current draw
+	std::shared_ptr<RootSignatureConstants> m_mipBiasRootConstant; // of textures, 0 unless Update sets it
 
 	BindableContainer m_bindableContainer;
 
@@ -99,7 +129,8 @@ protected:
 	std::vector<Draw> m_draws;
 	std::vector<std::vector<Draw>> m_offscreenDraws; // of PrepareViewDraws
 
-	unsigned int m_currentCameraIndex = UINT_MAX;
+	unsigned int m_currentCameraIndex = UINT_MAX; // the slot of the camera buffer which is drawn with
+	unsigned int m_visibilityIndex = UINT_MAX; // the slot whose visibility decides what is drawn
 
 	Material* currentlyBoundMaterial = nullptr;
 

@@ -4,11 +4,11 @@
 
 #include "UploadedBuffer.h"
 
-// skinning matrices of all skinned meshes (t2). Only changed ranges are uploaded
+// skinning matrices of all skinned meshes (t2, t5 for those of the last frame). Only changed ranges are uploaded
 class SkinMatrixBuffer : public UploadedBuffer
 {
 public:
-	SkinMatrixBuffer(Graphics& graphics);
+	SkinMatrixBuffer(Graphics& graphics, unsigned int slot = 2);
 
 public:
 	virtual BindableType GetBindableType() const override;

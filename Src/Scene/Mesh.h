@@ -39,6 +39,9 @@ private:
 
 	void CreateDepthTechnique(Graphics& graphics, Pipeline& pipeline);
 
+	// draws the positions of this and of the last frame, for motion vectors of upscaling
+	void CreateVelocityTechnique(Graphics& graphics, RenderJob::JobType type);
+
 	static bool StepHasOpacity(const RenderGraphicsGeometryStep& geometryStep);
 
 	static const MeshBindableContainer& GetTextureContainerOfStep(const RenderGraphicsGeometryStep& step);

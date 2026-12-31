@@ -16,6 +16,8 @@
 #include "SceneInspector.h"
 #include "SceneIndexAllocator.h"
 #include "SkinMatrixStorage.h"
+#include "TransformHistory.h"
+#include "CameraHistory.h"
 #include "SceneLimits.h"
 #include "TimerScheduler.h"
 #include "Coroutine.h"
@@ -84,6 +86,9 @@ public: // cameras and lights
 	void SetActiveCamera(Entity camera);
 
 	void UpdateFreeCamera(const Input& input, bool isCursorLocked);
+
+	// for camera cuts and teleports: the next frame has nothing in common with the one before, for the upscaler
+	void ResetTemporalHistory();
 
 	// views of the shadow maps of this frame, in the order of their camera slots
 	const std::vector<ShadowView>& GetShadowViews() const;
@@ -212,6 +217,12 @@ public:
 	// world space boxes of the meshes, indexed like the visibility
 	const std::vector<BoundingBox>& GetWorldBounds() const;
 
+	// whether the last frame is kept for motion vectors, which is while the scene is upscaled
+	bool HasMotionHistory() const;
+
+	// not 0 for scene indices whose transform or skin pose moved in this frame
+	const std::vector<std::uint8_t>& GetMovedIndices() const;
+
 private:
 	// what one camera sees, kept between frames
 	struct View
@@ -243,6 +254,7 @@ private: // update
 
 	// chooses the cameras which draw into their render texture in this frame
 	void UpdateRenderTextureViews();
+	void UpdateVelocityConstants(Graphics& graphics);
 
 	// resources that need to be initialized using compute shaders, eg. mip maps for textures
 	void UpdateGraphicResources(Graphics& graphics);
@@ -315,6 +327,14 @@ private:
 	SkinMatrixStorage m_skins;
 	std::shared_ptr<SkinMatrixBuffer> m_skinMatrixBuffer;
 	std::shared_ptr<SkinOffsetBuffer> m_skinOffsetBuffer;
+
+	// for motion vectors, only kept while upscaled
+	TransformHistory m_transformHistory;
+	CameraHistory m_cameraHistory;
+	std::shared_ptr<TransformBuffer> m_previousTransformBuffer;
+	std::shared_ptr<SkinMatrixBuffer> m_previousSkinMatrixBuffer;
+	std::shared_ptr<CachedConstantBuffer> m_velocityBuffer;
+	bool m_resetTemporalHistory = false; // for the next update
 
 	// indexed by scene index
 	std::vector<DirectX::XMMATRIX> m_transforms;

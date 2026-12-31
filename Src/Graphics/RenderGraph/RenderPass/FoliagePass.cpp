@@ -24,7 +24,8 @@ namespace
 		"fullDistance", "endDistance", "endDensity", "fadeDistance",
 		"windStrength", "windSpeed", "roughness", "height",
 		"baseRed", "baseGreen", "baseBlue",
-		"tipRed", "tipGreen", "tipBlue"
+		"tipRed", "tipGreen", "tipBlue",
+		"previousTime"
 	};
 }
 
@@ -34,10 +35,6 @@ FoliagePass::FoliagePass(Graphics& graphics)
 	m_vertexBuffer(std::make_shared<ParticleBuffer>(graphics, 1, static_cast<unsigned int>(sizeof(FoliageVertex))))
 {
 	static_assert(sizeof(FoliageInstance) == 32 && sizeof(FoliageVertex) == 24);
-
-	m_bindableContainer.AddStaticBindable("cameraBuffer");
-	m_bindableContainer.AddBindable(m_instanceBuffer);
-	m_bindableContainer.AddBindable(m_vertexBuffer);
 
 	{
 		DynamicConstantBuffer::Layout layout;
@@ -59,56 +56,71 @@ FoliagePass::FoliagePass(Graphics& graphics)
 			*data.Get<DynamicConstantBuffer::ElementType::Float>(name) = 0.0f;
 
 		m_constants = std::make_shared<RootSignatureConstants>(data, ResourceTargets{ {ShaderVisibilityGraphic::VertexShader, 2} });
-		m_bindableContainer.AddBindable(m_constants);
 	}
+
+	AddSharedBindables(graphics, m_state.bindables);
+
+	DepthStencilStateOptions depthStencilOptions = {};
+	depthStencilOptions.SetDepthComparisonFunction(ComparisonFunction::LessEqual);
+
+	m_state.bindables.AddBindable(Shader::GetResource(graphics, L"VS_Foliage", ShaderType::VertexShader));
+	m_state.bindables.AddBindable(Shader::GetResource(graphics, L"PS_Foliage", ShaderType::PixelShader));
+	m_state.bindables.AddBindable(DepthStencilState::GetResource(graphics, depthStencilOptions));
+}
+
+void FoliagePass::AddSharedBindables(Graphics& graphics, BindableContainer& bindables) const
+{
+	bindables.AddStaticBindable("cameraBuffer");
+	bindables.AddBindable(m_instanceBuffer);
+	bindables.AddBindable(m_vertexBuffer);
+	bindables.AddBindable(m_constants);
 
 	// both sides of the blades are seen
 	ObjectRasterizerStateOptions rasterizerOptions;
 	rasterizerOptions.SetCulling(CullingMode::cull_none);
 
-	DepthStencilStateOptions depthStencilOptions = {};
-	depthStencilOptions.SetDepthComparisonFunction(ComparisonFunction::LessEqual);
-
-	m_bindableContainer.AddBindable(Shader::GetResource(graphics, L"VS_Foliage", ShaderType::VertexShader));
-	m_bindableContainer.AddBindable(Shader::GetResource(graphics, L"PS_Foliage", ShaderType::PixelShader));
-	m_bindableContainer.AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE));
-	m_bindableContainer.AddBindable(ViewPort::GetResource(graphics));
-	m_bindableContainer.AddBindable(BlendState::GetResource(graphics, BlendStateOptions{}));
-	m_bindableContainer.AddBindable(DepthStencilState::GetResource(graphics, depthStencilOptions));
-	m_bindableContainer.AddBindable(RasterizerState::GetResource(graphics, {}, rasterizerOptions));
+	bindables.AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE));
+	bindables.AddBindable(ViewPort::GetResource(graphics));
+	bindables.AddBindable(BlendState::GetResource(graphics, BlendStateOptions{}));
+	bindables.AddBindable(RasterizerState::GetResource(graphics, {}, rasterizerOptions));
 }
 
 void FoliagePass::Initialize(Graphics& graphics, Scene& scene)
 {
-	m_bindableContainer.Initialize(graphics, graphics.GetRenderer().GetPipeline());
+	BuildState(graphics, *this, m_state);
+}
+
+void FoliagePass::BuildState(Graphics& graphics, const RenderPass& pass, DrawState& state)
+{
+	state.bindables.Initialize(graphics, graphics.GetRenderer().GetPipeline());
 
 	{
 		RootSignatureParams rootParams = {};
 
-		for (RootSignatureBindable* rootSignatureBindable : m_bindableContainer.GetRootSignatureBindables())
+		for (RootSignatureBindable* rootSignatureBindable : state.bindables.GetRootSignatureBindables())
 			rootSignatureBindable->AddGraphicsRootSignatureParam(&rootParams);
 
-		m_rootSignatureLayout = rootParams.GetLayout();
-		m_rootSignature = RootSignature::GetResource(graphics, std::move(rootParams));
+		state.layout = rootParams.GetLayout();
+		state.rootSignature = RootSignature::GetResource(graphics, std::move(rootParams));
 	}
 
 	{
 		GraphicsPipelineStateParams params = {};
 
-		for (PipelineStateBindable* pipelineStateBindable : m_bindableContainer.GetPipelineStateBindables())
+		for (PipelineStateBindable* pipelineStateBindable : state.bindables.GetPipelineStateBindables())
 			pipelineStateBindable->AddPipelineStateParam(graphics, &params);
 
-		params.SetRootSignature(m_rootSignature.get());
+		params.SetRootSignature(state.rootSignature.get());
 		params.SetSampleMask(0xffffffff);
 		params.SetSampleDesc(1, 0);
-		params.SetNumRenderTargets(static_cast<UINT>(GetRenderTargets().size()));
+		params.SetNumRenderTargets(static_cast<UINT>(pass.GetRenderTargets().size()));
 
-		for (UINT i = 0; i < GetRenderTargets().size(); i++)
-			params.SetRenderTargetFormat(i, GetRenderTargets().at(i).resource->GetFormat());
+		for (UINT i = 0; i < pass.GetRenderTargets().size(); i++)
+			params.SetRenderTargetFormat(i, pass.GetRenderTargets().at(i).resource->GetFormat());
 
-		params.SetDepthStencilFormat(GetDepthStencilView().resource->GetResource(graphics)->GetFormat());
+		params.SetDepthStencilFormat(pass.GetDepthStencilView().resource->GetResource(graphics)->GetFormat());
 
-		m_pipelineState = GraphicsPipelineState::GetResource(graphics, std::move(params));
+		state.pipelineState = GraphicsPipelineState::GetResource(graphics, std::move(params));
 	}
 }
 
@@ -116,6 +128,13 @@ void FoliagePass::Prepare(Graphics& graphics, CommandList* commandList, Scene& s
 {
 	m_fields.clear();
 	m_draws.clear();
+
+	// also without fields, so that the last frame is right when one appears
+	m_previousTime = m_time;
+	m_time = std::chrono::duration<float>(std::chrono::steady_clock::now() - m_start).count();
+
+	if (graphics.GetTemporalState().resetHistory)
+		m_previousTime = m_time;
 
 	std::vector<std::shared_ptr<const FoliageField>> fields;
 	std::vector<FoliageSettings> settings;
@@ -199,8 +218,17 @@ void FoliagePass::Upload(Graphics& graphics, CommandList* commandList, const std
 
 void FoliagePass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene)
 {
-	if (m_draws.empty())
-		return;
+	if (!m_draws.empty())
+		DrawFields(graphics, commandList, *this, m_state, false);
+}
+
+bool FoliagePass::HasWindDraws() const
+{
+	return std::ranges::any_of(m_fields, [](const Field& field) { return field.drawCount > 0 && field.settings.windStrength != 0.0f; });
+}
+
+void FoliagePass::DrawFields(Graphics& graphics, CommandList* commandList, RenderPass& pass, DrawState& state, bool onlyWind)
+{
 
 	DynamicConstantBuffer::Data& data = m_constants->GetData();
 
@@ -218,14 +246,18 @@ void FoliagePass::ExecutePass(Graphics& graphics, CommandList* commandList, Scen
 	set("cameraX", m_cameraPosition.x);
 	set("cameraY", m_cameraPosition.y);
 	set("cameraZ", m_cameraPosition.z);
-	set("time", std::chrono::duration<float>(std::chrono::steady_clock::now() - m_start).count());
+	set("time", m_time);
+	set("previousTime", m_previousTime);
 
-	commandList->BeginRenderPass(graphics, this);
+	commandList->BeginRenderPass(graphics, &pass);
 
 	for (const Field& field : m_fields)
 	{
 		const Uploaded& uploaded = m_uploaded.at(field.uploaded);
 		const FoliageSettings& settings = field.settings;
+
+		if (onlyWind && settings.windStrength == 0.0f)
+			continue;
 
 		set("fullDistance", settings.fullDensityDistance);
 		set("endDistance", settings.endDistance);
@@ -256,12 +288,12 @@ void FoliagePass::ExecutePass(Graphics& graphics, CommandList* commandList, Scen
 			set("tipBlue", kind.tipColor.z);
 			m_constants->SetUpdated(true);
 
-			commandList->SetPipelineState(graphics, m_pipelineState.get());
-			commandList->SetGraphicsRootSignature(graphics, m_rootSignature.get());
+			commandList->SetPipelineState(graphics, state.pipelineState.get());
+			commandList->SetGraphicsRootSignature(graphics, state.rootSignature.get());
 
-			m_rootSignatureLayout.BindToCommandList(graphics, commandList);
+			state.layout.BindToCommandList(graphics, commandList);
 
-			for (CommandListBindable* commandListBindable : m_bindableContainer.GetCommandListBindables())
+			for (CommandListBindable* commandListBindable : state.bindables.GetCommandListBindables())
 				commandListBindable->BindToCommandList(graphics, commandList);
 
 			commandList->Draw(graphics, static_cast<unsigned int>(kind.vertices.size()), draw.instanceCount);

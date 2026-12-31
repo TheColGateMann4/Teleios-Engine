@@ -124,6 +124,8 @@
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\EmissivePass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\TransparentPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelPass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelVelocityPass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\VelocityPass.cpp" />
     <ClCompile Include="Src\Graphics\Profiler\CPUProfiler.cpp" />
     <ClCompile Include="Src\Graphics\Profiler\GPUProfiler.cpp" />
     <ClCompile Include="Src\Graphics\Profiler\Profiler.cpp" />
@@ -179,6 +181,7 @@
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\ParticlePass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\ParticleMeshPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\FoliagePass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\FoliageVelocityPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\DecalPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\WaterPass.cpp" />
     <ClCompile Include="Src\Particles\ParticleDescription.cpp" />
@@ -189,6 +192,7 @@
     <ClCompile Include="Src\Particles\ParticleSorting.cpp" />
     <ClCompile Include="Src\Scene\RangeAllocator.cpp" />
     <ClCompile Include="Src\Scene\SkinMatrixStorage.cpp" />
+    <ClCompile Include="Src\Scene\TransformHistory.cpp" />
     <ClCompile Include="Src\Scene\Components\AnimatorComponent.cpp" />
     <ClCompile Include="Src\Scene\Systems\AnimationSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\AudioSceneSystem.cpp" />
@@ -201,6 +205,7 @@
     <ClCompile Include="Src\Scene\PostProcessInspector.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\PostProcessPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\OutputDepthPass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\CameraVelocityPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\BloomPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\AmbientOcclusionPass.cpp" />
     <ClCompile Include="Src\Scene\PrimitiveMesh.cpp" />
@@ -287,6 +292,7 @@
     <ClInclude Include="Src\Graphics\Core\FrameResourceDeleter.h" />
     <ClInclude Include="Src\Graphics\Core\Graphics.h" />
     <ClInclude Include="Src\Graphics\TargetSize.h" />
+    <ClInclude Include="Src\Graphics\Upscaling\TemporalState.h" />
     <ClInclude Include="Src\Graphics\Imgui\ImguiLayer.h" />
     <ClInclude Include="Src\Graphics\Imgui\ImguiManager.h" />
     <ClInclude Include="Src\Includes\CppIncludes.h" />
@@ -350,6 +356,8 @@
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\EmissivePass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\TransparentPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelVelocityPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\VelocityPass.h" />
     <ClInclude Include="Src\Graphics\Profiler\CPUProfiler.h" />
     <ClInclude Include="Src\Graphics\Profiler\GPUProfiler.h" />
     <ClInclude Include="Src\Graphics\Profiler\Profiler.h" />
@@ -433,6 +441,7 @@
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\ParticlePass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\ParticleMeshPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\FoliagePass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\FoliageVelocityPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\DecalPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\WaterPass.h" />
     <ClInclude Include="Src\Scene\Components\ParticleEffectComponent.h" />
@@ -445,6 +454,8 @@
     <ClInclude Include="Src\Particles\ParticleRandom.h" />
     <ClInclude Include="Src\Scene\RangeAllocator.h" />
     <ClInclude Include="Src\Scene\SkinMatrixStorage.h" />
+    <ClInclude Include="Src\Scene\CameraHistory.h" />
+    <ClInclude Include="Src\Scene\TransformHistory.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\DrawStatistics.h" />
     <ClInclude Include="Src\Animation\SkinData.h" />
     <ClInclude Include="Src\Scene\Components\AnimatorComponent.h" />
@@ -468,6 +479,7 @@
     <ClInclude Include="Src\Scene\PostProcessInspector.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\PostProcessPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\OutputDepthPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\CameraVelocityPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\BloomPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\AmbientOcclusionPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\AmbientOcclusionConstants.h" />
@@ -514,11 +526,14 @@
     <CopyFileToFolders Include="Src\Shaders\Lighting.hlsli" />
     <CopyFileToFolders Include="Src\Shaders\Bloom.hlsli" />
     <CopyFileToFolders Include="Src\Shaders\Decal.hlsli" />
+    <CopyFileToFolders Include="Src\Shaders\Velocity.hlsli" />
     <CopyFileToFolders Include="Src\Shaders\Water.hlsli" />
     <CopyFileToFolders Include="ThirdParty\agilitysdk\bin\x64\D3D12Core.dll" />
     <CopyFileToFolders Include="ThirdParty\agilitysdk\bin\x64\d3d12SDKLayers.dll" />
     <CopyFileToFolders Include="Src\Shaders\PS_PostProcess.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_OutputDepth.hlsl" />
+    <CopyFileToFolders Include="Src\Shaders\PS_CameraVelocity.hlsl" />
+    <CopyFileToFolders Include="Src\Shaders\PS_Velocity.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_BloomDownsample.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_BloomUpsample.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_AmbientOcclusion.hlsl" />

@@ -15,6 +15,16 @@ class RootSignatureConstants;
 class FoliagePass : public RenderPass
 {
 public:
+	// what the draws of one pass bind
+	struct DrawState
+	{
+		BindableContainer bindables;
+		std::shared_ptr<RootSignature> rootSignature;
+		std::shared_ptr<GraphicsPipelineState> pipelineState;
+		RootSignatureLayout layout;
+	};
+
+public:
 	FoliagePass(Graphics& graphics);
 	virtual ~FoliagePass() = default;
 
@@ -23,6 +33,19 @@ public:
 
 	// uploads new fields and chooses the visible cells. Records copies, so it has to be outside of render passes
 	void Prepare(Graphics& graphics, CommandList* commandList, Scene& scene);
+
+public: // for FoliageVelocityPass, which draws the same again
+	// what the shaders read and the fixed state, without shaders and depth state
+	void AddSharedBindables(Graphics& graphics, BindableContainer& bindables) const;
+
+	// root signature and pipeline state from the bindables of 'state', for the targets of 'pass'
+	static void BuildState(Graphics& graphics, const RenderPass& pass, DrawState& state);
+
+	// draws of the last Prepare into the targets of 'pass', 'onlyWind' leaves out the fields which stand still
+	void DrawFields(Graphics& graphics, CommandList* commandList, RenderPass& pass, DrawState& state, bool onlyWind);
+
+	// whether the last Prepare left anything which the wind moves
+	bool HasWindDraws() const;
 
 protected:
 	virtual void ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene) override;
@@ -48,10 +71,7 @@ private:
 	void Upload(Graphics& graphics, CommandList* commandList, const std::vector<std::shared_ptr<const FoliageField>>& fields);
 
 private:
-	BindableContainer m_bindableContainer;
-	std::shared_ptr<RootSignature> m_rootSignature;
-	std::shared_ptr<GraphicsPipelineState> m_pipelineState;
-	RootSignatureLayout m_rootSignatureLayout;
+	DrawState m_state;
 
 	std::shared_ptr<ParticleBuffer> m_instanceBuffer; // a structured buffer in space 2, as those of particles
 	std::shared_ptr<ParticleBuffer> m_vertexBuffer;
@@ -63,4 +83,6 @@ private:
 	DirectX::XMFLOAT3 m_cameraPosition = {};
 	unsigned int m_cameraIndex = 0;
 	std::chrono::steady_clock::time_point m_start = std::chrono::steady_clock::now(); // of the wind
+	float m_time = 0.0f; // of the wind, read once per frame for all draws
+	float m_previousTime = 0.0f; // of the last frame
 };
