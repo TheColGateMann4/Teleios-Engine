@@ -23,6 +23,7 @@ Physics:
 - Events are stored during a step and delivered right after it, so handlers may create and destroy bodies. One handler for each world. Contacts are only reported for bodies which ask for it.
 - A body which is destroyed inside a trigger still gives a leave event, with a null pointer and its user data.
 - Hinge, slider and ball are D6 joints. A joint whose body or world is gone is detached and harmless.
+- The solver of PhysX stays the default one, so simulations don't change. The temporal one, which heavy chains need, is an option of the world.
 
 Input:
 
@@ -42,7 +43,7 @@ Each is one or more commits.
 2. [x] Force at a point, torque, center of mass, damping, locked axes
 3. [x] Casts and overlaps with any shape, penetration vector
 4. [x] Trigger and contact events
-5. [ ] Joints with limits
+5. [x] Joints with limits
 6. [x] Mouse wheel, text input, gamepads
 7. [x] Input actions which can be rebound
 8. [x] Fullscreen, VSync which can be turned off

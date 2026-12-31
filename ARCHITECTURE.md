@@ -318,8 +318,8 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 
 ## Physics (`Src/Physics/`)
 
-- `PhysicsWorld`, `PhysicsBody` and `PhysicsShape` are abstract, and are all that engine and game code use. The implementation is NVIDIA PhysX 5.5 on the CPU, in `Src/Physics/PhysX/`. Only `PhysicsWorld.cpp`, which holds the factory `PhysicsWorld::Create`, may include from that folder.
-- To add a feature: put a pure virtual method on the interface with engine types only, then implement it in `PhysXWorld` or `PhysXBody`. For a new shape, add a `PhysicsShape` class, a `PhysicsShapeType` value and a case in `PhysXWorld::CreateBody`.
+- `PhysicsWorld`, `PhysicsBody`, `PhysicsJoint` and `PhysicsShape` are abstract, and are all that engine and game code use. The implementation is NVIDIA PhysX 5.5 on the CPU, in `Src/Physics/PhysX/`. Only `PhysicsWorld.cpp`, which holds the factory `PhysicsWorld::Create`, may include from that folder.
+- To add a feature: put a pure virtual method on the interface with engine types only, then implement it in `PhysXWorld`, `PhysXBody` or `PhysXJoint`. For a new shape, add a `PhysicsShape` class, a `PhysicsShapeType` value and a case in `PhysXWorld::CreateBody`.
 - Units are metres, seconds and kilograms. `Update` runs fixed steps of 0.02 s, at most 16 per call, and drops the rest. Use `GetInterpolationAlpha` for smooth drawing.
 - `CreateBody` returns `std::unique_ptr<PhysicsBody>`: whoever holds it owns the body, and destroying it removes the body from the world. Queries return plain `PhysicsBody*`, valid only while the owner keeps the body.
 - Destroy bodies before their world. If the world goes first, its bodies are detached: their methods throw, but destroying them is safe.
@@ -329,6 +329,10 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - Queries: `Raycast`, `ShapeCast` and `OverlapShape` with any shape but meshes, `GetPenetrations` for the way out of what a shape overlaps. Each body comes once, `partIndex` tells the part of a compound. Set `PhysicsQueryFilter::ignoredBody` to leave out the body which asks.
 - Events: `SetTriggerHandler` and `SetContactHandler`, one of each for a world. They are called between the steps, so handlers may create and destroy bodies. Contacts are only reported if one of the two bodies has `reportsContacts`. When a body is destroyed while touching, the other one gets its event with a null pointer and the user data of the destroyed one.
 - PhysX forgets touches without a report when pairs are filtered again, and reports only a part of the first impact. `PhysXEvents` corrects both: read its comments before changing it.
+- **Joints** (`PhysicsJoint.h`): fixed, hinge, slider, ball and distance, made with `CreateHingeJoint` and so on. Whoever holds the `unique_ptr` owns the joint. Anchor and axis are in world space, for the poses at creation, where angle and position are 0. They measure body A relative to body B, or to the world when B is null.
+- A joint whose body or world is destroyed first is detached: `IsAttached` is false, its other methods throw, destroying it is safe. A broken joint stays readable but does nothing, and `SetJointBreakHandler` tells about it.
+- Joined bodies don't collide with each other unless `bodiesCollide` is set.
+- **A chain which carries much more than its own weight needs `PhysicsSolver::TemporalGaussSeidel`** in `PhysicsWorldOptions`. With the default solver, 10 links of 0.5 kg which swing with 5 kg at the end fly apart. An application replaces `physics` at the start of `InitializeScene`, before there are bodies.
 - PhysX errors are collected by a callback and thrown after the call returns, never from inside it. An error while destroying a body is thrown by the next physics call instead.
 - `AddForce`, `AddForceAtPosition` and `AddTorque` last for one fixed step. Call it from `OnFixedUpdate`: from `OnUpdate` the result depends on the frame rate.
 - `Scene::AddPhysicsBody(entity, *physics, description)` links an entity to a body. Position, rotation and user data come from the entity. Its `PhysicsComponent` owns the body, and dynamic and kinematic bodies then drive its transform, interpolated between steps.
@@ -337,7 +341,7 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - `Entity::FromUserData(body->GetUserData())` turns a query hit back into its entity.
 - `PhysX_64.dll` delay-loads `PhysXCommon_64.dll`, so vcpkg does not copy that DLL by itself. A call in the `PhysXFoundation` constructor makes the application import it: do not remove it.
 - `PxFoundation` is one per process and is shared by all worlds through `PhysXFoundation::GetShared`.
-- Not there yet: joints, heightfield shapes. Character controllers and vehicles belong to the game. See [ROADMAP.md](ROADMAP.md).
+- Not there yet: heightfield shapes. Character controllers and vehicles belong to the game. See [ROADMAP.md](ROADMAP.md).
 
 ## Audio (`Src/Audio/`)
 
