@@ -179,7 +179,16 @@ FoliageField Foliage::Scatter(const FoliageScatterSettings& settings, std::vecto
 
 std::vector<FoliageVertex> Foliage::CreateGrassTuft(unsigned int bladeCount, float height, float bladeWidth, float spread, std::uint32_t seed)
 {
-	using namespace DirectX;
+	using DirectX::FXMVECTOR;
+	using DirectX::XM_2PI;
+	using DirectX::XMStoreFloat3;
+	using DirectX::XMVECTOR;
+	using DirectX::XMVector3Cross;
+	using DirectX::XMVector3Normalize;
+	using DirectX::XMVectorAdd;
+	using DirectX::XMVectorScale;
+	using DirectX::XMVectorSet;
+	using DirectX::XMVectorSubtract;
 
 	Random random(seed);
 	std::vector<FoliageVertex> vertices;
