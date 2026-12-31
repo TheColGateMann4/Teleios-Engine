@@ -99,7 +99,8 @@ UpscalerSupport UpscalingSystem::GetSupport(Graphics& graphics, UpscalerType typ
 	{
 		UpscalerSupport support = UpscalerSupport::Failed;
 
-		const std::string error = Try([&]() { Upscaler::Create(graphics, type, support); });
+		std::string details;
+		const std::string error = Try([&]() { Upscaler::Create(graphics, type, support, details); });
 
 		cached = error.empty() ? support : UpscalerSupport::Failed;
 	}
@@ -212,12 +213,16 @@ std::optional<UpscalerConfiguration> UpscalingSystem::Prepare(Graphics& graphics
 			if (!m_upscaler)
 			{
 				UpscalerSupport support = UpscalerSupport::Failed;
-				m_upscaler = Upscaler::Create(graphics, m_settings.type, support);
+				std::string details;
+				m_upscaler = Upscaler::Create(graphics, m_settings.type, support, details);
 				m_support.at(static_cast<size_t>(m_settings.type)) = support;
 
 				if (!m_upscaler)
 				{
 					m_statusText = name + " can't be used: " + GetName(support);
+
+					if (!details.empty())
+						m_statusText += ", " + details;
 					return;
 				}
 			}

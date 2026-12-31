@@ -1,17 +1,16 @@
 #include "Upscaler.h"
 #include "UpscalingMath.h"
+#include "DLSS/DlssUpscaler.h"
 
-std::unique_ptr<Upscaler> Upscaler::Create(Graphics& graphics, UpscalerType type, UpscalerSupport& support)
+std::unique_ptr<Upscaler> Upscaler::Create(Graphics& graphics, UpscalerType type, UpscalerSupport& support, std::string& details)
 {
 	support = UpscalerSupport::Supported;
+	details.clear();
 
 	switch (type)
 	{
 		case UpscalerType::DLSS:
-		{
-			support = UpscalerSupport::MissingRuntime; // not implemented yet
-			return nullptr;
-		}
+			return DlssUpscaler::Create(graphics, support, details);
 		case UpscalerType::None:
 		case UpscalerType::Count:
 		default:

@@ -49,8 +49,8 @@ class Upscaler
 public:
 	virtual ~Upscaler() = default;
 
-	// null without an upscaler for the type, support then tells why
-	static std::unique_ptr<Upscaler> Create(Graphics& graphics, UpscalerType type, UpscalerSupport& support);
+	// null without an upscaler for the type, support and details then tell why
+	static std::unique_ptr<Upscaler> Create(Graphics& graphics, UpscalerType type, UpscalerSupport& support, std::string& details);
 
 public:
 	virtual UpscalerType GetType() const = 0;

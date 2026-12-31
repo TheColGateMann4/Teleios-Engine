@@ -195,6 +195,7 @@
     <ClCompile Include="Src\Scene\TransformHistory.cpp" />
     <ClCompile Include="Src\Graphics\Upscaling\Upscaler.cpp" />
     <ClCompile Include="Src\Graphics\Upscaling\UpscalingSystem.cpp" />
+    <ClCompile Include="Src\Graphics\Upscaling\DLSS\DlssUpscaler.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\UpscalePass.cpp" />
     <ClCompile Include="Src\Scene\Components\AnimatorComponent.cpp" />
     <ClCompile Include="Src\Scene\Systems\AnimationSystem.cpp" />
@@ -465,6 +466,7 @@
     <ClInclude Include="Src\Graphics\Upscaling\UpscalingMath.h" />
     <ClInclude Include="Src\Graphics\Upscaling\Upscaler.h" />
     <ClInclude Include="Src\Graphics\Upscaling\UpscalingSystem.h" />
+    <ClInclude Include="Src\Graphics\Upscaling\DLSS\DlssUpscaler.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\UpscalePass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\DrawStatistics.h" />
     <ClInclude Include="Src\Animation\SkinData.h" />
