@@ -28,9 +28,12 @@ It holds only what is still to be done. How finished systems work is in [ARCHITE
 
 | Decision | Needed before | Suggestion |
 | --- | --- | --- |
-| Scene and asset file format. No serialization library is in `vcpkg.json` | Milestone 2 | Text for sources, binary for what the game loads |
-| Mods: what the engine has to support, content only or also code | Milestone 2, since it affects asset ids and formats | Content only at first: several content folders, and ids which can't clash |
 | Game UI: own code or a wrapped library | Milestone 4 | Compare both in a short research task |
+
+Decided:
+
+- Scene and asset files are **binary only**, without a text form.
+- **Mods are left out for now.** Nothing is designed for them.
 
 ## Milestones
 
