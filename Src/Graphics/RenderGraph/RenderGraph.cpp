@@ -12,6 +12,9 @@
 #include "RenderPass/Fullscreen/LightningPass.h"
 #include "RenderPass/Fullscreen/SkyBoxPass.h"
 #include "RenderPass/GuiPass.h"
+#include "RenderPass/ParticlePass.h"
+#include "RenderPass/ParticleMeshPass.h"
+#include "ParticleRenderData.h"
 #include "RenderPass/Geometry/OccludedDebugPass.h"
 #include "RenderPass/Geometry/VisibleDebugPass.h"
 
@@ -86,6 +89,21 @@ void RenderGraph::Initialize(Graphics& graphics)
 		AddRenderPass(skyBoxPass);
 	}
 
+	m_particleData = std::make_shared<ParticleRenderData>(graphics);
+	std::shared_ptr<ShaderResourceView> forwardPointShadowsSrv = std::make_shared<ShaderResourceView>(graphics, pointShadows->GetResource(graphics), 0, 5, TextureViewType::CubeArray, 1);
+
+	// opaque, so before everything which is blended
+	{
+		std::shared_ptr<ParticleMeshPass> particleMeshPass = std::make_shared<ParticleMeshPass>(graphics, m_particleData);
+		particleMeshPass->AddRenderTarget(graphics.GetBackBuffer());
+		particleMeshPass->SetDepthStencilView(graphics.GetDepthStencil());
+		particleMeshPass->AddBindable(cascadeShadowsSrv);
+		particleMeshPass->AddBindable(spotShadowsSrv);
+		particleMeshPass->AddBindable(forwardPointShadowsSrv);
+
+		AddRenderPass(particleMeshPass);
+	}
+
 	// after the sky, which transparent surfaces are blended over. The shadow maps are still readable from LightningPass
 	{
 		std::shared_ptr<TransparentPass> transparentPass = std::make_shared<TransparentPass>(graphics);
@@ -93,9 +111,19 @@ void RenderGraph::Initialize(Graphics& graphics)
 		transparentPass->SetDepthStencilView(graphics.GetDepthStencil());
 		transparentPass->AddBindable(cascadeShadowsSrv);
 		transparentPass->AddBindable(spotShadowsSrv);
-		transparentPass->AddBindable(std::make_shared<ShaderResourceView>(graphics, pointShadows->GetResource(graphics), 0, 5, TextureViewType::CubeArray, 1));
+		transparentPass->AddBindable(forwardPointShadowsSrv);
 
 		AddRenderPass(transparentPass);
+	}
+
+	{
+		std::shared_ptr<ParticlePass> particlePass = std::make_shared<ParticlePass>(graphics, m_particleData, depthsrv);
+		particlePass->AddRenderTarget(graphics.GetBackBuffer());
+		particlePass->AddBindable(cascadeShadowsSrv);
+		particlePass->AddBindable(spotShadowsSrv);
+		particlePass->AddBindable(forwardPointShadowsSrv);
+
+		AddRenderPass(particlePass);
 	}
 
 	{
@@ -139,6 +167,8 @@ void RenderGraph::InitializePasses(Graphics& graphics, Pipeline& pipeline, Scene
 	m_instanceBuffer = std::make_shared<InstanceBuffer>(graphics);
 	pipeline.AddStaticResource("instanceBuffer", m_instanceBuffer);
 
+	m_particleData->Initialize(graphics, pipeline);
+
 	for (auto& renderPass : m_renderPasses)
 	{
 		renderPass->Initialize(graphics, scene);
@@ -150,6 +180,11 @@ void RenderGraph::UpdatePasses(Graphics& graphics, Pipeline& pipeline, Scene& sc
 {
 	for (auto& renderPass : m_renderPasses)
 		renderPass->Update(graphics, pipeline, scene);
+}
+
+void RenderGraph::PrepareParticles(Graphics& graphics, Pipeline& pipeline, Scene& scene)
+{
+	m_particleData->Prepare(graphics, pipeline, scene);
 }
 
 void RenderGraph::OnResize(Graphics& graphics)

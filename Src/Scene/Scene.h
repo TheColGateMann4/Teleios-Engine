@@ -22,6 +22,7 @@
 #include "CoroutineScheduler.h"
 #include "LightData.h"
 #include "Systems/LightSystem.h"
+#include "Systems/ParticleSystem.h"
 
 class AudioClip;
 class AudioSystem;
@@ -116,6 +117,15 @@ public: // physics
 	// writes poses of bodies into transforms of their entities, alpha interpolates between the last two steps
 	void ApplyPhysicsPoses(float alpha);
 
+public: // particles
+	// one effect per entity, which it follows. Simulated by Update, never by UpdateHeadless
+	ParticleEffectComponent& AddParticleEffect(Entity entity, ParticleEffectDescription description);
+
+	// an entity of its own at the position, destroyed when its last particle is gone
+	Entity SpawnParticleEffect(ParticleEffectDescription description, DirectX::XMFLOAT3 position);
+
+	ParticleSystem& GetParticleSystem();
+
 public: // animation
 	// advances animators and moves their skins and attachments. Before Late systems and Update
 	void UpdateAnimations(float deltaTime);
@@ -172,7 +182,8 @@ public:
 
 	void DrawObjectInspector(Graphics& graphics);
 
-	void Update(Graphics& graphics);
+	// 'deltaTime' advances the particles
+	void Update(Graphics& graphics, float deltaTime = 0.0f);
 
 	// update of a scene without Graphics, which can't have meshes: removes destroyed entities and updates transforms
 	void UpdateHeadless();
@@ -222,6 +233,9 @@ private: // update
 	// uploads skinning matrices of changed skins and sets their boxes, before the transforms are collected
 	void UpdateSkinBuffers(Graphics& graphics);
 
+	// simulates the effects for the active camera and hands the visible ones to the renderer
+	void UpdateParticles(Graphics& graphics, float deltaTime);
+
 	void UpdateVisibility();
 
 	// tests everything if the frustum differs from the last one, otherwise only changed objects
@@ -235,6 +249,7 @@ private:
 	Registry m_registry;
 	SystemScheduler m_systemScheduler;
 	SceneInspector m_inspector;
+	ParticleSystem m_particles;
 
 	std::uint64_t m_nextId = 0;
 	std::unordered_map<std::string, unsigned int> m_nameCounters; // entities ever created with the name

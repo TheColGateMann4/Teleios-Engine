@@ -6,7 +6,7 @@
 
 LightBuffer::LightBuffer(Graphics& graphics, unsigned int slot, unsigned int byteStride, unsigned int capacity)
 	:
-	UploadedBuffer(graphics, { ShaderVisibilityGraphic::PixelShader, slot, 1 }, byteStride, capacity),
+	UploadedBuffer(graphics, { ShaderVisibilityGraphic::AllShaders, slot, 1 }, byteStride, capacity),
 	m_stride(byteStride),
 	m_capacity(capacity)
 {

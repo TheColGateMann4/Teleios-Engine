@@ -64,16 +64,7 @@ ParticleEmitter::ParticleEmitter(ParticleEmitterDescription description)
 	m_data.resize(attributeCount * m_capacity);
 	m_scratch.resize(3 * static_cast<std::size_t>(m_capacity));
 
-	m_sizeSamples = m_description.sizeOverLife.Bake();
-	m_speedSamples = m_description.speedOverLife.Bake();
-	m_colorSamples = m_description.colorOverLife.Bake();
-
-	const ParticleCurve::Samples alpha = m_description.alphaOverLife.Bake();
-
-	for (std::uint32_t i = 0; i < particleCurveSampleCount; i++)
-		m_colorSamples[3][i] *= alpha[i];
-
-	m_planes.resize(m_description.collision.planes.size());
+	Prepare();
 
 	if (m_description.render.mode == ParticleRenderMode::Trail)
 	{
@@ -87,6 +78,55 @@ ParticleEmitter::ParticleEmitter(ParticleEmitterDescription description)
 	}
 
 	DirectX::XMStoreFloat4x4(&m_transform, DirectX::XMMatrixIdentity());
+}
+
+void ParticleEmitter::Prepare()
+{
+	m_sizeSamples = m_description.sizeOverLife.Bake();
+	m_speedSamples = m_description.speedOverLife.Bake();
+	m_colorSamples = m_description.colorOverLife.Bake();
+
+	const ParticleCurve::Samples alpha = m_description.alphaOverLife.Bake();
+
+	for (std::uint32_t i = 0; i < particleCurveSampleCount; i++)
+		m_colorSamples[3][i] *= alpha[i];
+
+	m_planes.resize(m_description.collision.planes.size());
+}
+
+void ParticleEmitter::SetCountLimit(std::uint32_t limit)
+{
+	m_countLimit = limit;
+}
+
+void ParticleEmitter::Teleport()
+{
+	m_hasTransform = false;
+}
+
+void ParticleEmitter::SetDescription(ParticleEmitterDescription description)
+{
+	const bool isTrail = description.render.mode == ParticleRenderMode::Trail;
+	const bool rebuild = description.maxParticles != m_capacity || description.seed != m_description.seed || description.space != m_description.space ||
+		isTrail != (m_trailSegments != 0) || (isTrail && std::clamp(description.render.trailSegments, 1u, maxTrailSegments) != m_trailSegments);
+
+	if (rebuild)
+	{
+		const bool playing = m_playing;
+
+		*this = ParticleEmitter(std::move(description));
+
+		if (playing)
+			Play();
+
+		return;
+	}
+
+	THROW_INTERNAL_ERROR_IF("Particle emitter needs a duration over 0", !(description.duration > 0.0f));
+	THROW_INTERNAL_ERROR_IF("Particle flipbook needs columns and rows", description.flipbook.columns == 0 || description.flipbook.rows == 0);
+
+	m_description = std::move(description);
+	Prepare();
 }
 
 void ParticleEmitter::Play()
@@ -415,7 +455,7 @@ void ParticleEmitter::Spawn(const Frame& frame, const Step& step, float fraction
 {
 	using namespace DirectX;
 
-	if (m_count >= m_capacity)
+	if (m_count >= (std::min)(m_capacity, m_countLimit))
 		return;
 
 	const ParticleEmitterDescription& description = m_description;

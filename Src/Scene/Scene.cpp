@@ -20,6 +20,7 @@
 #include "Components/IdComponent.h"
 #include "Components/MeshComponent.h"
 #include "Components/NameComponent.h"
+#include "Components/ParticleEffectComponent.h"
 #include "Components/PhysicsComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkinComponent.h"
@@ -348,6 +349,32 @@ void Scene::OnResize(unsigned int width, unsigned int height)
 		});
 }
 
+ParticleEffectComponent& Scene::AddParticleEffect(Entity entity, ParticleEffectDescription description)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to add a particle effect to a destroyed entity", !IsAlive(entity));
+	THROW_OBJECT_STATE_ERROR_IF("Entity already has a particle effect", m_registry.Has<ParticleEffectComponent>(entity));
+
+	ParticleEffectComponent component;
+	component.description = std::move(description);
+
+	return m_registry.Add<ParticleEffectComponent>(entity, std::move(component));
+}
+
+Entity Scene::SpawnParticleEffect(ParticleEffectDescription description, DirectX::XMFLOAT3 position)
+{
+	const Entity entity = CreateEntity("Particle effect");
+
+	m_registry.Get<TransformComponent>(entity).SetPosition(position);
+	AddParticleEffect(entity, std::move(description)).destroyWhenFinished = true;
+
+	return entity;
+}
+
+ParticleSystem& Scene::GetParticleSystem()
+{
+	return m_particles;
+}
+
 PhysicsComponent& Scene::AddPhysicsBody(Entity entity, PhysicsWorld& world, PhysicsBodyDescription description)
 {
 	THROW_INTERNAL_ERROR_IF("Tried to add a physics body to a destroyed entity", !IsAlive(entity));
@@ -600,7 +627,7 @@ void Scene::DrawObjectInspector(Graphics& graphics)
 	m_inspector.Draw(graphics, *this);
 }
 
-void Scene::Update(Graphics& graphics)
+void Scene::Update(Graphics& graphics, float deltaTime)
 {
 	START_CPU_EVENT(PIX_COLOR(0, 0, 255), "Update");
 
@@ -641,6 +668,12 @@ void Scene::Update(Graphics& graphics)
 		CPUProfilerScope profilerScope(cpuProfiler, "Upload cameras and lights");
 
 		UploadCameraAndLightBuffers(graphics);
+	}
+
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Particles");
+
+		UpdateParticles(graphics, deltaTime);
 	}
 
 	{
@@ -764,6 +797,11 @@ void Scene::RemoveDestroyedEntities(Graphics* graphics)
 
 	if (destroyed.empty())
 		return;
+
+	// their particles live on in the particle system
+	for (const Entity entity : destroyed)
+		if (ParticleEffectComponent* effect = m_registry.TryGet<ParticleEffectComponent>(entity))
+			m_particles.Detach(*effect);
 
 	// jobs hold raw pointers to steps, so they go first, then the meshes, then the entities
 	{
@@ -924,6 +962,28 @@ void Scene::UpdateSkinBuffers(Graphics& graphics)
 	m_skinOffsetBuffer->Update(graphics, commandList, m_skins.GetOffsets(), m_skins.GetChangedOffsets());
 
 	m_skins.ClearChanges();
+}
+
+void Scene::UpdateParticles(Graphics& graphics, float deltaTime)
+{
+	const CameraComponent& camera = GetActiveCameraComponent();
+
+	ParticleView view;
+	view.frustum = camera.frustum;
+	DirectX::XMStoreFloat3(&view.position, DirectX::XMMatrixInverse(nullptr, camera.view).r[3]);
+
+	std::vector<Entity> finished;
+
+	{
+		CPUProfilerScope profilerScope(graphics.GetProfiler().GetCPUProfiler(), "Simulate");
+
+		m_particles.Update(m_registry, deltaTime, view, finished);
+	}
+
+	for (const Entity entity : finished)
+		DestroyEntity(entity);
+
+	graphics.GetRenderer().PrepareParticles(graphics, *this);
 }
 
 const std::vector<BoundingBox>& Scene::GetWorldBounds() const

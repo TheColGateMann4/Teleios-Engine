@@ -3,6 +3,7 @@
 #include "Scene.h"
 #include "LightSphereMesh.h"
 #include "LightInspector.h"
+#include "ParticleInspector.h"
 #include "EnvironmentInspector.h"
 #include "RenderTechnique.h"
 
@@ -59,6 +60,8 @@ void SceneInspector::Draw(Graphics& graphics, Scene& scene)
 					DrawAudioProperties(scene, m_selected);
 
 					DrawAnimationProperties(scene, m_selected);
+
+					ParticleInspector::Draw(scene, m_selected);
 
 					ImGui::NewLine();
 

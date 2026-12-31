@@ -28,6 +28,7 @@ public:
 	Samples Bake() const;
 
 	std::uint32_t GetKeyCount() const;
+	const Key& GetKey(std::uint32_t index) const;
 
 private:
 	std::array<Key, particleCurveMaxKeys> m_keys = {};
@@ -52,6 +53,9 @@ public:
 	// white without keys
 	DirectX::XMFLOAT4 Evaluate(float time) const;
 	Samples Bake() const;
+
+	std::uint32_t GetKeyCount() const;
+	const Key& GetKey(std::uint32_t index) const;
 
 private:
 	std::array<Key, particleCurveMaxKeys> m_keys = {};

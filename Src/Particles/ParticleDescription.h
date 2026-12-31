@@ -88,6 +88,9 @@ struct ParticleFlipbook
 	bool randomStartFrame = false;
 };
 
+// texture path of the smoke flipbook of 4x4 frames made by the engine. An empty path is a soft round spot
+inline constexpr const char* particleSmokeTexture = "builtin:smoke";
+
 enum class ParticleRenderMode
 {
 	Billboard,

@@ -75,6 +75,9 @@ public:
 
 	void DrawIndexed(Graphics& graphics, unsigned int indices, unsigned int baseVertexOffset = 0, unsigned int startIndexOffset = 0, unsigned int instanceCount = 1);
 
+	// without an index buffer
+	void Draw(Graphics& graphics, unsigned int vertices, unsigned int instanceCount = 1);
+
 	void Dispatch(Graphics& graphics, unsigned int workToProcessX = 1, unsigned int workToProcessY = 1, unsigned int workToProcessZ = 1);
 	
 	ID3D12GraphicsCommandList* Get();

@@ -335,6 +335,14 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Animation\GltfInterpolation.cpp" />
     <ClCompile Include="Src\Animation\Skeleton.cpp" />
     <ClCompile Include="Src\Particles\ParticleCurve.cpp" />
+    <ClCompile Include="Src\Scene\Systems\ParticleSystem.cpp" />
+    <ClCompile Include="Src\Scene\ParticleInspector.cpp" />
+    <ClCompile Include="Src\Graphics\Bindables\ParticleBuffer.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\ParticleAssets.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\ParticleRenderData.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\ParticleDrawPass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\ParticlePass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\ParticleMeshPass.cpp" />
     <ClCompile Include="Src\Particles\ParticleDescription.cpp" />
     <ClCompile Include="Src\Particles\ParticleShapes.cpp" />
     <ClCompile Include="Src\Particles\ParticleSimulation.cpp" />
@@ -556,6 +564,15 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Animation\GltfInterpolation.h" />
     <ClInclude Include="Src\Animation\Skeleton.h" />
     <ClInclude Include="Src\Particles\ParticleCurve.h" />
+    <ClInclude Include="Src\Scene\Systems\ParticleSystem.h" />
+    <ClInclude Include="Src\Scene\ParticleInspector.h" />
+    <ClInclude Include="Src\Graphics\Bindables\ParticleBuffer.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\ParticleAssets.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\ParticleRenderData.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\ParticleDrawPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\ParticlePass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\ParticleMeshPass.h" />
+    <ClInclude Include="Src\Scene\Components\ParticleEffectComponent.h" />
     <ClInclude Include="Src\Particles\ParticleDescription.h" />
     <ClInclude Include="Src\Particles\ParticleShapes.h" />
     <ClInclude Include="Src\Particles\ParticleSimulation.h" />
@@ -662,6 +679,50 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\VS_Particle.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\PS_Particle.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\VS_ParticleMesh.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\PS_ParticleMesh.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\Particle.hlsli">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
       <FileType>Document</FileType>
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
     </CopyFileToFolders>

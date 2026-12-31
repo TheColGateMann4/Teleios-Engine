@@ -156,6 +156,14 @@ void CommandList::DrawIndexed(Graphics& graphics, unsigned int indices, unsigned
 	THROW_INFO_ERROR(pCommandList->DrawIndexedInstanced(indices, instanceCount, startIndexOffset, baseVertexOffset, 0));
 }
 
+void CommandList::Draw(Graphics& graphics, unsigned int vertices, unsigned int instanceCount)
+{
+	THROW_OBJECT_STATE_ERROR_IF("Command list is not initialized", !m_initialized);
+	THROW_OBJECT_STATE_ERROR_IF("Only Direct and Bundle command lists can Draw", m_type != D3D12_COMMAND_LIST_TYPE_DIRECT && m_type != D3D12_COMMAND_LIST_TYPE_BUNDLE);
+
+	THROW_INFO_ERROR(pCommandList->DrawInstanced(vertices, instanceCount, 0, 0));
+}
+
 void CommandList::Dispatch(Graphics& graphics, unsigned int workToProcessX, unsigned int workToProcessY, unsigned int workToProcessZ)
 {
 	THROW_OBJECT_STATE_ERROR_IF("Command list is not initialized", !m_initialized);

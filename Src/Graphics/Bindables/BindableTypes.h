@@ -31,5 +31,6 @@ enum class BindableType
 	bindable_transformBuffer,
 	bindable_skinMatrixBuffer,
 	bindable_skinOffsetBuffer,
-	bindable_lightBuffer
+	bindable_lightBuffer,
+	bindable_particleBuffer
 };

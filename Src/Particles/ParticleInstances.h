@@ -29,3 +29,6 @@ std::uint32_t CountParticleInstances(std::span<const ParticleEmitter* const> emi
 // particles of the billboard emitters, one emitter after another. Only writes to 'instances', so it may be upload memory
 // returns how many were written, throws if they don't fit
 std::uint32_t WriteParticleInstances(std::span<const ParticleEmitter* const> emitters, std::span<ParticleInstance> instances);
+
+// all particles of one emitter of any mode, such as a mesh emitter. 'instances' has to have room for them
+void WriteParticleEmitterInstances(const ParticleEmitter& emitter, std::uint32_t emitterIndex, std::span<ParticleInstance> instances);

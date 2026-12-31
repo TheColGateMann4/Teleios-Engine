@@ -30,6 +30,9 @@ namespace SceneLimits
 	constexpr unsigned int firstCascadeSlot = firstPointShadowSlot + 6 * maxPointShadows;
 	constexpr unsigned int firstSpotShadowSlot = firstCascadeSlot + cascadeCount;
 
+	// particles of all effects together
+	constexpr unsigned int maxParticles = 200000;
+
 	// the transform buffer doubles when this is exceeded
 	constexpr unsigned int initialTransformCapacity = 1024;
 }

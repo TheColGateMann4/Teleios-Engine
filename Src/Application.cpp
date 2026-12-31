@@ -218,7 +218,7 @@ void Application::Update()
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Scene update");
 
-		scene.Update(graphics);
+		scene.Update(graphics, deltaTime);
 	}
 
 	{

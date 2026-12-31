@@ -10,6 +10,7 @@ class Scene;
 class CommandList;
 class GeometryPass;
 class InstanceBuffer;
+class ParticleRenderData;
 class BackBufferRenderTarget;
 class ShaderResourceViewMultiResource;
 
@@ -23,6 +24,9 @@ public:
 	void InitializePasses(Graphics& graphics, Pipeline& pipeline, Scene& scene);
 
 	void UpdatePasses(Graphics& graphics, Pipeline& pipeline, Scene& scene);
+
+	// buffers of the visible particles. Records copies, so it has to be outside of render passes
+	void PrepareParticles(Graphics& graphics, Pipeline& pipeline, Scene& scene);
 
 	// resizes the render targets of the graph and writes all views of window-sized textures again
 	void OnResize(Graphics& graphics);
@@ -53,6 +57,7 @@ private:
 	std::vector<GeometryPass*> m_geometryPasses;
 	RenderManager m_renderManager;
 	std::shared_ptr<InstanceBuffer> m_instanceBuffer;
+	std::shared_ptr<ParticleRenderData> m_particleData;
 
 	// of the size of the window
 	std::vector<std::shared_ptr<BackBufferRenderTarget>> m_renderTargets;

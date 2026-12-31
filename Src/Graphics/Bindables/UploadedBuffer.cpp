@@ -20,7 +20,8 @@ UploadedBuffer::UploadedBuffer(Graphics& graphics, TargetSlotAndShader target, u
 	:
 	RootSignatureBindable({ target }),
 	m_byteStride(byteStride),
-	m_shaderState(target.target == ShaderVisibilityGraphic::PixelShader ? D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE : D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+	m_shaderState(target.target == ShaderVisibilityGraphic::PixelShader ? D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE :
+		target.target == ShaderVisibilityGraphic::AllShaders ? D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE : D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
 	m_uploadBuffers(graphics.GetBufferCount())
 {
 	m_buffer = std::make_unique<GraphicsBuffer>(graphics, initialCapacity, m_byteStride, GraphicsResource::CPUAccess::notavailable, m_shaderState);

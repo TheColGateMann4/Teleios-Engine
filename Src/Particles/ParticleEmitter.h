@@ -67,6 +67,12 @@ public: // Control
 	void Emit(std::uint32_t count);
 	// part of the particles to emit, see GetParticleLodFactor
 	void SetLodFactor(float factor);
+	// no more particles are born while this many are alive, also below maxParticles
+	void SetCountLimit(std::uint32_t limit);
+	// forgets the old position, so that a jump does not spread particles over the way
+	void Teleport();
+	// takes new values. The particles stay, unless the capacity, seed, space or trails change
+	void SetDescription(ParticleEmitterDescription description);
 
 	void Update(float deltaTime, const DirectX::XMMATRIX& worldTransform);
 
@@ -114,6 +120,9 @@ private:
 	};
 
 private:
+	// everything which is derived from the description and does not depend on the particles
+	void Prepare();
+
 	float* GetArray(ParticleAttribute attribute);
 	const float* GetArray(ParticleAttribute attribute) const;
 
@@ -135,6 +144,7 @@ private:
 
 	std::uint32_t m_count = 0;
 	std::uint32_t m_capacity = 0;
+	std::uint32_t m_countLimit = UINT32_MAX;
 	std::vector<float> m_data;					// one block of m_capacity values for each attribute
 	std::vector<float> m_scratch;				// three blocks
 

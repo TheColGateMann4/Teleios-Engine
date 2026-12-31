@@ -14,6 +14,7 @@ public:
 	void InitializeJobs(Graphics& graphics);
 	void InitializePasses(Graphics& graphics, Scene& scene);
 	void UpdatePasses(Graphics& graphics, Scene& scene);
+	void PrepareParticles(Graphics& graphics, Scene& scene);
 	void OnResize(Graphics& graphics);
 	void FinishInitialization(Graphics& graphics);
 	void SubmitPassesJobs();

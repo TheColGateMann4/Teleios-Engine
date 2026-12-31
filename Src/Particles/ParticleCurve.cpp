@@ -75,6 +75,25 @@ ParticleCurve::Samples ParticleCurve::Bake() const
 	return samples;
 }
 
+const ParticleCurve::Key& ParticleCurve::GetKey(std::uint32_t index) const
+{
+	THROW_INTERNAL_ERROR_IF("Particle curve has no key at this index", index >= m_count);
+
+	return m_keys[index];
+}
+
+std::uint32_t ParticleGradient::GetKeyCount() const
+{
+	return m_count;
+}
+
+const ParticleGradient::Key& ParticleGradient::GetKey(std::uint32_t index) const
+{
+	THROW_INTERNAL_ERROR_IF("Particle gradient has no key at this index", index >= m_count);
+
+	return m_keys[index];
+}
+
 std::uint32_t ParticleCurve::GetKeyCount() const
 {
 	return m_count;

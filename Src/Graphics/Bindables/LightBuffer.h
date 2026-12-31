@@ -3,7 +3,7 @@
 
 #include "UploadedBuffer.h"
 
-// structured buffer of light data read by pixel shaders (space 1). Uploaded only when the content changed
+// structured buffer of light data read by shaders (space 1), particles are lit per vertex. Uploaded only when the content changed
 class LightBuffer : public UploadedBuffer
 {
 public:
