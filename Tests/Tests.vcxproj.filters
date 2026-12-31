@@ -22,6 +22,7 @@
     <ClCompile Include="Src\TextureCacheTests.cpp" />
     <ClCompile Include="Src\AnimationTests.cpp" />
     <ClCompile Include="Src\ContentPathsTests.cpp" />
+    <ClCompile Include="Src\FbxImporterTests.cpp" />
     <ClCompile Include="Src\LightTests.cpp" />
     <ClCompile Include="Src\DayNightTests.cpp" />
     <ClCompile Include="Src\ShadowTests.cpp" />

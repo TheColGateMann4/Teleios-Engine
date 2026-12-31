@@ -14,10 +14,10 @@ struct aiMaterial;
 class ModelImporter
 {
 public:
-	// returns the root entity, null for .fbx files. Files with bones or animations get a root with an AnimatorComponent
+	// reads .obj, .gltf and .fbx files. Returns the root entity. Files with bones or animations get a root with an AnimatorComponent
 	static Entity AddModelFromFile(Graphics& graphics, const char* path, float scale, Scene& scene);
 
-	// several copies, which reads the file once. Empty for .fbx files
+	// several copies, which reads the file once
 	static std::vector<Entity> AddModelsFromFile(Graphics& graphics, const char* path, float scale, unsigned int count, Scene& scene);
 
 private:

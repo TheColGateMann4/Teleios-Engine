@@ -4,6 +4,7 @@
 
 #include <memory>
 #include <span>
+#include <string>
 
 struct aiScene;
 struct aiNode;
@@ -13,6 +14,28 @@ namespace Assimp
 {
 	class Importer;
 }
+
+// a model file, read by the importer of its extension: .obj and .gltf with assimp, .fbx with ufbx. Extensions are compared
+// without case. Owns the scene, throws if it can't be read
+class ModelFile
+{
+public:
+	ModelFile(const std::string& file);
+	~ModelFile();
+
+	ModelFile(const ModelFile&) = delete;
+	ModelFile& operator=(const ModelFile&) = delete;
+
+	const aiScene& GetScene() const;
+
+	// lower case, with the dot
+	static std::string GetExtension(const std::string& path);
+
+private:
+	std::unique_ptr<Assimp::Importer> m_importer;
+	std::unique_ptr<aiScene> m_ownScene;
+	const aiScene* m_pScene = nullptr;
+};
 
 class AnimationImporter
 {

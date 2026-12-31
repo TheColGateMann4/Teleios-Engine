@@ -3,6 +3,7 @@
 
 #include "Includes/CppIncludes.h"
 #include "Macros/ErrorMacros.h"
+#include "Scene/FbxImporter.h"
 #include "System/ContentPaths.h"
 
 #include <assimp/Importer.hpp>
@@ -172,6 +173,47 @@ namespace
 	}
 }
 
+ModelFile::ModelFile(const std::string& file)
+{
+	const std::string extension = GetExtension(file);
+
+	THROW_INTERNAL_ERROR_IF("Binary glTF (.glb) is not supported", extension == ".glb");
+
+	if (extension == ".fbx")
+	{
+		m_ownScene = FbxImporter::Read(file);
+		m_pScene = m_ownScene.get();
+	}
+	else if (extension == ".obj" || extension == ".gltf")
+	{
+		m_importer = std::make_unique<Assimp::Importer>();
+		m_pScene = AnimationImporter::ReadScene(*m_importer, file);
+
+		THROW_INTERNAL_ERROR_IF(m_importer->GetErrorString(), m_pScene == nullptr);
+	}
+	else
+	{
+		const std::string message = "Invalid file extension was passed, extension: \"" + extension + "\".";
+
+		THROW_INTERNAL_ERROR(message.c_str());
+	}
+}
+
+ModelFile::~ModelFile() = default;
+
+const aiScene& ModelFile::GetScene() const
+{
+	return *m_pScene;
+}
+
+std::string ModelFile::GetExtension(const std::string& path)
+{
+	std::string extension = std::filesystem::path(path).extension().string();
+	std::ranges::transform(extension, extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+	return extension;
+}
+
 const aiScene* AnimationImporter::ReadScene(Assimp::Importer& importer, const std::string& file)
 {
 	// these need a vertex for each face corner, assimp splits the vertices for them and loses weights while doing so
@@ -218,17 +260,16 @@ std::shared_ptr<const AnimationSet> AnimationImporter::LoadAnimationSet(const st
 
 	const std::string targetFile = ContentPaths::ResolveAsset(path);
 
-	const std::string extension = std::filesystem::path(path).extension().string();
+	const std::string extension = ModelFile::GetExtension(path);
 
-	THROW_INTERNAL_ERROR_IF("Binary glTF is not supported", extension == ".glb");
+	THROW_INTERNAL_ERROR_IF("Binary glTF (.glb) is not supported", extension == ".glb");
 
-	Assimp::Importer importer;
+	std::unique_ptr<ModelFile> file;
 
 	if (scene == nullptr)
 	{
-		scene = ReadScene(importer, targetFile);
-
-		THROW_INTERNAL_ERROR_IF(importer.GetErrorString(), scene == nullptr);
+		file = std::make_unique<ModelFile>(targetFile);
+		scene = &file->GetScene();
 	}
 
 	std::shared_ptr<AnimationSet> set = std::make_shared<AnimationSet>(Import(*scene, scale));

@@ -19,9 +19,7 @@
 #include "Components/ModelComponent.h"
 #include "Components/TransformComponent.h"
 
-#include <assimp/Importer.hpp>      // C++ importer interface
 #include <assimp/scene.h>           // Output data structure
-#include <assimp/postprocess.h>     // Post processing flags
 #include <assimp/GltfMaterial.h>
 
 namespace
@@ -77,7 +75,6 @@ std::vector<Entity> ModelImporter::AddModelsFromFile(Graphics& graphics, const c
 
 	std::string filePath = path;
 	std::string fileName;
-	std::string fileExtension;
 
 	// setting file path and name
 	{
@@ -96,20 +93,15 @@ std::vector<Entity> ModelImporter::AddModelsFromFile(Graphics& graphics, const c
 		else
 			lastSlashPosition++;
 
-		fileExtension = std::string(filePath.begin() + lastDotPosition, filePath.end());
 		fileName = std::string(filePath.begin() + lastSlashPosition, filePath.end());
 		filePath = std::string(filePath.begin(), filePath.begin() + lastSlashPosition);
 	}
 
 	std::string targetFile = ContentPaths::ResolveAsset(filePath + fileName);
 
-	if(strcmp(fileExtension.c_str(), ".obj") == 0 || strcmp(fileExtension.c_str(), ".gltf") == 0)
 	{
-		Assimp::Importer importer;
-
-		const aiScene* modelScene = AnimationImporter::ReadScene(importer, targetFile);
-
-		THROW_INTERNAL_ERROR_IF(importer.GetErrorString(), modelScene == nullptr);
+		const ModelFile file(targetFile);
+		const aiScene* modelScene = &file.GetScene();
 
 		std::string modelName = modelScene->GetShortFilename(path);
 
@@ -126,18 +118,6 @@ std::vector<Entity> ModelImporter::AddModelsFromFile(Graphics& graphics, const c
 		else
 			for (unsigned int i = 0; i < count; i++)
 				roots.push_back(PushModel(graphics, scene, modelName, scale, modelScene->mRootNode, modelScene->mMeshes, modelScene->mMaterials, path, Entity{}));
-	}
-	else if (strcmp(fileExtension.c_str(), ".fbx") == 0)
-	{
-
-	}
-	else 
-	{
-		std::string errorStr = "Invalid file extension was passed, extension: \"";
-		errorStr += fileExtension;
-		errorStr += "\".";
-
-		THROW_INTERNAL_ERROR(errorStr.c_str());
 	}
 
 	return roots;

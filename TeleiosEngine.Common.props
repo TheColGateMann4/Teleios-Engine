@@ -5,7 +5,7 @@
     <TeleiosEngineDir>$(MSBuildThisFileDirectory)</TeleiosEngineDir>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Platform)'=='x64'">
-    <ExternalIncludePath>$(TeleiosEngineDir)ThirdParty\agilitysdk\include;$(ExternalIncludePath)</ExternalIncludePath>
+    <ExternalIncludePath>$(TeleiosEngineDir)ThirdParty\agilitysdk\include;$(TeleiosEngineDir)ThirdParty\ufbx;$(ExternalIncludePath)</ExternalIncludePath>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>

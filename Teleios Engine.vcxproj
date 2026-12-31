@@ -299,6 +299,13 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Macros\KeyMacros.h" />
     <ClCompile Include="Src\Macros\ErrorMacros.h" />
     <ClCompile Include="Src\Scene\ModelImporter.cpp" />
+    <ClCompile Include="Src\Scene\FbxImporter.cpp" />
+    <ClCompile Include="ThirdParty\ufbx\ufbx.c">
+      <!-- vendored library, its warnings are not ours -->
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <SDLCheck>false</SDLCheck>
+    </ClCompile>
     <ClCompile Include="Src\Graphics\Core\Pipeline.cpp" />
     <ClCompile Include="Src\Graphics\Core\PipelineState.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\PrimitiveTechnology.cpp" />
@@ -500,6 +507,8 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Graphics\Bindables\InputLayout.h" />
     <ClInclude Include="Src\Error\MessageMap.h" />
     <ClInclude Include="Src\Scene\ModelImporter.h" />
+    <ClInclude Include="Src\Scene\FbxImporter.h" />
+    <ClInclude Include="ThirdParty\ufbx\ufbx.h" />
     <ClInclude Include="Src\Graphics\Core\Pipeline.h" />
     <ClInclude Include="Src\Graphics\Core\PipelineState.h" />
     <ClInclude Include="Src\Graphics\Bindables\PrimitiveTechnology.h" />
