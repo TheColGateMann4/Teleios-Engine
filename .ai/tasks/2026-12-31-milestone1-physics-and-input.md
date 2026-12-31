@@ -32,19 +32,19 @@ Input:
 - The free camera uses the time of the frame, since its speed would follow the frame rate without VSync.
 - Actions are calculated from `Input` when asked, without an update of their own.
 
-Input is done in a second worktree, `C:\Projects\Teleios Engine Input`, at the same time as physics.
+Input was done in a second worktree at the same time as physics. It is on `master`, and the worktree is removed.
 
 ## Parts
 
 Each is one or more commits.
 
-1. [ ] Mesh and convex colliders, several shapes for one body
-2. [ ] Force at a point, torque, center of mass, damping, locked axes
-3. [ ] Casts and overlaps with any shape, penetration vector
-4. [ ] Trigger and contact events
+1. [x] Mesh and convex colliders, several shapes for one body
+2. [x] Force at a point, torque, center of mass, damping, locked axes
+3. [x] Casts and overlaps with any shape, penetration vector
+4. [x] Trigger and contact events
 5. [ ] Joints with limits
-6. [ ] Mouse wheel, text input, gamepads
-7. [ ] Input actions which can be rebound
-8. [ ] Fullscreen, VSync which can be turned off
+6. [x] Mouse wheel, text input, gamepads
+7. [x] Input actions which can be rebound
+8. [x] Fullscreen, VSync which can be turned off
 9. [ ] Sample
 10. [ ] Docs, roadmap
