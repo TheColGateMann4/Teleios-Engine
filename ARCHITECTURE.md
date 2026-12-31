@@ -10,6 +10,8 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | --- | --- |
 | Test scene, entry point | `Sandbox/Src/` |
 | Main loop, generic hotkeys, application hooks | `Src/Application.cpp` |
+| Keyboard, mouse, gamepads, actions which can be rebound | `Src/System/Input.cpp`, `Src/System/InputActions.cpp`, `Src/System/Gamepad.cpp` |
+| Window, fullscreen, window messages | `Src/System/Window.cpp` |
 | Physics | `Src/Physics/` (interface), `Src/Physics/PhysX/` (implementation), `Src/Scene/Systems/PhysicsSystem.cpp` (link to entities) |
 | Audio | `Src/Audio/` (interface), `Src/Audio/SteamAudio/` (implementation), `Src/Scene/Systems/AudioSceneSystem.cpp` (link to entities) |
 | Networking | `Src/Networking/` (interface), `Src/Networking/Socket/` (implementation), `Src/Scene/Replication/` (entity sync) |
@@ -54,7 +56,7 @@ Sandbox without arguments opens the launcher (`Sandbox/Src/Launcher/`): a Win32 
 
 ```text
 Application
-├─ Time, Window (owns Input)
+├─ Time, Window (owns Input and polls the gamepads)
 ├─ Graphics                      # passed everywhere as Graphics&
 │  ├─ DeviceResources            # device, one direct queue, swap chain
 │  ├─ ConstantBufferHeap, BufferHeap
@@ -121,7 +123,7 @@ Root signatures are **built from the bindables**, never written by hand. A C++ s
 
 ### Every frame (`Application::Update`)
 
-1. If the window is minimized, skip the frame (`Application::Run` also sleeps 16 ms and re-marks `Time` so `deltaTime` does not spike on restore). If `Window::ConsumeResize` reports a new client size, run `UpscalingSystem::Resize`, which calls `Graphics::Resize` (flush all frames, clear deferred deletions, release swapchain buffers, `ResizeBuffers`, recreate swapchain/back/depth targets, `Renderer::OnResize` for G-buffer targets/SRVs/passes) and `Scene::OnResize` (updates `CameraComponent` aspect ratio where `matchViewportAspect` is `true`).
+1. `Application::Run` first calls `Input::Update`, handles the window messages and polls the gamepads. If the window is minimized, skip the frame (`Application::Run` also sleeps 16 ms and re-marks `Time` so `deltaTime` does not spike on restore). If `Window::ConsumeResize` reports a new client size, run `UpscalingSystem::Resize`, which calls `Graphics::Resize` (flush all frames, clear deferred deletions, release swapchain buffers, `ResizeBuffers`, recreate swapchain/back/depth targets, `Renderer::OnResize` for G-buffer targets/SRVs/passes) and `Scene::OnResize` (updates `CameraComponent` aspect ratio where `matchViewportAspect` is `true`).
    Then `UpscalingSystem::Update` applies changed settings and sets jitter and mip bias of the frame.
 2. `Graphics::BeginFrame`: starts the ImGui frame, **opens the command list**, updates buffer allocators.
 3. UI drawing and hotkeys, free camera input, then `PhysicsWorld::Update` (before each step: `Scene::StorePhysicsPoses`, `Fixed` systems, `Scene::UpdateFixedCoroutines`, `OnFixedUpdate`), `Scene::ApplyPhysicsPoses`, `Normal` systems, `Scene::UpdateTimersAndCoroutines`, `OnUpdate`, `Scene::UpdateAnimations`, `Late` systems, `OnLateUpdate`, `Scene::UpdateEndOfFrameCoroutines`.
@@ -287,6 +289,19 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - **Timers and coroutines** (`Src/Scene/TimerScheduler.{h,cpp}`, `Src/Scene/Coroutine.h`, `Src/Scene/CoroutineScheduler.{h,cpp}`): exposed on `Scene` (`SetTimeout`, `SetInterval`, `DestroyAfter`, `StartCoroutine`, `StopCoroutine`, `SetTimeScale`, etc.) and ticked identically in both `Application::Update` and `HeadlessApplication::Step`. Scaled timers and `WaitForSeconds` use `deltaTime * timeScale`; realtime timers and `WaitForSecondsRealtime` use unscaled `deltaTime`. Coroutines use C++23 `<coroutine>`, support `WaitForNextFrame`, `WaitForSeconds`, `WaitForSecondsRealtime`, `WaitForFixedUpdate`, `WaitForEndOfFrame`, `WaitUntil`, `WaitWhile`, nested `co_await Child()`, exception propagation, and safe self-cancellation. Timers and coroutines attached to an `Entity` cancel automatically in `Scene::DestroyEntity` (cascading to children).
 - Capacities are in `SceneLimits.h` and must match the shaders, for example 64 point and 64 spot lights and 128 camera slots, most of which are taken by shadow views. Exceeding them throws in `Scene::Update`.
 
+## Input and window (`Src/System/`)
+
+- `Input` needs no window: `Window` fills it from messages and `GamepadPoller` from pads, tests do it by hand. Everything it reports is about the current frame, so read presses in `OnUpdate`: `OnFixedUpdate` runs zero or many times in a frame.
+- Mouse buttons are keys (`VK_LBUTTON`). A tap within one frame gives both `GetKeyDown` and `GetKeyUp`.
+- `GetTextInput` is UTF-8 without control characters. Text fields use it together with `GetKeyRepeated` for keys such as backspace.
+- **Game code uses `InputActionMap`**, not keys: named actions with bindings which can be changed, saved and loaded. It has no state of its own and calculates everything from `Input`. Use one map for each way of playing, such as walking and driving, and `SetEnabled`.
+- Give looking with the mouse and with a stick separate actions: the first is a movement, the second a speed.
+- While ImGui uses the keyboard or mouse, `IsKeyboardCaptured` and `IsMouseCaptured` are true. Actions and the free camera follow them, the plain getters such as `GetKeyDown` don't.
+- `GamepadBackend` is abstract, XInput is in `Src/System/XInput/`, which only `Gamepad.cpp` may include. It knows Xbox compatible pads only. Pads read as neutral and don't vibrate while the window has no focus.
+- `Window::SetFullscreen` is borderless, on the monitor the window is on. Alt+Enter does the same. The new size comes through the usual resize.
+- The thread of the window is aware of the DPI, so all sizes are real pixels. ImGui is scaled by the DPI, but not sizes which are written as pixels in the code.
+- `Graphics::SetVSync(false)` presents at once. Nothing limits the frame rate then, so **multiply by `deltaTime`**: thousands of frames per second are possible.
+
 ## Animation (`Src/Animation/`, `Src/Scene/Systems/AnimationSystem.cpp`)
 
 - `AddModelFromFile` handles animated `.gltf` files by itself: it returns a root entity with an `AnimatorComponent`. Control it with `Play(clip name or index, fade time, loop, speed)`, `SetBlend`, `SetTime`, `SetPaused` and `SetSpeed`. For a crowd use `Scene::AddModelsFromFile`, which reads the file once.
@@ -308,16 +323,21 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - Units are metres, seconds and kilograms. `Update` runs fixed steps of 0.02 s, at most 16 per call, and drops the rest. Use `GetInterpolationAlpha` for smooth drawing.
 - `CreateBody` returns `std::unique_ptr<PhysicsBody>`: whoever holds it owns the body, and destroying it removes the body from the world. Queries return plain `PhysicsBody*`, valid only while the owner keeps the body.
 - Destroy bodies before their world. If the world goes first, its bodies are detached: their methods throw, but destroying them is safe.
-- Each body has one shape (`PhysicsBoxShape`, `PhysicsSphereShape`, `PhysicsCapsuleShape`, `PhysicsPyramidShape`) and a layer from 0 to 31. `SetLayerCollision` controls which layers collide; queries take their own layer mask and skip triggers by default.
+- Shapes are box, sphere, capsule, pyramid, `PhysicsConvexShape` (hull of points), `PhysicsMeshShape` (triangles) and `PhysicsCompoundShape` (several of the others, each with a pose and friction of its own). A shape can be shared by any number of bodies and worlds, which saves cooking the mesh again.
+- **Triangle meshes are only for static and kinematic bodies**, never for triggers. They are surfaces with one side, the same as the drawn one: what is behind them is not found.
+- Each body has a layer from 0 to 31. `SetLayerCollision` controls which layers collide; queries take their own layer mask and skip triggers by default.
+- Queries: `Raycast`, `ShapeCast` and `OverlapShape` with any shape but meshes, `GetPenetrations` for the way out of what a shape overlaps. Each body comes once, `partIndex` tells the part of a compound. Set `PhysicsQueryFilter::ignoredBody` to leave out the body which asks.
+- Events: `SetTriggerHandler` and `SetContactHandler`, one of each for a world. They are called between the steps, so handlers may create and destroy bodies. Contacts are only reported if one of the two bodies has `reportsContacts`. When a body is destroyed while touching, the other one gets its event with a null pointer and the user data of the destroyed one.
+- PhysX forgets touches without a report when pairs are filtered again, and reports only a part of the first impact. `PhysXEvents` corrects both: read its comments before changing it.
 - PhysX errors are collected by a callback and thrown after the call returns, never from inside it. An error while destroying a body is thrown by the next physics call instead.
-- `AddForce` lasts for one fixed step. Call it from `OnFixedUpdate`: from `OnUpdate` the result depends on the frame rate.
+- `AddForce`, `AddForceAtPosition` and `AddTorque` last for one fixed step. Call it from `OnFixedUpdate`: from `OnUpdate` the result depends on the frame rate.
 - `Scene::AddPhysicsBody(entity, *physics, description)` links an entity to a body. Position, rotation and user data come from the entity. Its `PhysicsComponent` owns the body, and dynamic and kinematic bodies then drive its transform, interpolated between steps.
 - Move such an entity with `PhysicsSystem::Teleport` or `PhysicsBody::SetKinematicTarget`, not through its transform, which is overwritten. Child entities cannot have a body, and transform scale does not change the collider.
 - `PrimitiveMesh::GetPhysicsShape(description)` gives the collider that matches a shape's mesh. A quad has none: use a thin box.
 - `Entity::FromUserData(body->GetUserData())` turns a query hit back into its entity.
 - `PhysX_64.dll` delay-loads `PhysXCommon_64.dll`, so vcpkg does not copy that DLL by itself. A call in the `PhysXFoundation` constructor makes the application import it: do not remove it.
 - `PxFoundation` is one per process and is shared by all worlds through `PhysXFoundation::GetShared`.
-- Not there yet: contact and trigger events, joints, mesh and heightfield shapes. Character controllers and vehicles belong to the game. See [ROADMAP.md](ROADMAP.md).
+- Not there yet: joints, heightfield shapes. Character controllers and vehicles belong to the game. See [ROADMAP.md](ROADMAP.md).
 
 ## Audio (`Src/Audio/`)
 
@@ -396,7 +416,7 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | Models whose materials have no names | Materials are kept by model and material name, so all unnamed ones of a file become the first. `glTF/Sponza` is covered in ivy because of it. | `ModelImporter.cpp` |
 | Hand-made `.dds` files | An uncompressed one which already has mips leaves an empty image when mip generation is on. | `Texture::ReadAndUploadData` |
 | Child processes and sockets | Sockets are inheritable handles. A child started with handle inheritance keeps the port of its parent taken: pass only the wanted handles with `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, as `NetworkSampleProcesses` does. | `Src/Networking/Socket/Socket.cpp` |
-| Free camera while typing | It moves while text is typed in an ImGui field. | `CameraSystem::UpdateInput` |
+| Keys of the samples while typing | Samples which use `GetKeyDown` react to keys which are typed in an ImGui field. Use `InputActionMap`, or check `IsKeyboardCaptured`. | `Sandbox/Src/` |
 | Audio in Debug | 16 reflecting sources take about 6 times real time to mix, so the sound drops out. Release needs a quarter of real time. | |
 | Network security | Nothing is encrypted and nobody is authenticated. Tokens only keep out those who can't read the traffic. Don't send passwords. | `Src/Networking/` |
 | UDP server with several addresses | Windows picks the address of a reply. If it is not the one the client connected to, the client ignores it. | `UdpSocket` |
@@ -478,7 +498,7 @@ Implement `GetBindableType`, a static `GetResource` that goes through `ResourceL
 - Full command, checks and common problems: [BUILDING.md](BUILDING.md). MSBuild is not on `PATH`. Build the **solution**, not a single `.vcxproj`: include paths depend on `$(SolutionDir)`.
 - Output in `Build/<Configuration>/`: `TeleiosEngine.lib` and `Sandbox.exe`. System libraries are linked by the application (`Sandbox.vcxproj`), not by the engine.
 - The Agility SDK works only if the final executable exports `D3D12SDKVersion` and `D3D12SDKPath`, defined in `Graphics.cpp`.
-- `Tests.exe` covers audio, ECS, physics, networking, entity sync, headless mode, the texture cache and animation without drawing, not rendering. Verify rendering by building and running with the D3D12 debug layer (on in Debug); validation messages become exceptions through `THROW_ERROR` / `THROW_INFO_ERROR`.
+- `Tests.exe` covers audio, ECS, physics, input, networking, entity sync, headless mode, the texture cache and animation without drawing, not rendering. Verify rendering by building and running with the D3D12 debug layer (on in Debug); validation messages become exceptions through `THROW_ERROR` / `THROW_INFO_ERROR`.
 - New engine files must be added to both `Teleios Engine.vcxproj` and `Teleios Engine.vcxproj.filters`; application files to `Sandbox/Sandbox.vcxproj` and its `.filters`. Shaders are `CopyFileToFolders` items: copy an existing entry.
 - Shaders compile **at runtime** with DXC, so a successful build does not prove HLSL is valid. In Debug, shader warnings are errors.
 - Debug reads assets and shaders from the source tree (`../../`), Release from beside the executable. The working directory must be `Build/<Configuration>/`.

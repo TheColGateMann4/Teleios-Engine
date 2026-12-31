@@ -68,7 +68,7 @@ This opens a window to pick a sample. It hides while the sample runs and comes b
 
 `Sandbox.exe -models` starts the model scene, `Sandbox.exe -ecs` the entity component system sample, and `Sandbox.exe -audio` the audio sample, best heard with headphones. Their panels list the keys. `Sandbox.exe -animation` shows skinned characters, cross-fades and a crowd, and with `-duration <s>` it ends by itself and prints its checks. `Sandbox.exe -networking` is described below. In Visual Studio, set the argument under Sandbox > Properties > Debugging > Command Arguments.
 
-### Upscaling
+### Upscaling and window
 
 These work with every sample except networking, together with its own arguments:
 
@@ -81,6 +81,7 @@ These work with every sample except networking, together with its own arguments:
 | `-exposure <automatic\|scene>`, `-mip-bias <offset>`, `-jitter-phases <n>` | the finer settings, see `UpscalerSettings.h` |
 | `-screenshot <file.png>`, `-exit` | together with `-report <seconds>`: saves the picture without the interface, and ends the program. The exit code is 1 if the upscaler which was asked for isn't active |
 | `-size <width> <height>` | size of the picture, which is also what is upscaled to |
+| `-fullscreen`, `-no-vsync` | borderless fullscreen, and no waiting for the monitor. In the window, Alt+Enter and the Performance window change both |
 
 `Sandbox.exe -upscaler-test` goes through every quality and preset, prints a table with timings and returns 0 if all of them worked. It takes about 2 minutes. `-duration <seconds>` sets the time for each of them, `-screenshots <folder>` saves a picture of each.
 
@@ -122,7 +123,7 @@ Tests.exe
 
 Use `/t:Rebuild` for a Release build whose results matter: one incremental Release build produced a broken `Tests.exe`, and a clean one fixed it.
 
-It prints a summary and returns 0 when everything passed. `Tests.exe -ts=Audio` runs one suite (`Animation`, `Audio`, `AudioBalance`, `AudioScene`, `Ecs`, `Headless`, `Network`, `Physics`, `Replication`, `TextureCache`, `Upscaling` and more), and `Tests.exe -ltc` lists all tests.
+It prints a summary and returns 0 when everything passed. `Tests.exe -ts=Audio` runs one suite (`Animation`, `Audio`, `AudioBalance`, `AudioScene`, `Ecs`, `Headless`, `Input`, `Network`, `Physics`, `Replication`, `TextureCache`, `Upscaling` and more), and `Tests.exe -ltc` lists all tests.
 
 ## Use the engine in your own application
 
