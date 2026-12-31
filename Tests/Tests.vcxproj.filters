@@ -20,6 +20,7 @@
     <ClCompile Include="Src\PhysicsBodyTests.cpp" />
     <ClCompile Include="Src\PhysicsQueryTests.cpp" />
     <ClCompile Include="Src\PhysicsEventTests.cpp" />
+    <ClCompile Include="Src\PhysicsJointTests.cpp" />
     <ClCompile Include="Src\DescriptorAllocatorTests.cpp" />
     <ClCompile Include="Src\TimerCoroutineTests.cpp" />
     <ClCompile Include="Src\TextureCacheTests.cpp" />

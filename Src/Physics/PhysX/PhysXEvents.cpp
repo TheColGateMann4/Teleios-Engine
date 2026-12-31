@@ -1,7 +1,9 @@
 #include "PhysXEvents.h"
 #include "Physics/PhysX/PhysXBody.h"
 #include "Physics/PhysX/PhysXConversions.h"
+#include "Physics/PhysX/PhysXJoint.h"
 
+#include <algorithm>
 #include <limits>
 
 using PhysXConversions::FromPx;
@@ -26,17 +28,33 @@ void PhysXEvents::SetContactHandler(std::function<void(const PhysicsContactEvent
 	m_contactHandler = MakeHandler(std::move(handler));
 }
 
+void PhysXEvents::SetJointBreakHandler(std::function<void(PhysicsJoint&)> handler)
+{
+	m_jointBreakHandler = MakeHandler(std::move(handler));
+}
+
 void PhysXEvents::Refilter()
 {
 	m_isRefiltered = true;
 }
 
+void PhysXEvents::Refilter(const PhysXBody& body)
+{
+	m_refilteredBodies.insert(body.GetId());
+}
+
 void PhysXEvents::EndStep()
 {
+	const auto wasRefiltered = [this](const PairKey& key)
+		{
+			return m_isRefiltered || m_refilteredBodies.contains(key.first) || m_refilteredBodies.contains(key.second);
+		};
+
 	// every pair which still touches was found again, all other ones are gone
-	if (m_isRefiltered)
+	if (m_isRefiltered || !m_refilteredBodies.empty())
 		for (const auto& [key, pair] : m_pairs)
-			m_changes.try_emplace(key);
+			if (wasRefiltered(key))
+				m_changes.try_emplace(key);
 
 	// ordered by the ids of the bodies, so events come in the same order in every run
 	for (const auto& [key, change] : m_changes)
@@ -49,7 +67,7 @@ void PhysXEvents::EndStep()
 		Pair& pair = found->second;
 		const bool wasTouching = !pair.shapes.empty();
 
-		if (m_isRefiltered)
+		if (wasRefiltered(key))
 			pair.shapes.clear();
 
 		for (const auto& [shapes, balance] : change.shapes)
@@ -74,6 +92,18 @@ void PhysXEvents::EndStep()
 
 	m_changes.clear();
 	m_isRefiltered = false;
+	m_refilteredBodies.clear();
+
+	// in the order of creation, as the other events
+	std::sort(m_brokenJoints.begin(), m_brokenJoints.end(), [](const PhysXJoint* a, const PhysXJoint* b) { return a->GetId() < b->GetId(); });
+
+	for (PhysXJoint* pJoint : m_brokenJoints)
+	{
+		pJoint->ApplyBreak();
+		m_events.push_back(JointBreakEvent{ pJoint });
+	}
+
+	m_brokenJoints.clear();
 }
 
 void PhysXEvents::Deliver()
@@ -89,6 +119,14 @@ void PhysXEvents::Deliver()
 		// taken out first, so a handler which throws does not get it again
 		Event event = m_events.front();
 		m_events.pop_front();
+
+		if (const JointBreakEvent* pBreak = std::get_if<JointBreakEvent>(&event))
+		{
+			if (const auto handler = m_jointBreakHandler; handler && pBreak->joint != nullptr)
+				(*handler)(pBreak->joint->GetInterface());
+
+			continue;
+		}
 
 		const auto [pFirst, pSecond] = GetBodies(event);
 
@@ -141,6 +179,9 @@ void PhysXEvents::RemoveBody(PhysXBody& body)
 	// no waiting event may keep a pointer to it
 	for (Event& event : m_events)
 	{
+		if (std::holds_alternative<JointBreakEvent>(event))
+			continue;
+
 		const auto [pFirst, pSecond] = GetBodies(event);
 
 		if (pFirst == &body)
@@ -148,6 +189,28 @@ void PhysXEvents::RemoveBody(PhysXBody& body)
 
 		if (pSecond == &body)
 			pSecond = nullptr;
+	}
+}
+
+void PhysXEvents::RemoveJoint(PhysXJoint& joint)
+{
+	for (Event& event : m_events)
+		if (JointBreakEvent* pBreak = std::get_if<JointBreakEvent>(&event); pBreak != nullptr && pBreak->joint == &joint)
+			pBreak->joint = nullptr;
+}
+
+void PhysXEvents::onConstraintBreak(physx::PxConstraintInfo* constraints, physx::PxU32 count)
+{
+	for (physx::PxU32 i = 0; i < count; i++)
+	{
+		if (constraints[i].type != physx::PxConstraintExtIDs::eJOINT)
+			continue;
+
+		// userData of every joint points at its PhysXJoint
+		PhysXJoint* pJoint = static_cast<PhysXJoint*>(static_cast<physx::PxJoint*>(constraints[i].externalReference)->userData);
+
+		pJoint->MarkBroken();
+		m_brokenJoints.push_back(pJoint);
 	}
 }
 

@@ -26,9 +26,17 @@ public: // simulation
 public: // events
 	virtual void SetTriggerHandler(std::function<void(const PhysicsTriggerEvent&)> handler) override;
 	virtual void SetContactHandler(std::function<void(const PhysicsContactEvent&)> handler) override;
+	virtual void SetJointBreakHandler(std::function<void(PhysicsJoint&)> handler) override;
 
 public: // bodies
 	virtual std::unique_ptr<PhysicsBody> CreateBody(const PhysicsBodyDescription& description) override;
+
+public: // joints
+	virtual std::unique_ptr<PhysicsFixedJoint> CreateFixedJoint(const PhysicsFixedJointDescription& description) override;
+	virtual std::unique_ptr<PhysicsHingeJoint> CreateHingeJoint(const PhysicsHingeJointDescription& description) override;
+	virtual std::unique_ptr<PhysicsSliderJoint> CreateSliderJoint(const PhysicsSliderJointDescription& description) override;
+	virtual std::unique_ptr<PhysicsBallJoint> CreateBallJoint(const PhysicsBallJointDescription& description) override;
+	virtual std::unique_ptr<PhysicsDistanceJoint> CreateDistanceJoint(const PhysicsDistanceJointDescription& description) override;
 
 public: // queries
 	virtual std::optional<PhysicsRaycastHit> Raycast(const DirectX::XMFLOAT3& origin, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter) const override;
@@ -78,6 +86,7 @@ private:
 	std::unique_ptr<physx::PxDefaultCpuDispatcher, Releaser> m_dispatcher;
 	std::unique_ptr<PhysXEvents> m_events; // the scene calls it
 	std::uint64_t m_nextBodyId = 0;
+	std::uint64_t m_nextJointId = 0;
 	std::unique_ptr<physx::PxScene, Releaser> m_scene;
 
 	std::map<std::pair<float, float>, physx::PxMaterial*> m_materials; // key: friction, restitution

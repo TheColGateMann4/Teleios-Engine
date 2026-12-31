@@ -275,6 +275,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Physics\PhysX\PhysXEvents.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXFoundation.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXGeometry.cpp" />
+    <ClCompile Include="Src\Physics\PhysX\PhysXJoint.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXWorld.cpp" />
     <ClCompile Include="Src\Physics\PhysicsWorld.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\Bindable.cpp" />
@@ -518,12 +519,14 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Audio\SteamAudio\SteamAudioSystem.h" />
     <ClInclude Include="Src\Audio\SteamAudio\SteamAudioVoice.h" />
     <ClInclude Include="Src\Physics\PhysicsBody.h" />
+    <ClInclude Include="Src\Physics\PhysicsJoint.h" />
     <ClInclude Include="Src\Physics\PhysicsShape.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXBody.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXConversions.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXEvents.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXFoundation.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXGeometry.h" />
+    <ClInclude Include="Src\Physics\PhysX\PhysXJoint.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXWorld.h" />
     <ClInclude Include="Src\Physics\PhysicsTypes.h" />
     <ClInclude Include="Src\Physics\PhysicsWorld.h" />

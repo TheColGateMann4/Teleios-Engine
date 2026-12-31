@@ -6,6 +6,7 @@
 
 class PhysXEvents;
 class PhysXFoundation;
+class PhysXJoint;
 
 // internal to the PhysX backend
 class PhysXBody : public PhysicsBody
@@ -73,8 +74,21 @@ public: // used by the world
 	// null for static bodies
 	const physx::PxRigidDynamic* GetRigidDynamicIfAny() const;
 
+public: // used by joints
+	physx::PxRigidActor& GetActor() const; // throws when detached
+
+	bool BelongsTo(const PhysXEvents& events) const;
+
+	void AddJoint(PhysXJoint& joint);
+	void RemoveJoint(PhysXJoint& joint);
+
+	// solver and sleep settings follow from the joints of the body
+	void UpdateJointSettings();
+
+	// does nothing for bodies which can't sleep, never throws
+	void WakeForJoint();
+
 private:
-	physx::PxRigidActor& GetActor() const;
 	physx::PxRigidDynamic& GetRigidDynamic() const;
 	physx::PxRigidDynamic& GetSimulatedBody() const;
 
@@ -91,4 +105,11 @@ private:
 	bool m_isTrigger;
 	void* m_pUserData = nullptr;
 	std::optional<DirectX::XMFLOAT3> m_centerOfMass; // set by hand, kept when mass changes
+
+	std::vector<PhysXJoint*> m_joints; // not owned
+
+	// of the actor before it had joints
+	physx::PxU32 m_positionIterations = 0;
+	physx::PxU32 m_velocityIterations = 0;
+	float m_sleepThreshold = 0.0f;
 };

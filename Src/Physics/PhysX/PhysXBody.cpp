@@ -4,9 +4,17 @@
 #include "Physics/PhysX/PhysXEvents.h"
 #include "Physics/PhysX/PhysXFoundation.h"
 #include "Physics/PhysX/PhysXGeometry.h"
+#include "Physics/PhysX/PhysXJoint.h"
 
 using PhysXConversions::FromPx;
 using PhysXConversions::ToPx;
+
+namespace
+{
+	// of bodies with joints, chains stretch too much with the default of 4. More velocity iterations don't help
+	constexpr physx::PxU32 jointPositionIterations = 32;
+	constexpr physx::PxU32 jointVelocityIterations = 1;
+}
 
 PhysXBody::PhysXBody(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, physx::PxRigidActor* pActor, const PhysicsBodyDescription& description)
 	:
@@ -21,6 +29,12 @@ PhysXBody::PhysXBody(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& e
 	m_centerOfMass(description.centerOfMass)
 {
 	m_pActor->userData = this;
+
+	if (const physx::PxRigidDynamic* pRigidDynamic = m_pActor->is<physx::PxRigidDynamic>())
+	{
+		pRigidDynamic->getSolverIterationCounts(m_positionIterations, m_velocityIterations);
+		m_sleepThreshold = pRigidDynamic->getSleepThreshold();
+	}
 }
 
 PhysXBody::~PhysXBody()
@@ -35,6 +49,10 @@ PhysXBody::~PhysXBody()
 
 void PhysXBody::Detach()
 {
+	// joints keep pointers to the actor, they have to be released first. Detaching removes them from the list
+	while (!m_joints.empty())
+		m_joints.back()->Detach();
+
 	if (m_pActor != nullptr)
 		m_pActor->release();
 
@@ -49,6 +67,51 @@ std::uint64_t PhysXBody::GetId() const
 const physx::PxRigidDynamic* PhysXBody::GetRigidDynamicIfAny() const
 {
 	return GetActor().is<physx::PxRigidDynamic>();
+}
+
+bool PhysXBody::BelongsTo(const PhysXEvents& events) const
+{
+	return m_pEvents == &events;
+}
+
+void PhysXBody::AddJoint(PhysXJoint& joint)
+{
+	m_joints.push_back(&joint);
+}
+
+void PhysXBody::RemoveJoint(PhysXJoint& joint)
+{
+	std::erase(m_joints, &joint);
+	UpdateJointSettings();
+}
+
+void PhysXBody::UpdateJointSettings()
+{
+	physx::PxRigidDynamic* pRigidDynamic = GetActor().is<physx::PxRigidDynamic>();
+
+	if (pRigidDynamic == nullptr)
+		return;
+
+	bool isJointed = false;
+	bool isDriven = false;
+
+	for (const PhysXJoint* pJoint : m_joints)
+		if (!pJoint->HasBroken())
+		{
+			isJointed = true;
+			isDriven |= pJoint->HasRunningMotor();
+		}
+
+	pRigidDynamic->setSolverIterationCounts(isJointed ? jointPositionIterations : m_positionIterations, isJointed ? jointVelocityIterations : m_velocityIterations);
+
+	// a slow motor would otherwise let the body fall asleep
+	pRigidDynamic->setSleepThreshold(isDriven ? 0.0f : m_sleepThreshold);
+}
+
+void PhysXBody::WakeForJoint()
+{
+	if (physx::PxRigidDynamic* pRigidDynamic = GetActor().is<physx::PxRigidDynamic>())
+		WakeIfSimulated(*pRigidDynamic);
 }
 
 PhysicsMotionType PhysXBody::GetMotionType() const

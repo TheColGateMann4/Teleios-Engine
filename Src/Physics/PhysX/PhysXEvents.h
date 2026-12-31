@@ -1,5 +1,6 @@
 #pragma once
 #include "Includes/CppIncludes.h"
+#include "Physics/PhysicsJoint.h"
 #include "Physics/PhysicsTypes.h"
 
 #include <physx/PxPhysicsAPI.h>
@@ -9,6 +10,7 @@
 #include <variant>
 
 class PhysXBody;
+class PhysXJoint;
 
 // internal to the PhysX backend
 // keeps which bodies touch, and the events about it which wait for delivery
@@ -22,8 +24,9 @@ public:
 public:
 	void SetTriggerHandler(std::function<void(const PhysicsTriggerEvent&)> handler);
 	void SetContactHandler(std::function<void(const PhysicsContactEvent&)> handler);
+	void SetJointBreakHandler(std::function<void(PhysicsJoint&)> handler);
 
-public: // used by the world and its bodies
+public: // used by the world, its bodies and joints
 	// has to be called when the pairs were filtered again, PhysX then forgets touches without reporting them as lost
 	void Refilter();
 
@@ -38,18 +41,29 @@ public: // used by the world and its bodies
 	// has to be called before the body is gone
 	void RemoveBody(PhysXBody& body);
 
+	// same for joints, drops the waiting event about it
+	void RemoveJoint(PhysXJoint& joint);
+
+	// same for the pairs of one body
+	void Refilter(const PhysXBody& body);
+
 public: // PxSimulationEventCallback
 	virtual void onContact(const physx::PxContactPairHeader& pairHeader, const physx::PxContactPair* pairs, physx::PxU32 nbPairs) override;
 	virtual void onTrigger(physx::PxTriggerPair* pairs, physx::PxU32 count) override;
 
-	virtual void onConstraintBreak(physx::PxConstraintInfo*, physx::PxU32) override {}
+	virtual void onConstraintBreak(physx::PxConstraintInfo* constraints, physx::PxU32 count) override;
 	virtual void onWake(physx::PxActor**, physx::PxU32) override {}
 	virtual void onSleep(physx::PxActor**, physx::PxU32) override {}
 	virtual void onAdvance(const physx::PxRigidBody* const*, const physx::PxTransform*, const physx::PxU32) override {}
 
 private:
 	// a new kind of event needs a type here, GetBodies and a handler for it in Deliver
-	using Event = std::variant<PhysicsTriggerEvent, PhysicsContactEvent>;
+	struct JointBreakEvent
+	{
+		PhysXJoint* joint = nullptr; // not owned, null when it was destroyed or detached
+	};
+
+	using Event = std::variant<PhysicsTriggerEvent, PhysicsContactEvent, JointBreakEvent>;
 
 	using PairKey = std::pair<std::uint64_t, std::uint64_t>; // ids of bodies, the lower one first
 	using ShapePair = std::pair<const physx::PxShape*, const physx::PxShape*>; // in the order of the bodies
@@ -93,10 +107,13 @@ private:
 	std::set<PairKey> m_reversedKeys; // to find the pairs of the second body
 	std::map<PairKey, Change> m_changes;
 	std::deque<Event> m_events;
+	std::vector<PhysXJoint*> m_brokenJoints; // in this step
+	std::set<std::uint64_t> m_refilteredBodies;
 
 	// shared, so a handler which replaces itself stays alive until it returns
 	std::shared_ptr<std::function<void(const PhysicsTriggerEvent&)>> m_triggerHandler;
 	std::shared_ptr<std::function<void(const PhysicsContactEvent&)>> m_contactHandler;
+	std::shared_ptr<std::function<void(PhysicsJoint&)>> m_jointBreakHandler;
 
 	std::vector<physx::PxContactPairPoint> m_contactPoints;
 	bool m_isDelivering = false;

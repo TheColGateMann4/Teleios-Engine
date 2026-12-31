@@ -1,7 +1,16 @@
 #pragma once
 #include "Includes/CppIncludes.h"
 #include "Physics/PhysicsBody.h"
+#include "Physics/PhysicsJoint.h"
 #include "Physics/PhysicsTypes.h"
+
+// how contacts and joints are solved
+enum class PhysicsSolver
+{
+	ProjectedGaussSeidel,
+	// holds joints which carry much more than the weight of their own bodies, such as a chain with a heavy end
+	TemporalGaussSeidel
+};
 
 class PhysicsWorldOptions
 {
@@ -10,18 +19,21 @@ public:
 	float GetFixedTimestep() const;
 	unsigned int GetMaxStepsPerUpdate() const;
 	unsigned int GetWorkerThreadCount() const;
+	PhysicsSolver GetSolver() const;
 
 public:
 	void SetGravity(DirectX::XMFLOAT3 gravity);
 	void SetFixedTimestep(float fixedTimestep);
 	void SetMaxStepsPerUpdate(unsigned int maxStepsPerUpdate);
 	void SetWorkerThreadCount(unsigned int workerThreadCount); // 0 simulates on the calling thread
+	void SetSolver(PhysicsSolver solver);
 
 private:
 	DirectX::XMFLOAT3 m_gravity = { 0.0f, -9.81f, 0.0f };
 	float m_fixedTimestep = 0.02f;
 	unsigned int m_maxStepsPerUpdate = 16;
 	unsigned int m_workerThreadCount = 2;
+	PhysicsSolver m_solver = PhysicsSolver::ProjectedGaussSeidel;
 };
 
 class PhysicsWorld
@@ -52,8 +64,19 @@ public: // events
 	virtual void SetTriggerHandler(std::function<void(const PhysicsTriggerEvent&)> handler) = 0;
 	virtual void SetContactHandler(std::function<void(const PhysicsContactEvent&)> handler) = 0;
 
+	// called once for a joint which broke. A joint which was destroyed or detached before that gives no event
+	virtual void SetJointBreakHandler(std::function<void(PhysicsJoint&)> handler) = 0;
+
 public: // bodies
 	virtual std::unique_ptr<PhysicsBody> CreateBody(const PhysicsBodyDescription& description) = 0;
+
+public: // joints
+	// whoever holds the joint owns it
+	virtual std::unique_ptr<PhysicsFixedJoint> CreateFixedJoint(const PhysicsFixedJointDescription& description) = 0;
+	virtual std::unique_ptr<PhysicsHingeJoint> CreateHingeJoint(const PhysicsHingeJointDescription& description) = 0;
+	virtual std::unique_ptr<PhysicsSliderJoint> CreateSliderJoint(const PhysicsSliderJointDescription& description) = 0;
+	virtual std::unique_ptr<PhysicsBallJoint> CreateBallJoint(const PhysicsBallJointDescription& description) = 0;
+	virtual std::unique_ptr<PhysicsDistanceJoint> CreateDistanceJoint(const PhysicsDistanceJointDescription& description) = 0;
 
 public: // queries
 	// a query gives each body at most once, except GetPenetrations which has one entry for each overlapped part

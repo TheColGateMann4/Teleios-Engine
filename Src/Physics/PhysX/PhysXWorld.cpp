@@ -5,6 +5,7 @@
 #include "Physics/PhysX/PhysXEvents.h"
 #include "Physics/PhysX/PhysXFoundation.h"
 #include "Physics/PhysX/PhysXGeometry.h"
+#include "Physics/PhysX/PhysXJoint.h"
 
 #include <algorithm>
 #include <set>
@@ -198,6 +199,7 @@ PhysXWorld::PhysXWorld(const PhysicsWorldOptions& options)
 	sceneDescription.filterShaderData = m_layerMasks;
 	sceneDescription.filterShaderDataSize = sizeof(m_layerMasks);
 	sceneDescription.simulationEventCallback = m_events.get();
+	sceneDescription.solverType = options.GetSolver() == PhysicsSolver::TemporalGaussSeidel ? physx::PxSolverType::eTGS : physx::PxSolverType::ePGS;
 
 	m_scene.reset(m_foundation->GetPhysics().createScene(sceneDescription));
 
@@ -293,6 +295,36 @@ void PhysXWorld::SetTriggerHandler(std::function<void(const PhysicsTriggerEvent&
 void PhysXWorld::SetContactHandler(std::function<void(const PhysicsContactEvent&)> handler)
 {
 	m_events->SetContactHandler(std::move(handler));
+}
+
+void PhysXWorld::SetJointBreakHandler(std::function<void(PhysicsJoint&)> handler)
+{
+	m_events->SetJointBreakHandler(std::move(handler));
+}
+
+std::unique_ptr<PhysicsFixedJoint> PhysXWorld::CreateFixedJoint(const PhysicsFixedJointDescription& description)
+{
+	return std::make_unique<PhysXFixedJoint>(m_foundation, *m_events, m_nextJointId++, description);
+}
+
+std::unique_ptr<PhysicsHingeJoint> PhysXWorld::CreateHingeJoint(const PhysicsHingeJointDescription& description)
+{
+	return std::make_unique<PhysXHingeJoint>(m_foundation, *m_events, m_nextJointId++, description);
+}
+
+std::unique_ptr<PhysicsSliderJoint> PhysXWorld::CreateSliderJoint(const PhysicsSliderJointDescription& description)
+{
+	return std::make_unique<PhysXSliderJoint>(m_foundation, *m_events, m_nextJointId++, description);
+}
+
+std::unique_ptr<PhysicsBallJoint> PhysXWorld::CreateBallJoint(const PhysicsBallJointDescription& description)
+{
+	return std::make_unique<PhysXBallJoint>(m_foundation, *m_events, m_nextJointId++, description);
+}
+
+std::unique_ptr<PhysicsDistanceJoint> PhysXWorld::CreateDistanceJoint(const PhysicsDistanceJointDescription& description)
+{
+	return std::make_unique<PhysXDistanceJoint>(m_foundation, *m_events, m_nextJointId++, description);
 }
 
 std::unique_ptr<PhysicsBody> PhysXWorld::CreateBody(const PhysicsBodyDescription& description)

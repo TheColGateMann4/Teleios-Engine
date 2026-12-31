@@ -26,6 +26,11 @@ unsigned int PhysicsWorldOptions::GetWorkerThreadCount() const
 	return m_workerThreadCount;
 }
 
+PhysicsSolver PhysicsWorldOptions::GetSolver() const
+{
+	return m_solver;
+}
+
 void PhysicsWorldOptions::SetGravity(DirectX::XMFLOAT3 gravity)
 {
 	m_gravity = gravity;
@@ -44,4 +49,9 @@ void PhysicsWorldOptions::SetMaxStepsPerUpdate(unsigned int maxStepsPerUpdate)
 void PhysicsWorldOptions::SetWorkerThreadCount(unsigned int workerThreadCount)
 {
 	m_workerThreadCount = workerThreadCount;
+}
+
+void PhysicsWorldOptions::SetSolver(PhysicsSolver solver)
+{
+	m_solver = solver;
 }
