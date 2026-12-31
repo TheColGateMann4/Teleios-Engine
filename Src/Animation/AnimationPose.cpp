@@ -87,6 +87,20 @@ namespace
 
 		Store(result, value);
 	}
+
+	void BlendJoint(JointTransform& joint, const JointTransform& target, float weight)
+	{
+		Store(joint.position, DirectX::XMVectorLerp(Load(joint.position), Load(target.position), weight));
+		Store(joint.scale, DirectX::XMVectorLerp(Load(joint.scale), Load(target.scale), weight));
+
+		const DirectX::XMVECTOR rotation = Load(joint.rotation);
+		DirectX::XMVECTOR targetRotation = Load(target.rotation);
+
+		if (DirectX::XMVectorGetX(DirectX::XMQuaternionDot(rotation, targetRotation)) < 0.0f)
+			targetRotation = DirectX::XMVectorNegate(targetRotation);
+
+		Store(joint.rotation, DirectX::XMQuaternionNormalize(DirectX::XMVectorLerp(rotation, targetRotation, weight)));
+	}
 }
 
 void AnimationPose::SetBindPose(const Skeleton& skeleton)
@@ -118,30 +132,65 @@ void AnimationPose::Blend(const AnimationPose& other, float weight)
 	THROW_INTERNAL_ERROR_IF("Tried to blend poses of different skeletons", other.joints.size() != joints.size());
 
 	for (size_t i = 0; i < joints.size(); i++)
+		BlendJoint(joints[i], other.joints[i], weight);
+}
+
+void AnimationPose::BlendMasked(const AnimationPose& other, float weight, std::span<const float> mask)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to blend poses of different skeletons", other.joints.size() != joints.size());
+	THROW_INTERNAL_ERROR_IF("Mask does not fit the pose", !mask.empty() && mask.size() != joints.size());
+
+	for (size_t i = 0; i < joints.size(); i++)
 	{
-		JointTransform& joint = joints[i];
-		const JointTransform& target = other.joints[i];
+		const float jointWeight = mask.empty() ? weight : weight * mask[i];
 
-		Store(joint.position, DirectX::XMVectorLerp(Load(joint.position), Load(target.position), weight));
-		Store(joint.scale, DirectX::XMVectorLerp(Load(joint.scale), Load(target.scale), weight));
-
-		const DirectX::XMVECTOR rotation = Load(joint.rotation);
-		DirectX::XMVECTOR targetRotation = Load(target.rotation);
-
-		if (DirectX::XMVectorGetX(DirectX::XMQuaternionDot(rotation, targetRotation)) < 0.0f)
-			targetRotation = DirectX::XMVectorNegate(targetRotation);
-
-		Store(joint.rotation, DirectX::XMQuaternionNormalize(DirectX::XMVectorLerp(rotation, targetRotation, weight)));
+		// joints outside of the mask stay bit identical
+		if (jointWeight > 0.0f)
+			BlendJoint(joints[i], other.joints[i], jointWeight);
 	}
 }
 
-void AnimationPose::CalculateModelMatrices(const Skeleton& skeleton, std::vector<DirectX::XMMATRIX>& matrices) const
+void AnimationPose::AddDifference(const AnimationPose& pose, const AnimationPose& reference, float weight, std::span<const float> mask)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to add poses of different skeletons", pose.joints.size() != joints.size() || reference.joints.size() != joints.size());
+	THROW_INTERNAL_ERROR_IF("Mask does not fit the pose", !mask.empty() && mask.size() != joints.size());
+
+	for (size_t i = 0; i < joints.size(); i++)
+	{
+		const float jointWeight = mask.empty() ? weight : weight * mask[i];
+
+		if (jointWeight <= 0.0f)
+			continue;
+
+		JointTransform& joint = joints[i];
+		const JointTransform& source = pose.joints[i];
+		const JointTransform& base = reference.joints[i];
+
+		const DirectX::XMVECTOR offset = DirectX::XMVectorSubtract(Load(source.position), Load(base.position));
+		Store(joint.position, DirectX::XMVectorAdd(Load(joint.position), DirectX::XMVectorScale(offset, jointWeight)));
+
+		const auto scale = [jointWeight](float value, float from, float to)
+			{
+				return from == 0.0f ? value : value * (1.0f + (to / from - 1.0f) * jointWeight);
+			};
+
+		joint.scale = { scale(joint.scale.x, base.scale.x, source.scale.x), scale(joint.scale.y, base.scale.y, source.scale.y),
+			scale(joint.scale.z, base.scale.z, source.scale.z) };
+
+		const DirectX::XMVECTOR difference = DirectX::XMQuaternionMultiply(Load(source.rotation), DirectX::XMQuaternionInverse(Load(base.rotation)));
+		const DirectX::XMVECTOR part = DirectX::XMQuaternionSlerp(DirectX::XMQuaternionIdentity(), difference, jointWeight);
+
+		Store(joint.rotation, DirectX::XMQuaternionNormalize(DirectX::XMQuaternionMultiply(part, Load(joint.rotation))));
+	}
+}
+
+void AnimationPose::CalculateModelMatrices(const Skeleton& skeleton, std::vector<DirectX::XMMATRIX>& matrices, std::uint32_t first) const
 {
 	THROW_INTERNAL_ERROR_IF("Pose does not fit the skeleton", joints.size() != skeleton.GetJointCount());
 
 	matrices.resize(joints.size());
 
-	for (size_t i = 0; i < joints.size(); i++)
+	for (size_t i = first; i < joints.size(); i++)
 	{
 		const JointTransform& joint = joints[i];
 

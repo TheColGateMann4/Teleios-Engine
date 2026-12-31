@@ -432,6 +432,28 @@ void SceneInspector::DrawAnimationProperties(Scene& scene, Entity entity)
 		ImGui::PopID();
 	}
 
+	for (std::size_t i = 0; i < animator->GetLayers().size(); i++)
+	{
+		const AnimatorComponent::Layer& layer = animator->GetLayers()[i];
+
+		ImGui::PushID(static_cast<int>(i + clips.size()));
+		ImGui::Text("Layer %s (%s): %s", layer.name.c_str(), layer.mode == AnimationLayerMode::Additive ? "additive" : "override",
+			layer.playback.GetClips().empty() ? "nothing" : getName(layer.playback.GetClips().back().clip).c_str());
+
+		float weight = layer.weight.value;
+
+		if (ImGui::SliderFloat("Weight", &weight, 0.0f, 1.0f, "%.2f"))
+			animator->SetLayerWeight(i, weight);
+
+		ImGui::PopID();
+	}
+
+	const char* const spaces[] = { "local", "local additive", "model" };
+
+	for (const JointOverride& change : animator->GetJointOverrides())
+		ImGui::Text("%s: %s, weight %.2f", animator->GetAnimations()->skeleton.GetJoints()[change.joint].name.c_str(),
+			change.type == JointOverrideType::Rotation ? spaces[static_cast<int>(change.space)] : "aim", change.weight);
+
 	ImGui::PopID();
 }
 

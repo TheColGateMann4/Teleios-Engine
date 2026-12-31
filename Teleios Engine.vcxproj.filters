@@ -152,6 +152,9 @@
     <ClCompile Include="Src\Scene\Systems\PhysicsSystem.cpp" />
     <ClCompile Include="Src\Animation\AnimationImporter.cpp" />
     <ClCompile Include="Src\Animation\AnimationPose.cpp" />
+    <ClCompile Include="Src\Animation\BoneMask.cpp" />
+    <ClCompile Include="Src\Animation\ClipPlayback.cpp" />
+    <ClCompile Include="Src\Animation\JointOverrides.cpp" />
     <ClCompile Include="Src\Animation\GltfFile.cpp" />
     <ClCompile Include="Src\Animation\GltfInterpolation.cpp" />
     <ClCompile Include="Src\Animation\Skeleton.cpp" />
@@ -382,6 +385,9 @@
     <ClInclude Include="Src\Animation\AnimationImporter.h" />
     <ClInclude Include="Src\Animation\AnimationPose.h" />
     <ClInclude Include="Src\Animation\AnimationSet.h" />
+    <ClInclude Include="Src\Animation\BoneMask.h" />
+    <ClInclude Include="Src\Animation\ClipPlayback.h" />
+    <ClInclude Include="Src\Animation\JointOverrides.h" />
     <ClInclude Include="Src\Animation\GltfFile.h" />
     <ClInclude Include="Src\Animation\GltfInterpolation.h" />
     <ClInclude Include="Src\Animation\Skeleton.h" />

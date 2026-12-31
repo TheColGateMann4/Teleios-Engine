@@ -12,60 +12,52 @@ AnimatorComponent::AnimatorComponent(std::shared_ptr<const AnimationSet> animati
 
 }
 
+bool AnimatorComponent::Ramp::Set(float newTarget, float fadeTime)
+{
+	// asking again for the running fade does not restart it
+	if (newTarget == target && (fadeTime > 0.0f || value == target))
+		return false;
+
+	start = value;
+	target = newTarget;
+	time = fadeTime;
+	elapsed = 0.0f;
+
+	if (fadeTime > 0.0f)
+		return false;
+
+	const bool changed = value != target;
+	value = target;
+
+	return changed;
+}
+
+bool AnimatorComponent::Ramp::Advance(float deltaTime)
+{
+	if (value == target)
+		return false;
+
+	elapsed += std::abs(deltaTime);
+
+	const float progress = std::min(elapsed / time, 1.0f);
+	const float previous = value;
+	value = progress >= 1.0f ? target : start + (target - start) * progress;
+
+	return value != previous;
+}
+
+float AnimatorComponent::Layer::GetWeight() const
+{
+	return playback.GetClips().empty() ? 0.0f : weight.value * presence.value;
+}
+
 void AnimatorComponent::Play(std::uint32_t clip, float fadeTime, bool loop, float speed)
 {
 	THROW_OBJECT_STATE_ERROR_IF("Animator has no animations", m_animations == nullptr);
 	THROW_INTERNAL_ERROR_IF("Animation clip does not exist", clip >= m_animations->clips.size());
 	THROW_INTERNAL_ERROR_IF("Fade time and speed have to be finite", !std::isfinite(fadeTime) || !std::isfinite(speed));
 
-	if (!m_clips.empty() && m_clips.back().clip == clip && !HasFinished())
-	{
-		m_clips.back().loop = loop;
-		m_clips.back().speed = speed;
-		return;
-	}
-
-	PlayingClip playing;
-	playing.clip = clip;
-	playing.loop = loop;
-	playing.speed = speed;
-
-	if (speed * m_speed < 0.0f)
-		playing.time = m_animations->clips[clip].duration;
-
-	if (m_clips.empty() || fadeTime <= 0.0f)
-	{
-		m_clips.clear();
-		m_fadeTime = 0.0f;
-	}
-	else
-	{
-		// the current weights sum to 1, so the pose does not jump, also during another fade
-		std::erase_if(m_clips, [](const PlayingClip& other) { return other.weight <= 0.0f; });
-
-		if (m_clips.size() >= maxPlayingClips)
-		{
-			m_clips.erase(std::ranges::min_element(m_clips, {}, &PlayingClip::weight));
-
-			float totalWeight = 0.0f;
-
-			for (const PlayingClip& other : m_clips)
-				totalWeight += other.weight;
-
-			for (PlayingClip& other : m_clips)
-				other.weight /= totalWeight;
-		}
-
-		for (PlayingClip& other : m_clips)
-			other.fadeStartWeight = other.weight;
-
-		playing.weight = 0.0f;
-		m_fadeTime = fadeTime;
-		m_fadeElapsed = 0.0f;
-	}
-
-	m_clips.push_back(playing);
-	m_outdated = true;
+	m_outdated |= m_base.Play(*m_animations, clip, fadeTime, loop, speed, m_speed);
 }
 
 void AnimatorComponent::Play(const std::string& clipName, float fadeTime, bool loop, float speed)
@@ -86,35 +78,12 @@ void AnimatorComponent::SetBlend(std::uint32_t first, std::uint32_t second, floa
 	THROW_INTERNAL_ERROR_IF("A clip can't be blended with itself", first == second);
 	THROW_INTERNAL_ERROR_IF("Blend weight and speeds have to be finite", !std::isfinite(weight) || !std::isfinite(firstSpeed) || !std::isfinite(secondSpeed));
 
-	weight = std::clamp(weight, 0.0f, 1.0f);
-
-	const bool isBlending = m_clips.size() == 2 && m_clips[0].clip == first && m_clips[1].clip == second && m_fadeTime == 0.0f;
-
-	if (!isBlending)
-	{
-		m_clips = { PlayingClip{ .clip = first }, PlayingClip{ .clip = second } };
-		m_fadeTime = 0.0f;
-		m_outdated = true;
-	}
-
-	m_outdated |= m_clips[1].weight != weight;
-
-	m_clips[0].weight = 1.0f - weight;
-	m_clips[0].speed = firstSpeed;
-	m_clips[0].loop = true;
-	m_clips[1].weight = weight;
-	m_clips[1].speed = secondSpeed;
-	m_clips[1].loop = true;
+	m_outdated |= m_base.SetBlend(first, second, std::clamp(weight, 0.0f, 1.0f), firstSpeed, secondSpeed);
 }
 
 void AnimatorComponent::Stop()
 {
-	if (m_clips.empty())
-		return;
-
-	m_clips.clear();
-	m_fadeTime = 0.0f;
-	m_outdated = true;
+	m_outdated |= m_base.Stop();
 }
 
 void AnimatorComponent::SetPaused(bool paused)
@@ -133,11 +102,154 @@ void AnimatorComponent::SetTime(float time)
 {
 	THROW_INTERNAL_ERROR_IF("Animation time has to be finite", !std::isfinite(time));
 
-	if (m_clips.empty())
+	// without clips there is nothing to read from the animations
+	if (!m_base.GetClips().empty())
+		m_outdated |= m_base.SetTime(*m_animations, time);
+}
+
+std::size_t AnimatorComponent::AddLayer(std::string name, BoneMask mask, AnimationLayerMode mode, AdditiveReference reference)
+{
+	THROW_OBJECT_STATE_ERROR_IF("Animator has no animations", m_animations == nullptr);
+	THROW_INTERNAL_ERROR_IF("Bone mask does not fit the skeleton",
+		!mask.IsEmpty() && mask.GetWeights().size() != m_animations->skeleton.GetJointCount());
+
+	Layer& layer = m_layers.emplace_back();
+	layer.name = std::move(name);
+	layer.mask = std::move(mask);
+	layer.mode = mode;
+	layer.reference = reference;
+
+	return m_layers.size() - 1;
+}
+
+void AnimatorComponent::PlayOnLayer(std::size_t layer, std::uint32_t clip, float fadeTime, bool loop, float speed)
+{
+	Layer& target = GetLayer(layer);
+
+	THROW_INTERNAL_ERROR_IF("Animation clip does not exist", clip >= m_animations->clips.size());
+	THROW_INTERNAL_ERROR_IF("Fade time and speed have to be finite", !std::isfinite(fadeTime) || !std::isfinite(speed));
+
+	bool changed = false;
+
+	// nothing to cross-fade from, so the whole layer fades in
+	if (target.playback.GetClips().empty())
+		target.presence = fadeTime > 0.0f ? Ramp{ 0.0f, 0.0f, 0.0f } : Ramp{};
+
+	changed |= target.presence.Set(1.0f, fadeTime);
+	changed |= target.playback.Play(*m_animations, clip, fadeTime, loop, speed, m_speed);
+
+	m_outdated |= changed && target.GetWeight() > 0.0f;
+}
+
+void AnimatorComponent::PlayOnLayer(std::size_t layer, const std::string& clipName, float fadeTime, bool loop, float speed)
+{
+	THROW_OBJECT_STATE_ERROR_IF("Animator has no animations", m_animations == nullptr);
+
+	const std::uint32_t clip = m_animations->FindClip(clipName);
+
+	THROW_INTERNAL_ERROR_IF(("There is no animation clip \"" + clipName + "\"").c_str(), clip == AnimationSet::noClip);
+
+	PlayOnLayer(layer, clip, fadeTime, loop, speed);
+}
+
+void AnimatorComponent::StopLayer(std::size_t layer, float fadeTime)
+{
+	Layer& target = GetLayer(layer);
+
+	THROW_INTERNAL_ERROR_IF("Fade time has to be finite", !std::isfinite(fadeTime));
+
+	const bool wasVisible = target.GetWeight() > 0.0f;
+
+	target.presence.Set(0.0f, fadeTime);
+
+	if (target.presence.value == 0.0f && target.presence.target == 0.0f)
+		m_outdated |= target.playback.Stop() && wasVisible;
+}
+
+void AnimatorComponent::SetLayerWeight(std::size_t layer, float weight, float fadeTime)
+{
+	Layer& target = GetLayer(layer);
+
+	THROW_INTERNAL_ERROR_IF("Layer weight and fade time have to be finite", !std::isfinite(weight) || !std::isfinite(fadeTime));
+
+	const bool changed = target.weight.Set(std::clamp(weight, 0.0f, 1.0f), fadeTime);
+
+	m_outdated |= changed && !target.playback.GetClips().empty();
+}
+
+void AnimatorComponent::SetLayerMask(std::size_t layer, BoneMask mask)
+{
+	Layer& target = GetLayer(layer);
+
+	THROW_INTERNAL_ERROR_IF("Bone mask does not fit the skeleton",
+		!mask.IsEmpty() && mask.GetWeights().size() != m_animations->skeleton.GetJointCount());
+
+	if (target.mask == mask)
 		return;
 
-	m_clips.back().time = LimitTime(m_clips.back(), time);
-	m_outdated = true;
+	target.mask = std::move(mask);
+	m_outdated |= target.GetWeight() > 0.0f;
+}
+
+void AnimatorComponent::SetJointOverride(std::uint32_t joint, const DirectX::XMFLOAT4& rotation, float weight, JointOverrideSpace space)
+{
+	const DirectX::XMVECTOR value = DirectX::XMLoadFloat4(&rotation);
+	const float length = DirectX::XMVectorGetX(DirectX::XMVector4LengthSq(value));
+
+	THROW_INTERNAL_ERROR_IF("Rotation of a joint override has to be a finite quaternion", !std::isfinite(length) || length <= 0.0f);
+
+	JointOverride change;
+	change.joint = joint;
+	change.space = space;
+	change.weight = weight;
+	DirectX::XMStoreFloat4(&change.rotation, DirectX::XMQuaternionNormalize(value));
+
+	SetOverride(change);
+}
+
+void AnimatorComponent::AimJoint(std::uint32_t joint, const DirectX::XMFLOAT3& axis, const DirectX::XMFLOAT3& direction, float maxAngle, float weight)
+{
+	JointOverride change;
+	change.joint = joint;
+	change.type = JointOverrideType::AimDirection;
+	change.axis = axis;
+	change.aim = direction;
+	change.maxAngle = maxAngle;
+	change.weight = weight;
+
+	SetOverride(change);
+}
+
+void AnimatorComponent::AimJointAt(std::uint32_t joint, const DirectX::XMFLOAT3& axis, const DirectX::XMFLOAT3& target, float maxAngle, float weight)
+{
+	JointOverride change;
+	change.joint = joint;
+	change.type = JointOverrideType::AimTarget;
+	change.axis = axis;
+	change.aim = target;
+	change.maxAngle = maxAngle;
+	change.weight = weight;
+
+	SetOverride(change);
+}
+
+void AnimatorComponent::ClearJointOverride(std::uint32_t joint)
+{
+	const auto found = std::ranges::find(m_overrides, joint, &JointOverride::joint);
+
+	if (found == m_overrides.end())
+		return;
+
+	m_outdated |= found->weight > 0.0f;
+	m_overrides.erase(found);
+}
+
+void AnimatorComponent::ClearJointOverrides()
+{
+	for (const JointOverride& change : m_overrides)
+		m_outdated |= change.weight > 0.0f;
+
+	m_overrides.clear();
 }
 
 const std::shared_ptr<const AnimationSet>& AnimatorComponent::GetAnimations() const
@@ -147,12 +259,22 @@ const std::shared_ptr<const AnimationSet>& AnimatorComponent::GetAnimations() co
 
 const std::vector<AnimatorComponent::PlayingClip>& AnimatorComponent::GetPlayingClips() const
 {
-	return m_clips;
+	return m_base.GetClips();
+}
+
+const std::vector<AnimatorComponent::Layer>& AnimatorComponent::GetLayers() const
+{
+	return m_layers;
+}
+
+const std::vector<JointOverride>& AnimatorComponent::GetJointOverrides() const
+{
+	return m_overrides;
 }
 
 float AnimatorComponent::GetTime() const
 {
-	return m_clips.empty() ? 0.0f : m_clips.back().time;
+	return m_base.GetClips().empty() ? 0.0f : m_base.GetClips().back().time;
 }
 
 float AnimatorComponent::GetSpeed() const
@@ -167,20 +289,12 @@ bool AnimatorComponent::IsPaused() const
 
 bool AnimatorComponent::IsPlaying() const
 {
-	return !m_clips.empty() && !m_paused && !HasFinished();
+	return !m_base.GetClips().empty() && !m_paused && !HasFinished();
 }
 
 bool AnimatorComponent::HasFinished() const
 {
-	if (m_clips.empty() || m_clips.back().loop)
-		return false;
-
-	const PlayingClip& playing = m_clips.back();
-
-	if (playing.speed * m_speed < 0.0f)
-		return playing.time <= 0.0f;
-
-	return playing.time >= m_animations->clips[playing.clip].duration;
+	return !m_base.GetClips().empty() && m_base.HasFinished(*m_animations, m_speed);
 }
 
 const std::vector<DirectX::XMMATRIX>& AnimatorComponent::GetModelMatrices() const
@@ -200,91 +314,110 @@ void AnimatorComponent::Update(float deltaTime)
 
 	if (!m_paused && std::isfinite(deltaTime) && deltaTime != 0.0f)
 	{
-		for (PlayingClip& playing : m_clips)
-		{
-			const float time = LimitTime(playing, playing.time + deltaTime * playing.speed * m_speed);
+		m_outdated |= m_base.Advance(*m_animations, deltaTime, m_speed);
 
-			if (time != playing.time)
-			{
-				playing.time = time;
-				m_outdated = true;
-			}
-		}
-
-		// fades run in real time, whatever the speed of the clips
-		if (m_fadeTime > 0.0f)
-		{
-			m_fadeElapsed += std::abs(deltaTime);
-			m_outdated = true;
-
-			const float progress = std::min(m_fadeElapsed / m_fadeTime, 1.0f);
-
-			for (PlayingClip& playing : m_clips)
-				playing.weight = playing.fadeStartWeight * (1.0f - progress);
-
-			m_clips.back().weight = progress;
-
-			if (progress >= 1.0f)
-			{
-				m_clips.erase(m_clips.begin(), m_clips.end() - 1);
-				m_fadeTime = 0.0f;
-			}
-		}
+		if (!m_layers.empty())
+			AdvanceLayers(deltaTime);
 	}
 
 	if (m_outdated)
 		Evaluate();
 }
 
-float AnimatorComponent::LimitTime(const PlayingClip& playing, float time) const
+AnimatorComponent::Layer& AnimatorComponent::GetLayer(std::size_t layer)
 {
-	const float duration = m_animations->clips[playing.clip].duration;
+	THROW_INTERNAL_ERROR_IF("Animation layer does not exist", layer >= m_layers.size());
 
-	if (duration <= 0.0f)
-		return 0.0f;
+	return m_layers[layer];
+}
 
-	if (!playing.loop)
-		return std::clamp(time, 0.0f, duration);
+void AnimatorComponent::SetOverride(const JointOverride& change)
+{
+	THROW_OBJECT_STATE_ERROR_IF("Animator has no animations", m_animations == nullptr);
+	THROW_INTERNAL_ERROR_IF("Joint does not exist", change.joint >= m_animations->skeleton.GetJointCount());
+	THROW_INTERNAL_ERROR_IF("Weight and largest angle of a joint override have to be finite",
+		!std::isfinite(change.weight) || !std::isfinite(change.maxAngle));
+	THROW_INTERNAL_ERROR_IF("Axis and aim of a joint override have to be finite",
+		!std::isfinite(change.axis.x + change.axis.y + change.axis.z) || !std::isfinite(change.aim.x + change.aim.y + change.aim.z));
 
-	// the end itself is kept, it is where a negative speed starts
-	if (time >= 0.0f && time <= duration)
-		return time;
+	JointOverride value = change;
+	value.weight = std::clamp(value.weight, 0.0f, 1.0f);
+	value.maxAngle = std::max(value.maxAngle, 0.0f);
 
-	const float wrapped = std::fmod(time, duration);
+	const auto found = std::ranges::lower_bound(m_overrides, value.joint, {}, &JointOverride::joint);
 
-	return wrapped < 0.0f ? wrapped + duration : wrapped;
+	if (found == m_overrides.end() || found->joint != value.joint)
+	{
+		m_outdated |= value.weight > 0.0f;
+		m_overrides.insert(found, value);
+	}
+	else if (!found->IsSame(value))
+	{
+		m_outdated |= value.weight > 0.0f || found->weight > 0.0f;
+		*found = value;
+	}
+}
+
+void AnimatorComponent::AdvanceLayers(float deltaTime)
+{
+	for (Layer& layer : m_layers)
+	{
+		const float before = layer.GetWeight();
+
+		// fades run in real time, like those of the clips
+		bool changed = layer.weight.Advance(deltaTime);
+		changed |= layer.presence.Advance(deltaTime);
+		changed |= layer.playback.Advance(*m_animations, deltaTime, m_speed);
+
+		const bool wasVisible = before > 0.0f;
+
+		if (layer.presence.value == 0.0f && layer.presence.target == 0.0f)
+			layer.playback.Stop();
+
+		// a layer which can't be seen may advance without changing the pose
+		m_outdated |= changed && (wasVisible || layer.GetWeight() > 0.0f);
+	}
+}
+
+void AnimatorComponent::ApplyLayers()
+{
+	for (const Layer& layer : m_layers)
+	{
+		const float weight = layer.GetWeight();
+
+		if (weight <= 0.0f)
+			continue;
+
+		layer.playback.Sample(*m_animations, m_layerPose, m_sample);
+
+		if (layer.mode == AnimationLayerMode::Override)
+		{
+			m_pose.BlendMasked(m_layerPose, weight, layer.mask.GetWeights());
+			continue;
+		}
+
+		if (layer.reference == AdditiveReference::FirstFrame)
+			layer.playback.Sample(*m_animations, m_referencePose, m_sample, true);
+		else
+			m_referencePose.SetBindPose(m_animations->skeleton);
+
+		m_pose.AddDifference(m_layerPose, m_referencePose, weight, layer.mask.GetWeights());
+	}
 }
 
 void AnimatorComponent::Evaluate()
 {
 	const Skeleton& skeleton = m_animations->skeleton;
 
-	float totalWeight = 0.0f;
+	m_base.Sample(*m_animations, m_pose, m_sample);
 
-	for (const PlayingClip& playing : m_clips)
-	{
-		if (playing.weight <= 0.0f)
-			continue;
-
-		const AnimationClip& clip = m_animations->clips[playing.clip];
-
-		if (totalWeight == 0.0f)
-		{
-			m_pose.Sample(skeleton, clip, playing.time);
-			totalWeight = playing.weight;
-		}
-		else
-		{
-			m_sample.Sample(skeleton, clip, playing.time);
-			totalWeight += playing.weight;
-			m_pose.Blend(m_sample, playing.weight / totalWeight);
-		}
-	}
-
-	if (totalWeight == 0.0f)
-		m_pose.SetBindPose(skeleton);
+	if (!m_layers.empty())
+		ApplyLayers();
 
 	m_pose.CalculateModelMatrices(skeleton, m_modelMatrices);
+
+	if (!m_overrides.empty())
+		JointOverrides::Apply(skeleton, m_overrides, m_pose, m_modelMatrices);
 
 	m_outdated = false;
 	m_revision++;

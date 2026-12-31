@@ -2,6 +2,8 @@
 #include "Skeleton.h"
 #include "AnimationClip.h"
 
+#include <span>
+
 // local transforms of all joints of a skeleton
 class AnimationPose
 {
@@ -14,8 +16,16 @@ public:
 	// moves this pose towards the other one, 0 keeps this, 1 gives the other. Rotations take the shortest path
 	void Blend(const AnimationPose& other, float weight);
 
-	// matrices from joint space to the space of the root (row vectors). No allocation once the vector is large enough
-	void CalculateModelMatrices(const Skeleton& skeleton, std::vector<DirectX::XMMATRIX>& matrices) const;
+	// Blend with the weight of each joint multiplied by mask. An empty mask is 1 for all joints
+	void BlendMasked(const AnimationPose& other, float weight, std::span<const float> mask);
+
+	// adds the difference from reference to pose: positions are added, rotations turn the joint further around its own axes
+	// and scales are multiplied
+	void AddDifference(const AnimationPose& pose, const AnimationPose& reference, float weight, std::span<const float> mask);
+
+	// matrices from joint space to the space of the root (row vectors). No allocation once the vector is large enough.
+	// Joints before first keep their matrices
+	void CalculateModelMatrices(const Skeleton& skeleton, std::vector<DirectX::XMMATRIX>& matrices, std::uint32_t first = 0) const;
 
 public:
 	std::vector<JointTransform> joints;
