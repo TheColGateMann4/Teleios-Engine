@@ -350,6 +350,10 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Serialization\TypeDescription.cpp" />
     <ClCompile Include="Src\Serialization\ObjectWriter.cpp" />
     <ClCompile Include="Src\Serialization\ObjectReader.cpp" />
+    <ClCompile Include="Src\Assets\AssetList.cpp" />
+    <ClCompile Include="Src\Assets\AssetFile.cpp" />
+    <ClCompile Include="Src\Assets\AssetIndex.cpp" />
+    <ClCompile Include="Src\Assets\AssetLibrary.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\VisibleDebugPass.cpp" />
     <ClCompile Include="Src\Ecs\SystemScheduler.cpp" />
     <ClCompile Include="Src\Scene\Components\TransformComponent.cpp" />
@@ -609,6 +613,12 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Serialization\TypeDescription.h" />
     <ClInclude Include="Src\Serialization\ObjectWriter.h" />
     <ClInclude Include="Src\Serialization\ObjectReader.h" />
+    <ClInclude Include="Src\Assets\AssetId.h" />
+    <ClInclude Include="Src\Assets\AssetTypes.h" />
+    <ClInclude Include="Src\Assets\AssetList.h" />
+    <ClInclude Include="Src\Assets\AssetFile.h" />
+    <ClInclude Include="Src\Assets\AssetIndex.h" />
+    <ClInclude Include="Src\Assets\AssetLibrary.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\VisibleDebugPass.h" />
     <ClInclude Include="Src\Ecs\Entity.h" />
     <ClInclude Include="Src\Ecs\Registry.h" />

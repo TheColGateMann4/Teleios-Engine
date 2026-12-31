@@ -58,7 +58,7 @@ Each is one or more commits.
 
 1. [x] Job system. Its code came in with `8c5d16d`, the commit of the DualSense backend
 2. [x] Type descriptions and binary serialization, `831b785`
-3. [ ] Asset ids, list, index, file container, library
+3. [x] Asset ids, list, index, file container, library
 4. [x] Meshes and materials from plain data instead of assimp, `04247f3`
 5. [ ] Processing of textures apart from their upload
 6. [ ] Importer library and tool, model and texture files, engine without assimp
@@ -80,7 +80,7 @@ Each is one or more commits.
 
 9, 11, 12 and 13 follow when their parts are in.
 
-State: 2 and 4 are on `master` and tested together (477 tests in Debug, 475 in Release, without the network suites). 3 is being written in the main tree, 5 in its worktree.
+State: 1 to 4 are on `master`. 5 is finished on `stream/textures` and comes next.
 
 Notes for later parts:
 

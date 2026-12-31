@@ -17,6 +17,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Networking | `Src/Networking/` (interface), `Src/Networking/Socket/` (implementation), `Src/Scene/Replication/` (entity sync) |
 | Animation | `Src/Animation/` (data, sampling, import), `Src/Scene/Systems/AnimationSystem.cpp` (playback on entities), `Src/Scene/SkinMatrixStorage.cpp` and `Src/Graphics/Bindables/SkinBuffers.cpp` (matrices for the GPU) |
 | Describing types, saving and loading objects | `Src/Serialization/` |
+| Asset ids, the asset list, imported files | `Src/Assets/` |
 | Worker threads, work for the main thread | `Src/System/JobSystem.cpp` |
 | Running without a window or GPU | `Src/HeadlessApplication.cpp` |
 | Automated tests | `Tests/Src/`, one file per topic |
@@ -290,6 +291,17 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - The scene always has an active camera: when it is destroyed, the oldest other one takes over, or a new one is created.
 - **Timers and coroutines** (`Src/Scene/TimerScheduler.{h,cpp}`, `Src/Scene/Coroutine.h`, `Src/Scene/CoroutineScheduler.{h,cpp}`): exposed on `Scene` (`SetTimeout`, `SetInterval`, `DestroyAfter`, `StartCoroutine`, `StopCoroutine`, `SetTimeScale`, etc.) and ticked identically in both `Application::Update` and `HeadlessApplication::Step`. Scaled timers and `WaitForSeconds` use `deltaTime * timeScale`; realtime timers and `WaitForSecondsRealtime` use unscaled `deltaTime`. Coroutines use C++23 `<coroutine>`, support `WaitForNextFrame`, `WaitForSeconds`, `WaitForSecondsRealtime`, `WaitForFixedUpdate`, `WaitForEndOfFrame`, `WaitUntil`, `WaitWhile`, nested `co_await Child()`, exception propagation, and safe self-cancellation. Timers and coroutines attached to an `Entity` cancel automatically in `Scene::DestroyEntity` (cascading to children).
 - Capacities are in `SceneLimits.h` and must match the shaders, for example 64 point and 64 spot lights and 128 camera slots, most of which are taken by shadow views. Exceeding them throws in `Scene::Update`.
+
+## Assets (`Src/Assets/`)
+
+- **Nothing loads through the library yet**, and no application owns one. There is no `Assets/AssetList.txt` and nothing writes imported files.
+- `AssetId` is a random 64 bit number, 0 is no asset. An asset keeps it when its file changes or moves.
+- `AssetList` is the text list `Assets/AssetList.txt`: path, id, type and settings as `name=value` on one line, separated by tabs and sorted by path, so that git can merge it. An entry is one path, type and settings, so an image used as color and as data is two assets. Errors throw with the line number.
+- Every imported file is an `AssetFile`: a header with container version, type, type version, size and XXH64 of the content, then the content. It is written beside the file and renamed. **Raise the type version when the layout of a content changes**, so old files are refused.
+- `AssetIndex` lists the imported files of a content folder (`ContentPaths::GetContentFolder`, "Content/").
+- `AssetLibrary` reads that index once and is constant afterwards, so workers may use it without a lock. `Find(path, type, settings)` wants exactly these settings. Paths are compared without regard to slashes and the case of ASCII letters.
+- The numbers of `AssetType` are in files. Never change them.
+- Nothing here needs `Graphics`, `Scene` or third-party headers.
 
 ## Serialization (`Src/Serialization/`)
 

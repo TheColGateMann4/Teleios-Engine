@@ -18,6 +18,12 @@ namespace
 		return folder;
 	}
 
+	std::string& ContentFolder()
+	{
+		static std::string folder = "Content/";
+		return folder;
+	}
+
 	std::string WithTrailingSlash(std::string folder)
 	{
 		if (!folder.empty() && folder.back() != '/' && folder.back() != '\\')
@@ -37,6 +43,11 @@ void ContentPaths::SetShaderFolder(std::string folder)
 	ShaderFolder() = WithTrailingSlash(std::move(folder));
 }
 
+void ContentPaths::SetContentFolder(std::string folder)
+{
+	ContentFolder() = WithTrailingSlash(std::move(folder));
+}
+
 const std::string& ContentPaths::GetAssetRoot()
 {
 	return AssetRoot();
@@ -45,6 +56,11 @@ const std::string& ContentPaths::GetAssetRoot()
 const std::string& ContentPaths::GetShaderFolder()
 {
 	return ShaderFolder();
+}
+
+const std::string& ContentPaths::GetContentFolder()
+{
+	return ContentFolder();
 }
 
 std::string ContentPaths::ResolveAsset(const std::string& path)
