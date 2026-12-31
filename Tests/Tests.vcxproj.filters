@@ -43,6 +43,10 @@
     <ClCompile Include="Src\UpscalingTests.cpp" />
     <ClCompile Include="Src\UpscalingArgumentsTests.cpp" />
     <ClCompile Include="..\Sandbox\Src\UpscalingArguments.cpp" />
+    <ClCompile Include="Src\PlaygroundTests.cpp" />
+    <ClCompile Include="..\Sandbox\Src\Playground\PlayerCharacter.cpp" />
+    <ClCompile Include="..\Sandbox\Src\Playground\Vehicle.cpp" />
+    <ClCompile Include="..\Sandbox\Src\Playground\PlaygroundCourse.cpp" />
     <ClCompile Include="Src\TransparentSortingTests.cpp" />
     <ClCompile Include="Src\RenderViewSelectionTests.cpp" />
     <ClCompile Include="Src\ParticleTests.cpp" />

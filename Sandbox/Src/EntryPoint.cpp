@@ -8,6 +8,7 @@
 #include "OutdoorSampleApplication.h"
 #include "ParticleSampleApplication.h"
 #include "WorldGraphicsSampleApplication.h"
+#include "Playground/PlaygroundSampleApplication.h"
 #include "SampleReport.h"
 #include "UpscalingArguments.h"
 #include "UpscalerTestApplication.h"
@@ -107,11 +108,13 @@ int WINAPI WinMain
 
 		std::unique_ptr<Application> app;
 
-		// the launcher starts the samples with these arguments. "-physics" starts the physics sample, as does a command line without a sample, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water, "-upscaler-test" the checks of the upscaler on that scene. Arguments of all samples are in UpscalingArguments.h
+		// the launcher starts the samples with these arguments. "-physics" starts the physics sample, as does a command line without a sample, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water, "-playground" a character, a door, a vehicle and joints ("-demo" runs through it), "-upscaler-test" the checks of the upscaler on that scene. Arguments of all samples are in UpscalingArguments.h
 		if (sampleArguments.isUpscalerTest)
 			app = std::make_unique<UpscalerTestApplication>(screenWidth, screenHeight, "Teleios Engine", commandLine, sampleArguments);
 		else if (std::string_view(commandLine).find("-models") != std::string_view::npos)
 			app = std::make_unique<ReportingSample<SandboxApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine");
+		else if (std::string_view(commandLine).find("-playground") != std::string_view::npos)
+			app = std::make_unique<ReportingSample<PlaygroundSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
 		else if (std::string_view(commandLine).find("-ecs") != std::string_view::npos)
 			app = std::make_unique<ReportingSample<EcsSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine");
 		else if (std::string_view(commandLine).find("-audio") != std::string_view::npos)

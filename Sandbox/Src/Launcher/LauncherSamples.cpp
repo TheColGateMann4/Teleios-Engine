@@ -10,6 +10,7 @@ namespace
 		{ L"Grass, Water & Decals", L"Grass, trees with levels of detail, decals and a lake on uneven ground", L"-world-gfx", IDR_LAUNCHER_WORLD_GFX, 0x4FA86A },
 		{ L"Models", L"A detailed glTF chess set. Press P to add a damaged helmet", L"-models", IDR_LAUNCHER_MODELS, 0xA88BD8 },
 		{ L"Physics", L"Stacks, ramps, capsules and triggers on PhysX. Press F to shoot", L"-physics", IDR_LAUNCHER_PHYSICS, 0xD86A4F },
+		{ L"Playground", L"Walk, open a door, drive a car and swing a chain. Keys can be rebound", L"-playground", IDR_LAUNCHER_PLAYGROUND, 0x2E9C8A },
 		{ L"Particles", L"A campfire, explosions, sparks and rain at night", L"-particles", IDR_LAUNCHER_PARTICLES, 0xE09A3A },
 		{ L"Animation", L"Skinned characters, blending, attachments and a crowd of up to 1000", L"-animation", IDR_LAUNCHER_ANIMATION, 0x3FAFB0 },
 		{ L"Animation Layers", L"Layers and aiming on a walker, and a weapon with a working scope", L"-anim-layers", IDR_LAUNCHER_ANIM_LAYERS, 0xC45C8E },
