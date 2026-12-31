@@ -2,6 +2,7 @@
 name: implementer
 description: Writes all C++ and HLSL code for Teleios Engine from a brief prepared by the main agent. Use for every code change once the approach is decided.
 model: sonnet
+effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash
 ---
 

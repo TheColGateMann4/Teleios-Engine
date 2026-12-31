@@ -10,7 +10,7 @@ The user has asked for this setup, so using these two agents for work on this pr
 2. **Check what is known.** `ARCHITECTURE.md`, then `research/INDEX.md`. Apply the freshness check from `README.md`.
 3. **Research the gaps.** Send the researcher specific questions. Skip this when the answers are already known. Independent topics can go to separate researchers at the same time.
 4. **Decide.** Choose the approach yourself. Open the key source lines a decision depends on: the researcher runs on a smaller model and can be wrong.
-5. **Brief the implementer.** Use the template below. Run one implementer at a time unless the files do not overlap, see "Parallel work".
+5. **Brief the implementer.** Use the template below. Run one implementer at a time unless the files do not overlap, see "Parallel work". Start a new one for each part, and keep the brief to what can be committed by itself: every request sends the whole conversation again, so long sessions cost the most. Only corrections go back to the same one.
 6. **Review.** Read the actual `git diff`, not just the summary. Check it against the brief, `CODE_STYLE.md`, matching C++ and HLSL slots, and both project files. Send corrections back to the same implementer.
 7. **Test and commit.** Build, run and test the part as described in "Testing", then commit it. Then start the next part.
 8. **Finish.** Update `ARCHITECTURE.md` if behaviour changed, `research/INDEX.md` if a report was added or changed, and the task file if there is one. Tell the user what changed, what was decided without them and what was not checked.
