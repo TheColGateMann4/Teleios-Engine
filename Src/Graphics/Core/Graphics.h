@@ -21,6 +21,7 @@
 #include "Graphics/Upscaling/TemporalState.h"
 #include "Graphics/Upscaling/UpscalingSystem.h"
 
+#include <filesystem>
 #include <optional>
 
 class Graphics
@@ -45,6 +46,10 @@ public:
 	void FinishFrame();
 	void Render(Scene& scene);
 
+	// writes the picture of the current frame as PNG when it is finished, before it is presented. Folders are created.
+	// The interface is part of the picture unless ImguiLayer is hidden
+	void RequestScreenshot(std::filesystem::path path);
+
 	void WaitForGPU();
 	void WaitForSubmittedFrames(); // for all command lists which were executed, can be called while one is recorded
 	void WaitForGPUIfNeeded(); // sets fence value for frame pushed to gpu, and waits for next buffer to be free to start drawing
@@ -64,6 +69,7 @@ private:
 	void ReleaseForResize(); // waits until the GPU uses nothing anymore
 	void RecreateSceneTargets();
 	void CleanupResources();
+	void SaveScreenshot();
 
 public:
 	Fence* GetFence(unsigned int frameIndex);
@@ -133,6 +139,8 @@ private:
 	// only while upscaled
 	std::shared_ptr<BackBufferRenderTarget> m_outputBuffer;
 	std::shared_ptr<DepthStencilViewMultiResource> m_outputDepthStencilView;
+
+	std::filesystem::path m_screenshotPath; // empty without a request
 
 private:
 	unsigned int m_width = 0;

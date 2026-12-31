@@ -64,6 +64,8 @@
     <ClCompile Include="Src\OutdoorSampleApplication.cpp" />
     <ClCompile Include="Src\WorldGraphicsSampleApplication.cpp" />
     <ClCompile Include="Src\SampleReport.cpp" />
+    <ClCompile Include="Src\UpscalingArguments.cpp" />
+    <ClCompile Include="Src\UpscalerTestApplication.cpp" />
     <ClCompile Include="Src\ParticleSampleApplication.cpp" />
     <ClCompile Include="Src\Networking\NetworkSampleOptions.cpp" />
     <ClCompile Include="Src\Networking\NetworkSampleSession.cpp" />
@@ -94,6 +96,8 @@
     <ClInclude Include="Src\OutdoorSampleApplication.h" />
     <ClInclude Include="Src\WorldGraphicsSampleApplication.h" />
     <ClInclude Include="Src\SampleReport.h" />
+    <ClInclude Include="Src\UpscalingArguments.h" />
+    <ClInclude Include="Src\UpscalerTestApplication.h" />
     <ClInclude Include="Src\ParticleSampleApplication.h" />
     <ClInclude Include="Src\Networking\NetworkSampleOptions.h" />
     <ClInclude Include="Src\Networking\NetworkSampleProtocol.h" />

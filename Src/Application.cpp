@@ -48,7 +48,15 @@ int Application::Run()
 		}
 
 		Update();
+
+		if (m_exitCode)
+			return *m_exitCode;
 	}
+}
+
+void Application::RequestExit(int exitCode)
+{
+	m_exitCode = exitCode;
 }
 
 void Application::InitializeScene()

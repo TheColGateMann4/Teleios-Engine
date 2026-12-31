@@ -5,6 +5,8 @@
 #include "ResourceList.h"
 #include "Includes/DirectXIncludes.h"
 
+#include <DirectXTex.h>
+
 extern "C"
 {
 	__declspec(dllexport) extern const UINT D3D12SDKVersion = D3D12_PREVIEW_SDK_VERSION;
@@ -137,6 +139,9 @@ void Graphics::FinishFrame()
 {
 	CPUProfiler& cpuProfiler = profiler.GetCPUProfiler();
 
+	if (!m_screenshotPath.empty())
+		SaveScreenshot();
+
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Present", true);
 
@@ -169,6 +174,45 @@ void Graphics::FinishFrame()
 void Graphics::Render(Scene& scene)
 {
 	renderer.Draw(*this, scene);
+}
+
+void Graphics::RequestScreenshot(std::filesystem::path path)
+{
+	m_screenshotPath = std::move(path);
+}
+
+// the frame was executed and left the buffer in the present state
+void Graphics::SaveScreenshot()
+{
+	HRESULT hr;
+
+	const std::filesystem::path path = std::exchange(m_screenshotPath, {});
+
+	// WIC needs COM. It stays initialized, since DirectXTex keeps its factory
+	static const HRESULT comResult = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+
+	if (comResult != RPC_E_CHANGED_MODE)
+		THROW_ERROR_AT_GFX_INIT(comResult == S_FALSE ? S_OK : comResult);
+
+	Microsoft::WRL::ComPtr<ID3D12Resource> pBuffer;
+	THROW_ERROR_AT_GFX_INIT(deviceResources.GetSwapChain()->GetBuffer(GetCurrentBufferIndexFromSwapchain(), IID_PPV_ARGS(&pBuffer)));
+
+	// copies with a command list of its own and waits for it
+	DirectX::ScratchImage image;
+	THROW_ERROR_AT_GFX_INIT(DirectX::CaptureTexture(deviceResources.GetCommandQueue(), pBuffer.Get(), false, image, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_PRESENT));
+
+	const DirectX::Image& picture = *image.GetImage(0, 0, 0);
+
+	// alpha of the swap chain means nothing, the file would be transparent where it is 0
+	if (DirectX::BitsPerPixel(picture.format) == 32 && DirectX::HasAlpha(picture.format))
+		for (size_t y = 0; y < picture.height; y++)
+			for (size_t x = 0; x < picture.width; x++)
+				picture.pixels[y * picture.rowPitch + x * 4 + 3] = 0xFF;
+
+	if (path.has_parent_path())
+		std::filesystem::create_directories(path.parent_path());
+
+	THROW_ERROR_AT_GFX_INIT(DirectX::SaveToWICFile(picture, DirectX::WIC_FLAGS_NONE, DirectX::GetWICCodec(DirectX::WIC_CODEC_PNG), path.c_str()));
 }
 
 void Graphics::PresentFrame(Graphics& graphics)

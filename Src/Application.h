@@ -22,6 +22,10 @@ public:
 
 	void Update();
 
+protected:
+	// ends Run after the current frame, which returns this code
+	void RequestExit(int exitCode);
+
 protected: // hooks for derived applications
 	// called once, between beginning and finishing scene initialization
 	virtual void InitializeScene();
@@ -37,6 +41,7 @@ protected: // hooks for derived applications
 
 private:
 	const char* m_name;
+	std::optional<int> m_exitCode;
 
 protected:
 	Time time;

@@ -1,6 +1,7 @@
 #include "SampleReport.h"
 
 #include "Macros/ErrorMacros.h"
+#include "Graphics/Upscaling/Upscaler.h"
 
 #include <algorithm>
 #include <charconv>
@@ -11,6 +12,33 @@ namespace
 {
 	constexpr float warmUp = 3.0f;
 	constexpr float lateFrameTime = 1.5f * 1000.0f / 144.0f; // in ms, half a refresh too late means that one was missed
+}
+
+std::string GetUpscalingDetails(Graphics& graphics)
+{
+	UpscalingSystem& upscaling = graphics.GetUpscaling();
+	const UpscalerConfiguration* const configuration = upscaling.GetConfiguration();
+
+	char text[256];
+
+	if (configuration == nullptr)
+	{
+		const std::string& status = upscaling.GetStatusText();
+
+		std::snprintf(text, sizeof(text), "upscaler none, render %ux%u, output %ux%u",
+			graphics.GetRenderWidth(), graphics.GetRenderHeight(), graphics.GetWidth(), graphics.GetHeight());
+
+		return status.empty() ? std::string(text) : std::string(text) + ", " + status;
+	}
+
+	const UpscalerQuality quality = configuration->quality;
+	const DlssPreset preset = configuration->settings.dlss.presets[DlssSettings::GetPresetIndex(quality)];
+
+	std::snprintf(text, sizeof(text), "upscaler %s %s preset %s, render %ux%u, output %ux%u, upscaler memory %.1f MB",
+		GetName(configuration->settings.type), GetName(quality), GetName(preset), graphics.GetRenderWidth(), graphics.GetRenderHeight(),
+		graphics.GetWidth(), graphics.GetHeight(), static_cast<double>(upscaling.GetActiveUpscaler()->GetStatistics().gpuMemory) / (1024.0 * 1024.0));
+
+	return text;
 }
 
 SampleReport::SampleReport(std::string_view commandLine)

@@ -9,10 +9,30 @@
 #include "ParticleSampleApplication.h"
 #include "WorldGraphicsSampleApplication.h"
 #include "SampleReport.h"
+#include "UpscalingArguments.h"
+#include "UpscalerTestApplication.h"
 #include "Networking/NetworkSampleHeadless.h"
 #include "Launcher/LauncherWindow.h"
 #include "Error/ErrorHandler.h"
 #include "System/ContentPaths.h"
+
+namespace
+{
+	void InitializeScriptOutput()
+	{
+		const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+		const bool isRedirected = output != nullptr && output != INVALID_HANDLE_VALUE && GetFileType(output) != FILE_TYPE_UNKNOWN;
+
+		NetworkSampleConsole::Initialize();
+
+		// the report prints with printf, which has to be pointed at a console which was just attached
+		if (!isRedirected)
+		{
+			FILE* pConsole = nullptr;
+			freopen_s(&pConsole, "CONOUT$", "w", stdout);
+		}
+	}
+}
 
 int WINAPI WinMain
 (
@@ -30,10 +50,10 @@ int WINAPI WinMain
 
 	// without arguments, one picks the sample in a window. It has no console and no graphics device of the engine
 	{
-		const std::string_view arguments = commandLine;
-		const size_t first = arguments.find_first_not_of(' ');
+		const std::string arguments = " " + std::string(commandLine) + " ";
 
-		if (first == std::string_view::npos || arguments.substr(first, arguments.find_last_not_of(' ') + 1 - first) == "-launcher")
+		// other arguments beside "-launcher" don't matter
+		if (arguments.find_first_not_of(' ') == std::string::npos || arguments.find(" -launcher ") != std::string::npos)
 			return RunLauncher();
 	}
 
@@ -45,18 +65,49 @@ int WINAPI WinMain
 	if (std::string_view(commandLine).find("-animation") != std::string_view::npos && std::string_view(commandLine).find("-duration") != std::string_view::npos)
 		return RunScriptedAnimationSample(commandLine);
 
-	CONSOLE_HANDLE;
-	INITIALIZE_CONSOLE;
+	// a run which ends by itself prints to the standard output, also when that is redirected, and shows no boxes
+	const std::string words = " " + std::string(commandLine) + " ";
+	const bool isScripted = words.find(" -exit ") != std::string::npos || words.find(" -upscaler-test ") != std::string::npos;
+
+#ifdef _DEBUG
+	// as CONSOLE_HANDLE, but it stays unused in a scripted run
+	FILE* m_pConsole = nullptr;
+#endif
+
+	if (isScripted)
+		InitializeScriptOutput();
+	else
+	{
+		INITIALIZE_CONSOLE;
+	}
+
+	const auto showError = [isScripted](const char* title, const std::string& text)
+		{
+			if (isScripted)
+				NetworkSampleConsole::Print("error: " + text);
+			else
+				ErrorHandler::ThrowError(title, text.c_str());
+		};
 
 	try
 	{
+		const SampleArguments sampleArguments = ParseSampleArguments(commandLine);
+
 		unsigned int screenWidth = unsigned int(std::round(float(GetSystemMetrics(SM_CXSCREEN)) * 0.625f));
 		unsigned int screenHeight = unsigned int(std::round(float(GetSystemMetrics(SM_CYSCREEN)) * 0.83333333333f));
 
+		if (sampleArguments.windowSize)
+		{
+			screenWidth = sampleArguments.windowSize->x;
+			screenHeight = sampleArguments.windowSize->y;
+		}
+
 		std::unique_ptr<Application> app;
 
-		// the launcher starts the samples with these arguments. "-physics" starts the physics sample, as does a command line without a sample, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water
-		if (std::string_view(commandLine).find("-models") != std::string_view::npos)
+		// the launcher starts the samples with these arguments. "-physics" starts the physics sample, as does a command line without a sample, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water, "-upscaler-test" the checks of the upscaler on that scene. Arguments of all samples are in UpscalingArguments.h
+		if (sampleArguments.isUpscalerTest)
+			app = std::make_unique<UpscalerTestApplication>(screenWidth, screenHeight, "Teleios Engine", commandLine, sampleArguments);
+		else if (std::string_view(commandLine).find("-models") != std::string_view::npos)
 			app = std::make_unique<ReportingSample<SandboxApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine");
 		else if (std::string_view(commandLine).find("-ecs") != std::string_view::npos)
 			app = std::make_unique<ReportingSample<EcsSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine");
@@ -81,18 +132,21 @@ int WINAPI WinMain
 	}
 	catch (ErrorHandler::Exception& except)
 	{
-		ErrorHandler::ThrowError("Internal Error", except.what().c_str());
+		showError("Internal Error", except.what());
 	}
 	catch (std::exception& except)
 	{
-		ErrorHandler::ThrowError("Standard Error", except.what());
+		showError("Standard Error", except.what());
 	}
 	catch (...)
 	{
-		ErrorHandler::ThrowError("Unknown Error", "No Details Available");
+		showError("Unknown Error", "No Details Available");
 	}
 
-	CLEANUP_CONSOLE;
+	if (!isScripted)
+	{
+		CLEANUP_CONSOLE;
+	}
 
 	return EXIT_FAILURE;
 }

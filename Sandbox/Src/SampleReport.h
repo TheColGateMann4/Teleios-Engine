@@ -2,6 +2,7 @@
 #include "Includes/CppIncludes.h"
 
 #include "Graphics/Core/Graphics.h"
+#include "UpscalingArguments.h"
 
 // "-report <seconds>" of every sample: prints average and maximum of the frame, CPU work, GPU and their rows over that time, after a warm-up
 class SampleReport
@@ -39,6 +40,9 @@ private:
 	std::vector<Row> m_rows;
 };
 
+// upscaler, sizes and GPU memory, or why it isn't used
+std::string GetUpscalingDetails(Graphics& graphics);
+
 // a sample which can print a report. GetReportDetails of the sample is added to it, if it has one
 template<class Sample>
 class ReportingSample : public Sample
@@ -48,9 +52,11 @@ public:
 	ReportingSample(std::string_view commandLine, Arguments&&... arguments)
 		:
 		Sample(std::forward<Arguments>(arguments)...),
-		m_report(commandLine)
+		m_report(commandLine),
+		m_arguments(ParseSampleArguments(commandLine))
 	{
-
+		if (m_arguments.upscaling)
+			this->graphics.GetUpscaling().SetSettings(*m_arguments.upscaling);
 	}
 
 protected:
@@ -58,17 +64,37 @@ protected:
 	{
 		Sample::OnLateUpdate(deltaTime);
 
+		// hidden for the picture of the last frame only
+		if (std::exchange(m_isInterfaceHidden, false))
+			this->graphics.GetRenderer().GetImguiLayer().ToggleVisibility(true);
+
 		if (!m_report.Update(this->graphics, deltaTime))
 			return;
 
 		std::string details;
 
 		if constexpr (requires(Sample& sample) { sample.GetReportDetails(); })
-			details = this->GetReportDetails();
+			details = this->GetReportDetails() + ", ";
 
-		m_report.Print(details);
+		m_report.Print(details + GetUpscalingDetails(this->graphics));
+
+		if (!m_arguments.screenshot.empty())
+		{
+			m_isInterfaceHidden = this->graphics.GetRenderer().GetImguiLayer().IsVisible();
+			this->graphics.GetRenderer().GetImguiLayer().ToggleVisibility(false);
+			this->graphics.RequestScreenshot(m_arguments.screenshot);
+		}
+
+		if (m_arguments.exit)
+		{
+			const bool isMissing = m_arguments.upscaling && m_arguments.upscaling->type != UpscalerType::None && !this->graphics.GetUpscaling().GetActiveUpscaler();
+
+			this->RequestExit(isMissing ? EXIT_FAILURE : EXIT_SUCCESS);
+		}
 	}
 
 private:
 	SampleReport m_report;
+	SampleArguments m_arguments;
+	bool m_isInterfaceHidden = false;
 };
