@@ -58,15 +58,15 @@ namespace
 
 		part.SetViewModel();
 	}
+}
 
-	bool CastsShadow(MeshComponent& mesh)
-	{
-		for (Mesh& part : mesh.meshes)
-			if (part.HasTechnique(RenderJob::JobType::Depth))
-				return true;
+bool MeshSystem::CastsShadow(MeshComponent& mesh)
+{
+	for (Mesh& part : mesh.meshes)
+		if (part.HasTechnique(RenderJob::JobType::Depth))
+			return true;
 
-		return false;
-	}
+	return false;
 }
 
 void MeshSystem::UpdateBoundingBox(MeshComponent& mesh)
@@ -174,11 +174,9 @@ bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneInde
 	return true;
 }
 
-bool MeshSystem::CollectChanges(Registry& registry, const std::vector<Entity>& changed, unsigned int indexCount,
-	std::vector<DirectX::XMMATRIX>& transforms, std::vector<BoundingBox>& bounds, std::vector<unsigned int>& changedIndices)
+void MeshSystem::CollectChanges(Registry& registry, const std::vector<Entity>& changed, unsigned int indexCount,
+	std::vector<DirectX::XMMATRIX>& transforms, std::vector<BoundingBox>& bounds, std::vector<unsigned int>& changedIndices, std::vector<unsigned int>& changedCasters)
 {
-	bool shadowCastersChanged = false;
-
 	transforms.resize(indexCount);
 	bounds.resize(indexCount);
 
@@ -204,8 +202,7 @@ bool MeshSystem::CollectChanges(Registry& registry, const std::vector<Entity>& c
 		changedIndices.push_back(mesh->sceneIndex);
 		mesh->boundingBoxChanged = false;
 
-		shadowCastersChanged = shadowCastersChanged || CastsShadow(*mesh);
+		if (CastsShadow(*mesh))
+			changedCasters.push_back(mesh->sceneIndex);
 	}
-
-	return shadowCastersChanged;
 }

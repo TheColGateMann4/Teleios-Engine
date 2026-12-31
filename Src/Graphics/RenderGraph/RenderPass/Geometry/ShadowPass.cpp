@@ -57,10 +57,6 @@ void ShadowPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& scene
 {
 	m_redrawnViews.clear();
 
-	// also of views which are not used now, they may come back
-	if (scene.HaveShadowCastersChanged())
-		m_drawnViews.fill(std::nullopt);
-
 	const std::vector<ShadowView>& views = scene.GetShadowViews();
 
 	for (size_t i = 0; i < views.size(); i++)
@@ -68,12 +64,13 @@ void ShadowPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& scene
 		DirectX::XMFLOAT4X4 viewProjection;
 		DirectX::XMStoreFloat4x4(&viewProjection, views[i].view * views[i].projection);
 
-		std::optional<DirectX::XMFLOAT4X4>& drawn = m_drawnViews.at(views[i].cameraIndex - SceneLimits::maxCameras);
+		std::optional<DrawnView>& drawn = m_drawnViews.at(views[i].cameraIndex - SceneLimits::maxCameras);
 
-		if (drawn && std::memcmp(&*drawn, &viewProjection, sizeof(viewProjection)) == 0)
+		// the revision covers the casters
+		if (drawn && drawn->revision == views[i].revision && std::memcmp(&drawn->viewProjection, &viewProjection, sizeof(viewProjection)) == 0)
 			continue;
 
-		drawn = viewProjection;
+		drawn = DrawnView{ viewProjection, views[i].revision };
 
 		if (m_viewDraws.size() <= m_redrawnViews.size())
 			m_viewDraws.emplace_back();

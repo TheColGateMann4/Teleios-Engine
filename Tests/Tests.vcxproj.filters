@@ -28,6 +28,7 @@
     <ClCompile Include="Src\LightTests.cpp" />
     <ClCompile Include="Src\DayNightTests.cpp" />
     <ClCompile Include="Src\ShadowTests.cpp" />
+    <ClCompile Include="Src\ShadowViewCacheTests.cpp" />
     <ClCompile Include="Src\PostProcessTests.cpp" />
     <ClCompile Include="Src\ViewModelTests.cpp" />
     <ClCompile Include="Src\TransparentSortingTests.cpp" />

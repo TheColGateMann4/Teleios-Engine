@@ -27,7 +27,10 @@ namespace MeshSystem
 
 	// for each changed entity whose world matrix or bounding box differs, writes matrix and world space bounds at its scene index
 	// and appends the index to 'changedIndices'. Unused indices keep any value
-	// true if one of these meshes casts a shadow
-	bool CollectChanges(Registry& registry, const std::vector<Entity>& changed, unsigned int indexCount,
-		std::vector<DirectX::XMMATRIX>& transforms, std::vector<BoundingBox>& bounds, std::vector<unsigned int>& changedIndices);
+	// indices of meshes which cast a shadow are also appended to 'changedCasters'
+	void CollectChanges(Registry& registry, const std::vector<Entity>& changed, unsigned int indexCount,
+		std::vector<DirectX::XMMATRIX>& transforms, std::vector<BoundingBox>& bounds, std::vector<unsigned int>& changedIndices, std::vector<unsigned int>& changedCasters);
+
+	// a mesh of it is drawn into shadow maps
+	bool CastsShadow(MeshComponent& mesh);
 }

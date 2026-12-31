@@ -339,6 +339,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Scene\Systems\CameraSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\LightSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\ShadowSelection.cpp" />
+    <ClCompile Include="Src\Scene\Systems\ShadowViewCache.cpp" />
     <ClCompile Include="Src\Scene\Systems\RenderViewSelection.cpp" />
     <ClCompile Include="Src\Scene\Systems\ShadowCascades.cpp" />
     <ClCompile Include="Src\Scene\Systems\MeshSystem.cpp" />
@@ -583,6 +584,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Scene\Systems\EntityOrder.h" />
     <ClInclude Include="Src\Scene\Systems\LightSystem.h" />
     <ClInclude Include="Src\Scene\Systems\ShadowSelection.h" />
+    <ClInclude Include="Src\Scene\Systems\ShadowViewCache.h" />
     <ClInclude Include="Src\Scene\Systems\RenderViewSelection.h" />
     <ClInclude Include="Src\Scene\Systems\ShadowCascades.h" />
     <ClInclude Include="Src\Scene\Systems\MeshSystem.h" />

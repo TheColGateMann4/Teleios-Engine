@@ -24,6 +24,7 @@ struct ShadowView
 	DirectX::XMMATRIX view = {};
 	DirectX::XMMATRIX projection = {};
 	Frustum frustum = {};
+	std::uint64_t revision = 0; // rises when the map is outdated, set by ShadowViewCache
 };
 
 // lights on the CPU, without anything which needs a GPU

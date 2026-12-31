@@ -5,7 +5,7 @@
 
 class ViewPort;
 
-// draws all shadow views of the scene into the shadow map arrays. A view is drawn again only if its matrices or a caster changed
+// draws all shadow views of the scene into the shadow map arrays. A view is drawn again only if its matrices or a caster in it changed
 class ShadowPass : public GeometryPass
 {
 public:
@@ -42,8 +42,14 @@ private:
 
 	std::array<Target, static_cast<size_t>(ShadowMapType::count)> m_targets;
 
+	struct DrawnView
+	{
+		DirectX::XMFLOAT4X4 viewProjection = {};
+		std::uint64_t revision = 0;
+	};
+
 	// what each slice shows, by shadow camera slot
-	std::array<std::optional<DirectX::XMFLOAT4X4>, SceneLimits::shadowCameraSlots> m_drawnViews;
+	std::array<std::optional<DrawnView>, SceneLimits::shadowCameraSlots> m_drawnViews;
 
 	std::vector<size_t> m_redrawnViews; // indices into the shadow views of the scene
 	std::vector<std::vector<Draw>> m_viewDraws; // parallel to m_redrawnViews

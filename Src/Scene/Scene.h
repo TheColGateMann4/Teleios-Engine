@@ -25,6 +25,7 @@
 #include "RenderTextureView.h"
 #include "Systems/LightSystem.h"
 #include "Systems/ParticleSystem.h"
+#include "Systems/ShadowViewCache.h"
 
 class AudioClip;
 class AudioSystem;
@@ -190,9 +191,6 @@ public: // timers and coroutines
 	void UpdateEndOfFrameCoroutines();
 
 public:
-	// true when a mesh which can cast a shadow moved, was added or removed during last update
-	bool HaveShadowCastersChanged() const;
-
 	void DrawObjectInspector(Graphics& graphics);
 
 	// 'deltaTime' advances the particles
@@ -281,8 +279,9 @@ private:
 	bool m_isListenerTeleported = false;
 	bool m_forceChanged = true; // cameras and lights count as changed in the next update
 
-	std::vector<View> m_views; // active camera, then the shadow views and the render texture views
+	std::vector<View> m_views; // active camera, then the render texture views
 	std::vector<ShadowView> m_shadowViews;
+	ShadowViewCache m_shadowViewCache; // visibility of the shadow views
 	std::vector<RenderTextureView> m_renderTextureViews;
 	std::uint64_t m_frame = 0; // updates, for the intervals of render textures
 
@@ -303,7 +302,6 @@ private:
 	SkinMatrixStorage m_skins;
 	std::shared_ptr<SkinMatrixBuffer> m_skinMatrixBuffer;
 	std::shared_ptr<SkinOffsetBuffer> m_skinOffsetBuffer;
-	bool m_skinsChanged = false; // poses of this update, so shadows have to be drawn again
 
 	// indexed by scene index
 	std::vector<DirectX::XMMATRIX> m_transforms;
@@ -311,9 +309,7 @@ private:
 
 	std::vector<Entity> m_changedEntities; // moved or with a new bounding box, until collected
 	std::vector<unsigned int> m_changedIndices; // scene indices written in this update
-
-	bool m_shadowCasterRemoved = false;
-	bool m_shadowCastersChanged = false;
+	std::vector<unsigned int> m_changedCasters; // of casters which moved, changed their pose, were added or removed
 
 	std::unordered_map<std::string, std::shared_ptr<Material>> m_materials;
 	size_t m_initializedMaterialCount = 0;

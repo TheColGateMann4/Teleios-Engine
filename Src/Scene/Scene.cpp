@@ -651,11 +651,6 @@ void Scene::UpdateEndOfFrameCoroutines()
 	m_coroutineScheduler.UpdateEndOfFrame();
 }
 
-bool Scene::HaveShadowCastersChanged() const
-{
-	return m_shadowCastersChanged;
-}
-
 void Scene::DrawObjectInspector(Graphics& graphics)
 {
 	m_inspector.Draw(graphics, *this);
@@ -759,6 +754,9 @@ void Scene::UpdateHeadless()
 
 const std::vector<std::uint8_t>& Scene::GetVisibility(unsigned int cameraIndex) const
 {
+	if (const std::vector<std::uint8_t>* visibility = m_shadowViewCache.GetVisibility(cameraIndex))
+		return *visibility;
+
 	for (const View& view : m_views)
 		if (view.valid && view.cameraIndex == cameraIndex)
 			return view.visibility;
@@ -851,13 +849,13 @@ void Scene::RemoveDestroyedEntities(Graphics* graphics)
 			if (mesh == nullptr)
 				continue;
 
-			for (Mesh& part : mesh->meshes)
-				if (part.HasTechnique(RenderJob::JobType::Depth))
-					m_shadowCasterRemoved = true;
-
 			// meshes which weren't initialized have no index and no jobs
 			if (mesh->sceneIndex == UINT_MAX)
 				continue;
+
+			// the shadow views which saw it still hold that in their visibility
+			if (MeshSystem::CastsShadow(*mesh))
+				m_changedCasters.push_back(mesh->sceneIndex);
 
 			removedIndices[mesh->sceneIndex] = 1;
 			releasedIndices.push_back(mesh->sceneIndex);
@@ -1011,12 +1009,8 @@ void Scene::InitializeNewMeshes(Graphics& graphics)
 
 void Scene::UpdateTransformBuffer(Graphics& graphics)
 {
-	const bool casterChanged = MeshSystem::CollectChanges(m_registry, m_changedEntities, m_sceneIndices.GetCount(), m_transforms, m_bounds, m_changedIndices);
+	MeshSystem::CollectChanges(m_registry, m_changedEntities, m_sceneIndices.GetCount(), m_transforms, m_bounds, m_changedIndices, m_changedCasters);
 	m_changedEntities.clear();
-
-	m_shadowCastersChanged = casterChanged || m_shadowCasterRemoved || m_skinsChanged;
-	m_shadowCasterRemoved = false;
-	m_skinsChanged = false;
 
 	m_transformBuffer->Update(graphics, graphics.GetRenderer().GetPipeline().GetGraphicCommandList(), m_transforms, m_changedIndices);
 }
@@ -1029,7 +1023,8 @@ void Scene::UpdateSkinBuffers(Graphics& graphics)
 				return;
 
 			// a new pose has to redraw shadows, also when the box stays the same
-			m_skinsChanged |= m_skins.Set(mesh.sceneIndex, skin.matrices, skin.palette.size(), skin.revision);
+			if (m_skins.Set(mesh.sceneIndex, skin.matrices, skin.palette.size(), skin.revision) && MeshSystem::CastsShadow(mesh))
+				m_changedCasters.push_back(mesh.sceneIndex);
 
 			// initialization of the mesh, after the animation of this frame, has set the box of the bind pose
 			if (mesh.boundingBoxChanged && skin.revision != 0)
@@ -1073,7 +1068,7 @@ const std::vector<BoundingBox>& Scene::GetWorldBounds() const
 
 void Scene::UpdateVisibility()
 {
-	m_views.resize(1 + m_shadowViews.size() + m_renderTextureViews.size());
+	m_views.resize(1 + m_renderTextureViews.size());
 
 	{
 		const CameraComponent& camera = GetActiveCameraComponent();
@@ -1081,17 +1076,17 @@ void Scene::UpdateVisibility()
 		UpdateView(m_views[0], camera.cameraIndex, camera.frustum);
 	}
 
-	for (size_t i = 0; i < m_shadowViews.size(); i++)
-		UpdateView(m_views[i + 1], m_shadowViews[i].cameraIndex, m_shadowViews[i].frustum);
+	m_shadowViewCache.Update(m_shadowViews, m_bounds, m_changedIndices, m_changedCasters);
 
 	for (size_t i = 0; i < m_renderTextureViews.size(); i++)
 	{
 		const CameraComponent& camera = m_renderTextureViews[i].camera;
 
-		UpdateView(m_views[1 + m_shadowViews.size() + i], camera.cameraIndex, camera.frustum);
+		UpdateView(m_views[1 + i], camera.cameraIndex, camera.frustum);
 	}
 
 	m_changedIndices.clear();
+	m_changedCasters.clear();
 }
 
 void Scene::UpdateView(View& view, unsigned int cameraIndex, const Frustum& frustum)
