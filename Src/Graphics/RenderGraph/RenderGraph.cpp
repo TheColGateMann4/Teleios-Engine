@@ -16,6 +16,7 @@
 #include "RenderPass/Fullscreen/SkyBoxPass.h"
 #include "RenderPass/GuiPass.h"
 #include "RenderPass/ParticlePass.h"
+#include "RenderPass/DecalPass.h"
 #include "RenderPass/FoliagePass.h"
 #include "RenderPass/ParticleMeshPass.h"
 #include "ParticleRenderData.h"
@@ -61,6 +62,18 @@ void RenderGraph::Initialize(Graphics& graphics)
 		AddRenderPass(geometryPass);
 	}
 
+	std::shared_ptr<ShaderResourceViewMultiResource> depthsrv = std::make_shared<ShaderResourceViewMultiResource>(graphics, graphics.GetDepthStencil().get(), 3);
+
+	// onto the meshes only, so before the foliage
+	{
+		std::shared_ptr<DecalPass> decalPass = std::make_shared<DecalPass>(graphics, depthsrv);
+		decalPass->AddRenderTarget(rt0);
+		decalPass->AddRenderTarget(rt2);
+		m_pDecalPass = decalPass.get();
+
+		AddRenderPass(decalPass);
+	}
+
 	// into the same targets, but with a depth test of its own, so it needs no depth draw
 	{
 		std::shared_ptr<FoliagePass> foliagePass = std::make_shared<FoliagePass>(graphics);
@@ -76,7 +89,6 @@ void RenderGraph::Initialize(Graphics& graphics)
 	std::shared_ptr<ShaderResourceViewMultiResource> rt0srv = std::make_shared<ShaderResourceViewMultiResource>(graphics, rt0.get(), 0);
 	std::shared_ptr<ShaderResourceViewMultiResource> rt1srv = std::make_shared<ShaderResourceViewMultiResource>(graphics, rt1.get(), 1);
 	std::shared_ptr<ShaderResourceViewMultiResource> rt2srv = std::make_shared<ShaderResourceViewMultiResource>(graphics, rt2.get(), 2);
-	std::shared_ptr<ShaderResourceViewMultiResource> depthsrv = std::make_shared<ShaderResourceViewMultiResource>(graphics, graphics.GetDepthStencil().get(), 3);
 	// space 1 are the registers of Lighting.hlsli, the point cubes are at t4 of LightningPass
 	std::shared_ptr<ShaderResourceView> cascadeShadowsSrv = std::make_shared<ShaderResourceView>(graphics, cascadeShadows->GetResource(graphics), 0, 3, TextureViewType::Texture2DArray, 1);
 	std::shared_ptr<ShaderResourceView> spotShadowsSrv = std::make_shared<ShaderResourceView>(graphics, spotShadows->GetResource(graphics), 0, 4, TextureViewType::Texture2DArray, 1);
@@ -298,6 +310,7 @@ void RenderGraph::PrepareDraws(Graphics& graphics, CommandList* commandList, Sce
 {
 	m_renderTextureViews->Prepare(graphics, commandList, scene);
 
+	m_pDecalPass->Prepare(graphics, commandList, scene);
 	m_pFoliagePass->Prepare(graphics, commandList, scene);
 
 	size_t maxInstances = m_renderTextureViews->GetMaxInstanceCount(scene);

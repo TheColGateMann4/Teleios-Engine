@@ -36,6 +36,9 @@ namespace SceneLimits
 	// cameras with a render texture which are drawn in one frame, more of them take turns
 	constexpr unsigned int maxRenderTextureViews = 4;
 
+	// decals in one picture, of those in the frustum the lowest ones are dropped beyond it
+	constexpr unsigned int maxDecals = 256;
+
 	// particles of all effects together
 	constexpr unsigned int maxParticles = 200000;
 

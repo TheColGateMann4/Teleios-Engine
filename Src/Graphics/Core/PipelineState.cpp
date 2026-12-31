@@ -185,11 +185,14 @@ std::string GetBlendIdentifier(const D3D12_BLEND_DESC& blend)
 {
 	std::string result = {};
 
-	THROW_INTERNAL_ERROR_IF("Unhandled: indepentent blend was enabled", blend.IndependentBlendEnable);
-
 	result += std::to_string(blend.AlphaToCoverageEnable);
 	result += std::to_string(blend.IndependentBlendEnable);
-	result += GetRenderTargetBlendIdentifier(blend.RenderTarget[0]);
+
+	// without independent blend only the first one counts
+	const unsigned int targetCount = blend.IndependentBlendEnable ? D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT : 1;
+
+	for (unsigned int i = 0; i < targetCount; i++)
+		result += GetRenderTargetBlendIdentifier(blend.RenderTarget[i]);
 
 	return result;
 }

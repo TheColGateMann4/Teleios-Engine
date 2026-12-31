@@ -343,6 +343,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Scene\Systems\ShadowViewCache.cpp" />
     <ClCompile Include="Src\Scene\Systems\LodSelection.cpp" />
     <ClCompile Include="Src\Scene\Foliage.cpp" />
+    <ClCompile Include="Src\Scene\Decals.cpp" />
     <ClCompile Include="Src\Scene\Systems\RenderViewSelection.cpp" />
     <ClCompile Include="Src\Scene\Systems\ShadowCascades.cpp" />
     <ClCompile Include="Src\Scene\Systems\MeshSystem.cpp" />
@@ -365,6 +366,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\ParticlePass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\ParticleMeshPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\FoliagePass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\DecalPass.cpp" />
     <ClCompile Include="Src\Particles\ParticleDescription.cpp" />
     <ClCompile Include="Src\Particles\ParticleShapes.cpp" />
     <ClCompile Include="Src\Particles\ParticleSimulation.cpp" />
@@ -592,6 +594,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Scene\Systems\ShadowViewCache.h" />
     <ClInclude Include="Src\Scene\Systems\LodSelection.h" />
     <ClInclude Include="Src\Scene\Foliage.h" />
+    <ClInclude Include="Src\Scene\Decals.h" />
     <ClInclude Include="Src\Scene\Systems\RenderViewSelection.h" />
     <ClInclude Include="Src\Scene\Systems\ShadowCascades.h" />
     <ClInclude Include="Src\Scene\Systems\MeshSystem.h" />
@@ -616,6 +619,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\ParticlePass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\ParticleMeshPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\FoliagePass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\DecalPass.h" />
     <ClInclude Include="Src\Scene\Components\ParticleEffectComponent.h" />
     <ClInclude Include="Src\Particles\ParticleDescription.h" />
     <ClInclude Include="Src\Particles\ParticleShapes.h" />
@@ -634,6 +638,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Scene\Components\ViewModelComponent.h" />
     <ClInclude Include="Src\Scene\Components\LodComponent.h" />
     <ClInclude Include="Src\Scene\Components\FoliageComponent.h" />
+    <ClInclude Include="Src\Scene\Components\DecalComponent.h" />
     <ClInclude Include="Src\Scene\Systems\AnimationSystem.h" />
     <ClInclude Include="Src\Scene\Systems\AudioSceneSystem.h" />
     <ClInclude Include="Src\Scene\Systems\TransformSystem.h" />
@@ -764,6 +769,14 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
       <FileType>Document</FileType>
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\VS_Decal.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="Src\Shaders\PS_ParticleMesh.hlsl">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
@@ -773,6 +786,14 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="Src\Shaders\PS_Foliage.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\PS_Decal.hlsl">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
@@ -913,6 +934,18 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="Src\Shaders\Bloom.hlsli">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\Decal.hlsli">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
