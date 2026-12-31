@@ -4,6 +4,7 @@
 #include "Graphics/Upscaling/Upscaler.h"
 #include "Graphics/Upscaling/UpscalingMath.h"
 
+#include <algorithm>
 #include <cstring>
 #include <format>
 
@@ -12,6 +13,8 @@ namespace
 	constexpr float warmUp = 1.0f;
 	// the profiler publishes every half second, the first values after the warm-up still contain it
 	constexpr float publishTime = 0.5f;
+	// a frame counts for at most this long. Starting an upscaler takes long frames which would use up warm-up and measurement
+	constexpr float longestFrame = 0.1f;
 }
 
 UpscalerTestApplication::UpscalerTestApplication(unsigned int width, unsigned int height, const char* name, const char* commandLine, const SampleArguments& arguments)
@@ -39,7 +42,7 @@ void UpscalerTestApplication::OnLateUpdate(float deltaTime)
 		return;
 	}
 
-	m_time += deltaTime;
+	m_time += (std::min)(deltaTime, longestFrame);
 
 	if (m_time < warmUp)
 		return;
@@ -189,6 +192,9 @@ void UpscalerTestApplication::Finish()
 
 		if (upscaler->GetType() != settings.type || upscaling.GetActiveQuality() != quality)
 			failures.push_back("another upscaler or quality is active");
+
+		if (m_upscaleSum == 0.0)
+			failures.push_back("UpscalePass has no GPU time");
 
 		const std::optional<UpscalerResolution> resolution = upscaling.GetResolution(settings.quality);
 
