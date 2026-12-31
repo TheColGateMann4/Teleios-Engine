@@ -18,6 +18,7 @@ class RenderTextureViews;
 class ShadowPass;
 class FoliagePass;
 class DecalPass;
+class WaterPass;
 
 class RenderGraph
 {
@@ -73,6 +74,7 @@ private:
 	const RenderPass* m_pShadowPass = nullptr; // render textures are drawn after it
 	FoliagePass* m_pFoliagePass = nullptr;
 	DecalPass* m_pDecalPass = nullptr;
+	WaterPass* m_pWaterPass = nullptr;
 
 	// of the size of the window
 	std::vector<std::shared_ptr<BackBufferRenderTarget>> m_renderTargets;

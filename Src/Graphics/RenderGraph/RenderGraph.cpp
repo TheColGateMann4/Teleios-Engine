@@ -19,6 +19,7 @@
 #include "RenderPass/DecalPass.h"
 #include "RenderPass/FoliagePass.h"
 #include "RenderPass/ParticleMeshPass.h"
+#include "RenderPass/WaterPass.h"
 #include "ParticleRenderData.h"
 #include "RenderTextureViews.h"
 #include "RenderPass/Geometry/OccludedDebugPass.h"
@@ -144,6 +145,18 @@ void RenderGraph::Initialize(Graphics& graphics)
 		particleMeshPass->AddBindable(forwardPointShadowsSrv);
 
 		AddRenderPass(particleMeshPass);
+	}
+
+	// over everything which is opaque, so that it can be refracted, and before what is blended
+	{
+		std::shared_ptr<WaterPass> waterPass = std::make_shared<WaterPass>(graphics, graphics.GetBackBuffer(), depthsrv);
+		waterPass->SetDepthStencilView(graphics.GetDepthStencil());
+		waterPass->AddBindable(cascadeShadowsSrv);
+		waterPass->AddBindable(spotShadowsSrv);
+		waterPass->AddBindable(forwardPointShadowsSrv);
+		m_pWaterPass = waterPass.get();
+
+		AddRenderPass(waterPass);
 	}
 
 	// after the sky, which transparent surfaces are blended over. The shadow maps are still readable from LightningPass
@@ -312,6 +325,7 @@ void RenderGraph::PrepareDraws(Graphics& graphics, CommandList* commandList, Sce
 
 	m_pDecalPass->Prepare(graphics, commandList, scene);
 	m_pFoliagePass->Prepare(graphics, commandList, scene);
+	m_pWaterPass->Prepare(graphics, commandList, scene);
 
 	size_t maxInstances = m_renderTextureViews->GetMaxInstanceCount(scene);
 
