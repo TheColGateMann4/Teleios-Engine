@@ -37,9 +37,11 @@
     <ItemGroup>
       <TeleiosEngineAgilityFile Include="$(TeleiosEngineDir)ThirdParty\agilitysdk\bin\x64\D3D12Core.dll" />
       <TeleiosEngineAgilityFile Include="$(TeleiosEngineDir)ThirdParty\agilitysdk\bin\x64\d3d12SDKLayers.dll" />
+      <TeleiosEngineDlssFile Include="$(TeleiosEngineDir)vcpkg_installed\x64-windows\x64-windows\bin\nvngx_dlss.dll" />
       <TeleiosEngineShader Include="$(TeleiosEngineDir)Src\Shaders\*.hlsl;$(TeleiosEngineDir)Src\Shaders\*.hlsli" />
     </ItemGroup>
     <Copy SourceFiles="@(TeleiosEngineAgilityFile)" DestinationFolder="$(OutDir)D3D12" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(TeleiosEngineDlssFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(TeleiosEngineShader)" DestinationFolder="$(OutDir)Shaders" SkipUnchangedFiles="true" />
   </Target>
 </Project>

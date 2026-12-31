@@ -1,0 +1,8 @@
+{
+  "name": "nvidia-dlss",
+  "version": "310.9.16",
+  "description": "NVIDIA DLSS Super Resolution: NGX headers, import libraries and the release runtime",
+  "homepage": "https://github.com/NVIDIA/DLSS",
+  "license": null,
+  "supports": "windows & x64 & !uwp & !static"
+}

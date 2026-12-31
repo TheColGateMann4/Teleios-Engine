@@ -1064,6 +1064,11 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <!-- installed by vcpkg during the build and loaded at run time, so vcpkg does not copy it by itself.
+       Not CopyFileToFolders, which runs before vcpkg has installed the file in a clean checkout -->
+  <Target Name="CopyDlssRuntime" AfterTargets="Build" Condition="'$(Platform)'=='x64'">
+    <Copy SourceFiles="$(ProjectDir)vcpkg_installed\x64-windows\x64-windows\bin\nvngx_dlss.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
   <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
     <PropertyGroup>
       <ErrorText>This project references NuGet package(s) that are missing on this computer. Use NuGet Package Restore to download them.  For more information, see http://go.microsoft.com/fwlink/?LinkID=322105. The missing file is {0}.</ErrorText>
