@@ -4,6 +4,7 @@
 
 #include <physx/PxPhysicsAPI.h>
 
+class PhysXEvents;
 class PhysXFoundation;
 
 // internal to the PhysX backend
@@ -11,7 +12,8 @@ class PhysXBody : public PhysicsBody
 {
 public:
 	// takes ownership of the actor, whose userData is pointed at this object
-	PhysXBody(std::shared_ptr<PhysXFoundation> foundation, physx::PxRigidActor* pActor, const PhysicsBodyDescription& description);
+	// id tells the order in which the bodies of a world were created
+	PhysXBody(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, physx::PxRigidActor* pActor, const PhysicsBodyDescription& description);
 	virtual ~PhysXBody() override;
 
 public:
@@ -66,6 +68,11 @@ public: // used by the world
 	// releases the actor, afterwards the body can only be destroyed
 	void Detach();
 
+	std::uint64_t GetId() const;
+
+	// null for static bodies
+	const physx::PxRigidDynamic* GetRigidDynamicIfAny() const;
+
 private:
 	physx::PxRigidActor& GetActor() const;
 	physx::PxRigidDynamic& GetRigidDynamic() const;
@@ -77,6 +84,8 @@ private:
 private:
 	std::shared_ptr<PhysXFoundation> m_foundation; // errors are reported through it
 	physx::PxRigidActor* m_pActor = nullptr;
+	PhysXEvents* m_pEvents = nullptr; // of the world, only valid while there is an actor
+	std::uint64_t m_id = 0;
 	PhysicsMotionType m_motionType;
 	unsigned int m_layer;
 	bool m_isTrigger;

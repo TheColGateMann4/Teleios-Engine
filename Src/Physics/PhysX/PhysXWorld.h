@@ -5,6 +5,7 @@
 #include <physx/PxPhysicsAPI.h>
 
 class PhysXFoundation;
+class PhysXEvents;
 class PhysXGeometry;
 struct PhysXShapePart;
 
@@ -21,6 +22,10 @@ public: // simulation
 	virtual float GetInterpolationAlpha() const override;
 
 	virtual void SetLayerCollision(unsigned int layerA, unsigned int layerB, bool enabled) override;
+
+public: // events
+	virtual void SetTriggerHandler(std::function<void(const PhysicsTriggerEvent&)> handler) override;
+	virtual void SetContactHandler(std::function<void(const PhysicsContactEvent&)> handler) override;
 
 public: // bodies
 	virtual std::unique_ptr<PhysicsBody> CreateBody(const PhysicsBodyDescription& description) override;
@@ -71,6 +76,8 @@ private:
 	// the scene uses the dispatcher, both need the foundation
 	std::shared_ptr<PhysXFoundation> m_foundation;
 	std::unique_ptr<physx::PxDefaultCpuDispatcher, Releaser> m_dispatcher;
+	std::unique_ptr<PhysXEvents> m_events; // the scene calls it
+	std::uint64_t m_nextBodyId = 0;
 	std::unique_ptr<physx::PxScene, Releaser> m_scene;
 
 	std::map<std::pair<float, float>, physx::PxMaterial*> m_materials; // key: friction, restitution

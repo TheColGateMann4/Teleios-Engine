@@ -1,16 +1,19 @@
 #include "PhysXBody.h"
 #include "Macros/ErrorMacros.h"
 #include "Physics/PhysX/PhysXConversions.h"
+#include "Physics/PhysX/PhysXEvents.h"
 #include "Physics/PhysX/PhysXFoundation.h"
 #include "Physics/PhysX/PhysXGeometry.h"
 
 using PhysXConversions::FromPx;
 using PhysXConversions::ToPx;
 
-PhysXBody::PhysXBody(std::shared_ptr<PhysXFoundation> foundation, physx::PxRigidActor* pActor, const PhysicsBodyDescription& description)
+PhysXBody::PhysXBody(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, physx::PxRigidActor* pActor, const PhysicsBodyDescription& description)
 	:
 	m_foundation(std::move(foundation)),
 	m_pActor(pActor),
+	m_pEvents(&events),
+	m_id(id),
 	m_motionType(description.motionType),
 	m_layer(description.layer),
 	m_isTrigger(description.isTrigger),
@@ -22,6 +25,10 @@ PhysXBody::PhysXBody(std::shared_ptr<PhysXFoundation> foundation, physx::PxRigid
 
 PhysXBody::~PhysXBody()
 {
+	// a detached body has no world which could be told
+	if (m_pActor != nullptr)
+		m_pEvents->RemoveBody(*this);
+
 	// errors reported here stay collected, the next call which checks them throws
 	Detach();
 }
@@ -32,6 +39,16 @@ void PhysXBody::Detach()
 		m_pActor->release();
 
 	m_pActor = nullptr;
+}
+
+std::uint64_t PhysXBody::GetId() const
+{
+	return m_id;
+}
+
+const physx::PxRigidDynamic* PhysXBody::GetRigidDynamicIfAny() const
+{
+	return GetActor().is<physx::PxRigidDynamic>();
 }
 
 PhysicsMotionType PhysXBody::GetMotionType() const

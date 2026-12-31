@@ -272,6 +272,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Physics\PhysicsShape.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXBody.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXConversions.cpp" />
+    <ClCompile Include="Src\Physics\PhysX\PhysXEvents.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXFoundation.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXGeometry.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXWorld.cpp" />
@@ -520,6 +521,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Physics\PhysicsShape.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXBody.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXConversions.h" />
+    <ClInclude Include="Src\Physics\PhysX\PhysXEvents.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXFoundation.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXGeometry.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXWorld.h" />

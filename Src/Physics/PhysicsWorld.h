@@ -43,6 +43,15 @@ public: // simulation
 
 	virtual void SetLayerCollision(unsigned int layerA, unsigned int layerB, bool enabled) = 0;
 
+public: // events
+	// one handler for each world, an empty function removes it
+	// events of a step are delivered by Update before the next one begins. Handlers may create, destroy, move and push bodies
+	// and replace handlers, but not call Update or destroy the world
+	// destroying a body which touches another gives the other one its event, after the next step or at once inside of a handler
+	// when a handler throws, the remaining events are delivered after the next step
+	virtual void SetTriggerHandler(std::function<void(const PhysicsTriggerEvent&)> handler) = 0;
+	virtual void SetContactHandler(std::function<void(const PhysicsContactEvent&)> handler) = 0;
+
 public: // bodies
 	virtual std::unique_ptr<PhysicsBody> CreateBody(const PhysicsBodyDescription& description) = 0;
 

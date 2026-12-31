@@ -2,6 +2,7 @@
 #include "Macros/ErrorMacros.h"
 #include "Physics/PhysX/PhysXBody.h"
 #include "Physics/PhysX/PhysXConversions.h"
+#include "Physics/PhysX/PhysXEvents.h"
 #include "Physics/PhysX/PhysXFoundation.h"
 #include "Physics/PhysX/PhysXGeometry.h"
 
@@ -18,7 +19,8 @@ using PhysXConversions::ToPx;
 
 namespace
 {
-	// constantBlock holds one mask of colliding layers for every layer, layer index of shape is in word0
+	// constantBlock holds one mask of colliding layers for every layer
+	// layer index of shape is in word0, word1 is set for bodies which report contacts
 	physx::PxFilterFlags FilterShader(
 		physx::PxFilterObjectAttributes attributes0, physx::PxFilterData filterData0,
 		physx::PxFilterObjectAttributes attributes1, physx::PxFilterData filterData1,
@@ -29,11 +31,23 @@ namespace
 		if ((layerMasks[filterData0.word0] & (1u << filterData1.word0)) == 0)
 			return physx::PxFilterFlag::eSUPPRESS;
 
-		// there are no trigger callbacks yet, so trigger pairs have nothing to do
-		if (physx::PxFilterObjectIsTrigger(attributes0) || physx::PxFilterObjectIsTrigger(attributes1))
+		const bool isTrigger0 = physx::PxFilterObjectIsTrigger(attributes0);
+		const bool isTrigger1 = physx::PxFilterObjectIsTrigger(attributes1);
+
+		if (isTrigger0 && isTrigger1)
 			return physx::PxFilterFlag::eSUPPRESS;
 
+		if (isTrigger0 || isTrigger1)
+		{
+			pairFlags = physx::PxPairFlag::eTRIGGER_DEFAULT;
+
+			return physx::PxFilterFlag::eDEFAULT;
+		}
+
 		pairFlags = physx::PxPairFlag::eCONTACT_DEFAULT;
+
+		if (filterData0.word1 != 0 || filterData1.word1 != 0)
+			pairFlags |= physx::PxPairFlag::eNOTIFY_TOUCH_FOUND | physx::PxPairFlag::eNOTIFY_TOUCH_LOST | physx::PxPairFlag::eNOTIFY_CONTACT_POINTS;
 
 		return physx::PxFilterFlag::eDEFAULT;
 	}
@@ -175,12 +189,15 @@ PhysXWorld::PhysXWorld(const PhysicsWorldOptions& options)
 	m_foundation->ThrowIfErrorsReported();
 	THROW_INTERNAL_ERROR_IF("Failed to create physics dispatcher", m_dispatcher == nullptr);
 
+	m_events = std::make_unique<PhysXEvents>();
+
 	physx::PxSceneDesc sceneDescription(m_foundation->GetPhysics().getTolerancesScale());
 	sceneDescription.gravity = ToPx(options.GetGravity());
 	sceneDescription.cpuDispatcher = m_dispatcher.get();
 	sceneDescription.filterShader = FilterShader;
 	sceneDescription.filterShaderData = m_layerMasks;
 	sceneDescription.filterShaderDataSize = sizeof(m_layerMasks);
+	sceneDescription.simulationEventCallback = m_events.get();
 
 	m_scene.reset(m_foundation->GetPhysics().createScene(sceneDescription));
 
@@ -206,6 +223,7 @@ PhysXWorld::~PhysXWorld()
 
 void PhysXWorld::Update(float deltaTime, const std::function<void(float)>& onFixedStep)
 {
+	THROW_OBJECT_STATE_ERROR_IF("Physics world can't be updated from an event handler", m_events->IsDelivering());
 	THROW_INTERNAL_ERROR_IF("Delta time has to be zero or positive", !(deltaTime >= 0.0f) || !std::isfinite(deltaTime));
 
 	m_accumulator += deltaTime;
@@ -217,9 +235,13 @@ void PhysXWorld::Update(float deltaTime, const std::function<void(float)>& onFix
 
 		m_scene->simulate(m_fixedTimestep);
 		m_scene->fetchResults(true);
+		m_events->EndStep();
 		m_foundation->ThrowIfErrorsReported();
 
 		m_accumulator -= m_fixedTimestep;
+
+		// handlers may change the scene, which is possible again after fetchResults
+		m_events->Deliver();
 	}
 
 	if (m_accumulator >= m_fixedTimestep)
@@ -228,7 +250,8 @@ void PhysXWorld::Update(float deltaTime, const std::function<void(float)>& onFix
 
 float PhysXWorld::GetInterpolationAlpha() const
 {
-	return m_accumulator / m_fixedTimestep;
+	// whole steps can be left over after an event handler has thrown
+	return std::min(m_accumulator / m_fixedTimestep, std::nextafter(1.0f, 0.0f));
 }
 
 void PhysXWorld::SetLayerCollision(unsigned int layerA, unsigned int layerB, bool enabled)
@@ -247,6 +270,7 @@ void PhysXWorld::SetLayerCollision(unsigned int layerA, unsigned int layerB, boo
 	}
 
 	m_scene->setFilterShaderData(m_layerMasks, sizeof(m_layerMasks));
+	m_events->Refilter();
 
 	// existing pairs have to be filtered again, and sleeping bodies woken up to notice it
 	for (physx::PxActor* pActor : GetActors())
@@ -259,6 +283,16 @@ void PhysXWorld::SetLayerCollision(unsigned int layerA, unsigned int layerB, boo
 	}
 
 	m_foundation->ThrowIfErrorsReported();
+}
+
+void PhysXWorld::SetTriggerHandler(std::function<void(const PhysicsTriggerEvent&)> handler)
+{
+	m_events->SetTriggerHandler(std::move(handler));
+}
+
+void PhysXWorld::SetContactHandler(std::function<void(const PhysicsContactEvent&)> handler)
+{
+	m_events->SetContactHandler(std::move(handler));
 }
 
 std::unique_ptr<PhysicsBody> PhysXWorld::CreateBody(const PhysicsBodyDescription& description)
@@ -327,7 +361,7 @@ std::unique_ptr<PhysicsBody> PhysXWorld::CreateBody(const PhysicsBodyDescription
 			}
 
 			pShape->setLocalPose(part.pose);
-			pShape->setSimulationFilterData(physx::PxFilterData(description.layer, 0, partIndex, 0));
+			pShape->setSimulationFilterData(physx::PxFilterData(description.layer, description.reportsContacts ? 1u : 0u, partIndex, 0));
 			pShape->setQueryFilterData(physx::PxFilterData(description.layer, description.isTrigger ? 1u : 0u, partIndex, 0));
 		}
 	}
@@ -342,7 +376,7 @@ std::unique_ptr<PhysicsBody> PhysXWorld::CreateBody(const PhysicsBodyDescription
 		pRigidDynamic->setRigidDynamicLockFlags(PhysXConversions::ToPx(description.lockedAxes));
 	}
 
-	std::unique_ptr<PhysXBody> body = std::make_unique<PhysXBody>(m_foundation, pActor.get(), description);
+	std::unique_ptr<PhysXBody> body = std::make_unique<PhysXBody>(m_foundation, *m_events, m_nextBodyId++, pActor.get(), description);
 	physx::PxRigidActor* pAddedActor = pActor.release();
 
 	m_scene->addActor(*pAddedActor);

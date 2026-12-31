@@ -67,6 +67,7 @@
     <ClCompile Include="Src\PhysicsTests.cpp" />
     <ClCompile Include="Src\PhysicsBodyTests.cpp" />
     <ClCompile Include="Src\PhysicsQueryTests.cpp" />
+    <ClCompile Include="Src\PhysicsEventTests.cpp" />
     <ClCompile Include="Src\TextureCacheTests.cpp" />
     <ClCompile Include="Src\DescriptorAllocatorTests.cpp" />
     <ClCompile Include="Src\TimerCoroutineTests.cpp" />
