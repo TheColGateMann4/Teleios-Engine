@@ -1,9 +1,10 @@
 // model files as plain data, and the import scale on top of it. None of it needs a GPU
 #include "TestApplication.h"
 
-#include "Animation/AnimationImporter.h"
-#include "Animation/GltfInterpolation.h"
-#include "Scene/ModelReader.h"
+#include "Animation/AnimationSets.h"
+#include "Importer/AnimationImporter.h"
+#include "Importer/GltfInterpolation.h"
+#include "Importer/ModelReader.h"
 #include "System/ContentPaths.h"
 
 #include <doctest/doctest.h>
@@ -266,9 +267,9 @@ TEST_SUITE("ModelData")
 		const ModelData model = ModelReader::Read(path);
 
 		const auto scaled = [&model]() { return ScaleAnimationSet(*model.animations, 0.25f); };
-		const std::shared_ptr<const AnimationSet> first = AnimationImporter::ShareAnimationSet(path, 0.25f, scaled);
+		const std::shared_ptr<const AnimationSet> first = AnimationSets::Share(path, 0.25f, scaled);
 
-		CHECK(AnimationImporter::ShareAnimationSet(path, 0.25f, scaled) == first);
-		CHECK(AnimationImporter::LoadAnimationSet(path, 0.25f) == first);
+		CHECK(AnimationSets::Share(path, 0.25f, scaled) == first);
+		CHECK(AnimationSets::Load(path, 0.25f) == first);
 	}
 }

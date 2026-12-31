@@ -57,11 +57,11 @@ Design of part 3, for its brief:
 Each is one or more commits.
 
 1. [x] Job system. Its code came in with `8c5d16d`, the commit of the DualSense backend
-2. [x] Type descriptions and binary serialization, `831b785`
+2. [x] Type descriptions and binary serialization, `d5e7f47`
 3. [x] Asset ids, list, index, file container, library
-4. [x] Meshes and materials from plain data instead of assimp, `04247f3`
+4. [x] Meshes and materials from plain data instead of assimp, `402d905`
 5. [x] Processing of textures apart from their upload
-6. [ ] Importer library and tool, model and texture files, engine without assimp
+6. [x] Importer library and tool, model and texture files, engine without assimp
 7. [ ] Audio assets, OGG
 8. [ ] Saving and loading scenes
 9. [ ] Colliders from models, also headless
@@ -80,7 +80,7 @@ Each is one or more commits.
 
 9, 11, 12 and 13 follow when their parts are in.
 
-State: 1 to 5 and 6a are on `master` (506 tests in Debug, 504 in Release, without the network suites). 6b is written in the main tree. The worktrees are free.
+State: 1 to 6 are on `master` (504 tests in Debug, 502 in Release, without the network suites). 7 is next, in the main tree. The worktrees are free.
 
 Design of 6a, for its brief:
 
@@ -98,7 +98,8 @@ Design of 6b, for its brief:
 
 Notes for later parts:
 
+- Release starts 0.1 to 0.17 s slower since 6b, Debug `-models` 1.2 s faster. The guess, not measured, is the sky picture, which is read, hashed and copied at each start. Measure it in part 11.
+- FBX, OBJ and hand made `.dds` files were not tried with the importer on real files.
+- Part 7 starts when 6b is committed. The user said that OGG needs no test file: say in the report and in the docs that it was not tested with a real file.
 - The sky picture is 134 MB of the 283 MB of imported files, since it isn't compressed. BC6H would make it 8 MB. Compare the picture before changing it.
 
-- Part 6: assimp is only in `ModelReader`, `AnimationImporter`, `FbxImporter` and three test files. rapidjson becomes a dependency of our own. What has to be in the first asset list is in [importer-project-setup.md](../research/importer-project-setup.md). `AddModelsFromFile` puts the folder of the model before texture paths.
-- Geometry keys use the path as it was passed, so two spellings of a path load the geometry twice. Asset ids solve that.

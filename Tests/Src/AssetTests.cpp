@@ -469,6 +469,38 @@ TEST_SUITE("Assets")
 		CHECK(goodCount == 200);
 	}
 
+	TEST_CASE("The library finds paths with . and ..")
+	{
+		const TemporaryFolder folder;
+
+		const AssetInfo assets[] = { MakeInfo(1, AssetType::Data, "Assets/Models/a.data") };
+		AssetIndex::Save(folder.path, assets);
+
+		const AssetLibrary library(folder.path);
+
+		CHECK(library.Find("Assets/Images/../Models/a.data", AssetType::Data) == AssetId(1));
+		CHECK(library.Find("./Assets/./Models\\a.data", AssetType::Data) == AssetId(1));
+		CHECK(library.Find("Assets\\Models\\sub\\..\\a.data", AssetType::Data) == AssetId(1));
+		CHECK_FALSE(library.Find("../Assets/Models/a.data", AssetType::Data).IsValid());
+	}
+
+	TEST_CASE("An asset which is not listed gives an error which tells how to add it")
+	{
+		std::string message;
+
+		try
+		{
+			(void)AssetLibrary::GetShared().Require("Assets/NoSuchImage.png", AssetType::Texture, { { "usage", "data" } });
+		}
+		catch (const ErrorHandler::InternalException& exception)
+		{
+			message = exception.GetErrorString();
+		}
+
+		CHECK(message.find("Assets/NoSuchImage.png") != std::string::npos);
+		CHECK(message.find("AssetImporter add \"Assets/NoSuchImage.png\" usage=data") != std::string::npos);
+	}
+
 	TEST_CASE("A missing or wrong index is refused")
 	{
 		const TemporaryFolder folder;
@@ -522,7 +554,12 @@ TEST_SUITE("Assets")
 	TEST_CASE("The content folder can be set")
 	{
 		const std::string folder = ContentPaths::GetContentFolder();
+#ifdef _DEBUG
+		// set for the whole program, see ContentPathsTests.cpp
+		CHECK(folder == "../Content/");
+#else
 		CHECK(folder == "Content/");
+#endif
 
 		ContentPaths::SetContentFolder("Somewhere/Else");
 		CHECK(ContentPaths::GetContentFolder() == "Somewhere/Else/");

@@ -1,10 +1,11 @@
 #pragma once
 #include "Assets/AssetTypes.h"
-#include "Graphics/Bindables/TextureProcessor.h"
+#include "Graphics/Bindables/TextureSettings.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <vector>
 
 // an imported texture
@@ -26,6 +27,9 @@ namespace TextureFile
 
 	// throws with the reason for data which is damaged
 	TextureContent Read(std::span<const std::byte> content);
+
+	// the imported texture of a source path, from the shared library. Throws if it wasn't imported with these settings
+	TextureContent Load(std::string_view path, const AssetSettings& settings);
 
 	// without settings it is a color image. usage=data, mips=no and compression=no change that, all else throws
 	TextureSettings GetSettings(const AssetSettings& settings);

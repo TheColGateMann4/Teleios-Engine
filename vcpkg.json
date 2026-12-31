@@ -3,6 +3,7 @@
 	"builtin-baseline": "86dc619bd8d9697405ae5c944b474117ea9457ce",
 	"dependencies": [
 		"assimp",
+		"rapidjson",
 		{
 			"name": "imgui",
 			"features": [ "freetype-svg", "win32-binding", "dx12-binding" ]

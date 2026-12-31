@@ -4,6 +4,8 @@ Checked at: afacff3 (2026-12-31)
 Covers: Src/Application.cpp Src/Scene/Scene.cpp Src/Scene/ModelImporter.cpp Src/Scene/Material.cpp Src/Graphics/Core/ResourceList.h Src/Graphics/Core/UploadRing.cpp Src/Graphics/Core/PipelineState.cpp Src/Graphics/Bindables/Texture.cpp Src/Graphics/Bindables/Shader.cpp Src/Graphics/Resources/GraphicsTexture.cpp Src/Graphics/Resources/GraphicsBufferSuballocator.cpp Src/Graphics/Profiler/CPUProfiler.cpp Src/Audio/SteamAudio/SteamAudioSimulation.cpp Src/Physics/PhysX/PhysXWorld.cpp Src/Networking/Socket/Socket.cpp Src/Error/ErrorHandler.h
 Uncommitted at the time: none
 
+Outdated since imported files (part 6 of milestone 2): the readers of source files and `TextureProcessor` are in `Importer/`, `TextureCache` is gone, and the engine loads models and textures through `Src/Assets/`. Recheck findings about those.
+
 Shortened by the main agent from the reply of the researcher.
 
 ## Threads today

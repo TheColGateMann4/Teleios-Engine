@@ -1,9 +1,9 @@
 // FBX import. The files are small ASCII FBX texts written by the tests. None of it needs a GPU
-#include "Animation/AnimationImporter.h"
+#include "Importer/AnimationImporter.h"
 #include "Animation/AnimationPose.h"
 #include "Error/ErrorHandler.h"
-#include "Scene/FbxImporter.h"
-#include "Scene/ModelReader.h"
+#include "Importer/FbxImporter.h"
+#include "Importer/ModelReader.h"
 
 #include <doctest/doctest.h>
 
@@ -644,7 +644,7 @@ TEST_SUITE("Fbx")
 		REQUIRE(scene.mNumAnimations == 1);
 		CHECK(GetString(scene.mAnimations[0]->mName) == "bend");
 
-		const std::shared_ptr<const AnimationSet> set = AnimationImporter::LoadAnimationSet(path, 1.0f);
+		const std::shared_ptr<const AnimationSet> set = std::make_shared<const AnimationSet>(AnimationImporter::ReadAnimationSet(scene, path));
 		REQUIRE(set->clips.size() == 1);
 		CHECK(set->clips[0].duration == doctest::Approx(1.0f));
 

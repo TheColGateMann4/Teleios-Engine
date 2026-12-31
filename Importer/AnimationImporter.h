@@ -1,8 +1,7 @@
 #pragma once
-#include "AnimationSet.h"
-#include "SkinData.h"
+#include "Animation/AnimationSet.h"
+#include "Animation/SkinData.h"
 
-#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -54,17 +53,10 @@ public:
 	// assimp loses bone weights when it generates normals for indexed meshes. nullptr on failure, the importer has the message
 	static const aiScene* ReadScene(Assimp::Importer& importer, const std::string& file);
 
-	// cached by path and scale while someone holds the set. The path is handled like in ModelImporter.
-	// A scene which was already read from the file with ReadScene can be passed to not read it again. Main thread only
-	static std::shared_ptr<const AnimationSet> LoadAnimationSet(const std::string& path, float scale, const aiScene* scene = nullptr);
-
-	// the set of LoadAnimationSet, made by create if nothing holds one for the path and scale. Main thread only
-	static std::shared_ptr<const AnimationSet> ShareAnimationSet(const std::string& path, float scale, const std::function<AnimationSet()>& create);
-
 	// unscaled set of a scene which was read from the file at the path, with the STEP and CUBICSPLINE keys of glTF
 	static AnimationSet ReadAnimationSet(const aiScene& scene, const std::string& path);
 
-	// assimp loses STEP and CUBICSPLINE of glTF, so here all keys are linear. LoadAnimationSet restores them
+	// assimp loses STEP and CUBICSPLINE of glTF, so here all keys are linear. ReadAnimationSet restores them
 	static AnimationSet Import(const aiScene& scene, float scale);
 
 	// all nodes of the scene, at the index of their joint (depth first, parents first)

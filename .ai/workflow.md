@@ -8,9 +8,9 @@ The user has asked for this setup, so using these two agents for work on this pr
 
 1. **Understand.** Read the request and split larger work into parts which can be committed one by one. Settle open decisions as described in "Asking or deciding".
 2. **Check what is known.** `ARCHITECTURE.md`, then `research/INDEX.md`. Apply the freshness check from `README.md`.
-3. **Research the gaps.** Send the researcher specific questions. Skip this when the answers are already known. Independent topics can go to separate researchers at the same time.
+3. **Research the gaps.** Send the researcher specific questions. Skip this when the answers are already known. Put all questions into one request.
 4. **Decide.** Choose the approach yourself. Open the key source lines a decision depends on: the researcher runs on a smaller model and can be wrong.
-5. **Brief the implementer.** Use the template below. Run one implementer at a time unless the files do not overlap, see "Parallel work". Start a new one for each part, and keep the brief to what can be committed by itself: every request sends the whole conversation again, so long sessions cost the most. Only corrections go back to the same one.
+5. **Brief the implementer.** Use the template below. Run one implementer at a time, unless the user asked for streams, see "Stream processing". Start a new one for each part, and keep the brief to what can be committed by itself: every request sends the whole conversation again, so long sessions cost the most. Only corrections go back to the same one.
 6. **Review.** Read the actual `git diff`, not just the summary. Check it against the brief, `CODE_STYLE.md`, matching C++ and HLSL slots, and both project files. Send corrections back to the same implementer.
 7. **Test and commit.** Build, run and test the part as described in "Testing", then commit it. Then start the next part.
 8. **Finish.** Update `ARCHITECTURE.md` if behaviour changed, `research/INDEX.md` if a report was added or changed, and the task file if there is one. Tell the user what changed, what was decided without them and what was not checked.
@@ -61,13 +61,15 @@ If an instruction can be read in two ways and one of them can't be undone, do th
 - Save notes to the file at once, but leave them uncommitted until the part they belong to is committed. The user reads the history, and six commits of notes between two of code hide the code.
 - `Teleios Engine.sln`, `SandboxApplication.cpp` and others may have changes of the user. Look at `git status` first, stage by name, never use `git add -A`, and check at the end that their changes are still there.
 - To reorder or rewrite commits which are not pushed, do it in a temporary worktree, compare the resulting tree with the old one, then move the branch. Ask first, and correct commit ids in `.ai/` which change with it.
+- **Every commit has to be signed**, the rules of the repository on GitHub refuse the push otherwise. `git commit`, `cherry-pick` and `rebase` sign by themselves here (`commit.gpgsign`), but **`git commit-tree` doesn't: call it with `-S`**. If signing fails, stop and tell the user, never use `--no-gpg-sign`.
+- After rewriting commits, and before saying that `master` can be pushed, check that this prints nothing: `for c in $(git rev-list origin/master..master); do git cat-file commit $c | sed '/^$/q' | grep -q ^gpgsig || echo "unsigned: $c"; done`. `git log --show-signature` is no help, without a file of allowed signers it calls signed commits unsigned too.
 - **Name every branch and worktree you created or deleted in the final report.** A branch which silently disappears looks like lost work.
 
 ## Stream processing
 
-The user wants larger work to flow through the agents as streams, not one part after the other.
+Only when the user asks for it in that task: every stream costs a whole agent session. Then the parts of larger work flow through the agents side by side, not one after the other.
 
-- Before starting, sort the parts by what they depend on and which files they touch. Parts which share neither are streams of their own, up to three at once.
+- Before starting, sort the parts by what they depend on and which files they touch. Parts which share neither are streams of their own, up to two at once.
 - Keep every stage busy: while one part is written, research or brief the next one, and review the one which came back. Don't wait for all streams to finish: take each part when it is ready, commit it, and start what depends on it.
 - One stream works in the main tree, each other one in a worktree, see "Parallel work".
 - Only the main agent commits to `master`, one part at a time. Build and test the combined state after each part which is brought over.

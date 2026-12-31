@@ -1,9 +1,9 @@
 #include "TypeImporter.h"
 #include "Assets/ModelContent.h"
-#include "Animation/AnimationImporter.h"
-#include "Animation/GltfFile.h"
+#include "AnimationImporter.h"
+#include "GltfFile.h"
 #include "Macros/ErrorMacros.h"
-#include "Scene/ModelReader.h"
+#include "ModelReader.h"
 
 #include <algorithm>
 #include <fstream>

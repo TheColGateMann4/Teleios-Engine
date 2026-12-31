@@ -4,7 +4,7 @@
 
 #include "Includes/CppIncludes.h"
 #include "Macros/ErrorMacros.h"
-#include "Scene/FbxImporter.h"
+#include "FbxImporter.h"
 #include "System/ContentPaths.h"
 
 #include <assimp/Importer.hpp>
@@ -288,34 +288,6 @@ const aiScene* AnimationImporter::ReadScene(Assimp::Importer& importer, const st
 		RestoreWeights(*scene->mMeshes[i], weights[i]);
 
 	return scene;
-}
-
-std::shared_ptr<const AnimationSet> AnimationImporter::LoadAnimationSet(const std::string& path, float scale, const aiScene* scene)
-{
-	return ShareAnimationSet(path, scale, [&path, scale, scene]()
-		{
-			if (scene != nullptr)
-				return ScaleAnimationSet(ReadAnimationSet(*scene, path), scale);
-
-			const ModelFile file(ContentPaths::ResolveAsset(path));
-
-			return ScaleAnimationSet(ReadAnimationSet(file.GetScene(), path), scale);
-		});
-}
-
-std::shared_ptr<const AnimationSet> AnimationImporter::ShareAnimationSet(const std::string& path, float scale, const std::function<AnimationSet()>& create)
-{
-	static std::map<std::pair<std::string, float>, std::weak_ptr<const AnimationSet>> cache;
-
-	std::weak_ptr<const AnimationSet>& cached = cache[{ path, scale }];
-
-	if (std::shared_ptr<const AnimationSet> set = cached.lock())
-		return set;
-
-	std::shared_ptr<const AnimationSet> set = std::make_shared<const AnimationSet>(create());
-	cached = set;
-
-	return set;
 }
 
 AnimationSet AnimationImporter::ReadAnimationSet(const aiScene& scene, const std::string& path)

@@ -4,6 +4,8 @@ Checked at: afacff3 (2026-12-31)
 Covers: Src/Scene/Material.h Src/Scene/Material.cpp Src/Graphics/Bindables/Texture.h Src/Graphics/Bindables/Texture.cpp Src/Graphics/Bindables/TextureCache.cpp Src/Graphics/Bindables/MaterialBindings.cpp Src/System/ContentPaths.cpp Src/Audio/AudioClip.h Src/Audio/SteamAudio/SteamAudioClip.cpp Src/Audio/SteamAudio/SteamAudioVoice.cpp Src/Audio/SteamAudio/MiniaudioImplementation.cpp Src/Scene/Decals.h Src/Scene/Foliage.h Src/Particles/ParticleDescription.h Src/Graphics/RenderGraph/ParticleAssets.cpp Src/Graphics/RenderGraph/RenderPass/Fullscreen/SkyboxPass.cpp Src/Scene/FbxImporter.cpp
 Uncommitted at the time: none
 
+Outdated since imported files (part 6 of milestone 2): the readers of source files and `TextureProcessor` are in `Importer/`, `TextureCache` is gone, and the engine loads models and textures through `Src/Assets/`. Recheck findings about those.
+
 Shortened by the main agent from the reply of the researcher.
 
 ## Material

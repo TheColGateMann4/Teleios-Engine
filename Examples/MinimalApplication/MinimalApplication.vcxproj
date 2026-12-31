@@ -46,7 +46,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <!-- the sample loads the skybox from the engine folder -->
+      <!-- where debug builds find the imported assets -->
       <PreprocessorDefinitions>TELEIOS_ENGINE_DIR="$(TeleiosEngineDir.Replace('\','/'))";%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
@@ -61,5 +61,6 @@
       <Project>{b468bb1e-5593-44b3-bb51-c679345ad8c5}</Project>
     </ProjectReference>
   </ItemGroup>
+  <Import Project="..\..\TeleiosEngine.Content.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

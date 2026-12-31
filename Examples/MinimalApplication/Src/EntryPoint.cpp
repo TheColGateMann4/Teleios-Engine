@@ -37,8 +37,11 @@ int WINAPI WinMain
 	_In_ int
 )
 {
-	// the skybox is an asset of the engine. Shaders are copied beside the executable by TeleiosEngine.props
-	ContentPaths::SetAssetRoot(TELEIOS_ENGINE_DIR);
+	// shaders are copied beside the executable by TeleiosEngine.props, and imported assets such as the skybox by
+	// TeleiosEngine.Content.targets. Debug reads those from the engine folder
+#ifdef _DEBUG
+	ContentPaths::SetContentFolder(TELEIOS_ENGINE_DIR "Build/Content/");
+#endif
 
 	CONSOLE_HANDLE;
 	INITIALIZE_CONSOLE;

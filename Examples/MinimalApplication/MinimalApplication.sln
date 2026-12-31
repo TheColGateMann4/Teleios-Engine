@@ -7,6 +7,10 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "MinimalApplication", "Minim
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Teleios Engine", "..\..\Teleios Engine.vcxproj", "{B468BB1E-5593-44B3-BB51-C679345AD8C5}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Importer", "..\..\Importer\Importer.vcxproj", "{7A2F1D64-9C3B-4E8A-B0D5-3F6C8E219A47}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "AssetImporter", "..\..\AssetImporter\AssetImporter.vcxproj", "{E58B3C92-1A47-4F0D-9B6E-8D2C5A7F4013}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -21,6 +25,14 @@ Global
 		{B468BB1E-5593-44B3-BB51-C679345AD8C5}.Debug|x64.Build.0 = Debug|x64
 		{B468BB1E-5593-44B3-BB51-C679345AD8C5}.Release|x64.ActiveCfg = Release|x64
 		{B468BB1E-5593-44B3-BB51-C679345AD8C5}.Release|x64.Build.0 = Release|x64
+		{7A2F1D64-9C3B-4E8A-B0D5-3F6C8E219A47}.Debug|x64.ActiveCfg = Debug|x64
+		{7A2F1D64-9C3B-4E8A-B0D5-3F6C8E219A47}.Debug|x64.Build.0 = Debug|x64
+		{7A2F1D64-9C3B-4E8A-B0D5-3F6C8E219A47}.Release|x64.ActiveCfg = Release|x64
+		{7A2F1D64-9C3B-4E8A-B0D5-3F6C8E219A47}.Release|x64.Build.0 = Release|x64
+		{E58B3C92-1A47-4F0D-9B6E-8D2C5A7F4013}.Debug|x64.ActiveCfg = Debug|x64
+		{E58B3C92-1A47-4F0D-9B6E-8D2C5A7F4013}.Debug|x64.Build.0 = Debug|x64
+		{E58B3C92-1A47-4F0D-9B6E-8D2C5A7F4013}.Release|x64.ActiveCfg = Release|x64
+		{E58B3C92-1A47-4F0D-9B6E-8D2C5A7F4013}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

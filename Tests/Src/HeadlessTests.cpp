@@ -1,7 +1,11 @@
 // the application without a window and a GPU
 #include "TestApplication.h"
 
+#include "Scene/Components/AnimatorComponent.h"
 #include "Scene/Components/CameraComponent.h"
+
+#include "Animation/AnimationSets.h"
+#include "Assets/ModelContent.h"
 
 #include "Macros/KeyMacros.h"
 
@@ -65,6 +69,26 @@ TEST_SUITE("Headless")
 
 		CHECK(events == std::vector<std::string>{ "normal system", "update", "late system", "late update" });
 		CHECK(initializeCount == 1);
+	}
+
+	TEST_CASE("A model and its animations are loaded from the imported files")
+	{
+		const std::string path = "Assets/Models/glTF/Fox/glTF/Fox.gltf";
+
+		const ModelData model = ModelContent::Load(path);
+		CHECK_FALSE(model.meshes.empty());
+		CHECK_FALSE(model.nodes.empty());
+
+		const std::shared_ptr<const AnimationSet> set = AnimationSets::Load(path, 0.01f);
+		CHECK(set->skeleton.GetJointCount() == model.nodes.size());
+		CHECK(set->clips.size() == 3);
+
+		TestApplication application;
+		const Entity entity = application.scene.CreateEntity("fox");
+		application.scene.GetRegistry().Add<AnimatorComponent>(entity, set).Play("Walk");
+
+		application.Step(0.1f);
+		CHECK(application.scene.GetRegistry().Get<AnimatorComponent>(entity).GetTime() == doctest::Approx(0.1f));
 	}
 
 	TEST_CASE("Step initializes first")

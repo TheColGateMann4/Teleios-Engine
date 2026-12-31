@@ -143,6 +143,8 @@ Got an RTX card? Add `-upscaler dlss -quality performance` to any of them but ne
 Sandbox/           # The samples above
 Tests/             # Automated tests of everything that needs no GPU
 Examples/          # Smallest application that uses the engine
+Importer/          # Turns source assets into the files the engine loads
+AssetImporter/     # Command line tool for that, run by the build
 Showcase/          # Images made inside the engine
 Assets/            # Models, textures and sounds
 VcpkgPorts/        # Packages which vcpkg doesn't have, or not the way we need them

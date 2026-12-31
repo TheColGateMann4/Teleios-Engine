@@ -1,4 +1,5 @@
 #include "TextureFile.h"
+#include "Assets/AssetLibrary.h"
 #include "Macros/ErrorMacros.h"
 #include "Serialization/ObjectReader.h"
 
@@ -108,6 +109,13 @@ TextureContent TextureFile::Read(std::span<const std::byte> content)
 	return texture;
 }
 
+TextureContent TextureFile::Load(std::string_view path, const AssetSettings& settings)
+{
+	const AssetLibrary& library = AssetLibrary::GetShared();
+
+	return Read(library.Load(library.Require(path, AssetType::Texture, settings), AssetType::Texture, version));
+}
+
 TextureSettings TextureFile::GetSettings(const AssetSettings& settings)
 {
 	TextureType type = TextureType::texture_albedo;
@@ -127,7 +135,7 @@ TextureSettings TextureFile::GetSettings(const AssetSettings& settings)
 		}
 	}
 
-	return TextureProcessor::MakeSettings(type, flags);
+	return TextureFormat::MakeSettings(type, flags);
 }
 
 AssetSettings TextureFile::MakeAssetSettings(const TextureSettings& settings)

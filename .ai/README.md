@@ -29,9 +29,9 @@ Outside this folder:
 
 | Role | Model | Does | Does not |
 | --- | --- | --- | --- |
-| Main agent | the session's model | Plans, delegates, decides, reviews, tests, commits, talks to the user | Write engine code itself, push without being asked |
+| Main agent | the session's model | Plans, delegates, decides, reviews, tests, commits, talks to the user, makes small code changes | Write larger engine code itself, push without being asked |
 | `researcher` | Haiku | Reads code and docs, reports facts with file and line | Change code, make decisions |
-| `implementer` | Sonnet | Writes all code from a brief | Widen the scope, commit |
+| `implementer` | Sonnet | Writes larger code changes from a brief | Widen the scope, commit |
 
 ## Which files to read
 

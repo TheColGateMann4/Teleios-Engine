@@ -5,14 +5,13 @@
 #include "Graphics/Bindables/Texture.h"
 #include "Graphics/Resources/GraphicsTexture.h"
 #include "Particles/ParticleDescription.h"
-#include "System/ContentPaths.h"
-#include "Scene/ModelReader.h"
+#include "Assets/AssetLibrary.h"
+#include "Assets/ModelContent.h"
 
 #include "Macros/ErrorMacros.h"
 
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
 
 namespace
 {
@@ -174,7 +173,7 @@ namespace
 		// whatever can't be read is drawn as a cube, a file picked in the inspector must not end the application
 		try
 		{
-			model = ModelReader::Read(path);
+			model = ModelContent::Load(path);
 		}
 		catch (const ErrorHandler::Exception& error)
 		{
@@ -295,13 +294,8 @@ unsigned int ParticleAssets::GetTexture(Graphics& graphics, Pipeline& pipeline, 
 	LoadedTexture loaded;
 	loaded.descriptor = m_spot.descriptor;
 
-	std::string extension = std::filesystem::path(path).extension().string();
-	std::ranges::transform(extension, extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-
-	const bool isSupported = extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".bmp" || extension == ".tga" || extension == ".tif" || extension == ".tiff";
-
 	// a path being typed in the inspector must not end the application
-	if (isSupported && std::filesystem::is_regular_file(ContentPaths::ResolveAsset(path)))
+	if (AssetLibrary::GetShared().Find(path, AssetType::Texture).IsValid())
 	{
 		loaded.texture = Texture::GetResource(graphics, path.c_str(), TextureType::texture_albedo);
 		loaded.texture->InitializeGraphicResources(graphics, pipeline);
@@ -325,7 +319,7 @@ ParticleAssets::MeshRange ParticleAssets::GetMesh(const std::string& path)
 	MeshRange range;
 	range.firstVertex = static_cast<unsigned int>(m_meshVertices.size());
 
-	if (path.empty() || !std::filesystem::is_regular_file(ContentPaths::ResolveAsset(path)) || !AddFile(path, m_meshVertices))
+	if (path.empty() || !AddFile(path, m_meshVertices))
 		AddCube(m_meshVertices);
 
 	range.vertexCount = static_cast<unsigned int>(m_meshVertices.size()) - range.firstVertex;

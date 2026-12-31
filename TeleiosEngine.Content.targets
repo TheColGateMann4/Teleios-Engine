@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Imports the assets of the engine after an application is built, only what changed. In Release the imported files
+  are copied to Content/ beside the executable. Debug applications use Build/Content of the engine directly.
+  Import it in an application project, after TeleiosEngine.props. The solution needs the Importer and AssetImporter projects.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <!-- assets can change while no source file does -->
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+  </PropertyGroup>
+  <!-- only built before the application, nothing of it is linked -->
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)AssetImporter\AssetImporter.vcxproj">
+      <Project>{e58b3c92-1a47-4f0d-9b6e-8d2c5a7f4013}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+  <Target Name="ImportTeleiosAssets" AfterTargets="Build">
+    <!-- MSBuild removes DLLs which an application used before and doesn't anymore, also when the importer beside it
+         still needs them. They are put back from the list which vcpkg writes for the importer -->
+    <ReadLinesFromFile File="$(TeleiosEngineDir)Build\$(Configuration)\AssetImporterBin\vcpkg.applocal.log">
+      <Output TaskParameter="Lines" ItemName="TeleiosImporterDll" />
+    </ReadLinesFromFile>
+    <Copy SourceFiles="@(TeleiosImporterDll)" DestinationFolder="$(TeleiosEngineDir)Build\$(Configuration)" SkipUnchangedFiles="true" />
+    <Exec Command="&quot;$(TeleiosEngineDir)Build\$(Configuration)\AssetImporter.exe&quot;" StandardOutputImportance="high" />
+    <!-- robocopy exit codes below 8 mean success. Another application may copy to the same folder at the same time, so it retries -->
+    <Exec Condition="'$(Configuration)'=='Release'" Command="robocopy &quot;$(TeleiosEngineDir)Build\Content&quot; &quot;$(OutDir)Content&quot; /MIR /XF ImportState.bin Import.lock *.tmp /R:30 /W:1 /NFL /NDL /NJH /NJS /NP&#xD;&#xA;if errorlevel 8 exit /b 1&#xD;&#xA;exit /b 0" />
+  </Target>
+</Project>

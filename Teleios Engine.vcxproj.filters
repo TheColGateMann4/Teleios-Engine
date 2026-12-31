@@ -84,8 +84,6 @@
     <ClCompile Include="Src\Macros\KeyMacros.h" />
     <ClCompile Include="Src\Macros\ErrorMacros.h" />
     <ClCompile Include="Src\Scene\ModelImporter.cpp" />
-    <ClCompile Include="Src\Scene\FbxImporter.cpp" />
-    <ClCompile Include="ThirdParty\ufbx\ufbx.c" />
     <ClCompile Include="Src\Graphics\Core\Pipeline.cpp" />
     <ClCompile Include="Src\Graphics\Core\PipelineState.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\PrimitiveTechnology.cpp" />
@@ -102,8 +100,7 @@
     <ClCompile Include="Src\Graphics\Core\TempCommandList.cpp" />
     <ClCompile Include="Src\Graphics\Core\UploadRing.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\Texture.cpp" />
-    <ClCompile Include="Src\Graphics\Bindables\TextureCache.cpp" />
-    <ClCompile Include="Src\Graphics\Bindables\TextureProcessor.cpp" />
+    <ClCompile Include="Src\Graphics\Bindables\TextureSettings.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\UnorderedAccessView.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\VertexBuffer.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\ViewPort.cpp" />
@@ -182,13 +179,11 @@
     <ClCompile Include="Src\Scene\Systems\ShadowCascades.cpp" />
     <ClCompile Include="Src\Scene\Systems\MeshSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\PhysicsSystem.cpp" />
-    <ClCompile Include="Src\Animation\AnimationImporter.cpp" />
+    <ClCompile Include="Src\Animation\AnimationSets.cpp" />
     <ClCompile Include="Src\Animation\AnimationPose.cpp" />
     <ClCompile Include="Src\Animation\BoneMask.cpp" />
     <ClCompile Include="Src\Animation\ClipPlayback.cpp" />
     <ClCompile Include="Src\Animation\JointOverrides.cpp" />
-    <ClCompile Include="Src\Animation\GltfFile.cpp" />
-    <ClCompile Include="Src\Animation\GltfInterpolation.cpp" />
     <ClCompile Include="Src\Animation\Skeleton.cpp" />
     <ClCompile Include="Src\Particles\ParticleCurve.cpp" />
     <ClCompile Include="Src\Scene\Systems\ParticleSystem.cpp" />
@@ -235,7 +230,6 @@
     <ClCompile Include="Src\Scene\PrimitiveMesh.cpp" />
     <ClCompile Include="Src\Scene\LightSphereMesh.cpp" />
     <ClCompile Include="Src\Scene\ModelMesh.cpp" />
-    <ClCompile Include="Src\Scene\ModelReader.cpp" />
     <ClCompile Include="Src\Scene\CameraFrustumMesh.cpp" />
     <ClCompile Include="Src\Scene\EntityFactory.cpp" />
     <ClCompile Include="Src\Scene\TimerScheduler.cpp" />
@@ -336,8 +330,6 @@
     <ClInclude Include="Src\Graphics\Bindables\InputLayout.h" />
     <ClInclude Include="Src\Error\MessageMap.h" />
     <ClInclude Include="Src\Scene\ModelImporter.h" />
-    <ClInclude Include="Src\Scene\FbxImporter.h" />
-    <ClInclude Include="ThirdParty\ufbx\ufbx.h" />
     <ClInclude Include="Src\Graphics\Core\Pipeline.h" />
     <ClInclude Include="Src\Graphics\Core\PipelineState.h" />
     <ClInclude Include="Src\Graphics\Bindables\PrimitiveTechnology.h" />
@@ -358,8 +350,7 @@
     <ClInclude Include="Src\Graphics\Core\TempCommandList.h" />
     <ClInclude Include="Src\Graphics\Core\UploadRing.h" />
     <ClInclude Include="Src\Graphics\Bindables\Texture.h" />
-    <ClInclude Include="Src\Graphics\Bindables\TextureCache.h" />
-    <ClInclude Include="Src\Graphics\Bindables\TextureProcessor.h" />
+    <ClInclude Include="Src\Graphics\Bindables\TextureSettings.h" />
     <ClInclude Include="Src\Graphics\Bindables\UnorderedAccessView.h" />
     <ClInclude Include="Src\Graphics\Bindables\VertexBuffer.h" />
     <ClInclude Include="Src\Graphics\Bindables\ViewPort.h" />
@@ -469,14 +460,12 @@
     <ClInclude Include="Src\Scene\Systems\MeshSystem.h" />
     <ClInclude Include="Src\Scene\Systems\PhysicsSystem.h" />
     <ClInclude Include="Src\Animation\AnimationClip.h" />
-    <ClInclude Include="Src\Animation\AnimationImporter.h" />
+    <ClInclude Include="Src\Animation\AnimationSets.h" />
     <ClInclude Include="Src\Animation\AnimationPose.h" />
     <ClInclude Include="Src\Animation\AnimationSet.h" />
     <ClInclude Include="Src\Animation\BoneMask.h" />
     <ClInclude Include="Src\Animation\ClipPlayback.h" />
     <ClInclude Include="Src\Animation\JointOverrides.h" />
-    <ClInclude Include="Src\Animation\GltfFile.h" />
-    <ClInclude Include="Src\Animation\GltfInterpolation.h" />
     <ClInclude Include="Src\Animation\Skeleton.h" />
     <ClInclude Include="Src\Particles\ParticleCurve.h" />
     <ClInclude Include="Src\Scene\Systems\ParticleSystem.h" />
@@ -547,7 +536,6 @@
     <ClInclude Include="Src\Scene\PrimitiveMesh.h" />
     <ClInclude Include="Src\Scene\LightSphereMesh.h" />
     <ClInclude Include="Src\Scene\ModelMesh.h" />
-    <ClInclude Include="Src\Scene\ModelReader.h" />
     <ClInclude Include="Src\Scene\ModelData.h" />
     <ClInclude Include="Src\Scene\MaterialProperties.h" />
     <ClInclude Include="Src\Scene\CameraFrustumMesh.h" />

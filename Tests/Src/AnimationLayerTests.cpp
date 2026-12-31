@@ -1,7 +1,7 @@
 // animation layers, bone masks and joint overrides
 #include "TestApplication.h"
 
-#include "Animation/AnimationImporter.h"
+#include "Animation/AnimationSets.h"
 #include "Animation/AnimationPose.h"
 #include "Animation/BoneMask.h"
 #include "Scene/Components/AnimatorComponent.h"
@@ -457,7 +457,7 @@ TEST_SUITE("Animation")
 
 	TEST_CASE("The base layer gives the same matrices as without layers")
 	{
-		const std::shared_ptr<const AnimationSet> set = AnimationImporter::LoadAnimationSet("Assets/Models/glTF/Fox/glTF/Fox.gltf", 1.0f);
+		const std::shared_ptr<const AnimationSet> set = AnimationSets::Load("Assets/Models/glTF/Fox/glTF/Fox.gltf", 1.0f);
 
 		AnimatorComponent animator(set);
 		AnimatorComponent unused(set);

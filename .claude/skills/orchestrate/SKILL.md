@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: How work is delegated in Teleios Engine - research goes to the researcher agent, all code changes go to the implementer agent, and the main session plans and reviews. Use at the start of any task in this repo that needs facts about the code, D3D12 or a library, or that adds, changes, fixes or refactors C++, HLSL or project files.
+description: How work is delegated in Teleios Engine - larger research goes to the researcher agent, larger code changes go to the implementer agent, and the main session does the rest, plans and reviews. Use at the start of a task in this repo which needs research in many files, or changes over about 30 lines or several files of C++, HLSL or project files.
 ---
 
 # Orchestrate
@@ -13,26 +13,18 @@ The user has asked for this delegation on this project, so using these two agent
 
 | Work | Goes to |
 | --- | --- |
-| Finding out how something works, where it is used, what an API requires | `researcher` |
-| Any edit to C++, HLSL, `.vcxproj` or `.filters` files, however small | `implementer` |
-| Planning, decisions, reviewing, final tests, commits, talking to the user | You |
-| Edits to `.ai/`, `CLAUDE.md`, `ARCHITECTURE.md` and other docs | You |
-
-Answer directly, without the researcher, when `ARCHITECTURE.md` or a current report in `.ai/research/` already has the answer.
+| Questions which need more than about 5 files or a web search | one `researcher` |
+| Code changes over about 30 lines, or in several files | one `implementer` |
+| Smaller questions and code changes, planning, review, commits, docs | You |
 
 ## Steps
 
-1. Read `.ai/workflow.md`. It has the full process and the templates for both requests.
-2. Check `ARCHITECTURE.md` and `.ai/research/INDEX.md` for what is already known.
-3. Send the open questions to `researcher` with the Agent tool (`subagent_type: "researcher"`).
-4. Confirm the key source lines yourself, then decide on the approach. Ask the user first if important technical decisions are really open, unless they are away or said not to ask.
-5. Send a complete brief to `implementer` (`subagent_type: "implementer"`). It cannot see this conversation.
-6. Review the real `git diff`. Send corrections back to the same implementer. Update the docs and the research index if needed.
-7. Build and test it, then commit the part on `master`, without attribution lines. Research, task notes and other AI files go into that same commit, never into commits of their own. Never push without being asked.
-8. Tell the user what changed, what you decided and what was not checked.
+1. Look in `ARCHITECTURE.md` and `.ai/research/INDEX.md`. Research only what is missing, all questions in one request.
+2. Decide. Ask the user first only if an important decision is really open.
+3. Brief the implementer with the template in `.ai/workflow.md`. Read only the sections of that file which you need.
+4. Review `git diff` and update the docs. Then test and commit on `master`, without attribution lines. Research, task notes and other AI files go into that same commit, never into commits of their own. Don't repeat checks the implementer has shown to pass. Never push without being asked.
+5. Report what changed, what you decided and what was not checked.
 
-If the user only asked a question, stop after step 4 and answer it. Do not change code.
+One implementer at a time. Run streams only when the user asks for them in that task.
 
-For work of several parts, run independent parts as streams at the same time, see "Stream processing" in `.ai/workflow.md`.
-
-If an agent type is missing, the session was probably not started in the project root. Use `general-purpose` agents with the model of the missing one, which first read their file in `.ai/agents/`.
+If an agent type is missing, use `general-purpose` with the same model, and effort medium for the implementer. It first reads its file in `.ai/agents/`.

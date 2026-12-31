@@ -9,8 +9,10 @@
 #include "Assets/ModelContent.h"
 #include "Assets/TextureFile.h"
 #include "Error/ErrorHandler.h"
+#include "Serialization/ObjectWriter.h"
 #include "Graphics/Bindables/RenderTexture.h"
-#include "Scene/ModelReader.h"
+#include "Importer/ModelReader.h"
+#include "Importer/TextureProcessor.h"
 
 #include <doctest/doctest.h>
 
@@ -29,6 +31,18 @@
 
 namespace
 {
+	// saved under the name of the models
+	struct EmptyModel
+	{
+		std::uint32_t unused = 0;
+	};
+
+	void Describe(TypeBuilder<EmptyModel>& type)
+	{
+		type.SetName("Model");
+		type.Field("unused", &EmptyModel::unused);
+	}
+
 	namespace fs = std::filesystem;
 
 	struct TemporaryProject
@@ -368,6 +382,30 @@ TEST_SUITE("Importer")
 		}
 	}
 
+	TEST_CASE("A model without nodes is refused, also when it is read")
+	{
+		ModelData model = ReadModel("BoxTextured");
+		model.nodes.clear();
+		CHECK_THROWS(ModelContent::Write(model));
+
+		// a file which has none of the fields of a model, so also no nodes
+		ObjectWriter writer;
+		writer.Write(EmptyModel{});
+
+		std::string message;
+
+		try
+		{
+			(void)ModelContent::Read(writer.Finish());
+		}
+		catch (const ErrorHandler::InternalException& exception)
+		{
+			message = exception.GetErrorString();
+		}
+
+		CHECK(message.find("without nodes") != std::string::npos);
+	}
+
 	TEST_CASE("Models which can't be saved throw")
 	{
 		ModelData model = ReadModel("BoxTextured");
@@ -553,6 +591,26 @@ TEST_SUITE("Importer")
 			CHECK(fs::exists(path));
 
 		CHECK(AssetLibrary(project.content).Find("Assets/first.png", AssetType::Texture) == AssetId());
+	}
+
+	TEST_CASE("Without any of the listed files the list is not changed")
+	{
+		TemporaryProject project;
+
+		WriteImage(project.root / "Assets" / "first.png", 1);
+		WriteImage(project.root / "Assets" / "second.png", 2);
+		AssetImport::Add(project.options, "Assets/first.png");
+		AssetImport::Add(project.options, "Assets/second.png");
+		REQUIRE(AssetImport::Import(project.options).errors.empty());
+
+		const std::vector<std::byte> list = ReadBytes(project.root / AssetImport::listPath);
+
+		fs::remove(project.root / "Assets" / "first.png");
+		fs::remove(project.root / "Assets" / "second.png");
+
+		CHECK_THROWS(AssetImport::Import(project.options));
+		CHECK(ReadBytes(project.root / AssetImport::listPath) == list);
+		CHECK(AssetLibrary(project.content).Find("Assets/first.png", AssetType::Texture).IsValid());
 	}
 
 	TEST_CASE("Missing textures and broken files")

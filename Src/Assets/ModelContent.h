@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <vector>
 
 // content of an imported model file. The structure is saved field by field, vertices, indices, influences and
@@ -13,9 +14,12 @@ namespace ModelContent
 	// of the layout, raise it when the content changes
 	constexpr std::uint32_t version = 1;
 
-	// throws if the model is not consistent or has a render texture, which only exists while running
+	// throws if the model is not consistent, has no nodes or has a render texture, which only exists while running
 	std::vector<std::byte> Write(const ModelData& model);
 
 	// throws with the reason for data which is damaged
 	ModelData Read(std::span<const std::byte> content);
+
+	// the imported model of a source path, from the shared library. Throws if it wasn't imported
+	ModelData Load(std::string_view path);
 }

@@ -44,9 +44,11 @@ int WINAPI WinMain
 )
 {
 #ifdef _DEBUG
-	// debug builds read assets and shaders from the source tree, two folders above the working directory
+	// debug builds read assets and shaders from the source tree, two folders above the working directory,
+	// and the imported files where the importer writes them
 	ContentPaths::SetAssetRoot("../../");
 	ContentPaths::SetShaderFolder("../../Src/Shaders/");
+	ContentPaths::SetContentFolder("../Content/");
 #endif
 
 	// without arguments, one picks the sample in a window. It has no console and no graphics device of the engine

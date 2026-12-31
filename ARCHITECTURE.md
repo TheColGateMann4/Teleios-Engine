@@ -15,7 +15,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Physics | `Src/Physics/` (interface), `Src/Physics/PhysX/` (implementation), `Src/Scene/Systems/PhysicsSystem.cpp` (link to entities) |
 | Audio | `Src/Audio/` (interface), `Src/Audio/SteamAudio/` (implementation), `Src/Scene/Systems/AudioSceneSystem.cpp` (link to entities) |
 | Networking | `Src/Networking/` (interface), `Src/Networking/Socket/` (implementation), `Src/Scene/Replication/` (entity sync) |
-| Animation | `Src/Animation/` (data, sampling, import), `Src/Scene/Systems/AnimationSystem.cpp` (playback on entities), `Src/Scene/SkinMatrixStorage.cpp` and `Src/Graphics/Bindables/SkinBuffers.cpp` (matrices for the GPU) |
+| Animation | `Src/Animation/` (data, sampling, sharing of sets), `Src/Scene/Systems/AnimationSystem.cpp` (playback on entities), `Src/Scene/SkinMatrixStorage.cpp` and `Src/Graphics/Bindables/SkinBuffers.cpp` (matrices for the GPU) |
 | Describing types, saving and loading objects | `Src/Serialization/` |
 | Asset ids, the asset list, imported files | `Src/Assets/` |
 | Importing assets, the `AssetImporter` tool | `Importer/`, `AssetImporter/` |
@@ -30,10 +30,10 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | A pass that draws scene meshes | `Src/Graphics/RenderGraph/RenderPass/Geometry/` |
 | How one draw is recorded, PSO / root signature building | `Src/Graphics/RenderGraph/RenderJob/` |
 | Order of the scene update, runtime creation and destruction | `Src/Scene/Scene.cpp` |
-| Model loading and material properties | `Src/Scene/ModelReader.cpp` (file to plain data, `ModelData.h`), `Src/Scene/ModelImporter.cpp` (data to entities), `Src/Scene/ModelMesh.cpp`, `Src/Scene/Material.cpp`, `Src/Scene/MaterialProperties.h` |
+| Model loading and material properties | `Importer/ModelReader.cpp` (source file to plain data, `ModelData.h`), `Src/Assets/ModelContent.cpp` (imported file), `Src/Scene/ModelImporter.cpp` (data to entities), `Src/Scene/ModelMesh.cpp`, `Src/Scene/Material.cpp`, `Src/Scene/MaterialProperties.h` |
 | Texture indices passed to shaders | `Src/Graphics/Bindables/MaterialBindings.cpp` |
-| Texture loading, mips, compression | `Src/Graphics/Bindables/TextureProcessor.cpp` (on the CPU, without `Graphics`), `Src/Graphics/Bindables/Texture.cpp` (cache and upload) |
-| DDS cache: file names, atomic writes, cleanup | `Src/Graphics/Bindables/TextureCache.cpp` |
+| Texture mips and compression | `Importer/TextureProcessor.cpp` (source to pixels), `Importer/TextureImport.cpp` |
+| Texture loading and upload | `Src/Graphics/Bindables/Texture.cpp`, `Src/Assets/TextureFile.cpp` |
 | Shader compilation | `Src/Graphics/Bindables/Shader.cpp` |
 | GPU memory, descriptors, frame sync | `Src/Graphics/Core/`, `Src/Graphics/Resources/` |
 | Lighting math | `Src/Shaders/Lighting.hlsli`, `Src/Shaders/PS_Lightning.hlsl` |
@@ -45,7 +45,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 
 ## 2. Library and ownership
 
-The solution has five projects. `Teleios Engine` is a **static library** (`TeleiosEngine.lib`). `Sandbox` is an application that links it and holds the entry point and the test scenes. `Tests` is a console program with the automated tests. `Importer` is a static library which imports assets, and `AssetImporter` its console program; the engine knows neither. Game and demo code belongs in an application, never in `Src/`.
+The solution has five projects. `Teleios Engine` is a **static library** (`TeleiosEngine.lib`). `Sandbox` is an application that links it and holds the entry point and the test scenes. `Tests` is a console program with the automated tests. `Importer` is a static library which imports assets, and `AssetImporter` its console program; the engine knows neither. Only they read source files such as glTF, FBX or PNG: the engine loads what they wrote. Game and demo code belongs in an application, never in `Src/`.
 
 An application derives from `Application` and overrides:
 
@@ -272,7 +272,7 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - **Descriptors.** Call `RequestMoreSpace()` in the constructor and `GetNextHandle()` at initialization, and create views through `DescriptorHeap::CreateShaderResourceView` / `CreateUnorderedAccessView` so both the CPU master heap and shader-visible heap stay in sync. Slot accounting, free-list reuse, and live-range coalescing live in `DescriptorAllocator`. The heap starts at 4096 entries and grows geometrically in `DescriptorHeap::Update` (retiring old master and visible heaps via `FrameResourceDeleter`). `ImguiManager` owns a separate 64-slot shader-visible SRV heap, bound only during `ImguiLayer::Draw`.
 - **Shadow bias.** `PS_Lightning.hlsl` samples the shadow cube at mip 0 with `SampleLevel`, queries its dimensions dynamically, applies a texel-scaled world-space normal offset, skips `NdotL <= 0`, and compares linearized depth in metres with a distance-aware bias. `RasterizerState` uses moderate shadow rasterizer bias (`DepthBias = 20`, `SlopeScaledDepthBias = 1.5`, `DepthBiasClamp = 0.002`).
 - **Window resize.** `Window` uses `WS_OVERLAPPEDWINDOW` and reports client resizes via `ConsumeResize` / `IsMinimized`. `Graphics::Resize` waits for all frames, clears deferred deletions, calls `IDXGISwapChain::ResizeBuffers`, recreates swapchain, back buffer, depth stencil, and G-buffer targets, refreshes `ShaderResourceViewMultiResource` descriptors in place, and notifies passes via `RenderPass::OnResize`. Window-matching `ViewPort`s (`dimensions == {0, 0}`) update dynamically when bound; the shadow cube map keeps its startup resolution.
-- **Textures.** Processed textures are cached under `Textures/` in the working directory (`Build/Debug/Textures`) as `<source file>.<identity hash>.<source hash>.dds`. The identity is path and settings (sRGB, mips, compression), the source hash is size, write time and `processingVersion` in `TextureCache.cpp`: **raise that version after changing mip, compression or format logic**. A valid entry is only read. A new one is written to a temporary file and renamed, so several programs can start in one folder. Outdated entries go when their replacement is saved, others after 30 days without use. A hand-made `.dds` beside the source is used instead and never cached.
+- **Textures.** `Texture` finds its imported file by the path of the source and the settings which follow from type and flags: color (sRGB) for albedo, `usage=data` for all others, `mips=no` and `compression=no` for the flags. So the asset list needs an entry with exactly these settings. The file is read once, holds a DDS with all mips, and is kept in memory only until it is uploaded. There is no cache besides the imported files. `Textures/` folders in `Build/` are left from before and can be deleted.
 
 ## Entities (`Src/Ecs/`, `Src/Scene/`)
 
@@ -295,27 +295,30 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 
 ## Assets (`Src/Assets/`)
 
-- **Nothing loads through the library yet**, and no application owns one. The engine still reads the sources; the importer below writes the files.
+- **The running engine loads models and textures from imported files only.** `AssetLibrary::GetShared()` is the one library of the process, opened on first use from `ContentPaths::GetContentFolder()`, also headless. `ModelContent::Load`, `TextureFile::Load` and `AnimationSets::Load` take the path of the source. Audio is still read from `Assets/`.
+- An asset is named by its source path at runtime. `Find` ignores slashes, the case of ASCII letters and `.` and `..`; `Require` throws with the command which adds a missing asset. The asset root of `ContentPaths` doesn't matter for them.
 - `AssetId` is a random 64 bit number, 0 is no asset. An asset keeps it when its file changes or moves.
 - `AssetList` is the text list `Assets/AssetList.txt`: path, id, type and settings as `name=value` on one line, separated by tabs and sorted by path, so that git can merge it. An entry is one path, type and settings, so an image used as color and as data is two assets. Errors throw with the line number.
 - Every imported file is an `AssetFile`: a header with container version, type, type version, size and XXH64 of the content, then the content. It is written beside the file and renamed. **Raise the type version when the layout of a content changes**, so old files are refused.
 - `AssetIndex` lists the imported files of a content folder (`ContentPaths::GetContentFolder`, "Content/").
-- `AssetLibrary` reads that index once and is constant afterwards, so workers may use it without a lock. `Find(path, type, settings)` wants exactly these settings. Paths are compared without regard to slashes and the case of ASCII letters.
+- `AssetLibrary` reads that index once and is constant afterwards, so workers may use it without a lock. `Find(path, type, settings)` wants exactly these settings.
 - The numbers of `AssetType` are in files. Never change them.
 - `ModelContent` is the content of an imported model (`ModelData`, structure by descriptions, vertices and keys as blocks), `TextureFile` that of a texture (format, original format, whether alpha is opaque, then a DDS) and the names of its settings. Reading checks every count and index and throws. A model with a render texture can't be written.
 - Nothing here needs `Graphics` or a device. `ModelContent` uses the data types of `Src/Scene/` and `Src/Animation/`, `TextureFile` uses DirectXTex.
 
 ## Importer (`Importer/`, `AssetImporter/`)
 
-- `AssetImport::Import` reads `Assets/AssetList.txt` under a root and writes `<id>.asset` files, `AssetIndex.bin` and `ImportState.bin` into a content folder, `Build/Content/` for the tool. `AssetImporter.exe` is described in [BUILDING.md](BUILDING.md). **No build step runs it yet.**
+- `AssetImport::Import` reads `Assets/AssetList.txt` under a root and writes `<id>.asset` files, `AssetIndex.bin` and `ImportState.bin` into a content folder, `Build/Content/` for the tool. `AssetImporter.exe` is described in [BUILDING.md](BUILDING.md).
+- `TeleiosEngine.Content.targets`, imported by applications (`Sandbox`, `Tests`, `Examples/MinimalApplication`), runs it after they are built. A failed asset fails the build. In Release it copies the content to `Content/` beside the executable, Debug applications set the content folder to `Build/Content/`.
+- It holds everything which reads sources: `ModelReader`, `AnimationImporter` (assimp), `FbxImporter` (ufbx), the glTF readers (rapidjson) and `TextureProcessor` (WIC). Nothing in `Src/` may include these libraries.
 - Models come first, since the textures of their materials are added to the list: albedo as a color image, all others with `usage=data`. The choice follows `Material.cpp`: change both together. Then all other assets, one job each.
 - Settings of textures are `usage=data`, `mips=no` and `compression=no`, without any it is a color image. Models have none. Audio, scene, prefab and data entries are errors.
 - An asset is imported again if its entry, one of the versions, its imported file or a file it depends on changed (buffers of glTF, `.mtl` of OBJ, a `.dds` beside an image). The same size and write time count as unchanged, another time with the same hash too. Textures of FBX models are not watched.
 - **Raise the version of a `TypeImporter` when the same source gives another content**, also after changes of `ModelReader` or `TextureProcessor`, and `ModelContent::version` or `TextureFile::version` when the layout changes. Otherwise nothing is imported again.
-- An entry whose source is gone is removed from the list. Only files which are named like imported ones are ever deleted from the content folder.
+- An entry whose source is gone is removed from the list. If none of the listed files exist, the import throws and leaves the list alone. Only files which are named like imported ones are ever deleted from the content folder.
 - A failed asset is listed at the end and makes the exit code 1. Its older imported file stays in the index if the engine could still read it.
 - A lock on the content folder lets one process import at a time. It goes away with the process.
-- Paths are handled as by the engine, in the code page of Windows: textures with other than ASCII characters in their full path can't be read.
+- Paths of sources are in the code page of Windows: textures with other than ASCII characters in their full path can't be read.
 
 ## Serialization (`Src/Serialization/`)
 
@@ -364,7 +367,7 @@ void Describe(TypeBuilder<DoorComponent>& type)
 
 ## Animation (`Src/Animation/`, `Src/Scene/Systems/AnimationSystem.cpp`)
 
-- `AddModelFromFile` handles animated `.gltf` files by itself: it returns a root entity with an `AnimatorComponent`. Control it with `Play(clip name or index, fade time, loop, speed)`, `SetBlend`, `SetTime`, `SetPaused` and `SetSpeed`. For a crowd use `Scene::AddModelsFromFile`, which reads the file once.
+- `AddModelFromFile` handles animated models by itself: it returns a root entity with an `AnimatorComponent`. Control it with `Play(clip name or index, fade time, loop, speed)`, `SetBlend`, `SetTime`, `SetPaused` and `SetSpeed`. For a crowd use `Scene::AddModelsFromFile`, which loads the model once.
 - `AnimationSet` (skeleton and clips) is constant and shared by all copies of a file with the same scale. Every node of the file is a joint. Nothing in `Src/Animation/` needs a GPU, so it also works in headless mode.
 - `AnimationSystem` runs between `OnUpdate` and the `Late` systems. An `AnimatorComponent` whose pose didn't change costs nothing.
 - `JointAttachmentComponent` makes an entity follow a joint, such as a weapon in a hand. Prefer direct children of the animator entity: others follow a later movement of it one frame late.
@@ -372,7 +375,7 @@ void Describe(TypeBuilder<DoorComponent>& type)
 - Vertices have up to 4 bones, as indices into the palette of the `SkinComponent`, which all primitives of a node share. Matrices are row vectors: `inverseBind * joint`.
 - The culling box is the union of boxes around the vertices of each joint, moved with the joint. It is never too small.
 - **A playing animation redraws the shadow map every frame.**
-- Read model files with `AnimationImporter::ReadScene`, not `Importer::ReadFile`: assimp loses bone weights when it generates normals for indexed skinned meshes. It also reports STEP and CUBICSPLINE keys as linear, so `GltfInterpolation` reads those from the `.gltf` again.
+- The importer reads model files with `AnimationImporter::ReadScene`, not `Importer::ReadFile`: assimp loses bone weights when it generates normals for indexed skinned meshes. It also reports STEP and CUBICSPLINE keys as linear, so `GltfInterpolation` reads those from the `.gltf` again.
 - 1000 animated foxes take 1.4 ms on the CPU in Release, on one thread. Debug takes about 35 times as long.
 - Layers, bone masks and joint overrides are in `AnimatorComponent`, `Sandbox.exe -anim-layers` shows them. Not there yet: morph targets.
 
@@ -476,7 +479,7 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | Changing PSO or root signature state at runtime | Revision tracking exists, but nothing calls `RenderGraphicsGeometryJob::Update`, so jobs never rebuild. | `GeometryPass::Update` |
 | `RootSignatureConstants::SetUpdated(bool)` | Hides the base `SetUpdated()`. It re-uploads the constants but does not bump the revision. | `RootSignatureConstants.h` |
 | Constant buffer space | Never given back. Use root constants for per-entity data, as the camera frustum lines do. | `ConstantBufferHeap` |
-| Hand-made `.dds` files | An uncompressed one which already has mips throws. | `TextureProcessor::Process` |
+| Hand-made `.dds` files | An uncompressed one which already has mips fails to import when mip generation is on. | `TextureProcessor::Process` |
 | Child processes and sockets | Sockets are inheritable handles. A child started with handle inheritance keeps the port of its parent taken: pass only the wanted handles with `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, as `NetworkSampleProcesses` does. | `Src/Networking/Socket/Socket.cpp` |
 | Keys of the samples while typing | Samples which use `GetKeyDown` react to keys which are typed in an ImGui field. Use `InputActionMap`, or check `IsKeyboardCaptured`. | `Sandbox/Src/` |
 | Audio in Debug | 16 reflecting sources take about 6 times real time to mix, so the sound drops out. Release needs a quarter of real time. | |
@@ -548,7 +551,7 @@ Engine components go in `Src/Scene/Components/`, one per file. `EcsSampleApplica
 
 ### Add a material texture
 
-Change all of these together: `TextureType` in `Texture.h`, both macro lists in `MaterialBindings.cpp`, `MaterialProperties.h`, the shader macros in `Material.cpp`, the lookup in `ModelReader.cpp`, and `textureIds` in `PS_GBuffer.hlsl`. **The order in `MaterialBindings.cpp` must equal the order in the HLSL cbuffer.** `PS_Depth.hlsl` assumes the diffuse index is first.
+Change all of these together: `TextureType` in `TextureSettings.h`, both macro lists in `MaterialBindings.cpp`, `MaterialProperties.h`, the shader macros in `Material.cpp`, the lookup in `Importer/ModelReader.cpp`, the textures and their usage in `Importer/ModelImport.cpp` (then raise the version of the model importer), and `textureIds` in `PS_GBuffer.hlsl`. **The order in `MaterialBindings.cpp` must equal the order in the HLSL cbuffer.** `PS_Depth.hlsl` assumes the diffuse index is first.
 
 ### Add a cached bindable
 
@@ -560,8 +563,8 @@ Implement `GetBindableType`, a static `GetResource` that goes through `ResourceL
 - Full command, checks and common problems: [BUILDING.md](BUILDING.md). MSBuild is not on `PATH`. Build the **solution**, not a single `.vcxproj`: include paths depend on `$(SolutionDir)`.
 - Output in `Build/<Configuration>/`: `TeleiosEngine.lib` and `Sandbox.exe`. System libraries are linked by the application (`Sandbox.vcxproj`), not by the engine.
 - The Agility SDK works only if the final executable exports `D3D12SDKVersion` and `D3D12SDKPath`, defined in `Graphics.cpp`.
-- `Tests.exe` covers audio, ECS, physics, input, networking, entity sync, headless mode, the texture cache and animation without drawing, not rendering. Verify rendering by building and running with the D3D12 debug layer (on in Debug); validation messages become exceptions through `THROW_ERROR` / `THROW_INFO_ERROR`.
+- `Tests.exe` covers audio, ECS, physics, input, networking, entity sync, headless mode, assets, the importer and animation without drawing, not rendering. Verify rendering by building and running with the D3D12 debug layer (on in Debug); validation messages become exceptions through `THROW_ERROR` / `THROW_INFO_ERROR`.
 - New engine files must be added to both `Teleios Engine.vcxproj` and `Teleios Engine.vcxproj.filters`; application files to `Sandbox/Sandbox.vcxproj` and its `.filters`. Shaders are `CopyFileToFolders` items: copy an existing entry.
 - Shaders compile **at runtime** with DXC, so a successful build does not prove HLSL is valid. In Debug, shader warnings are errors.
-- Debug reads assets and shaders from the source tree (`../../`), Release from beside the executable. The working directory must be `Build/<Configuration>/`.
+- Debug reads shaders and audio from the source tree (`../../`) and imported files from `Build/Content/` (`../Content/`), Release all of them from beside the executable. The working directory must be `Build/<Configuration>/`.
 - The include folder is `Src/Includes` on disk but `Src/includes` in git. Do not "fix" this in an unrelated change.

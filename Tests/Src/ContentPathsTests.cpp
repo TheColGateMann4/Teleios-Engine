@@ -14,6 +14,7 @@ namespace
 		DebugAssetRoot()
 		{
 			ContentPaths::SetAssetRoot("../../");
+			ContentPaths::SetContentFolder("../Content/");
 		}
 	} debugAssetRoot;
 #endif

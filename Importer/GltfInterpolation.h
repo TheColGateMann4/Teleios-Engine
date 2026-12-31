@@ -1,5 +1,5 @@
 #pragma once
-#include "AnimationSet.h"
+#include "Animation/AnimationSet.h"
 
 // only for AnimationImporter
 namespace GltfInterpolation

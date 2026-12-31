@@ -48,17 +48,36 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="AnimationImporter.cpp" />
     <ClCompile Include="AssetImport.cpp" />
     <ClCompile Include="ContentLock.cpp" />
+    <ClCompile Include="FbxImporter.cpp" />
+    <ClCompile Include="GltfFile.cpp" />
+    <ClCompile Include="GltfInterpolation.cpp" />
     <ClCompile Include="ImportState.cpp" />
     <ClCompile Include="ModelImport.cpp" />
+    <ClCompile Include="ModelReader.cpp" />
     <ClCompile Include="TextureImport.cpp" />
+    <ClCompile Include="TextureProcessor.cpp" />
+    <ClCompile Include="..\ThirdParty\ufbx\ufbx.c">
+      <!-- vendored library, its warnings are not ours -->
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <SDLCheck>false</SDLCheck>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="AnimationImporter.h" />
     <ClInclude Include="AssetImport.h" />
     <ClInclude Include="ContentLock.h" />
+    <ClInclude Include="FbxImporter.h" />
+    <ClInclude Include="GltfFile.h" />
+    <ClInclude Include="GltfInterpolation.h" />
     <ClInclude Include="ImportState.h" />
+    <ClInclude Include="ModelReader.h" />
+    <ClInclude Include="TextureProcessor.h" />
     <ClInclude Include="TypeImporter.h" />
+    <ClInclude Include="..\ThirdParty\ufbx\ufbx.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

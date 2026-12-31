@@ -89,7 +89,9 @@ These work with every sample except networking, together with its own arguments:
 
 ## Import assets
 
-`AssetImporter.exe` imports what is listed in `Assets\AssetList.txt` into `Build\Content\`, only what changed. It needs no window or GPU, and the engine doesn't load these files yet.
+The engine loads models and textures only from imported files. `AssetImporter.exe` imports what is listed in `Assets\AssetList.txt` into `Build\Content\`, only what changed, and needs no window or GPU. Building `Sandbox` or `Tests` runs it by itself, and an asset which fails makes the build fail. Release builds copy the files to `Build\Release\Content\`.
+
+To use a new model or texture, add it and build again, or run `AssetImporter.exe` without arguments. The textures of a model are added by themselves. A texture which code loads alone needs its settings: `usage=data` for everything but color (albedo) images, `mips=no` and `compression=no` for the flags of `Texture`. Commit `Assets\AssetList.txt`, it holds the ids.
 
 ```bat
 cd /d "C:\Projects\Teleios Engine\Build\Release"
@@ -98,7 +100,7 @@ AssetImporter.exe add Assets/Images/brickwall.jpg usage=data
 AssetImporter.exe list
 ```
 
-`add` puts a model or texture into the list, relative to the root of the repository. `--force` imports everything again, `--root <folder>` and `--content <folder>` use other folders. The exit code is 1 if an asset failed.
+`add` puts a model or texture into the list, relative to the root of the repository or the working directory. `--force` imports everything again, `--root <folder>` and `--content <folder>` use other folders. The exit code is 1 if an asset failed.
 
 ## Networking playground
 
@@ -138,7 +140,7 @@ Tests.exe
 
 Use `/t:Rebuild` for a Release build whose results matter: one incremental Release build produced a broken `Tests.exe`, and a clean one fixed it.
 
-It prints a summary and returns 0 when everything passed. `Tests.exe -ts=Audio` runs one suite (`Animation`, `Audio`, `AudioBalance`, `AudioScene`, `Ecs`, `Headless`, `Input`, `Network`, `Physics`, `Playground`, `Replication`, `TextureCache`, `Upscaling` and more), and `Tests.exe -ltc` lists all tests.
+It prints a summary and returns 0 when everything passed. `Tests.exe -ts=Audio` runs one suite (`Animation`, `Audio`, `AudioBalance`, `AudioScene`, `Ecs`, `Headless`, `Input`, `Network`, `Physics`, `Playground`, `Replication`, `Assets`, `Importer`, `Upscaling` and more), and `Tests.exe -ltc` lists all tests.
 
 ## Use the engine in your own application
 
@@ -148,6 +150,9 @@ It prints a summary and returns 0 when everything passed. `Tests.exe -ts=Audio` 
 2. `Src` on its include path, and the same C++ standard and runtime library settings as Sandbox
 3. the same linker inputs as Sandbox, and vcpkg manifest mode on
 4. its output in `Build\<Configuration>\`, beside the DLLs and the `D3D12\` folder
+5. `TeleiosEngine.Content.targets` imported, which imports the assets and copies them in Release. A Debug build has to call `ContentPaths::SetContentFolder` with the `Build\Content\` folder of the engine
+
+`Examples/MinimalApplication` does this from a solution of its own.
 
 Then derive from `Application`, override `InitializeScene`, `OnFixedUpdate`, `OnUpdate` and `OnLateUpdate` as needed, and call `Run()`. A static library does not contain the third-party DLLs it uses, so those must be shipped beside the executable.
 
@@ -162,4 +167,6 @@ Then derive from `Application`, override `InitializeScene`, `OnFixedUpdate`, `On
 | `MSBuild.exe` is not recognized | It is not on `PATH`. Use the full command above. |
 | `LNK1168` or "file in use" | Sandbox is still running. Close it and build again. |
 | A shader or model is not found at startup | Wrong working directory. See **Run**. |
+| `AssetIndex.bin is missing, the assets have to be imported` | Build the application, or run `AssetImporter.exe`. |
+| `... is not imported. Add it with: ...` | The asset is not in `Assets\AssetList.txt` with these settings. Run the command of the message. |
 | `LNK2038` runtime mismatch | The application and the engine use different configurations or runtime libraries. |

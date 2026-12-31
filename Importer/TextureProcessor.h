@@ -1,5 +1,5 @@
 #pragma once
-#include <dxgiformat.h>
+#include "Graphics/Bindables/TextureSettings.h"
 
 #include <optional>
 #include <string>
@@ -11,44 +11,12 @@ namespace DirectX
 	class ScratchImage;
 };
 
-enum class TextureType : int
-{
-	texture_none = -1,
-	texture_albedo,
-	texture_normal,
-	texture_metalness_roughness,
-	texture_metalness,
-	texture_roughness,
-	texture_specular,
-	texture_glosiness,
-	texture_reflectivity,
-	texture_ambient,
-	texture_opacity,
-
-	texture_types_num
-};
-
-enum TextureFlags
-{
-	None = 0,
-	NoMipMapping = 1 << 0,
-	NoCompression = 1 << 1
-};
-
 enum class TextureSourceType
 {
 	WIC,
 	TGA,
 	HDR,
 	DDS
-};
-
-struct TextureSettings
-{
-	bool srgb = false;
-	bool mips = true;
-	bool compression = true;
-	bool alphaMatters = false;
 };
 
 // what is known about a texture before its pixels are read
@@ -79,8 +47,6 @@ private:
 
 namespace TextureProcessor
 {
-	TextureSettings MakeSettings(TextureType type, int flags = TextureFlags::None);
-
 	// throws if the extension is not known
 	TextureSourceType GetSourceType(const std::string& path);
 
@@ -92,15 +58,5 @@ namespace TextureProcessor
 	// the format of the image may miss sRGB, info.format has the one to use
 	DirectX::ScratchImage Process(const std::string& path, const TextureSettings& settings, const TextureInfo& info, bool parallelCompression = true);
 
-	// everything besides the source which makes a cache entry valid
-	std::string GetCacheSettings(const TextureSettings& settings, const TextureInfo& info);
-
 	unsigned int GetMipLevels(size_t textureWidth);
-
-	bool IsSRGBTypeTexture(TextureType type);
-
-	DXGI_FORMAT GetCorrectedFormat(DXGI_FORMAT format);
-	DXGI_FORMAT GetLinearFormat(DXGI_FORMAT format);
-	DXGI_FORMAT GetSRGBFormat(DXGI_FORMAT format);
-	DXGI_FORMAT GetCompressedFormat(DXGI_FORMAT format, bool withAlpha = false);
 }

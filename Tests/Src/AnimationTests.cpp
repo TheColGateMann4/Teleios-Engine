@@ -1,8 +1,9 @@
 // skeletons, clips, playback and import. None of it needs a GPU
 #include "TestApplication.h"
 
-#include "Animation/AnimationImporter.h"
 #include "Animation/AnimationPose.h"
+#include "Animation/AnimationSets.h"
+#include "Importer/AnimationImporter.h"
 #include "Scene/Components/AnimatorComponent.h"
 #include "Scene/Components/JointAttachmentComponent.h"
 #include "Scene/Components/SkinComponent.h"
@@ -195,7 +196,7 @@ namespace
 			scene = AnimationImporter::ReadScene(importer, AudioTestTools::GetAssetPath(file));
 			REQUIRE_MESSAGE(scene != nullptr, importer.GetErrorString());
 
-			set = AnimationImporter::LoadAnimationSet("Assets/" + file, scale);
+			set = AnimationSets::Load("Assets/" + file, scale);
 
 			const std::vector<const aiNode*> nodes = AnimationImporter::GetJointNodes(*scene);
 			REQUIRE(nodes.size() == set->skeleton.GetJointCount());
@@ -935,10 +936,10 @@ TEST_SUITE("Animation")
 	{
 		const char* path = "Assets/Models/glTF/Fox/glTF/Fox.gltf";
 
-		const std::shared_ptr<const AnimationSet> first = AnimationImporter::LoadAnimationSet(path, 1.0f);
+		const std::shared_ptr<const AnimationSet> first = AnimationSets::Load(path, 1.0f);
 
-		CHECK(AnimationImporter::LoadAnimationSet(path, 1.0f) == first);
-		CHECK(AnimationImporter::LoadAnimationSet(path, 0.5f) != first);
+		CHECK(AnimationSets::Load(path, 1.0f) == first);
+		CHECK(AnimationSets::Load(path, 0.5f) != first);
 
 		REQUIRE(first->clips.size() == 3);
 		CHECK(FindClip(*first, "Survey").duration == doctest::Approx(3.4166667f));
@@ -950,7 +951,7 @@ TEST_SUITE("Animation")
 	{
 		const std::string file = "Models/glTF/InterpolationTest/glTF/InterpolationTest.gltf";
 
-		const std::shared_ptr<const AnimationSet> set = AnimationImporter::LoadAnimationSet("Assets/" + file, 1.0f);
+		const std::shared_ptr<const AnimationSet> set = AnimationSets::Load("Assets/" + file, 1.0f);
 
 		Assimp::Importer importer;
 		const aiScene* scene = AnimationImporter::ReadScene(importer, AudioTestTools::GetAssetPath(file));

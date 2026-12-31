@@ -1,4 +1,5 @@
 #include "TypeImporter.h"
+#include "TextureProcessor.h"
 #include "Assets/TextureFile.h"
 #include "Macros/ErrorMacros.h"
 
@@ -26,8 +27,8 @@ namespace
 		DirectX::ScratchImage image = TextureProcessor::Process(path, settings, info, false);
 
 		// the format as it is uploaded, a hand made dds may have another one than the image
-		const DXGI_FORMAT imageFormat = TextureProcessor::GetCorrectedFormat(image.GetMetadata().format);
-		const DXGI_FORMAT format = settings.srgb ? TextureProcessor::GetSRGBFormat(imageFormat) : TextureProcessor::GetLinearFormat(imageFormat);
+		const DXGI_FORMAT imageFormat = TextureFormat::GetCorrectedFormat(image.GetMetadata().format);
+		const DXGI_FORMAT format = settings.srgb ? TextureFormat::GetSRGBFormat(imageFormat) : TextureFormat::GetLinearFormat(imageFormat);
 
 		THROW_INTERNAL_ERROR_IF(("Could not set the format of " + path).c_str(), !image.OverrideFormat(format));
 

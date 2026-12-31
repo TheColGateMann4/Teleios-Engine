@@ -144,5 +144,6 @@
       <Project>{b468bb1e-5593-44b3-bb51-c679345ad8c5}</Project>
     </ProjectReference>
   </ItemGroup>
+  <Import Project="..\TeleiosEngine.Content.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

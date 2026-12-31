@@ -4,7 +4,7 @@
 
 #include "Macros/ErrorMacros.h"
 #include "System/ContentPaths.h"
-#include "Animation/AnimationImporter.h"
+#include "AnimationImporter.h"
 
 #include <assimp/scene.h>           // Output data structure
 #include <assimp/GltfMaterial.h>

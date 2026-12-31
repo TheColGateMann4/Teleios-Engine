@@ -1,8 +1,9 @@
 // meshes which are used by nodes with different skins
 #include "TestApplication.h"
 
-#include "Animation/AnimationImporter.h"
 #include "Animation/AnimationPose.h"
+#include "Animation/AnimationSets.h"
+#include "Importer/AnimationImporter.h"
 
 #include <doctest/doctest.h>
 
@@ -37,7 +38,7 @@ namespace
 			scene = AnimationImporter::ReadScene(importer, AudioTestTools::GetAssetPath(file));
 			REQUIRE_MESSAGE(scene != nullptr, importer.GetErrorString());
 
-			set = AnimationImporter::LoadAnimationSet("Assets/" + file, scale);
+			set = AnimationSets::Load("Assets/" + file, scale);
 			nodes = AnimationImporter::GetJointNodes(*scene);
 			sharedSkins = AnimationImporter::LoadSharedSkins("Assets/" + file, set->skeleton, scale);
 

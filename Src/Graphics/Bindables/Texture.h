@@ -5,7 +5,7 @@
 
 #include "Graphics/Core/DescriptorHeap.h"
 #include "Bindable.h"
-#include "TextureProcessor.h"
+#include "TextureSettings.h"
 
 class CommandList;
 class RootSignature;
@@ -74,24 +74,18 @@ public:
 	static bool IsSRGBTypeTexture(TextureType type);
 
 private:
-	void ReadAndUploadData(Graphics& graphics, Pipeline& pipeline);
-
-	bool LoadCachedImage(const std::filesystem::path& entryPath, DirectX::ScratchImage& targetImage) const;
-
-	// texture saving
-	void SaveProcessedTexture(const std::filesystem::path& entryPath, const DirectX::ScratchImage& image) const;
-
-	// data uploading
 	void UploadImage(Graphics& graphics, Pipeline& pipeline, const DirectX::ScratchImage& targetImage);
 
 private:
 	std::shared_ptr<GraphicsTexture> m_gpuTexture;
 
 	std::string m_path;
-	std::filesystem::path m_cacheEntryPath;
 	TextureType m_type;
 	TextureSettings m_settings;
-	TextureInfo m_info;
+	std::vector<std::byte> m_dds; // of the imported texture, only until it is uploaded
+	unsigned int m_mipLevels = 1;
+	DXGI_FORMAT m_originalFormat = DXGI_FORMAT_UNKNOWN;
+	bool m_isAlphaOpaque = false;
 
 	unsigned int m_textureDescriptor = -1;
 

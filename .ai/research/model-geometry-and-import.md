@@ -4,6 +4,8 @@ Checked at: afacff3 (2026-12-31)
 Covers: Src/Scene/ModelImporter.cpp Src/Scene/ModelImporter.h Src/Scene/ModelMesh.cpp Src/Scene/ModelMesh.h Src/Scene/Mesh.cpp Src/Scene/Mesh.h Src/Scene/FbxImporter.cpp Src/Scene/FbxImporter.h Src/Scene/PrimitiveMesh.cpp Src/Scene/Material.cpp Src/Scene/Components/ModelComponent.h Src/Scene/Components/TransformComponent.cpp Src/Scene/Components/JointAttachmentComponent.h Src/Scene/Systems/MeshSystem.cpp Src/Scene/Systems/AnimationSystem.cpp Src/Scene/Scene.cpp Src/Graphics/Data/DynamicVertex.h Src/Graphics/Data/DynamicVertex.cpp Src/Graphics/Bindables/VertexBuffer.h Src/Graphics/Bindables/VertexBuffer.cpp Src/Graphics/Bindables/IndexBuffer.h Src/Graphics/Bindables/IndexBuffer.cpp Src/Graphics/Bindables/InputLayout.cpp Src/Graphics/Core/OcclusionPrimitives.h Src/Graphics/Core/OcclusionPrimitives.cpp Src/Graphics/Core/ResourceList.h Src/Animation/AnimationImporter.h Src/Animation/AnimationImporter.cpp Src/Animation/AnimationSet.h Src/Animation/Skeleton.h Src/Animation/Skeleton.cpp Src/Animation/AnimationClip.h Src/Animation/SkinData.h Src/Animation/GltfFile.h Src/Animation/GltfInterpolation.h Src/Physics/PhysicsShape.h Src/Physics/PhysicsShape.cpp Src/Physics/PhysX/PhysXGeometry.cpp Src/Shaders/VS.hlsl Src/System/ContentPaths.cpp Sandbox/Src/Playground/PlaygroundCourse.cpp ThirdParty/ufbx/ufbx.h (only the thread option note)
 Uncommitted at the time: none
 
+Outdated since imported files (part 6 of milestone 2): the readers of source files and `TextureProcessor` are in `Importer/`, `TextureCache` is gone, and the engine loads models and textures through `Src/Assets/`. Recheck findings about those.
+
 ## Answer
 
 **1. Path from file to GPU (static, skinned, animated).**

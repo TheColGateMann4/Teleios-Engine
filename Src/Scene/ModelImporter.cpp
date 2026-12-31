@@ -8,9 +8,10 @@
 #include "Scene.h"
 #include "EntityFactory.h"
 #include "ModelMesh.h"
-#include "ModelReader.h"
 #include "Material.h"
-#include "Animation/AnimationImporter.h"
+#include "Animation/AnimationSets.h"
+#include "Assets/AssetLibrary.h"
+#include "Assets/ModelContent.h"
 #include "Components/AnimatorComponent.h"
 #include "Components/JointAttachmentComponent.h"
 #include "Components/SkinComponent.h"
@@ -31,9 +32,9 @@ namespace
 	}
 
 	// the same for every copy and load of one file at one scale, so they share their geometry
-	std::string GetGeometryKey(const std::string& path, float scale, std::uint32_t mesh)
+	std::string GetGeometryKey(AssetId asset, float scale, std::uint32_t mesh)
 	{
-		return std::format("{}#{}#{}", path, scale, mesh);
+		return std::format("{}#{}#{}", asset.ToString(), scale, mesh);
 	}
 }
 
@@ -71,7 +72,9 @@ std::vector<Entity> ModelImporter::AddModelsFromFile(Graphics& graphics, const c
 		filePath = std::string(filePath.begin(), filePath.begin() + lastSlashPosition);
 	}
 
-	const ModelData model = ModelReader::Read(path);
+	// the id is the same for every spelling of the path
+	const AssetId asset = AssetLibrary::GetShared().Require(path, AssetType::Model);
+	const ModelData model = ModelContent::Load(path);
 
 	// the file name with its extension
 	const std::string modelName = std::string(path).substr(std::string_view(path).find_last_of("/\\") + 1);
@@ -85,17 +88,17 @@ std::vector<Entity> ModelImporter::AddModelsFromFile(Graphics& graphics, const c
 	ProcessMaterials(graphics, scene, model, filePath, modelName);
 
 	if (model.animations)
-		AddAnimatedModels(graphics, scene, model, filePath, modelName, scale, path, roots, count);
+		AddAnimatedModels(graphics, scene, model, asset, filePath, modelName, scale, path, roots, count);
 	else
 		for (unsigned int i = 0; i < count; i++)
-			roots.push_back(PushModel(graphics, scene, model, modelName, scale, path));
+			roots.push_back(PushModel(graphics, scene, model, asset, modelName, scale, path));
 
 	return roots;
 }
 
-void ModelImporter::AddAnimatedModels(Graphics& graphics, Scene& scene, const ModelData& model, const std::string& filePath, const std::string& modelName, float scale, const char* path, std::vector<Entity>& roots, unsigned int count)
+void ModelImporter::AddAnimatedModels(Graphics& graphics, Scene& scene, const ModelData& model, AssetId asset, const std::string& filePath, const std::string& modelName, float scale, const char* path, std::vector<Entity>& roots, unsigned int count)
 {
-	const std::shared_ptr<const AnimationSet> animations = AnimationImporter::ShareAnimationSet(path, scale,
+	const std::shared_ptr<const AnimationSet> animations = AnimationSets::Share(path, scale,
 		[&model, scale]() { return ScaleAnimationSet(*model.animations, scale); });
 
 	// what all copies of one node with meshes share
@@ -180,12 +183,12 @@ void ModelImporter::AddAnimatedModels(Graphics& graphics, Scene& scene, const Mo
 				if (meshNode.isSkinned)
 				{
 					// the palette indices of a mesh depend on the node, so it is part of the key
-					const std::string geometryKey = std::format("{}#{}#{}#{}", path, scale, meshNode.joint, meshIndex);
+					const std::string geometryKey = std::format("{}#{}#{}#{}", asset.ToString(), scale, meshNode.joint, meshIndex);
 
 					mesh.meshes.push_back(ModelMesh::BuildSkinned(graphics, entity, meshData, scale, meshNode.skin.meshes[i], geometryKey));
 				}
 				else
-					mesh.meshes.push_back(ModelMesh::Build(graphics, entity, meshData, scale, GetGeometryKey(path, scale, meshIndex)));
+					mesh.meshes.push_back(ModelMesh::Build(graphics, entity, meshData, scale, GetGeometryKey(asset, scale, meshIndex)));
 			}
 
 			registry.Add<MaterialComponent>(entity).materials = meshNode.materials;
@@ -242,7 +245,7 @@ void ModelImporter::ProcessMaterials(Graphics& graphics, Scene& scene, const Mod
 	}
 }
 
-Entity ModelImporter::PushModel(Graphics& graphics, Scene& scene, const ModelData& model, const std::string& modelName, float scale, const char* path)
+Entity ModelImporter::PushModel(Graphics& graphics, Scene& scene, const ModelData& model, AssetId asset, const std::string& modelName, float scale, const char* path)
 {
 	Registry& registry = scene.GetRegistry();
 
@@ -273,7 +276,7 @@ Entity ModelImporter::PushModel(Graphics& graphics, Scene& scene, const ModelDat
 
 			for (const std::uint32_t meshIndex : node.meshes)
 			{
-				mesh.meshes.push_back(ModelMesh::Build(graphics, entity, model.meshes[meshIndex], scale, GetGeometryKey(path, scale, meshIndex)));
+				mesh.meshes.push_back(ModelMesh::Build(graphics, entity, model.meshes[meshIndex], scale, GetGeometryKey(asset, scale, meshIndex)));
 				material.materials.push_back(GetMaterialName(model, modelName, meshIndex));
 			}
 

@@ -1,4 +1,4 @@
-#include "Graphics/Bindables/TextureProcessor.h"
+#include "Importer/TextureProcessor.h"
 #include "Error/ErrorHandler.h"
 #include "System/JobSystem.h"
 #include "AudioTestTools.h"
@@ -113,8 +113,8 @@ namespace
 		CHECK(metadata.height == info.height);
 		CHECK(metadata.mipLevels == info.mipLevels);
 		// as for the upload, the settings decide about sRGB, not the image
-		const DXGI_FORMAT format = TextureProcessor::GetCorrectedFormat(metadata.format);
-		CHECK((settings.srgb ? TextureProcessor::GetSRGBFormat(format) : TextureProcessor::GetLinearFormat(format)) == info.format);
+		const DXGI_FORMAT format = TextureFormat::GetCorrectedFormat(metadata.format);
+		CHECK((settings.srgb ? TextureFormat::GetSRGBFormat(format) : TextureFormat::GetLinearFormat(format)) == info.format);
 
 		return image;
 	}
@@ -123,7 +123,7 @@ namespace
 	{
 		try
 		{
-			TextureProcessor::ReadInfo(path, TextureProcessor::MakeSettings(TextureType::texture_albedo));
+			TextureProcessor::ReadInfo(path, TextureFormat::MakeSettings(TextureType::texture_albedo));
 		}
 		catch (const ErrorHandler::Exception& exception)
 		{
@@ -140,7 +140,7 @@ TEST_SUITE("TextureProcessor")
 	{
 		const std::string path = AudioTestTools::GetAssetPath("Images/brickwall.jpg");
 
-		const TextureSettings albedo = TextureProcessor::MakeSettings(TextureType::texture_albedo);
+		const TextureSettings albedo = TextureFormat::MakeSettings(TextureType::texture_albedo);
 		const TextureInfo info = TextureProcessor::ReadInfo(path, albedo);
 
 		CHECK(info.width == 1024);
@@ -149,15 +149,13 @@ TEST_SUITE("TextureProcessor")
 		CHECK(info.format == DXGI_FORMAT_BC1_UNORM_SRGB);
 		CHECK_FALSE(info.compressWithAlpha);
 		CHECK_FALSE(info.handMadeImagePath.has_value());
-		CHECK(TextureProcessor::GetCacheSettings(albedo, info) == "srgb=1;mips=1;compress=1");
 
 		ProcessAndCheck(path, albedo, info);
 
-		const TextureSettings normal = TextureProcessor::MakeSettings(TextureType::texture_normal);
+		const TextureSettings normal = TextureFormat::MakeSettings(TextureType::texture_normal);
 		const TextureInfo normalInfo = TextureProcessor::ReadInfo(path, normal);
 
 		CHECK(normalInfo.format == DXGI_FORMAT_BC1_UNORM);
-		CHECK(TextureProcessor::GetCacheSettings(normal, normalInfo) == "srgb=0;mips=1;compress=1");
 	}
 
 	TEST_CASE("albedo with alpha gets BC3")
@@ -166,7 +164,7 @@ TEST_SUITE("TextureProcessor")
 		WritePNG(folder.File("alpha.png"), true);
 		WriteTGA(folder.File("alpha.tga"));
 
-		const TextureSettings settings = TextureProcessor::MakeSettings(TextureType::texture_albedo);
+		const TextureSettings settings = TextureFormat::MakeSettings(TextureType::texture_albedo);
 
 		for (const char* name : { "alpha.png", "alpha.tga" })
 		{
@@ -174,7 +172,6 @@ TEST_SUITE("TextureProcessor")
 
 			CHECK(info.compressWithAlpha);
 			CHECK(info.format == DXGI_FORMAT_BC3_UNORM_SRGB);
-			CHECK(TextureProcessor::GetCacheSettings(settings, info) == "srgb=1;mips=1;compress=1;alpha=bc3");
 
 			ProcessAndCheck(folder.File(name), settings, info);
 		}
@@ -186,7 +183,7 @@ TEST_SUITE("TextureProcessor")
 		WritePNG(folder.File("plain.png"), false);
 		WriteHDR(folder.File("sky.hdr"));
 
-		const TextureSettings settings = TextureProcessor::MakeSettings(TextureType::texture_none, TextureFlags::NoMipMapping | TextureFlags::NoCompression);
+		const TextureSettings settings = TextureFormat::MakeSettings(TextureType::texture_none, TextureFlags::NoMipMapping | TextureFlags::NoCompression);
 
 		const TextureInfo info = TextureProcessor::ReadInfo(folder.File("plain.png"), settings);
 
@@ -224,7 +221,7 @@ TEST_SUITE("TextureProcessor")
 		WriteTGA(folder.File("alpha.tga"));
 
 		const std::vector<std::string> paths = { folder.File("alpha.png"), folder.File("plain.png"), folder.File("alpha.tga") };
-		const TextureSettings settings = TextureProcessor::MakeSettings(TextureType::texture_albedo);
+		const TextureSettings settings = TextureFormat::MakeSettings(TextureType::texture_albedo);
 
 		// the first use of WIC may be on a thread which ends before the others
 		std::thread([&] { TextureProcessor::ReadInfo(paths[0], settings); }).join();

@@ -14,8 +14,16 @@ public:
 	explicit AssetLibrary(std::filesystem::path contentFolder);
 
 public:
-	// no asset (an invalid id) if there is none with exactly this type and these settings
+	// the library of ContentPaths::GetContentFolder(), opened when it is first used. Throws if the assets were not imported
+	static const AssetLibrary& GetShared();
+
+public:
+	// no asset (an invalid id) if there is none with exactly this type and these settings.
+	// Slashes, the case of ASCII letters and "." and ".." in the path don't matter
 	AssetId Find(std::string_view path, AssetType type, const AssetSettings& settings = {}) const;
+
+	// like Find, but throws with the path, the settings and how to import it if there is none
+	AssetId Require(std::string_view path, AssetType type, const AssetSettings& settings = {}) const;
 
 	// nullptr if there is none
 	const AssetInfo* GetInfo(AssetId id) const;

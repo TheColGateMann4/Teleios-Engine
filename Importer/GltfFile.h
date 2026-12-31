@@ -1,5 +1,5 @@
 #pragma once
-#include <rapidjson/document.h> // installed with assimp
+#include <rapidjson/document.h>
 
 #include <filesystem>
 #include <map>

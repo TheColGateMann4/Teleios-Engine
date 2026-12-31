@@ -324,6 +324,10 @@ AssetImport::Result AssetImport::Import(const Options& options)
 				gone.push_back(entry);
 		}
 
+		// then rather the root is wrong or the assets are missing, and the list must keep its ids
+		THROW_INTERNAL_ERROR_IF(("None of the files of the asset list exist in " + resolved.root.string() + ", the list was not changed").c_str(),
+			!gone.empty() && gone.size() == list.GetEntries().size());
+
 		for (const AssetListEntry& entry : gone)
 		{
 			list.Remove(entry.id);

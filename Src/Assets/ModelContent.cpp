@@ -1,4 +1,5 @@
 #include "ModelContent.h"
+#include "Assets/AssetLibrary.h"
 #include "Macros/ErrorMacros.h"
 #include "Serialization/ObjectReader.h"
 
@@ -255,6 +256,9 @@ namespace
 	// everything which later code relies on to stay inside of its arrays
 	void Validate(const ModelData& model)
 	{
+		// the first node is the root of the model
+		Check(!model.nodes.empty(), "a model without nodes");
+
 		for (const MeshData& mesh : model.meshes)
 		{
 			const size_t count = mesh.positions.size();
@@ -529,4 +533,11 @@ ModelData ModelContent::Read(std::span<const std::byte> content)
 	Validate(model);
 
 	return model;
+}
+
+ModelData ModelContent::Load(std::string_view path)
+{
+	const AssetLibrary& library = AssetLibrary::GetShared();
+
+	return Read(library.Load(library.Require(path, AssetType::Model), AssetType::Model, version));
 }
