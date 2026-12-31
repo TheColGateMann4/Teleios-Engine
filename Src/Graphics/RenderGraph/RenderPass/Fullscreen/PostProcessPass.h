@@ -2,11 +2,12 @@
 #include "FullscreenPass.h"
 #include "Graphics/RenderGraph/PostProcessConstants.h"
 
-// copies the scene to the swap chain: exposure, colour grading, tone mapping and vignette
+// copies the scene to the swap chain: exposure, bloom, colour grading, tone mapping and vignette
 class PostProcessPass : public FullscreenPass
 {
 public:
-	PostProcessPass(Graphics& graphics);
+	// the result of BloomPass
+	PostProcessPass(Graphics& graphics, std::shared_ptr<ShaderResourceView> bloomView);
 
 	virtual void Initialize(Graphics& graphics, Scene& scene) override;
 	virtual void InitializeFullscreenResources(Graphics& graphics, Pipeline& pipeline, Scene& scene) override;
@@ -24,6 +25,7 @@ private:
 
 private:
 	std::shared_ptr<ShaderResourceViewMultiResource> m_sceneView;
+	std::shared_ptr<ShaderResourceView> m_bloomView;
 	CachedConstantBuffer* m_pConstantBuffer = nullptr;
 	PostProcessConstants m_constants = {}; // as they were last uploaded
 };

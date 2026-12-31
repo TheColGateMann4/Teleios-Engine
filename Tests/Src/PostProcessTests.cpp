@@ -1,4 +1,5 @@
 // the settings of the post-processing as the shaders get them
+#include "Graphics/RenderGraph/BloomMipChain.h"
 #include "Graphics/RenderGraph/PostProcessConstants.h"
 #include "Scene/Scene.h"
 
@@ -26,6 +27,7 @@ TEST_SUITE("PostProcess")
 		CHECK(constants.vignetteStrength == 0.0f);
 		CHECK(constants.srgbOutput == 0);
 		CHECK(constants.dither == 0);
+		CHECK(constants.bloomIntensity == 0.0f);
 	}
 
 	TEST_CASE("Exposure is in stops")
@@ -44,6 +46,10 @@ TEST_SUITE("PostProcess")
 		PostProcessSettings settings;
 
 		settings.toneMapping = ToneMapping::Aces;
+		CHECK(GetPostProcessConstants(settings).dither == 1);
+
+		settings.toneMapping = ToneMapping::Neutral;
+		CHECK(GetPostProcessConstants(settings).toneMapping == 3); // as in PS_PostProcess.hlsl
 		CHECK(GetPostProcessConstants(settings).dither == 1);
 
 		settings.toneMapping = ToneMapping::None;
@@ -68,5 +74,34 @@ TEST_SUITE("PostProcess")
 		CHECK(constants.saturation == 0.0f);
 		CHECK(constants.vignetteStrength == 1.0f);
 		CHECK(constants.vignetteSoftness > 0.0f);
+	}
+
+	TEST_CASE("Bloom is in the constants only while it is on")
+	{
+		PostProcessSettings settings;
+		settings.bloom.intensity = 2.0f;
+		settings.bloom.threshold = 0.25f;
+		settings.bloom.knee = 1.0f;
+
+		CHECK(GetPostProcessConstants(settings).bloomIntensity == 0.0f);
+
+		settings.bloom.enabled = true;
+
+		const PostProcessConstants constants = GetPostProcessConstants(settings);
+
+		CHECK(constants.bloomIntensity == 1.0f);
+		CHECK(constants.bloomThreshold == 0.25f);
+		CHECK(constants.bloomKnee == 0.25f);
+	}
+
+	TEST_CASE("The bloom chain halves the window up to six times")
+	{
+		CHECK(BloomMipChain::GetSize(1600, 1) == 800);
+		CHECK(BloomMipChain::GetSize(1600, 6) == 25);
+		CHECK(BloomMipChain::GetSize(3, 6) == 1);
+
+		CHECK(BloomMipChain::GetLevelCount(1600, 1200) == 6);
+		CHECK(BloomMipChain::GetLevelCount(1600, 16) == 3);
+		CHECK(BloomMipChain::GetLevelCount(1, 1) == 1);
 	}
 }

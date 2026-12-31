@@ -15,7 +15,7 @@ void PostProcessInspector::Draw(PostProcessSettings& settings)
 
 	int toneMapping = static_cast<int>(settings.toneMapping);
 
-	if (ImGui::Combo("toneMapping", &toneMapping, "None\0ACES\0Reinhard\0"))
+	if (ImGui::Combo("toneMapping", &toneMapping, "None\0ACES\0Reinhard\0Neutral\0"))
 		settings.toneMapping = static_cast<ToneMapping>(toneMapping);
 
 	ImGui::Checkbox("srgbOutput", &settings.srgbOutput);
@@ -27,6 +27,13 @@ void PostProcessInspector::Draw(PostProcessSettings& settings)
 	ImGui::SliderFloat("vignetteStrength", &settings.vignetteStrength, 0.0f, 1.0f);
 	ImGui::SliderFloat("vignetteRadius", &settings.vignetteRadius, 0.0f, 1.0f);
 	ImGui::SliderFloat("vignetteSoftness", &settings.vignetteSoftness, 0.0f, 1.0f);
+
+	BloomSettings& bloom = settings.bloom;
+	ImGui::Checkbox("bloom", &bloom.enabled);
+	ImGui::SliderFloat("bloomThreshold", &bloom.threshold, 0.0f, 10.0f);
+	ImGui::SliderFloat("bloomKnee", &bloom.knee, 0.0f, 2.0f);
+	ImGui::SliderFloat("bloomIntensity", &bloom.intensity, 0.0f, 1.0f, "%.3f");
+	ImGui::SliderFloat("bloomScatter", &bloom.scatter, 0.0f, 1.0f);
 
 	ImGui::PopID();
 }

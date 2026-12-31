@@ -314,3 +314,102 @@ RenderTargetClearValue BackBufferRenderTarget::GetClearValue() const
 
 	return m_ownedRenderTargets.front().texture->GetRenderTargetClearValue();
 }
+
+/*
+			// Render Target of a part of the window
+*/
+
+ScaledRenderTarget::ScaledRenderTarget(Graphics& graphics, DXGI_FORMAT format, unsigned int level)
+	:
+	RenderTarget(format),
+	m_level(level)
+{
+	HRESULT hr;
+
+	D3D12_DESCRIPTOR_HEAP_DESC descriptorHeapDesc = {};
+	descriptorHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+	descriptorHeapDesc.NumDescriptors = 1;
+	descriptorHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+	descriptorHeapDesc.NodeMask = 0;
+
+	THROW_ERROR(graphics.GetDeviceResources().GetDevice()->CreateDescriptorHeap(&descriptorHeapDesc, IID_PPV_ARGS(&m_pDescriptorHeap)));
+
+	m_descriptorHandle = m_pDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+	m_texture = std::make_unique<GraphicsTexture>(CreateTexture(graphics));
+
+	CreateView(graphics);
+}
+
+const D3D12_CPU_DESCRIPTOR_HANDLE& ScaledRenderTarget::GetDescriptor(Graphics& graphics) const
+{
+	return m_descriptorHandle;
+}
+
+ID3D12Resource* ScaledRenderTarget::GetResource(Graphics& graphics) const
+{
+	return m_texture->GetResource();
+}
+
+D3D12_RESOURCE_STATES ScaledRenderTarget::GetResourceState(Graphics& graphics) const
+{
+	return m_texture->GetResourceState();
+}
+
+void ScaledRenderTarget::SetResourceState(Graphics& graphics, D3D12_RESOURCE_STATES newState)
+{
+	m_texture->SetResourceState(newState);
+}
+
+RenderTargetType ScaledRenderTarget::GetRenderTargetType() const
+{
+	return RenderTargetType::scaled;
+}
+
+GraphicsTexture* ScaledRenderTarget::GetTexture()
+{
+	return m_texture.get();
+}
+
+DirectX::XMUINT2 ScaledRenderTarget::GetSize() const
+{
+	const GraphicsTextureDimensions dimensions = m_texture->GetDimensions();
+
+	return { dimensions.width, dimensions.height };
+}
+
+void ScaledRenderTarget::Allocate(Graphics& graphics)
+{
+	m_allocated = true;
+
+	Resize(graphics);
+}
+
+void ScaledRenderTarget::Resize(Graphics& graphics)
+{
+	if (!m_allocated)
+		return;
+
+	*m_texture = CreateTexture(graphics);
+
+	CreateView(graphics);
+}
+
+GraphicsTexture ScaledRenderTarget::CreateTexture(Graphics& graphics) const
+{
+	static constexpr DirectX::XMFLOAT4 clearValue = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+	const unsigned int width = m_allocated ? std::max(graphics.GetWidth() >> m_level, 1u) : 1u;
+	const unsigned int height = m_allocated ? std::max(graphics.GetHeight() >> m_level, 1u) : 1u;
+
+	return GraphicsTexture(graphics, GraphicsTextureDimensions(width, height), m_format, RenderTargetClearValue(clearValue), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
+}
+
+void ScaledRenderTarget::CreateView(Graphics& graphics)
+{
+	D3D12_RENDER_TARGET_VIEW_DESC renderTargetViewDesc = {};
+	renderTargetViewDesc.Format = m_format;
+	renderTargetViewDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+	renderTargetViewDesc.Texture2D = D3D12_TEX2D_RTV{};
+
+	graphics.GetDeviceResources().GetDevice()->CreateRenderTargetView(m_texture->GetResource(), &renderTargetViewDesc, m_descriptorHandle);
+}

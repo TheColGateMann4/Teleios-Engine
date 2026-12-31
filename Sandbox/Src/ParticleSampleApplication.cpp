@@ -481,6 +481,17 @@ void ParticleSampleApplication::InitializeScene()
 		environment.fog.heightFalloff = 0.1f;
 	}
 
+	// tone mapped, with a glow around what is bright
+	{
+		PostProcessSettings& postProcess = scene.GetPostProcess();
+		postProcess.toneMapping = ToneMapping::Aces;
+		postProcess.exposure = 0.6f; // the curve darkens the middle tones
+		postProcess.bloom.enabled = true;
+		postProcess.bloom.threshold = 0.9f;
+		postProcess.bloom.intensity = 0.3f;
+		postProcess.bloom.scatter = 0.8f;
+	}
+
 	CreateGround();
 	CreateCampfire();
 	CreateExplosionSite();

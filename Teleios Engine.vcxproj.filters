@@ -190,6 +190,7 @@
     <ClCompile Include="Src\Scene\EnvironmentInspector.cpp" />
     <ClCompile Include="Src\Scene\PostProcessInspector.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\PostProcessPass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\BloomPass.cpp" />
     <ClCompile Include="Src\Scene\PrimitiveMesh.cpp" />
     <ClCompile Include="Src\Scene\LightSphereMesh.cpp" />
     <ClCompile Include="Src\Scene\ModelMesh.cpp" />
@@ -439,6 +440,8 @@
     <ClInclude Include="Src\Scene\EnvironmentInspector.h" />
     <ClInclude Include="Src\Scene\PostProcessInspector.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\PostProcessPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\BloomPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\BloomMipChain.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\PostProcessConstants.h" />
     <ClInclude Include="Src\Scene\SceneEnvironment.h" />
     <ClInclude Include="Src\Scene\PostProcessSettings.h" />
@@ -473,8 +476,11 @@
     <CopyFileToFolders Include="Src\Shaders\PS_GBuffer.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_Lightning.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\Lighting.hlsli" />
+    <CopyFileToFolders Include="Src\Shaders\Bloom.hlsli" />
     <CopyFileToFolders Include="ThirdParty\agilitysdk\bin\x64\D3D12Core.dll" />
     <CopyFileToFolders Include="ThirdParty\agilitysdk\bin\x64\d3d12SDKLayers.dll" />
     <CopyFileToFolders Include="Src\Shaders\PS_PostProcess.hlsl" />
+    <CopyFileToFolders Include="Src\Shaders\PS_BloomDownsample.hlsl" />
+    <CopyFileToFolders Include="Src\Shaders\PS_BloomUpsample.hlsl" />
   </ItemGroup>
 </Project>

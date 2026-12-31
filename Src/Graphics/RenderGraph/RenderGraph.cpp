@@ -10,6 +10,7 @@
 #include "RenderPass/Geometry/TransparentPass.h"
 #include "RenderPass/Geometry/ViewModelPass.h"
 #include "RenderPass/Fullscreen/PostProcessPass.h"
+#include "RenderPass/Fullscreen/BloomPass.h"
 #include "RenderPass/Fullscreen/LightningPass.h"
 #include "RenderPass/Fullscreen/SkyBoxPass.h"
 #include "RenderPass/GuiPass.h"
@@ -150,6 +151,10 @@ void RenderGraph::Initialize(Graphics& graphics)
 
 	m_renderTextureViews = std::make_unique<RenderTextureViews>(graphics, cascadeShadowsSrv, spotShadowsSrv, pointShadowsSrv, forwardPointShadowsSrv);
 
+	// before the debug passes, so that their lines don't glow
+	std::shared_ptr<BloomPass> bloomPass = std::make_shared<BloomPass>(graphics);
+	AddRenderPass(bloomPass);
+
 	{
 		std::shared_ptr<VisibleDebugPass> visibleDebugPass = std::make_shared<VisibleDebugPass>(graphics);
 		visibleDebugPass->AddRenderTarget(graphics.GetBackBuffer());
@@ -167,7 +172,7 @@ void RenderGraph::Initialize(Graphics& graphics)
 	}
 
 	{
-		std::shared_ptr<PostProcessPass> postProcessPass = std::make_shared<PostProcessPass>(graphics);
+		std::shared_ptr<PostProcessPass> postProcessPass = std::make_shared<PostProcessPass>(graphics, bloomPass->GetResultView());
 		postProcessPass->AddRenderTarget(graphics.GetSwapChainBuffer(), ResourceDataOperation::discard);
 		AddRenderPass(postProcessPass);
 	}

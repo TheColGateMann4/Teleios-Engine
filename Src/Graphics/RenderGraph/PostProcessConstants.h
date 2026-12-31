@@ -19,6 +19,11 @@ struct PostProcessConstants
 	float vignetteRadius;
 	float vignetteSoftness;
 	std::uint32_t dither;
+
+	float bloomIntensity; // 0 while bloom is off
+	float bloomThreshold;
+	float bloomKnee;
+	float padding;
 };
 
 // values outside of their range are limited, so that the shader needs no checks
@@ -40,6 +45,12 @@ inline PostProcessConstants GetPostProcessConstants(const PostProcessSettings& s
 
 	// against banding of smooth gradients. Without curves the picture is as it always was
 	constants.dither = settings.toneMapping != ToneMapping::None || settings.srgbOutput;
+
+	if (settings.bloom.enabled)
+		constants.bloomIntensity = std::clamp(settings.bloom.intensity, 0.0f, 1.0f);
+
+	constants.bloomThreshold = std::max(settings.bloom.threshold, 0.0f);
+	constants.bloomKnee = std::clamp(settings.bloom.knee, 0.0f, constants.bloomThreshold);
 
 	return constants;
 }

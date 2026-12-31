@@ -21,7 +21,7 @@ namespace
 	constexpr unsigned int lampsPerSide = 10;
 	constexpr float lampSpacing = 10.0f;
 
-	const DirectX::XMFLOAT3 bulbColor = { 1.0f, 0.82f, 0.5f };
+	const DirectX::XMFLOAT3 bulbColor = { 14.0f, 10.0f, 4.8f };
 	const DirectX::XMFLOAT3 pointLampColor = { 26.0f, 18.0f, 9.5f };
 	const DirectX::XMFLOAT3 spotLampColor = { 32.0f, 24.0f, 13.0f };
 
@@ -91,6 +91,16 @@ void OutdoorSampleApplication::InitializeScene()
 	m_moon = EntityFactory::CreateDirectionalLight(scene, { -1.0f, 0.0f, 0.0f });
 
 	SceneEnvironment& environment = scene.GetEnvironment();
+	// highlights are compressed instead of cut off, and what is brighter than white glows
+	{
+		PostProcessSettings& postProcess = scene.GetPostProcess();
+		postProcess.toneMapping = ToneMapping::Neutral;
+		postProcess.bloom.enabled = true;
+		postProcess.bloom.threshold = 1.0f;
+		postProcess.bloom.knee = 0.2f; // nothing of the daylight scene glows
+		postProcess.bloom.intensity = 0.5f;
+		postProcess.bloom.scatter = 0.85f;
+	}
 	environment.sky.mode = SkyMode::Gradient;
 	environment.fog.enabled = true;
 	environment.fog.density = 0.009f;
@@ -322,7 +332,7 @@ void OutdoorSampleApplication::SetLamps(bool lit)
 			light.range = 16.0f;
 		}
 
-		// the visible bulb is the ball of a point light which reaches nothing, its color stays below white
+		// the visible bulb is the ball of a point light which reaches nothing, brighter than white so that it glows
 		{
 			lamp.bulb = EntityFactory::CreatePointLight(graphics, scene, lamp.position, bulbColor);
 

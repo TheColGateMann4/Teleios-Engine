@@ -6,9 +6,10 @@
 
 #include <cstring>
 
-PostProcessPass::PostProcessPass(Graphics& graphics)
+PostProcessPass::PostProcessPass(Graphics& graphics, std::shared_ptr<ShaderResourceView> bloomView)
 	:
-	FullscreenPass(graphics)
+	FullscreenPass(graphics),
+	m_bloomView(std::move(bloomView))
 {
 	DynamicConstantBuffer::Layout layout;
 	layout.Add<DynamicConstantBuffer::ElementType::Float3>("colorFilter");
@@ -21,6 +22,10 @@ PostProcessPass::PostProcessPass(Graphics& graphics)
 	layout.Add<DynamicConstantBuffer::ElementType::Float>("vignetteRadius");
 	layout.Add<DynamicConstantBuffer::ElementType::Float>("vignetteSoftness");
 	layout.Add<DynamicConstantBuffer::ElementType::Uint>("dither");
+	layout.Add<DynamicConstantBuffer::ElementType::Float>("bloomIntensity");
+	layout.Add<DynamicConstantBuffer::ElementType::Float>("bloomThreshold");
+	layout.Add<DynamicConstantBuffer::ElementType::Float>("bloomKnee");
+	layout.Add<DynamicConstantBuffer::ElementType::Float>("padding");
 
 	DynamicConstantBuffer::Data bufferData(layout);
 
@@ -40,6 +45,8 @@ void PostProcessPass::Initialize(Graphics& graphics, Scene& scene)
 	m_step->SetAttributeBufferEntry(m_vertexBufferEntry);
 	m_step->SetIndexBufferEntry(m_indexBufferEntry);
 	m_step->AddBindable(m_sceneView); // t0
+	m_step->AddBindable(m_bloomView); // t1
+	m_step->AddBindable(StaticSampler::GetResource(graphics, D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT, D3D12_TEXTURE_ADDRESS_MODE_CLAMP));
 	m_step->AddBindable(BlendState::GetResource(graphics, {}));
 	m_step->AddBindable(Shader::GetResource(graphics, L"PS_PostProcess", ShaderType::PixelShader)); // ps
 	m_step->AddBindable(Shader::GetResource(graphics, L"VS_Fullscreen", ShaderType::VertexShader)); // vs
@@ -91,6 +98,9 @@ void PostProcessPass::UpdateConstants(Graphics& graphics, const PostProcessSetti
 	*data.Get<DynamicConstantBuffer::ElementType::Float>("vignetteRadius") = m_constants.vignetteRadius;
 	*data.Get<DynamicConstantBuffer::ElementType::Float>("vignetteSoftness") = m_constants.vignetteSoftness;
 	*data.Get<DynamicConstantBuffer::ElementType::Uint>("dither") = m_constants.dither;
+	*data.Get<DynamicConstantBuffer::ElementType::Float>("bloomIntensity") = m_constants.bloomIntensity;
+	*data.Get<DynamicConstantBuffer::ElementType::Float>("bloomThreshold") = m_constants.bloomThreshold;
+	*data.Get<DynamicConstantBuffer::ElementType::Float>("bloomKnee") = m_constants.bloomKnee;
 
 	m_pConstantBuffer->Update(graphics);
 }

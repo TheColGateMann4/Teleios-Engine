@@ -1,6 +1,10 @@
 // turns the scene, which is linear and may be brighter than 1, into what the screen shows
 
+#include "Bloom.hlsli"
+
 Texture2D t_scene : register(t0);
+Texture2D t_bloom : register(t1); // half of the size, exposed
+SamplerState s_sampler : register(s0);
 
 cbuffer postProcess : register(b0)
 {
@@ -14,10 +18,14 @@ cbuffer postProcess : register(b0)
     float b_vignetteRadius;
     float b_vignetteSoftness;
     uint b_dither;
+    float b_bloomIntensity;
+    float b_bloomThreshold;
+    float b_bloomKnee;
 };
 
 #define TONE_MAPPING_ACES 1
 #define TONE_MAPPING_REINHARD 2
+#define TONE_MAPPING_NEUTRAL 3
 
 static const float _middleGrey = 0.18f;
 
@@ -44,6 +52,26 @@ float3 ToneMapAces(float3 color)
     return mul(outputMatrix, a / b);
 }
 
+// the highlight compression of Khronos PBR Neutral, without its offset for Fresnel reflections,
+// which would darken everything
+float3 ToneMapNeutral(float3 color)
+{
+    static const float start = 0.8f;
+    static const float desaturation = 0.15f;
+
+    const float peak = max(color.r, max(color.g, color.b));
+
+    if (peak < start)
+        return color;
+
+    const float d = 1.0f - start;
+    const float newPeak = 1.0f - d * d / (peak + d - start);
+    const float white = 1.0f - 1.0f / (desaturation * (peak - newPeak) + 1.0f);
+
+    // very bright colours go towards white
+    return lerp(color * (newPeak / peak), newPeak, white);
+}
+
 float3 EncodeSrgb(float3 color)
 {
     const float3 low = color * 12.92f;
@@ -60,7 +88,17 @@ float4 PSMain(float2 textureCoords : TEXCOORDS, float4 position : SV_POSITION) :
     // max and min also replace NaN and infinity
     float3 color = min(max(t_scene.Load(int3(position.xy, 0)).rgb, 0.0f), 65000.0f);
 
-    color *= b_exposureScale * b_colorFilter;
+    color *= b_exposureScale;
+
+    // part of the bright light is moved into the glow around it, so that the picture doesn't gain light
+    if (b_bloomIntensity > 0.0f)
+    {
+        const float3 bloom = t_bloom.SampleLevel(s_sampler, textureCoords, 0.0f).rgb;
+
+        color = max(color + b_bloomIntensity * (bloom - GetBright(color, b_bloomThreshold, b_bloomKnee)), 0.0f);
+    }
+
+    color *= b_colorFilter;
 
     if (b_contrast != 1.0f)
         color = _middleGrey * pow(color / _middleGrey, b_contrast);
@@ -72,6 +110,8 @@ float4 PSMain(float2 textureCoords : TEXCOORDS, float4 position : SV_POSITION) :
         color = ToneMapAces(color);
     else if (b_toneMapping == TONE_MAPPING_REINHARD)
         color = color / (1.0f + color);
+    else if (b_toneMapping == TONE_MAPPING_NEUTRAL)
+        color = ToneMapNeutral(color);
 
     if (b_vignetteStrength > 0.0f)
     {

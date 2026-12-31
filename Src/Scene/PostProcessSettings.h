@@ -9,7 +9,8 @@ enum class ToneMapping
 {
 	None, // values above 1 are cut off
 	Aces, // fit of the ACES film curve
-	Reinhard
+	Reinhard,
+	Neutral // colours stay as they are, only highlights are compressed (after Khronos PBR Neutral)
 };
 
 struct BloomSettings
