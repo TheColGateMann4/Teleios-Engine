@@ -1,6 +1,6 @@
 # Upscaling, first DLSS
 
-Status: in progress
+Status: done
 
 **Goal.** The scene can be drawn at a lower render resolution and upscaled to the window by an exchangeable upscaler. DLSS Super Resolution and DLAA are the first and only one for now. All its settings can be changed at runtime. Without an upscaler nothing changes, in picture or cost. Test card: RTX 2070 Super.
 
@@ -19,11 +19,26 @@ Facts: [dlss-sdk.md](../research/dlss-sdk.md), [upscaling-render-path.md](../res
 
 ## Parts, one commit each
 
-- [ ] 1. DLSS port for vcpkg
-- [ ] 2. Render resolution apart from the window
-- [ ] 3. Motion vectors and jitter
-- [ ] 4. Upscaler interface and settings, with tests
-- [ ] 5. DLSS
-- [ ] 6. Inspector
-- [ ] 7. Sandbox arguments and self test of all modes and presets
-- [ ] 8. Documentation
+- [x] 1. DLSS port for vcpkg
+- [x] 2. Render resolution apart from the window
+- [x] 3. Motion vectors and jitter
+- [x] 4. Upscaler interface and settings, with tests
+- [x] 5. DLSS
+- [x] 6. Inspector
+- [x] 7. Sandbox arguments and self test of all modes and presets
+- [x] 8. Documentation
+
+## Added by the user on 2026-12-31 (away for 2 hours, no questions, take the recommended decision)
+
+- Nothing related to networking was run while the user was away, since the firewall asks for permission. Allowed again since then.
+- No push, no co-author lines.
+
+- [x] 9. `Sandbox.exe` without arguments opens a window to choose a sample, with screenshots as icons. All arguments keep working
+- [x] 10. README updated for what the engine can do now, with more screenshots, in its present tone
+
+## Result
+
+- Checked on a RTX 2070 Super, driver 595.97: `-upscaler-test` 43 of 43 in Release and under the debug layer in Debug, all 370 tests in Release, the network self test. Numbers are in [dlss-sdk.md](../research/dlss-sdk.md).
+- Found on the way: `Present` returning `DXGI_STATUS_OCCLUDED` ended every program, and an exception in a frame followed by one in `~Graphics` ended in `abort()`. Both fixed.
+- Not checked: other cards, outdated drivers, a window which is really occluded, the controls of the inspector section by hand.
+- Left out or open: unnamed materials of a model share one (see the traps in ARCHITECTURE.md), mesh particles and moving transparent surfaces have no motion of their own.

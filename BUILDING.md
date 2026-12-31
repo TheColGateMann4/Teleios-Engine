@@ -12,7 +12,6 @@ The solution has three projects:
 
 - Windows x64 with Visual Studio 2022 Community and the **Desktop development with C++** workload
 - vcpkg, integrated with MSBuild (`vcpkg integrate install`)
-- Git LFS, for the files in `Assets/`
 - Windows Developer Mode turned on
 - An internet connection for the first build
 
@@ -69,6 +68,22 @@ This opens a window to pick a sample. It hides while the sample runs and comes b
 
 `Sandbox.exe -models` starts the model scene, `Sandbox.exe -ecs` the entity component system sample, and `Sandbox.exe -audio` the audio sample, best heard with headphones. Their panels list the keys. `Sandbox.exe -animation` shows skinned characters, cross-fades and a crowd, and with `-duration <s>` it ends by itself and prints its checks. `Sandbox.exe -networking` is described below. In Visual Studio, set the argument under Sandbox > Properties > Debugging > Command Arguments.
 
+### Upscaling
+
+These work with every sample except networking, together with its own arguments:
+
+| Argument | Meaning |
+| --- | --- |
+| `-upscaler <none\|dlss>` | DLSS needs an RTX card. Without one the scene is drawn as usual and the inspector tells why |
+| `-quality <auto\|nativeaa\|quality\|balanced\|performance\|ultraperformance>` | `nativeaa` is DLAA. Given alone, it turns DLSS on |
+| `-preset <default\|e\|f\|j\|k\|l\|m>` | model of DLSS, for all qualities. It doesn't turn DLSS on by itself |
+| `-render-scale <0.1..1>` | render width / window width, within what the quality allows |
+| `-exposure <automatic\|scene>`, `-mip-bias <offset>`, `-jitter-phases <n>` | the finer settings, see `UpscalerSettings.h` |
+| `-screenshot <file.png>`, `-exit` | together with `-report <seconds>`: saves the picture without the interface, and ends the program. The exit code is 1 if the upscaler which was asked for isn't active |
+| `-size <width> <height>` | size of the picture, which is also what is upscaled to |
+
+`Sandbox.exe -upscaler-test` goes through every quality and preset, prints a table with timings and returns 0 if all of them worked. It takes about 2 minutes. `-duration <seconds>` sets the time for each of them, `-screenshots <folder>` saves a picture of each.
+
 ## Networking playground
 
 `Sandbox.exe -networking` opens a menu for server, client, peer to peer or an offline playground. Its Instances tab starts more windows, bots and servers, which close together with the window that started them. At most one mode can be given directly:
@@ -107,7 +122,7 @@ Tests.exe
 
 Use `/t:Rebuild` for a Release build whose results matter: one incremental Release build produced a broken `Tests.exe`, and a clean one fixed it.
 
-It prints a summary and returns 0 when everything passed. `Tests.exe -ts=Audio` runs one suite (`Animation`, `Audio`, `AudioBalance`, `AudioScene`, `Ecs`, `Headless`, `Network`, `Physics`, `Replication`, `TextureCache`), and `Tests.exe -ltc` lists all tests.
+It prints a summary and returns 0 when everything passed. `Tests.exe -ts=Audio` runs one suite (`Animation`, `Audio`, `AudioBalance`, `AudioScene`, `Ecs`, `Headless`, `Network`, `Physics`, `Replication`, `TextureCache`, `Upscaling` and more), and `Tests.exe -ltc` lists all tests.
 
 ## Use the engine in your own application
 
@@ -120,12 +135,15 @@ It prints a summary and returns 0 when everything passed. `Tests.exe -ts=Audio` 
 
 Then derive from `Application`, override `InitializeScene`, `OnFixedUpdate`, `OnUpdate` and `OnLateUpdate` as needed, and call `Run()`. A static library does not contain the third-party DLLs it uses, so those must be shipped beside the executable.
 
+## Release an application with DLSS
+
+`nvngx_dlss.dll` is copied beside the executable by the build and has to be shipped with it. The license of NVIDIA (`vcpkg_installed/x64-windows/x64-windows/share/nvidia-dlss/copyright`) has conditions for a release. Among others, the application has to name DLSS and show the NVIDIA marks on its splash screen, in its about box and in the credits of a game. Read it before you publish anything.
+
 ## Common problems
 
 | Problem | Cause |
 | --- | --- |
 | `MSBuild.exe` is not recognized | It is not on `PATH`. Use the full command above. |
 | `LNK1168` or "file in use" | Sandbox is still running. Close it and build again. |
-| Assets are tiny text files, or models fail to load | Git LFS files are missing. Run `git lfs pull`. |
 | A shader or model is not found at startup | Wrong working directory. See **Run**. |
 | `LNK2038` runtime mismatch | The application and the engine use different configurations or runtime libraries. |

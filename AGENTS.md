@@ -20,7 +20,7 @@ Follow these conventions when writing or modifying code so changes match the rep
   - `/external:W0` with `TreatAngleIncludeAsExternal=true` (keep external headers in `<...>` so third-party warnings stay muted).
 - **Dependencies**: Managed via `vcpkg.json` (manifest mode): `assimp`, `imgui` (`freetype-svg`, `win32-binding`, `dx12-binding`), `directxtk12`, `directxtex` (`dx12`), `directx-dxc`, `winpixevent`.
 - **DirectX 12 Agility SDK**: Vendored in `ThirdParty/agilitysdk/include` and exported from `Src/Graphics/Core/Graphics.cpp` (`D3D12SDKVersion = D3D12_PREVIEW_SDK_VERSION`, `D3D12SDKPath = ".\\D3D12\\"`). **Windows Developer Mode must be enabled** to run with the preview SDK.
-- **Assets**: Tracked with Git LFS. On `Release|x64`, a post-build step copies `Assets/` into `$(OutDir)Assets` via `robocopy`.
+- **Assets**: Plain files in git, without LFS. On `Release|x64`, a post-build step copies `Assets/` into `$(OutDir)Assets` via `robocopy`.
 - **Adding New Files**: Always register new `.cpp`, `.h`, and `.hlsl` files in **`Teleios Engine.vcxproj`** and **`Teleios Engine.vcxproj.filters`**. There is no CMake/glob build.
 - **Debug vs Release Asset/Shader Paths**:
   - `_DEBUG` runs from `Build/Debug/`, so runtime paths use `../../` (e.g., `../../Src/Shaders/`, `../../Assets/...`).

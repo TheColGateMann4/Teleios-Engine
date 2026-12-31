@@ -66,6 +66,19 @@ Standalone test on 2026-12-31, driver 595.97, output 2560x1440, HDR, auto exposu
 | Performance | 1280x720 | 1280x720 to 2560x1440 | 2.5 ms | 4.4 ms | 6.3 ms | 0.9 ms |
 | Ultra Performance | 853x480 | fixed | 2.4 ms | 2.7 ms | 3.3 ms | 1.0 ms |
 
+- **In the engine**, `Sandbox.exe -upscaler-test` in Release at 1920x1080, the forest of `-world-gfx`, 2026-12-31. All 43 combinations passed, also in Debug under the debug layer. Time of `UpscalePass` in ms, native takes 1.8 ms for the whole frame:
+
+| Mode | Render size | K (and J) | M | L | E | F |
+| --- | --- | --- | --- | --- | --- | --- |
+| DLAA | 1920x1080 | 1.6 | 8.5 | 11.8 | 0.6 | 0.7 |
+| Quality | 1280x720 | 1.6 | 4.3 | 5.7 | 0.6 | 0.7 |
+| Balanced | 1114x626 | 1.6 | 3.5 | 4.7 | 0.6 | 0.7 |
+| Performance | 960x540 | 1.6 | 2.8 | 3.6 | 0.6 | 0.7 |
+| Ultra Performance | 640x360 | 1.5 | 1.8 | 2.3 | 0.6 | 0.8 |
+
+- The samples are too cheap to gain from DLSS on this card: it pays off once the scene costs more than the upscaler.
+- Jitter has the sign of `TemporalState::jitter` in both axes. Measured with K on a static picture, mean error at edges against native: 4.5, with a flipped sign 9.9 to 15.1.
+- M and L come out about 1 of 255 grey levels darker than native, K doesn't.
 - The default preset of Performance is M, so on this card Performance with K is about 2 ms faster than with the default.
 - `UltraQuality` gives 0x0.
 - Memory stays allocated after `ReleaseFeature` unless `FreeMemOnReleaseFeature` is set: it grew from 207 to 875 MB over all combinations.

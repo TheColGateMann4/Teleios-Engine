@@ -2,7 +2,7 @@
 
 How the engine works today, written so a contributor (human or AI) can make a correct change without reading the whole repo. Style rules are in [CODE_STYLE.md](CODE_STYLE.md).
 
-Described at commit `7e2b4b1` ("Added skybox (#12)"). If the code and this file disagree, the code wins: fix this file in the same change.
+Sections 5, 6 and 9 were checked against the source with upscaling (December 2026). If the code and this file disagree, the code wins: fix this file in the same change.
 
 ## 1. Where to look
 
@@ -30,7 +30,9 @@ Described at commit `7e2b4b1` ("Added skybox (#12)"). If the code and this file 
 | DDS cache: file names, atomic writes, cleanup | `Src/Graphics/Bindables/TextureCache.cpp` |
 | Shader compilation | `Src/Graphics/Bindables/Shader.cpp` |
 | GPU memory, descriptors, frame sync | `Src/Graphics/Core/`, `Src/Graphics/Resources/` |
-| Lighting math | `Src/Shaders/PS_Lightning.hlsl` |
+| Lighting math | `Src/Shaders/Lighting.hlsli`, `Src/Shaders/PS_Lightning.hlsl` |
+| Upscalers and their settings | `Src/Graphics/Upscaling/` (interface, settings, system), `Src/Graphics/Upscaling/DLSS/` |
+| Motion vectors | `Src/Scene/TransformHistory.cpp`, `Src/Scene/CameraHistory.h`, `VelocityPass` and its siblings, `Src/Shaders/Velocity.hlsli` |
 | Performance window, CPU and GPU timings | `Src/Graphics/Profiler/` |
 
 "Lightning" in names means lighting, and "Technology" in `PrimitiveTechnology` means topology. Both are established names: do not rename them in passing.
@@ -64,6 +66,7 @@ Application
 │  │  ├─ ImguiLayer
 │  │  └─ RenderGraph             # passes and RenderManager
 │  ├─ Profiler
+│  ├─ UpscalingSystem         # the active Upscaler and its settings
 │  └─ swap chain buffers, back buffer, depth stencil, one Fence per frame
 ├─ PhysicsWorld                  # abstract, created by PhysicsWorld::Create. Independent of Graphics and Scene. Declared before Scene, must outlive it
 ├─ AudioSystem                   # abstract, created by AudioSystem::Create. Independent of Graphics and Scene. Declared before Scene
@@ -118,7 +121,8 @@ Root signatures are **built from the bindables**, never written by hand. A C++ s
 
 ### Every frame (`Application::Update`)
 
-1. If the window is minimized, skip the frame (`Application::Run` also sleeps 16 ms and re-marks `Time` so `deltaTime` does not spike on restore). If `Window::ConsumeResize` reports a new client size, run `Graphics::Resize` (flush all frames, clear deferred deletions, release swapchain buffers, `ResizeBuffers`, recreate swapchain/back/depth targets, `Renderer::OnResize` for G-buffer targets/SRVs/passes) and `Scene::OnResize` (updates `CameraComponent` aspect ratio where `matchViewportAspect` is `true`).
+1. If the window is minimized, skip the frame (`Application::Run` also sleeps 16 ms and re-marks `Time` so `deltaTime` does not spike on restore). If `Window::ConsumeResize` reports a new client size, run `UpscalingSystem::Resize`, which calls `Graphics::Resize` (flush all frames, clear deferred deletions, release swapchain buffers, `ResizeBuffers`, recreate swapchain/back/depth targets, `Renderer::OnResize` for G-buffer targets/SRVs/passes) and `Scene::OnResize` (updates `CameraComponent` aspect ratio where `matchViewportAspect` is `true`).
+   Then `UpscalingSystem::Update` applies changed settings and sets jitter and mip bias of the frame.
 2. `Graphics::BeginFrame`: starts the ImGui frame, **opens the command list**, updates buffer allocators.
 3. UI drawing and hotkeys, free camera input, then `PhysicsWorld::Update` (before each step: `Scene::StorePhysicsPoses`, `Fixed` systems, `Scene::UpdateFixedCoroutines`, `OnFixedUpdate`), `Scene::ApplyPhysicsPoses`, `Normal` systems, `Scene::UpdateTimersAndCoroutines`, `OnUpdate`, `Scene::UpdateAnimations`, `Late` systems, `OnLateUpdate`, `Scene::UpdateEndOfFrameCoroutines`.
 4. `Scene::Update`: remove destroyed entities, transforms, cameras, lights, materials, buffer and descriptor growth, light and camera uploads, `UpdatePasses`, initialization of new meshes, transform upload, frustum visibility.
@@ -135,28 +139,48 @@ The "Performance" window shows CPU and GPU time per step, as averages and maximu
 - CPU: put `CPUProfilerScope scope(graphics.GetProfiler().GetCPUProfiler(), "Name");` in a block. Scopes nest, and one entered several times in a frame is summed. Main thread only.
 - GPU: `GPUProfiler::BeginStep` and `EndStep`. They can't nest, and there are at most 32 in a frame. "Uploads and copies" is open from `Graphics::BeginFrame` until `Renderer::Draw`, so no other step can begin during the update.
 - Names are not copied: use string literals.
+- `Graphics::RequestScreenshot(path)` saves the finished frame as PNG. Hide `ImguiLayer` for a picture without the interface.
 - "CPU work" is the whole frame without `Present` and the wait for the GPU.
 
 ## 5. Render passes, in execution order
 
+Sizes: "render" is what the scene is drawn at, "output" the window. They are equal without an upscaler.
+
 | # | Pass | Consumes `JobType` | Writes | Depth |
 | --- | --- | --- | --- | --- |
 | 1 | `PreDepthPass` | `Depth` | none | main, cleared |
-| 2 | `ShadowPass` | `Depth` | none | light cube map, 6 faces, cleared |
+| 2 | `ShadowPass` | `Depth` | none | point cubes, sun cascades and spot maps, only views which changed |
 | 3 | `GBufferPass` | `GBuffer` | rt0, rt1, rt2 (cleared) | main, `Equal` test |
-| 4 | `LightningPass` | fullscreen | back buffer | none (samples depth) |
-| 5 | `EmissivePass` | `Emissive` | back buffer | main |
-| 6 | `SkyboxPass` | fullscreen | back buffer | main, `Equal` at far plane |
-| 7 | `VisibleDebugPass` | `VisibleDebug` | back buffer | main |
-| 8 | `OccludedDebugPass` | `OccludedDebug` | back buffer | main, `Greater` test |
-| 9 | `FullscreenPlaceholderPass` | fullscreen | swap chain | none |
-| 10 | `GuiPass` | none | swap chain | none |
+| 4 | `DecalPass` | none | rt0, rt2 | none (samples depth) |
+| 5 | `FoliagePass` | none | rt0, rt1, rt2 | main, with writes of its own |
+| 6 | `AmbientOcclusionPass` | fullscreen | half size targets of its own | none (samples depth) |
+| 7 | `LightningPass` | fullscreen | scene | none (samples depth) |
+| 8 | `EmissivePass` | `Emissive` | scene | main |
+| 9 | `SkyboxPass` | fullscreen | scene | main, `Equal` at far plane |
+| 10 | `ParticleMeshPass` | none | scene | main |
+| 11 | `WaterPass` | none | scene | main |
+| 12 | `TransparentPass` | `Transparent` | scene | main |
+| 13 | `ParticlePass` | none | scene | none (samples depth) |
+| 14 | `ViewModelPass` | `ViewModel` | scene | its own |
+| 15 | `OutputDepthPass` | fullscreen, only while upscaled | none | output depth |
+| 16 | `CameraVelocityPass` | fullscreen, only while upscaled | velocity | none (samples depth) |
+| 17 | `VelocityPass`, `FoliageVelocityPass` | `Velocity`, none. Only while upscaled | velocity | main, `Equal` test |
+| 18 | `ViewModelVelocityPass` | `ViewModelVelocity`, only while upscaled | velocity | main, written |
+| 19 | `UpscalePass` | none, only while upscaled | output | none |
+| 20 | `BloomPass` | fullscreen | targets of its own | none |
+| 21 | `VisibleDebugPass` | `VisibleDebug` | output | output depth |
+| 22 | `OccludedDebugPass` | `OccludedDebug` | output | output depth, `Greater` test |
+| 23 | `PostProcessPass` | fullscreen | swap chain | none |
+| 24 | `GuiPass` | none | swap chain | none |
+
+"Scene" is `Graphics::GetBackBuffer()`, HDR (`R16G16B16A16_FLOAT`) at the render size. "Output" is `Graphics::GetOutputBuffer()`: a target of its own while upscaled, otherwise the scene itself.
 
 Consequences:
 
 - The G-buffer tests depth with `Equal`, so **every G-buffer mesh needs a matching depth draw**. `Mesh::CreateDepthTechnique` creates it automatically. A change to vertex transforms in `VS.hlsl` must affect both.
-- Passes 4 to 8 draw to the offscreen back buffer; pass 9 copies it to the swap chain. New scene effects go before pass 9.
-- `ShadowPass` redraws when the light's shadow camera changes, or when a mesh with a depth draw moves, is added or is removed (`Scene::HaveShadowCastersChanged`). Without a light it does nothing.
+- New scene effects go before `OutputDepthPass` and use the render size, effects on the finished picture go after `UpscalePass` and use the output size. A pass which draws moving things into the scene also has to write their velocity.
+- A pass whose `RenderPass::IsActive` is false is left out of the frame.
+- `ShadowPass` draws a shadow view again only when it sees a change: its light, or a mesh with a depth draw which moved, was added or removed.
 - `FogRenderPass` and `DepthOfFieldRenderPass` are **entirely commented out** and use an API that no longer exists. The README still lists them. Use `SkyboxPass` as a template, not these.
 
 ### Instancing
@@ -176,6 +200,20 @@ Automatic: steps with the same vertex and index entries, material, cull mode and
 | rt1 | reflectivity (specular color) | metalness |
 | rt2 | camera-space normal, stored as 0..1 | workflow flags / 255 |
 
+### Upscaling (`Src/Graphics/Upscaling/`)
+
+- `Upscaler` is abstract, as in physics and audio, and is all that engine and game code use. Each implementation has a folder of its own. Only `Upscaler.cpp`, which holds the factory, may include from it, and only `DLSS/` may include NGX headers.
+- `graphics.GetUpscaling().SetSettings(settings)` is all an application calls. `UpscalingSystem::Update` applies them between frames: it creates the upscaler, asks it for the render size and resizes the scene targets. An upscaler which isn't supported or fails is turned off, and `GetStatusText` tells why. It never throws into the frame.
+- **Two sizes.** `Graphics::GetWidth/GetHeight` is the output, the window. `GetRenderWidth/GetRenderHeight` is what the scene is drawn at. Targets and view ports follow one of them (`TargetSize`), render by default.
+- **Jitter.** Draw with `CameraComponent::jitteredProjection`, also when a position is reconstructed from depth. Culling, picking and everything after `UpscalePass` use `projection`. Debug lines use `SceneLimits::unjitteredCameraSlot`.
+- **Velocity** is UV of the last frame minus UV of this one, without jitter, in a `R16G16_FLOAT` target. `CameraVelocityPass` fills it from depth for all that stands still. What moves by itself is drawn over it by a pass of its own. A new kind of moving geometry needs that too, or it leaves trails.
+- The history of transforms, skin matrices and the camera is only kept while upscaled. Call `Scene::ResetTemporalHistory` after a camera cut or a teleport. A change of the active camera does it by itself.
+- Vertex shaders which are drawn again for velocity mark their position `precise`, since the second draw tests depth with `Equal`.
+- NGX is one per process, so only one `DlssUpscaler` may exist. It is created when it is first used or asked for, which takes 100 ms or more.
+- `UpscalingInspector` is the section in the inspector, `Sandbox.exe -upscaler-test` checks every quality and preset. Run it after changes here: the automated tests only cover the settings and sizes.
+- **To add an upscaler**: a folder with a class derived from `Upscaler`, a value in `UpscalerType` and `GetName`, a settings struct without SDK types in `UpscalerSettings`, and a case in `Upscaler::Create`. The units and signs of its inputs are described at `UpscalerInputs`.
+- Mesh particles and moving transparent surfaces only have the motion of the camera, so they can smear.
+
 ## 6. Register map
 
 These slots are shared between C++ and HLSL. Check here before choosing a new one.
@@ -191,19 +229,28 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 | VS | `b3` | first instance of the draw in `t1` | `GeometryPass` |
 | VS | `t2` | skinning matrices, only with `INPUT_SKINNING` | `SkinMatrixBuffer`, `"skinMatrixBuffer"` |
 | VS | `t3` | first skinning matrix for each scene index | `SkinOffsetBuffer`, `"skinOffsetBuffer"` |
-| PS | `b0` | point lights | `"lightBuffer"` |
+| VS | `t4`, `t5` | transforms and skinning matrices of the last frame, only with `OUTPUT_VELOCITY` | `"previousTransformBuffer"`, `"previousSkinMatrixBuffer"` |
+| VS, PS | `b4` | velocity constants | `Scene`, `"velocityBuffer"` |
 | PS | `b1` | material constants (light index for light spheres, color for debug lines) | `Material` or the mesh builder |
 | PS | `b2` | texture indices | `MaterialBindings` |
+| PS | `b3` | mip bias, 0 without an upscaler | `GeometryPass` |
 | PS | `t0` | bindless `t_textures[]` | `DescriptorHeapBindable` |
 | PS | `s0` | static sampler | `StaticSampler` |
+| PS | `t0`-`t2`, space 1 | lighting settings, point lights, spot lights | `Lighting.hlsli` |
+| PS | `t3`-`t5`, space 1 | shadow maps of sun, spot and point lights | `Lighting.hlsli` |
+| PS | `s1`, space 1 | shadow comparison sampler | `Lighting.hlsli` |
+
+Decals, foliage, water and particles draw without jobs. Their instance buffers are in space 2 and their bindless textures in space 3, see the `.hlsli` or `VS_` file of each.
 
 **Fullscreen passes** (pixel shader)
 
 | Pass | Slots |
 | --- | --- |
-| `LightningPass` | `t0`-`t2` G-buffer, `t3` depth, `t4` shadow cube, `b0` lights, `b2` inverse matrices |
+| `LightningPass` | `t0`-`t2` G-buffer, `t3` depth, `t4` point shadows, `t5` ambient occlusion, `b2` inverse matrices, lights as above |
 | `SkyboxPass` | `t0` bindless, `b0` texture index, `b1` inverse matrices |
-| `FullscreenPlaceholderPass` | `t0` back buffer, `b0` near/far planes |
+| `AmbientOcclusionPass` | `t2` normals, `t3` depth, `b0` settings |
+| `CameraVelocityPass` | `t0` depth, `b4` velocity constants |
+| `PostProcessPass` | `t0` picture, `t1` bloom, `b0` settings |
 
 `LightningPass` finds its inputs by **position**: the last five bindables added in `RenderGraph::Initialize` must be rt0, rt1, rt2, depth, shadow map.
 
@@ -238,7 +285,7 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 - Steps may not be added to a mesh after it was initialized, because jobs point to them.
 - The scene always has an active camera: when it is destroyed, the oldest other one takes over, or a new one is created.
 - **Timers and coroutines** (`Src/Scene/TimerScheduler.{h,cpp}`, `Src/Scene/Coroutine.h`, `Src/Scene/CoroutineScheduler.{h,cpp}`): exposed on `Scene` (`SetTimeout`, `SetInterval`, `DestroyAfter`, `StartCoroutine`, `StopCoroutine`, `SetTimeScale`, etc.) and ticked identically in both `Application::Update` and `HeadlessApplication::Step`. Scaled timers and `WaitForSeconds` use `deltaTime * timeScale`; realtime timers and `WaitForSecondsRealtime` use unscaled `deltaTime`. Coroutines use C++23 `<coroutine>`, support `WaitForNextFrame`, `WaitForSeconds`, `WaitForSecondsRealtime`, `WaitForFixedUpdate`, `WaitForEndOfFrame`, `WaitUntil`, `WaitWhile`, nested `co_await Child()`, exception propagation, and safe self-cancellation. Timers and coroutines attached to an `Entity` cancel automatically in `Scene::DestroyEntity` (cascading to children).
-- Capacities are in `SceneLimits.h` and must match the shaders: 10 point lights, 128 camera slots (a camera takes 1, a light 6). Exceeding them throws in `Scene::Update`.
+- Capacities are in `SceneLimits.h` and must match the shaders, for example 64 point and 64 spot lights and 128 camera slots, most of which are taken by shadow views. Exceeding them throws in `Scene::Update`.
 
 ## Animation (`Src/Animation/`, `Src/Scene/Systems/AnimationSystem.cpp`)
 
@@ -252,7 +299,7 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 - **A playing animation redraws the shadow map every frame.**
 - Read model files with `AnimationImporter::ReadScene`, not `Importer::ReadFile`: assimp loses bone weights when it generates normals for indexed skinned meshes. It also reports STEP and CUBICSPLINE keys as linear, so `GltfInterpolation` reads those from the `.gltf` again.
 - 1000 animated foxes take 1.4 ms on the CPU in Release, on one thread. Debug takes about 35 times as long.
-- Not there yet: FBX, layers, bone masks, changes to bones from code, morph targets. See [ROADMAP.md](ROADMAP.md).
+- Layers, bone masks and joint overrides are in `AnimatorComponent`, `Sandbox.exe -anim-layers` shows them. Not there yet: morph targets.
 
 ## Physics (`Src/Physics/`)
 
@@ -342,17 +389,11 @@ Verified in the source. Do not build on the assumption that these work, and do n
 
 | Area | Current behaviour | Where |
 | --- | --- | --- |
-| Multiple lights | Only the oldest light is shaded (`pointLightIndex < 1`) and casts shadows. | `PS_Lightning.hlsl`, `ShadowPass` |
-| Specular/glossiness materials | Glossiness texture index is never filled in, and the lighting shader reads glossiness from `rt1.g` although it is stored in `rt0.a`. | `MaterialBindings.cpp`, `PS_Lightning.hlsl` |
 | Changing PSO or root signature state at runtime | Revision tracking exists, but nothing calls `RenderGraphicsGeometryJob::Update`, so jobs never rebuild. | `GeometryPass::Update` |
 | `RootSignatureConstants::SetUpdated(bool)` | Hides the base `SetUpdated()`. It re-uploads the constants but does not bump the revision. | `RootSignatureConstants.h` |
 | Constant buffer space | Never given back. Use root constants for per-entity data, as the camera frustum lines do. | `ConstantBufferHeap` |
-| `.fbx` files | Accepted and silently ignored. Only `.obj` and `.gltf` load; matching is case-sensitive. | `ModelImporter.cpp` |
 | Vertex count | `DynamicVertex` counts from -1, so `GetNumVertices()` is one less than was added. `ModelMesh` hides this by reading `mNumVertices + 1` vertices, past the end of the assimp array. Fix both together. `PrimitiveMesh` passes the real count. | `DynamicVertex`, `ModelMesh.cpp` |
-| Pipeline state cache key | Contains only the path of each shader, not its macros, and only the first render target format. Two states that differ only in those are treated as the same. | `GraphicsPipelineStateParams::CreateIdentifier` |
-| Skins which share a mesh | assimp gives the mesh only the bones of the last skin, so all copies take that pose (RecursiveSkeletons). | `AnimationImporter` |
-| Material colors of models | Never read, so untextured static models are black. Skinned materials read them. | `ModelImporter::ProcessMaterialProperties` |
-| Transparent unskinned meshes in depth and shadow | The position-only buffer is bound with the full input layout, so the alpha test reads wrong texture coordinates. Found by reading the code. | `Mesh::CreateDepthTechnique` |
+| Models whose materials have no names | Materials are kept by model and material name, so all unnamed ones of a file become the first. `glTF/Sponza` is covered in ivy because of it. | `ModelImporter.cpp` |
 | Hand-made `.dds` files | An uncompressed one which already has mips leaves an empty image when mip generation is on. | `Texture::ReadAndUploadData` |
 | Child processes and sockets | Sockets are inheritable handles. A child started with handle inheritance keeps the port of its parent taken: pass only the wanted handles with `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, as `NetworkSampleProcesses` does. | `Src/Networking/Socket/Socket.cpp` |
 | Free camera while typing | It moves while text is typed in an ImGui field. | `CameraSystem::UpdateInput` |
@@ -433,7 +474,7 @@ Implement `GetBindableType`, a static `GetResource` that goes through `ResourceL
 
 ## 11. Build and files
 
-- Visual Studio 2022, `Debug|x64` or `Release|x64`; vcpkg manifest mode; Git LFS for assets; Windows Developer Mode on.
+- Visual Studio 2022, `Debug|x64` or `Release|x64`; vcpkg manifest mode; Windows Developer Mode on.
 - Full command, checks and common problems: [BUILDING.md](BUILDING.md). MSBuild is not on `PATH`. Build the **solution**, not a single `.vcxproj`: include paths depend on `$(SolutionDir)`.
 - Output in `Build/<Configuration>/`: `TeleiosEngine.lib` and `Sandbox.exe`. System libraries are linked by the application (`Sandbox.vcxproj`), not by the engine.
 - The Agility SDK works only if the final executable exports `D3D12SDKVersion` and `D3D12SDKPath`, defined in `Graphics.cpp`.
