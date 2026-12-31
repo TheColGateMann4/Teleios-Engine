@@ -207,6 +207,7 @@
     <ClCompile Include="Src\Scene\DayNightCycle.cpp" />
     <ClCompile Include="Src\Scene\EnvironmentInspector.cpp" />
     <ClCompile Include="Src\Scene\PostProcessInspector.cpp" />
+    <ClCompile Include="Src\Scene\UpscalingInspector.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\PostProcessPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\OutputDepthPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\CameraVelocityPass.cpp" />
@@ -489,6 +490,7 @@
     <ClInclude Include="Src\Scene\DayNightCycle.h" />
     <ClInclude Include="Src\Scene\EnvironmentInspector.h" />
     <ClInclude Include="Src\Scene\PostProcessInspector.h" />
+    <ClInclude Include="Src\Scene\UpscalingInspector.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\PostProcessPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\OutputDepthPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\CameraVelocityPass.h" />

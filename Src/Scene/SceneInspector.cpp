@@ -7,6 +7,7 @@
 #include "EnvironmentInspector.h"
 #include "PostProcessInspector.h"
 #include "WorldInspector.h"
+#include "UpscalingInspector.h"
 #include "RenderTechnique.h"
 
 #include "Components/AnimatorComponent.h"
@@ -41,6 +42,7 @@ void SceneInspector::Draw(Graphics& graphics, Scene& scene)
 	{
 		EnvironmentInspector::Draw(scene.GetEnvironment());
 		PostProcessInspector::Draw(scene.GetPostProcess());
+		UpscalingInspector::Draw(graphics, scene);
 
 		if(ImGui::BeginTable("SceneInspectorTable", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
 		{

@@ -398,6 +398,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Scene\DayNightCycle.cpp" />
     <ClCompile Include="Src\Scene\EnvironmentInspector.cpp" />
     <ClCompile Include="Src\Scene\PostProcessInspector.cpp" />
+    <ClCompile Include="Src\Scene\UpscalingInspector.cpp" />
     <ClCompile Include="Src\Scene\PrimitiveMesh.cpp" />
     <ClCompile Include="Src\Scene\LightSphereMesh.cpp" />
     <ClCompile Include="Src\Scene\ModelMesh.cpp" />
@@ -684,6 +685,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Scene\DayNightCycle.h" />
     <ClInclude Include="Src\Scene\EnvironmentInspector.h" />
     <ClInclude Include="Src\Scene\PostProcessInspector.h" />
+    <ClInclude Include="Src\Scene\UpscalingInspector.h" />
     <ClInclude Include="Src\Scene\SceneEnvironment.h" />
     <ClInclude Include="Src\Scene\PostProcessSettings.h" />
     <ClInclude Include="Src\Scene\LightData.h" />
