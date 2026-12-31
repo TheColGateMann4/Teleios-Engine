@@ -430,6 +430,13 @@ void CommandList::SetDescriptorHeap(Graphics& graphics, ID3D12DescriptorHeap* de
 	THROW_INFO_ERROR(pCommandList->SetDescriptorHeaps(_countof(descriptorHeaps), descriptorHeaps));
 }
 
+void CommandList::ForgetState(Graphics& graphics)
+{
+	m_state = CommandListState{};
+
+	SetDescriptorHeap(graphics, &graphics.GetDescriptorHeap());
+}
+
 void CommandList::SetGraphicsDescriptor(Graphics& graphics, Bindable* bindable, const RootSignatureBindable& rootBindable, const RootBinding& binding)
 {
 	THROW_OBJECT_STATE_ERROR_IF("Command list is not initialized", !m_initialized);

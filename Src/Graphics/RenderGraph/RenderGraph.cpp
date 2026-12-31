@@ -18,6 +18,7 @@
 #include "RenderPass/Fullscreen/AmbientOcclusionPass.h"
 #include "RenderPass/Fullscreen/LightningPass.h"
 #include "RenderPass/Fullscreen/OutputDepthPass.h"
+#include "RenderPass/UpscalePass.h"
 #include "RenderPass/Fullscreen/SkyBoxPass.h"
 #include "RenderPass/GuiPass.h"
 #include "RenderPass/ParticlePass.h"
@@ -236,6 +237,8 @@ void RenderGraph::Initialize(Graphics& graphics)
 		viewModelVelocityPass->SetDepthStencilView(graphics.GetDepthStencil());
 		AddRenderPass(viewModelVelocityPass);
 	}
+
+	AddRenderPass(std::make_shared<UpscalePass>(graphics, m_velocityTarget));
 
 	// before the debug passes, so that their lines don't glow
 	std::shared_ptr<BloomPass> bloomPass = std::make_shared<BloomPass>(graphics);

@@ -19,6 +19,7 @@
 #include "Graphics/Core/UploadRing.h"
 #include "Graphics/TargetSize.h"
 #include "Graphics/Upscaling/TemporalState.h"
+#include "Graphics/Upscaling/UpscalingSystem.h"
 
 #include <optional>
 
@@ -99,6 +100,8 @@ public:
 	// of the upscaled scene, written before the scene is updated
 	TemporalState& GetTemporalState() noexcept;
 
+	UpscalingSystem& GetUpscaling() noexcept;
+
 private:
 	static constexpr bool CheckValidRenderTargetFormat(DXGI_FORMAT format);
 	unsigned int GetCurrentBufferIndexFromSwapchain();
@@ -114,6 +117,7 @@ private:
 	GraphicsBufferAllocatorManager graphicsBufferAllocatorManager;
 	UploadRing uploadRing;
 	TemporalState temporalState;
+	UpscalingSystem upscaling;
 
 private:
 #ifdef _DEBUG

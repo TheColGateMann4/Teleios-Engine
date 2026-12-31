@@ -122,6 +122,9 @@ public:
 	void SetDescriptorHeap(Graphics& graphics, DescriptorHeap* descriptorHeap);
 	void SetDescriptorHeap(Graphics& graphics, ID3D12DescriptorHeap* descriptorHeap);
 
+	// after code which set states of its own, so that everything is bound again. Sets the descriptor heap of the engine
+	void ForgetState(Graphics& graphics);
+
 	void SetRenderTarget(Graphics& graphics, RenderTarget* renderTarget, DepthStencilViewBase* depthStencilView = nullptr);
 
 	void SetPipelineState(Graphics& graphics, PipelineState* pPipelineState);

@@ -685,8 +685,10 @@ void Scene::Update(Graphics& graphics, float deltaTime)
 	}
 
 	// before the cameras forget that they were switched
-	graphics.GetTemporalState().resetHistory = graphics.IsUpscaled()
-		&& (m_resetTemporalHistory || m_activeCameraSwitched || !m_transformHistory.IsActive());
+	TemporalState& temporalState = graphics.GetTemporalState();
+	temporalState.resetHistory = graphics.IsUpscaled()
+		&& (m_resetTemporalHistory || temporalState.resetRequested || m_activeCameraSwitched || !m_transformHistory.IsActive());
+	temporalState.resetRequested = false;
 	m_resetTemporalHistory = false;
 
 	{

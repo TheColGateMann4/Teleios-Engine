@@ -75,7 +75,18 @@ Graphics::Graphics(HWND hWnd, DXGI_FORMAT renderTargetFormat)
 
 Graphics::~Graphics()
 {
-	WaitForGPU();
+	// this also runs while an exception of the frame is unwinding, a second one would end in abort
+	// and hide the first
+	try
+	{
+		WaitForGPU();
+	}
+	catch (const ErrorHandler::Exception&)
+	{
+
+	}
+
+	upscaling.Shutdown(); // before the device goes
 }
 
 unsigned int Graphics::GetCurrentBufferIndex() const
@@ -352,6 +363,11 @@ UploadRing& Graphics::GetUploadRing()
 TemporalState& Graphics::GetTemporalState() noexcept
 {
 	return temporalState;
+}
+
+UpscalingSystem& Graphics::GetUpscaling() noexcept
+{
+	return upscaling;
 }
 
 #ifdef _DEBUG

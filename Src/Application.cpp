@@ -86,9 +86,11 @@ void Application::Update()
 
 		if (window.ConsumeResize(width, height) && (width != graphics.GetWidth() || height != graphics.GetHeight()))
 		{
-			graphics.Resize(width, height);
+			graphics.GetUpscaling().Resize(graphics, width, height);
 			scene.OnResize(width, height);
 		}
+
+		graphics.GetUpscaling().Update(graphics, deltaTime);
 	}
 
 	{
