@@ -225,7 +225,16 @@ void Graphics::PresentFrame(Graphics& graphics)
 	if(pPreviousFrameFence->GetValue() != 0)
 		THROW_INFO_ERROR(GetDeviceResources().GetCommandQueue()->Wait(pPreviousFrameFence->Get(), pPreviousFrameFence->GetValue()));
 
-	THROW_ERROR_AT_GFX_INIT(GetDeviceResources().GetSwapChain()->Present(1, NULL));
+	const HRESULT presentResult = GetDeviceResources().GetSwapChain()->Present(1, NULL);
+
+	// a success code: nothing of the window can be seen, for example on a locked screen
+	const bool isOccluded = presentResult == DXGI_STATUS_OCCLUDED;
+
+	THROW_ERROR_AT_GFX_INIT(isOccluded ? S_OK : presentResult);
+
+	// the swap chain may stay at the same buffer then, so nothing of this frame may be in flight when the next one starts
+	if (isOccluded)
+		WaitForGPU();
 }
 
 void Graphics::WaitForGPU()
