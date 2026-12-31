@@ -10,6 +10,11 @@ void Renderer::RemoveRenderData(const std::vector<std::uint8_t>& removedIndices)
 	m_renderGraph.RemoveRenderData(removedIndices);
 }
 
+void Renderer::AddRenderTexture(std::shared_ptr<RenderTexture> renderTexture)
+{
+	m_renderGraph.AddRenderTexture(std::move(renderTexture));
+}
+
 void Renderer::Initialize(Graphics& graphics)
 {
 	m_pipeline.Initialize(graphics);

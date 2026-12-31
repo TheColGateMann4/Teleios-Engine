@@ -17,6 +17,9 @@ public:
 
 	virtual BindableType GetBindableType() const override;
 
+	// only for view ports which are not shared through ResourceList
+	void SetRequestedDimensions(DirectX::XMFLOAT2 dimensions);
+
 public:
 	static std::shared_ptr<ViewPort> GetResource(Graphics& graphics, DirectX::XMFLOAT2 dimensions = {});
 

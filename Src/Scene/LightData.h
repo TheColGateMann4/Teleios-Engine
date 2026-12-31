@@ -52,7 +52,7 @@ struct SceneLightingData
 	std::uint32_t directionalLightCount = 0;
 	std::int32_t shadowPointLightIndex = -1; // oldest point light with a shadow, -1 without one. Shaders use shadowIndex
 	DirectX::XMFLOAT3 ambientSky = {};
-	float padding0 = 0.0f;
+	std::uint32_t cascadesByPosition = 0; // 1 for cameras other than the one the cascades were fitted to
 	DirectX::XMFLOAT3 ambientGround = {};
 	float padding1 = 0.0f;
 	std::array<DirectionalLightData, SceneLimits::maxDirectionalLights> directionalLights = {};

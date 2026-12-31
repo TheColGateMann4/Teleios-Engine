@@ -3,6 +3,8 @@
 
 #include "Graphics/Core/Graphics.h"
 #include "Graphics/Bindables/MaterialBindings.h"
+#include "Graphics/Bindables/RenderTexture.h"
+#include "Macros/ErrorMacros.h"
 
 Material::Material(Graphics& graphics, std::string filePath, MaterialProperties::MaterialProperties properties, bool isSkinned)
 	:
@@ -20,7 +22,8 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 		// textures
 		if (m_properties.hasAnyMap)
 		{
-			m_bindableContainer.AddBindable(StaticSampler::GetResource(graphics, D3D12_FILTER_MIN_MAG_MIP_POINT));
+			// render textures have no mips and are seen at any size, so they are filtered
+			m_bindableContainer.AddBindable(StaticSampler::GetResource(graphics, m_properties.renderTexture ? D3D12_FILTER_MIN_MAG_MIP_LINEAR : D3D12_FILTER_MIN_MAG_MIP_POINT));
 
 			if (m_properties.ignoreDiffseAlpha)
 				shaderMacros.push_back({ L"IGNORE_DIFFUSE_ALPHA" });
@@ -29,7 +32,12 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 			shaderMacros.push_back({ L"INPUT_TEXCCORDS" }); // since we are handling textures, we will need texcoords argument provided to our shaders
 
 
-			if (m_properties.hasAlbedoMap)
+			if (m_properties.renderTexture)
+			{
+				m_bindableContainer.AddBindable(m_properties.renderTexture);
+				shaderMacros.push_back({ L"TEXTURE_DIFFUSE" });
+			}
+			else if (m_properties.hasAlbedoMap)
 			{
 				std::shared_ptr<Texture> albedoTexture = Texture::GetResource(graphics, (filePath + m_properties.albedoMapPath).c_str(), TextureType::texture_albedo);
 
@@ -188,6 +196,12 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 		if (m_properties.isTransparent)
 			pixelMacros.push_back({ L"FORWARD_LIT" });
 
+		if (m_properties.isUnlit)
+			pixelMacros.push_back({ L"UNLIT" });
+
+		if (m_properties.isTextureMirrored)
+			pixelMacros.push_back({ L"FLIP_TEXTURE_U" });
+
 		m_bindableContainer.AddBindable(Shader::GetResource(graphics, L"PS_GBuffer", ShaderType::PixelShader, pixelMacros));
 	}
 
@@ -219,6 +233,24 @@ std::shared_ptr<Material> Material::CreateTextured(Graphics& graphics, const std
 	properties.hasAnyMap = true;
 	properties.hasAlbedoMap = true;
 	properties.albedoMapPath = albedoPath;
+	properties.roughness = roughness;
+	properties.metalness = metalness;
+	properties.reflective = { 1.0f, 1.0f, 1.0f };
+
+	return std::make_shared<Material>(graphics, "", properties);
+}
+
+std::shared_ptr<Material> Material::CreateFromRenderTexture(Graphics& graphics, std::shared_ptr<RenderTexture> renderTexture, float roughness, float metalness, bool unlit, bool mirrored)
+{
+	THROW_INTERNAL_ERROR_IF("Render texture was null", renderTexture == nullptr);
+
+	MaterialProperties::MaterialProperties properties;
+	properties.hasAnyMap = true;
+	properties.hasAlbedoMap = true;
+	properties.renderTexture = std::move(renderTexture);
+	properties.ignoreDiffseAlpha = true; // the alpha of the picture means nothing
+	properties.isUnlit = unlit;
+	properties.isTextureMirrored = mirrored;
 	properties.roughness = roughness;
 	properties.metalness = metalness;
 	properties.reflective = { 1.0f, 1.0f, 1.0f };
@@ -277,8 +309,8 @@ ObjectRasterizerStateOptions Material::GetRasterizerOptions() const
 
 std::shared_ptr<MaterialBindings> Material::GetMaterialBindings()
 {
-	if (!m_materialBindings && !m_bindableContainer.GetTextures().empty())
-		m_materialBindings = std::make_shared<MaterialBindings>(m_bindableContainer.GetTextures());
+	if (!m_materialBindings && !m_bindableContainer.GetIndexedTextures().empty())
+		m_materialBindings = std::make_shared<MaterialBindings>(m_bindableContainer.GetIndexedTextures());
 
 	return m_materialBindings;
 }

@@ -30,6 +30,9 @@ namespace SceneLimits
 	constexpr unsigned int firstCascadeSlot = firstPointShadowSlot + 6 * maxPointShadows;
 	constexpr unsigned int firstSpotShadowSlot = firstCascadeSlot + cascadeCount;
 
+	// cameras with a render texture which are drawn in one frame, more of them take turns
+	constexpr unsigned int maxRenderTextureViews = 4;
+
 	// particles of all effects together
 	constexpr unsigned int maxParticles = 200000;
 

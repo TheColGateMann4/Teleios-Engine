@@ -24,10 +24,16 @@ public:
 
 	void AddBindable(std::shared_ptr<Bindable> bind);
 
+	// instead of the one of the window, has to be set before Initialize
+	void SetViewPort(std::shared_ptr<ViewPort> viewPort);
+
 public: // Execution
 	virtual void ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene) override;
 
 protected:
+	// the one of SetViewPort, else the one of the window
+	std::shared_ptr<ViewPort> GetViewPort(Graphics& graphics) const;
+
 	virtual void PreDraw(Graphics& graphics, CommandList* commandList);
 	virtual void PostDraw(Graphics& graphics, CommandList* commandList);
 
@@ -42,4 +48,7 @@ protected:
 
 	std::shared_ptr<VertexBufferEntry> m_vertexBufferEntry;
 	std::shared_ptr<IndexBufferEntry> m_indexBufferEntry;
+
+private:
+	std::shared_ptr<ViewPort> m_viewPort;
 };

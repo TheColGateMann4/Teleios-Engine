@@ -6,6 +6,7 @@
 
 class Bindable;
 class MaterialBindings;
+class RenderTexture;
 
 namespace MaterialProperties
 {
@@ -49,6 +50,11 @@ namespace MaterialProperties
 		bool isTransparent = false;
 		bool roughnessMetalnessInOneTexture = false;
 
+		// takes the place of the albedo map
+		std::shared_ptr<RenderTexture> renderTexture;
+		bool isUnlit = false; // shows the albedo as it is, without light and shadows
+		bool isTextureMirrored = false; // the albedo is sampled with a flipped u
+
 		// specular/golsiness values
 		float specular = 0.1f;
 		float glosiness = 1.0f;
@@ -69,6 +75,9 @@ public:
 	// metalness roughness materials for objects made in code. Register them with Scene::AddMaterial
 	static std::shared_ptr<Material> CreateColored(Graphics& graphics, DirectX::XMFLOAT3 albedo, float roughness, float metalness, float opacity = 1.0f); // transparent below an opacity of 1
 	static std::shared_ptr<Material> CreateTextured(Graphics& graphics, const std::string& albedoPath, float roughness, float metalness); // path relative to the root, like "Assets/Images/brickwall.jpg"
+
+	// shows what a camera draws into the texture. Unlit for monitors and scopes, mirrored for mirrors
+	static std::shared_ptr<Material> CreateFromRenderTexture(Graphics& graphics, std::shared_ptr<RenderTexture> renderTexture, float roughness, float metalness, bool unlit, bool mirrored = false);
 
 public:	
 	const MaterialProperties::MaterialProperties& GetProperties() const;

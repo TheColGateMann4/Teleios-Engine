@@ -21,6 +21,7 @@
 #include "Coroutine.h"
 #include "CoroutineScheduler.h"
 #include "LightData.h"
+#include "RenderTextureView.h"
 #include "Systems/LightSystem.h"
 #include "Systems/ParticleSystem.h"
 
@@ -30,6 +31,7 @@ class Input;
 class Graphics;
 class PhysicsWorld;
 struct CameraComponent;
+class CommandList;
 struct PhysicsComponent;
 struct AudioSourceComponent;
 struct AudioGeometryComponent;
@@ -84,6 +86,13 @@ public: // cameras and lights
 	const std::vector<ShadowView>& GetShadowViews() const;
 
 	unsigned int GetPointLightCount() const;
+
+	// cameras which draw into their render texture in this frame
+	const std::vector<RenderTextureView>& GetRenderTextureViews() const;
+
+	// for the renderer: the light buffers hold the lights as that view sees them, until RestoreLighting
+	void UploadViewLighting(Graphics& graphics, size_t view);
+	void RestoreLighting(Graphics& graphics);
 
 	// ambient light, fog and sky
 	SceneEnvironment& GetEnvironment();
@@ -188,7 +197,7 @@ public:
 	// update of a scene without Graphics, which can't have meshes: removes destroyed entities and updates transforms
 	void UpdateHeadless();
 
-	// indexed by MeshComponent::sceneIndex. Only for the active camera and the slots of the shadow views
+	// indexed by MeshComponent::sceneIndex. Only for the active camera, the slots of the shadow views and the render texture views
 	const std::vector<std::uint8_t>& GetVisibility(unsigned int cameraIndex) const;
 
 	// world space boxes of the meshes, indexed like the visibility
@@ -222,6 +231,9 @@ private: // update
 	void UpdateCamerasAndLights(Graphics& graphics);
 
 	void UploadCameraAndLightBuffers(Graphics& graphics);
+
+	// chooses the cameras which draw into their render texture in this frame
+	void UpdateRenderTextureViews();
 
 	// resources that need to be initialized using compute shaders, eg. mip maps for textures
 	void UpdateGraphicResources(Graphics& graphics);
@@ -265,8 +277,10 @@ private:
 	bool m_isListenerTeleported = false;
 	bool m_forceChanged = true; // cameras and lights count as changed in the next update
 
-	std::vector<View> m_views; // active camera, then the shadow views
+	std::vector<View> m_views; // active camera, then the shadow views and the render texture views
 	std::vector<ShadowView> m_shadowViews;
+	std::vector<RenderTextureView> m_renderTextureViews;
+	std::uint64_t m_frame = 0; // updates, for the intervals of render textures
 
 	SceneEnvironment m_environment;
 	LightingData m_lighting; // kept to reuse the memory

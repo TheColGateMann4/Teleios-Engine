@@ -37,6 +37,7 @@ public:
 	void Render(Scene& scene);
 
 	void WaitForGPU();
+	void WaitForSubmittedFrames(); // for all command lists which were executed, can be called while one is recorded
 	void WaitForGPUIfNeeded(); // sets fence value for frame pushed to gpu, and waits for next buffer to be free to start drawing
 
 	void FinishInitialization();

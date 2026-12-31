@@ -6,6 +6,7 @@
 
 class Graphics;
 class Scene;
+class RenderTexture;
 
 class Renderer
 {
@@ -20,6 +21,7 @@ public:
 	void SubmitPassesJobs();
 	void AssignNewJobsToPasses();
 	void RemoveRenderData(const std::vector<std::uint8_t>& removedIndices);
+	void AddRenderTexture(std::shared_ptr<RenderTexture> renderTexture);
 
 	void Draw(Graphics& graphics, Scene& scene);
 

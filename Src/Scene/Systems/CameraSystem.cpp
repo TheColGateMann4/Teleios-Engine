@@ -4,12 +4,14 @@
 #include "MeshSystem.h"
 
 #include "Graphics/Core/Graphics.h"
+#include "Graphics/Bindables/RenderTexture.h"
 #include "System/Input.h"
 
 #include "Scene/CameraFrustumMesh.h"
 #include "Scene/RenderTechnique.h"
 #include "Scene/SceneLimits.h"
 #include "Scene/Components/CameraComponent.h"
+#include "Scene/Components/CameraRenderTargetComponent.h"
 #include "Scene/Components/FreeCameraComponent.h"
 #include "Scene/Components/MeshComponent.h"
 #include "Scene/Components/TransformComponent.h"
@@ -136,7 +138,13 @@ unsigned int CameraSystem::Update(Graphics& graphics, Registry& registry, Entity
 		const CameraSettings& settings = camera.settings;
 
 		const DirectX::XMMATRIX view = GetViewMatrix(registry.Get<TransformComponent>(entity));
-		const DirectX::XMMATRIX projection = DirectX::XMMatrixPerspectiveFovLH(settings.fovAngleY, settings.aspectRatio, settings.nearZ, settings.farZ);
+		// a camera which draws into a texture has its shape, unless it is the one of the window
+		float aspectRatio = settings.aspectRatio;
+
+		if (const CameraRenderTargetComponent* target = registry.TryGet<CameraRenderTargetComponent>(entity); target != nullptr && target->texture && entity != activeCamera)
+			aspectRatio = target->texture->GetAspectRatio();
+
+		const DirectX::XMMATRIX projection = DirectX::XMMatrixPerspectiveFovLH(settings.fovAngleY, aspectRatio, settings.nearZ, settings.farZ);
 
 		const bool forced = forceChanged || (activeCameraSwitched && entity == activeCamera);
 		const bool projectionDiffers = !IsEqual(camera.projection, projection);

@@ -9,6 +9,7 @@
 class RenderJob;
 class Material;
 class InstanceBuffer;
+struct CameraComponent;
 
 class RootSignatureConstants;
 
@@ -20,6 +21,9 @@ public:
 	virtual void Initialize(Graphics& graphics, Scene& scene);
 
 	virtual void Update(Graphics& graphics, Pipeline& pipeline, Scene& scene) override;
+
+	// the camera which PrepareDraws and the draws see the scene through. Update takes the active one
+	virtual void SetView(const CameraComponent& camera);
 
 public: // Handling for pass specific bindables
 	void AddBindable(std::shared_ptr<Bindable> bindable);
@@ -46,6 +50,12 @@ public: // drawing
 
 	// writes visible instances of all jobs into the instance buffer, before any pass of the frame is executed
 	virtual void PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& scene);
+
+	// for a pass which draws several views in a frame: PrepareDraws, kept as the draws of the view
+	void PrepareViewDraws(InstanceBuffer& instanceBuffer, const Scene& scene, size_t view);
+
+	// makes them the draws of the next Execute, once
+	void UseViewDraws(size_t view);
 
 	// adds jobs, and draws and instances of the last PrepareDraws
 	virtual void AddStatistics(DrawStatistics& statistics) const;
@@ -84,6 +94,7 @@ protected:
 	GeometryJobCache::Key m_scratchKey;
 	std::vector<GraphicsRenderData> m_newRenderData; // assigned, but not in a job yet
 	std::vector<Draw> m_draws;
+	std::vector<std::vector<Draw>> m_offscreenDraws; // of PrepareViewDraws
 
 	unsigned int m_currentCameraIndex = UINT_MAX;
 

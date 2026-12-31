@@ -123,6 +123,11 @@ void DepthStencilViewMultiResource::Resize(Graphics& graphics)
 	}
 }
 
+void DepthStencilViewMultiResource::SetDimensions(DirectX::XMFLOAT2 dimensions)
+{
+	m_requestedDimensions = dimensions;
+}
+
 GraphicsTexture DepthStencilViewMultiResource::CreateTexture(Graphics& graphics) const
 {
 	const unsigned int width = m_requestedDimensions.x == 0.0f ? graphics.GetWidth() : static_cast<unsigned int>(m_requestedDimensions.x);

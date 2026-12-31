@@ -15,8 +15,12 @@
 #include "RenderPass/ParticlePass.h"
 #include "RenderPass/ParticleMeshPass.h"
 #include "ParticleRenderData.h"
+#include "RenderTextureViews.h"
 #include "RenderPass/Geometry/OccludedDebugPass.h"
 #include "RenderPass/Geometry/VisibleDebugPass.h"
+
+RenderGraph::RenderGraph() = default;
+RenderGraph::~RenderGraph() = default;
 
 void RenderGraph::Initialize(Graphics& graphics)
 {
@@ -31,7 +35,12 @@ void RenderGraph::Initialize(Graphics& graphics)
 	std::shared_ptr<DepthStencilViewArray> cascadeShadows = std::make_shared<DepthStencilViewArray>(graphics, SceneLimits::cascadeResolution, SceneLimits::cascadeCount);
 	std::shared_ptr<DepthStencilViewArray> spotShadows = std::make_shared<DepthStencilViewArray>(graphics, SceneLimits::spotShadowResolution, SceneLimits::maxSpotShadows);
 
-	AddRenderPass(std::make_shared<ShadowPass>(graphics, pointShadows, cascadeShadows, spotShadows));
+	{
+		std::shared_ptr<ShadowPass> shadowPass = std::make_shared<ShadowPass>(graphics, pointShadows, cascadeShadows, spotShadows);
+		m_pShadowPass = shadowPass.get();
+
+		AddRenderPass(shadowPass);
+	}
 
 	DXGI_FORMAT backBufferFormat = graphics.GetBackBuffer()->GetFormat();
 	std::shared_ptr<BackBufferRenderTarget> rt0 = std::make_shared<BackBufferRenderTarget>(graphics, backBufferFormat);
@@ -126,6 +135,8 @@ void RenderGraph::Initialize(Graphics& graphics)
 		AddRenderPass(particlePass);
 	}
 
+	m_renderTextureViews = std::make_unique<RenderTextureViews>(graphics, cascadeShadowsSrv, spotShadowsSrv, pointShadowsSrv, forwardPointShadowsSrv);
+
 	{
 		std::shared_ptr<VisibleDebugPass> visibleDebugPass = std::make_shared<VisibleDebugPass>(graphics);
 		visibleDebugPass->AddRenderTarget(graphics.GetBackBuffer());
@@ -207,7 +218,10 @@ void RenderGraph::SubmitPassesJobs()
 
 void RenderGraph::AssignNewJobsToPasses()
 {
-	m_renderManager.AssignNewJobsToPasses(m_geometryPasses);
+	std::vector<GeometryPass*> geometryPasses = m_geometryPasses;
+	geometryPasses.insert(geometryPasses.end(), m_renderTextureViews->GetGeometryPasses().begin(), m_renderTextureViews->GetGeometryPasses().end());
+
+	m_renderManager.AssignNewJobsToPasses(geometryPasses);
 }
 
 void RenderGraph::Execute(Graphics& graphics, CommandList* commandList, Scene& scene)
@@ -227,6 +241,9 @@ void RenderGraph::Execute(Graphics& graphics, CommandList* commandList, Scene& s
 		pass.Execute(graphics, commandList, scene);
 
 		gpuProfiler.EndStep(graphics, commandList);
+
+		if (&pass == m_pShadowPass)
+			m_renderTextureViews->Execute(graphics, commandList, scene);
 	}
 }
 
@@ -235,12 +252,17 @@ void RenderGraph::RemoveRenderData(const std::vector<std::uint8_t>& removedIndic
 	for (auto& geometryPass : m_geometryPasses)
 		geometryPass->RemoveRenderData(removedIndices);
 
+	for (GeometryPass* geometryPass : m_renderTextureViews->GetGeometryPasses())
+		geometryPass->RemoveRenderData(removedIndices);
+
 	m_renderManager.RemoveRenderData(removedIndices);
 }
 
-void RenderGraph::PrepareDraws(Graphics& graphics, CommandList* commandList, const Scene& scene)
+void RenderGraph::PrepareDraws(Graphics& graphics, CommandList* commandList, Scene& scene)
 {
-	size_t maxInstances = 0;
+	m_renderTextureViews->Prepare(graphics, commandList, scene);
+
+	size_t maxInstances = m_renderTextureViews->GetMaxInstanceCount(scene);
 
 	for (const auto& geometryPass : m_geometryPasses)
 		maxInstances += geometryPass->GetMaxInstanceCount(scene);
@@ -250,7 +272,14 @@ void RenderGraph::PrepareDraws(Graphics& graphics, CommandList* commandList, con
 	for (auto& geometryPass : m_geometryPasses)
 		geometryPass->PrepareDraws(*m_instanceBuffer, scene);
 
+	m_renderTextureViews->PrepareDraws(*m_instanceBuffer, scene);
+
 	m_instanceBuffer->End(graphics, commandList);
+}
+
+void RenderGraph::AddRenderTexture(std::shared_ptr<RenderTexture> renderTexture)
+{
+	m_renderTextureViews->AddRenderTexture(std::move(renderTexture));
 }
 
 RenderManager& RenderGraph::GetRenderManager()

@@ -1,6 +1,8 @@
 #pragma once
 #include "FullscreenPass.h"
 
+struct CameraComponent;
+
 class LightningPass : public FullscreenPass
 {
 public:
@@ -16,8 +18,9 @@ public:
 	virtual void PostDraw(Graphics& graphics, CommandList* commandList) override;
 
 
-private:
-	void UpdateInverseProjectionMatrix(Graphics& graphics, Scene& scene);
+public:
+	// the camera whose picture is drawn, Update takes the active one. Records a copy, so outside of render passes
+	void SetView(Graphics& graphics, const CameraComponent& camera);
 
 private:
 	CachedConstantBuffer* m_pInverseMatriesBuffer = nullptr;

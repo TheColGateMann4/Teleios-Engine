@@ -85,6 +85,9 @@ public:
 	// takes the size of the window again, where no size was given. The GraphicsTexture objects stay, views of them have to be written again
 	void Resize(Graphics& graphics);
 
+	// used by the next Resize
+	void SetDimensions(DirectX::XMFLOAT2 dimensions);
+
 private:
 	GraphicsTexture CreateTexture(Graphics& graphics) const;
 

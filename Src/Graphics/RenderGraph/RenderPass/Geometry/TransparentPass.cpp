@@ -8,7 +8,7 @@
 #include "Scene/Scene.h"
 #include "Scene/Components/CameraComponent.h"
 
-TransparentPass::TransparentPass(Graphics& graphics)
+TransparentPass::TransparentPass(Graphics& graphics, std::shared_ptr<ViewPort> viewPort)
 {
 	// the resources of Lighting.hlsli, shadow maps are added by the render graph
 	AddStaticBindable("sceneLighting");
@@ -32,7 +32,7 @@ TransparentPass::TransparentPass(Graphics& graphics)
 	depthStencilStateOptions.SetDepthWriteMask(DepthWriteMask::Zero);
 
 	AddBindable(DepthStencilState::GetResource(graphics, depthStencilStateOptions));
-	AddBindable(ViewPort::GetResource(graphics));
+	AddBindable(viewPort ? std::move(viewPort) : ViewPort::GetResource(graphics));
 }
 
 void TransparentPass::Initialize(Graphics& graphics, Scene& scene)
@@ -44,11 +44,11 @@ void TransparentPass::Initialize(Graphics& graphics, Scene& scene)
 		descriptorBindable->Initialize(graphics);
 }
 
-void TransparentPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
+void TransparentPass::SetView(const CameraComponent& camera)
 {
-	GeometryPass::Update(graphics, pipeline, scene);
+	GeometryPass::SetView(camera);
 
-	DirectX::XMStoreFloat4x4(&m_view, scene.GetActiveCameraComponent().view);
+	DirectX::XMStoreFloat4x4(&m_view, camera.view);
 }
 
 RenderJob::JobType TransparentPass::GetWantedJob() const

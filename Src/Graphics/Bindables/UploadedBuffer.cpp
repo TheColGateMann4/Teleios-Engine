@@ -130,6 +130,33 @@ void UploadedBuffer::UploadRanges(Graphics& graphics, CommandList* commandList, 
 	END_COMMAND_LIST_EVENT(commandList);
 }
 
+void UploadedBuffer::UploadRegion(Graphics& graphics, CommandList* commandList, const void* data, size_t elementCount, size_t uploadOffset)
+{
+	// copies which were recorded before keep the old upload buffer alive
+	GrowUploadBufferIfNeeded(graphics, uploadOffset + elementCount);
+
+	GraphicsBuffer* buffer = GetBuffer();
+	GraphicsBuffer* uploadBuffer = GetUploadBuffer(graphics);
+	const size_t offset = uploadOffset * m_byteStride;
+	const size_t size = elementCount * m_byteStride;
+
+	{
+		char* pMappedData = static_cast<char*>(uploadBuffer->Map(graphics));
+
+		std::memcpy(pMappedData + offset, data, size);
+
+		uploadBuffer->UnMap(offset, offset + size);
+	}
+
+	commandList->SetResourceState(graphics, uploadBuffer, D3D12_RESOURCE_STATE_COPY_SOURCE);
+	commandList->SetResourceState(graphics, buffer, D3D12_RESOURCE_STATE_COPY_DEST);
+
+	commandList->CopyBufferRegion(graphics, buffer->GetResource(), 0, uploadBuffer->GetResource(), offset, size);
+
+	commandList->SetResourceState(graphics, buffer, buffer->GetResourceTargetState());
+	commandList->SetResourceState(graphics, uploadBuffer, uploadBuffer->GetResourceTargetState());
+}
+
 bool UploadedBuffer::GrowIfNeeded(Graphics& graphics, std::unique_ptr<GraphicsBuffer>& buffer, size_t neededCount, GraphicsResource::CPUAccess cpuAccess, D3D12_RESOURCE_STATES targetState)
 {
 	if (buffer->GetNumElements() >= neededCount)

@@ -41,7 +41,7 @@ void LightningPass::Initialize(Graphics& graphics, Scene& scene)
 	m_step->AddBindable(Shader::GetResource(graphics, L"PS_Lightning", ShaderType::PixelShader)); // ps
 	m_step->AddBindable(Shader::GetResource(graphics, L"VS_Fullscreen", ShaderType::VertexShader)); // vs
 	m_step->AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE)); // topology
-	m_step->AddBindable(ViewPort::GetResource(graphics)); // vp
+	m_step->AddBindable(GetViewPort(graphics)); // vp
 	m_step->AddBindable(RasterizerState::GetResource(graphics, {}, {}));
 }
 
@@ -71,7 +71,7 @@ void LightningPass::InitializeFullscreenResources(Graphics& graphics, Pipeline& 
 	}
 
 	// Updating inverse projection matrix
-	UpdateInverseProjectionMatrix(graphics, scene);
+	SetView(graphics, scene.GetActiveCameraComponent());
 }
 
 void LightningPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
@@ -79,7 +79,7 @@ void LightningPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 	const CameraComponent& camera = scene.GetActiveCameraComponent();
 
 	if (camera.viewChanged || camera.projectionChanged)
-		UpdateInverseProjectionMatrix(graphics, scene);
+		SetView(graphics, camera);
 }
 
 void LightningPass::PreDraw(Graphics& graphics, CommandList* commandList)
@@ -100,10 +100,8 @@ void LightningPass::PostDraw(Graphics& graphics, CommandList* commandList)
 
 }
 
-void LightningPass::UpdateInverseProjectionMatrix(Graphics& graphics, Scene& scene)
+void LightningPass::SetView(Graphics& graphics, const CameraComponent& camera)
 {
-	const CameraComponent& camera = scene.GetActiveCameraComponent();
-
 	DirectX::XMMATRIX inverseProjection = DirectX::XMMatrixInverse(nullptr, camera.projection);
 	DirectX::XMMATRIX inverseView = DirectX::XMMatrixInverse(nullptr, camera.view);
 

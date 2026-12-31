@@ -33,6 +33,7 @@ float3 GetCameraViewPosition(float4 clipPosition)
 
 #define FLAG_WORKFLOW_METALNESS (1 << 0)
 #define FLAG_WORKFLOW_SPECULAR (1 << 1)
+#define FLAG_UNLIT (1 << 2)
 
 uint GetFlags(float flagData)
 {
@@ -74,6 +75,10 @@ float4 PSMain(float2 textureCoords : TEXCOORDS) : SV_TARGET
     
     const float4 clipPosition = GetClipPosition(textureCoords, depth);
     const float3 viewPosition = GetCameraViewPosition(clipPosition);
+    
+    // shows its own colour, as screens do
+    if (flags & FLAG_UNLIT)
+        return float4(ApplyFog(diffuse, viewPosition), 1.0f);
     
     Surface surface;
     surface.viewPosition = viewPosition;

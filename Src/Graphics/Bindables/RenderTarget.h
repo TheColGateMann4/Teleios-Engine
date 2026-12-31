@@ -105,7 +105,8 @@ private:
 class BackBufferRenderTarget : public RenderTarget
 {
 public:
-	BackBufferRenderTarget(Graphics& graphics, DXGI_FORMAT format);
+	// without a size the targets are of the size of the window
+	BackBufferRenderTarget(Graphics& graphics, DXGI_FORMAT format, DirectX::XMUINT2 size = {});
 
 public:
 	virtual const D3D12_CPU_DESCRIPTOR_HANDLE& GetDescriptor(Graphics& graphics) const override;
@@ -122,12 +123,14 @@ public:
 
 	// takes the size of the window again. The GraphicsTexture objects stay, views of them have to be written again
 	void Resize(Graphics& graphics);
+	void Resize(Graphics& graphics, DirectX::XMUINT2 size);
 
 private:
 	void CreateRenderTargetViewOf(Graphics& graphics, const OwningRenderTargetData& renderTargetData) const;
 
-	static GraphicsTexture CreateTexture(Graphics& graphics, DXGI_FORMAT format);
+	GraphicsTexture CreateTexture(Graphics& graphics) const;
 
 private:
 	std::vector<OwningRenderTargetData> m_ownedRenderTargets;
+	DirectX::XMUINT2 m_requestedSize; // zero follows the window
 };

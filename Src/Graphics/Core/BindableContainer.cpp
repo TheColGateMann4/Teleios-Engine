@@ -3,6 +3,7 @@
 #include "Pipeline.h"
 
 #include "Includes/BindablesInclude.h"
+#include "Graphics/Bindables/RenderTexture.h"
 
 void BindableContainer::AddBindable(std::shared_ptr<Bindable> bindable)
 {
@@ -203,6 +204,11 @@ const std::vector<Texture*>& MeshBindableContainer::GetTextures() const
 	return m_textures;
 }
 
+const std::vector<IndexedTexture*>& MeshBindableContainer::GetIndexedTextures() const
+{
+	return m_indexedTextures;
+}
+
 void MeshBindableContainer::SegregateBindableByClass(Bindable* bindable)
 {
 	BindableType type = bindable->GetBindableType();
@@ -242,6 +248,12 @@ void MeshBindableContainer::SegregateBindableByClass(Bindable* bindable)
 		case BindableType::bindable_texture:
 		{
 			m_textures.push_back(static_cast<Texture*>(bindable));
+			m_indexedTextures.push_back(static_cast<Texture*>(bindable));
+			break;
+		}
+		case BindableType::bindable_renderTexture:
+		{
+			m_indexedTextures.push_back(static_cast<RenderTexture*>(bindable));
 			break;
 		}
 

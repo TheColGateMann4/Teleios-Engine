@@ -31,6 +31,13 @@ void ViewPort::SetDimensions(float width, float height)
 	m_viewportRect.right = width;
 }
 
+void ViewPort::SetRequestedDimensions(DirectX::XMFLOAT2 dimensions)
+{
+	m_requestedDimensions = dimensions;
+
+	SetDimensions(dimensions.x, dimensions.y);
+}
+
 const D3D12_VIEWPORT& ViewPort::GetViewport() const
 {
 	return m_viewport;

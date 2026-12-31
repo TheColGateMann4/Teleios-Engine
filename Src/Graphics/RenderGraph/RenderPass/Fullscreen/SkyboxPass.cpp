@@ -62,7 +62,7 @@ void SkyboxPass::Initialize(Graphics& graphics, Scene& scene)
 		m_step->AddBindable(m_skyboxTexture);
 		m_step->AddBindable(DescriptorHeapBindable::GetResource());
 		m_step->AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE)); // topology
-		m_step->AddBindable(ViewPort::GetResource(graphics)); // vp
+		m_step->AddBindable(GetViewPort(graphics)); // vp
 		m_step->AddBindable(RasterizerState::GetResource(graphics, {}, {}));
 
 		DepthStencilStateOptions depthStencilStateOptions = {};
@@ -82,13 +82,11 @@ void SkyboxPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 	const CameraComponent& camera = scene.GetActiveCameraComponent();
 
 	if (camera.viewChanged || camera.projectionChanged)
-		UpdateInverseProjectionMatrix(graphics, scene);
+		SetView(graphics, camera);
 }
 
-void SkyboxPass::UpdateInverseProjectionMatrix(Graphics& graphics, Scene& scene)
+void SkyboxPass::SetView(Graphics& graphics, const CameraComponent& camera)
 {
-	const CameraComponent& camera = scene.GetActiveCameraComponent();
-
 	DirectX::XMMATRIX inverseProjection = DirectX::XMMatrixInverse(nullptr, camera.projection);
 	DirectX::XMMATRIX inverseView = DirectX::XMMatrixInverse(nullptr, camera.view);
 

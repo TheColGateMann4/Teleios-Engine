@@ -13,10 +13,16 @@ class InstanceBuffer;
 class ParticleRenderData;
 class BackBufferRenderTarget;
 class ShaderResourceViewMultiResource;
+class RenderTexture;
+class RenderTextureViews;
+class ShadowPass;
 
 class RenderGraph
 {
 public:
+	RenderGraph();
+	~RenderGraph();
+
 	void Initialize(Graphics& graphics);
 
 	void InitializeJobs(Graphics& graphics, Pipeline& pipeline);
@@ -40,7 +46,10 @@ public:
 	void RemoveRenderData(const std::vector<std::uint8_t>& removedIndices);
 
 	// builds the instance lists of the frame. Records copies, so it has to be outside of render passes
-	void PrepareDraws(Graphics& graphics, CommandList* commandList, const Scene& scene);
+	void PrepareDraws(Graphics& graphics, CommandList* commandList, Scene& scene);
+
+	// cameras can draw into it
+	void AddRenderTexture(std::shared_ptr<RenderTexture> renderTexture);
 
 	void Execute(Graphics& graphics, CommandList* commandList, Scene& scene);
 
@@ -58,6 +67,8 @@ private:
 	RenderManager m_renderManager;
 	std::shared_ptr<InstanceBuffer> m_instanceBuffer;
 	std::shared_ptr<ParticleRenderData> m_particleData;
+	std::unique_ptr<RenderTextureViews> m_renderTextureViews;
+	const RenderPass* m_pShadowPass = nullptr; // render textures are drawn after it
 
 	// of the size of the window
 	std::vector<std::shared_ptr<BackBufferRenderTarget>> m_renderTargets;

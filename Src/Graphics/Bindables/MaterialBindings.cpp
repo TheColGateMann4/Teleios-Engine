@@ -8,16 +8,16 @@ if(texturesByTypes.at(static_cast<int>(type)) != nullptr) \
 
 #define SET_TEXTURE_INDEX_DATA(type, str) \
 { \
-	Texture* tex = texturesByTypes.at(static_cast<int>(type)); \
+	IndexedTexture* tex = texturesByTypes.at(static_cast<int>(type)); \
 	if(tex != nullptr) \
 		*bufferData.Get<DynamicConstantBuffer::ElementType::Uint>(str) = tex->GetOffsetInDescriptor(); \
 }
 
-MaterialBindings::MaterialBindings(const std::vector<Texture*>&textures)
+MaterialBindings::MaterialBindings(const std::vector<IndexedTexture*>&textures)
 {
 	m_descriptorHeapBindable = DescriptorHeapBindable::GetResource();
 
-	std::vector<Texture*> texturesByTypes(static_cast<int>(TextureType::texture_types_num), nullptr);
+	std::vector<IndexedTexture*> texturesByTypes(static_cast<int>(TextureType::texture_types_num), nullptr);
 
 	for (auto* texture : textures)
 	{

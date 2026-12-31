@@ -4,6 +4,8 @@
 
 class CachedConstantBuffer;
 
+struct CameraComponent;
+
 class SkyboxPass : public FullscreenPass
 {
 public:
@@ -16,8 +18,9 @@ public:
 
 	virtual void Update(Graphics& graphics, Pipeline& pipeline, Scene& scene) override;
 
-private:
-	void UpdateInverseProjectionMatrix(Graphics& graphics, Scene& scene);
+public:
+	// the camera whose picture is drawn, Update takes the active one. Records a copy, so outside of render passes
+	void SetView(Graphics& graphics, const CameraComponent& camera);
 
 private:
 	std::shared_ptr<Texture> m_skyboxTexture;

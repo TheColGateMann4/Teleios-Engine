@@ -44,7 +44,8 @@ struct SceneLightingData
     uint directionalLightCount;
     int shadowPointLightIndex; // only used by the CPU
     float3 ambientSky;
-    float padding0;
+    uint cascadesByPosition; // the cascades were fitted to another camera
+
     float3 ambientGround;
     float padding1;
     DirectionalLightData directionalLights[2];
@@ -255,8 +256,28 @@ float SampleCascade(Surface surface, uint cascade)
     return SampleShadowMap(t_cascadeShadows, _cascadeResolution, cascade, ndc);
 }
 
+// far enough from the edges that the filter stays on the map
+bool IsInCascade(Surface surface, uint cascade)
+{
+    const float3 position = surface.viewPosition + surface.N * (t_sceneLighting[0].cascadeTexelSizes[cascade] * _normalOffsetTexels);
+    const float3 ndc = mul(t_sceneLighting[0].cascadeShadows[cascade], float4(position, 1.0f)).xyz;
+    const float edge = 1.0f - 4.0f / _cascadeResolution;
+
+    return abs(ndc.x) < edge && abs(ndc.y) < edge && ndc.z > 0.0f && ndc.z < 1.0f;
+}
+
 float GetDirectionalShadow(Surface surface)
 {
+    // the finest cascade which holds the point, no shadow outside of all of them
+    if (t_sceneLighting[0].cascadesByPosition != 0)
+    {
+        for (uint i = 0; i < _cascadeCount; i++)
+            if (IsInCascade(surface, i))
+                return SampleCascade(surface, i);
+
+        return 1.0f;
+    }
+
     const float4 ends = t_sceneLighting[0].cascadeEnds;
     const float depth = surface.viewPosition.z;
 

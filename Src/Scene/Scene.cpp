@@ -10,11 +10,13 @@
 #include "EntityFactory.h"
 #include "ModelImporter.h"
 #include "RenderTechnique.h"
+#include "RenderTextureView.h"
 
 #include "Components/AudioGeometryComponent.h"
 #include "Components/AudioReverbVolumeComponent.h"
 #include "Components/AudioSourceComponent.h"
 #include "Components/CameraComponent.h"
+#include "Components/CameraRenderTargetComponent.h"
 #include "Components/DestroyedComponent.h"
 #include "Components/HierarchyComponent.h"
 #include "Components/IdComponent.h"
@@ -33,6 +35,7 @@
 #include "Systems/LightSystem.h"
 #include "Systems/MeshSystem.h"
 #include "Systems/PhysicsSystem.h"
+#include "Systems/RenderViewSelection.h"
 #include "Systems/TransformSystem.h"
 
 #include "Macros/ErrorMacros.h"
@@ -236,6 +239,31 @@ unsigned int Scene::GetPointLightCount() const
 		});
 
 	return count;
+}
+
+const std::vector<RenderTextureView>& Scene::GetRenderTextureViews() const
+{
+	return m_renderTextureViews;
+}
+
+void Scene::UploadViewLighting(Graphics& graphics, size_t view)
+{
+	const LightingData& lighting = m_renderTextureViews.at(view).lighting;
+	CommandList* commandList = graphics.GetRenderer().GetPipeline().GetGraphicCommandList();
+	const unsigned int index = static_cast<unsigned int>(view);
+
+	m_sceneLightingBuffer->Override(graphics, commandList, &lighting.scene, 1, index);
+	m_pointLightBuffer->Override(graphics, commandList, lighting.pointLights.data(), lighting.pointLights.size(), index);
+	m_spotLightBuffer->Override(graphics, commandList, lighting.spotLights.data(), lighting.spotLights.size(), index);
+}
+
+void Scene::RestoreLighting(Graphics& graphics)
+{
+	CommandList* commandList = graphics.GetRenderer().GetPipeline().GetGraphicCommandList();
+
+	m_sceneLightingBuffer->Restore(graphics, commandList);
+	m_pointLightBuffer->Restore(graphics, commandList);
+	m_spotLightBuffer->Restore(graphics, commandList);
 }
 
 SceneEnvironment& Scene::GetEnvironment()
@@ -668,6 +696,8 @@ void Scene::Update(Graphics& graphics, float deltaTime)
 		CPUProfilerScope profilerScope(cpuProfiler, "Upload cameras and lights");
 
 		UploadCameraAndLightBuffers(graphics);
+
+		UpdateRenderTextureViews();
 	}
 
 	{
@@ -908,6 +938,40 @@ void Scene::UploadCameraAndLightBuffers(Graphics& graphics)
 	m_spotLightBuffer->Update(graphics, commandList, m_lighting.spotLights.data(), m_lighting.spotLights.size());
 }
 
+void Scene::UpdateRenderTextureViews()
+{
+	m_frame++;
+	m_renderTextureViews.clear();
+
+	std::vector<Entity> cameras;
+	std::vector<RenderViewSelection::Candidate> candidates;
+
+	m_registry.ForEach<CameraComponent, CameraRenderTargetComponent>([&](Entity entity, const CameraComponent&, const CameraRenderTargetComponent& target)
+		{
+			if (!IsAlive(entity) || !target.enabled || !target.texture)
+				return;
+
+			cameras.push_back(entity);
+			candidates.push_back({ m_registry.Get<IdComponent>(entity).id, target.updateInterval, target.lastUpdate, target.lastPlace });
+		});
+
+	for (const size_t index : RenderViewSelection::Select(candidates, m_frame, SceneLimits::maxRenderTextureViews))
+	{
+		CameraRenderTargetComponent& target = m_registry.Get<CameraRenderTargetComponent>(cameras[index]);
+		target.lastUpdate = m_frame;
+		target.lastPlace = m_renderTextureViews.size();
+
+		RenderTextureView& view = m_renderTextureViews.emplace_back();
+		view.camera = m_registry.Get<CameraComponent>(cameras[index]);
+		view.texture = target.texture;
+
+		LightSystem::WriteLighting(m_registry, cameras[index], m_environment, view.lighting);
+
+		// the cascades were fitted to the active camera
+		view.lighting.scene.cascadesByPosition = 1;
+	}
+}
+
 void Scene::UpdateGraphicResources(Graphics& graphics)
 {
 	graphics.GetGraphicsBufferAllocatorManager()->Update(graphics);
@@ -993,7 +1057,7 @@ const std::vector<BoundingBox>& Scene::GetWorldBounds() const
 
 void Scene::UpdateVisibility()
 {
-	m_views.resize(1 + m_shadowViews.size());
+	m_views.resize(1 + m_shadowViews.size() + m_renderTextureViews.size());
 
 	{
 		const CameraComponent& camera = GetActiveCameraComponent();
@@ -1003,6 +1067,13 @@ void Scene::UpdateVisibility()
 
 	for (size_t i = 0; i < m_shadowViews.size(); i++)
 		UpdateView(m_views[i + 1], m_shadowViews[i].cameraIndex, m_shadowViews[i].frustum);
+
+	for (size_t i = 0; i < m_renderTextureViews.size(); i++)
+	{
+		const CameraComponent& camera = m_renderTextureViews[i].camera;
+
+		UpdateView(m_views[1 + m_shadowViews.size() + i], camera.cameraIndex, camera.frustum);
+	}
 
 	m_changedIndices.clear();
 }

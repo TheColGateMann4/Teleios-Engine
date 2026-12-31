@@ -36,6 +36,10 @@ protected:
 	// Has to be called before any draw of the frame. 'changed' gets reordered and merged
 	void UploadRanges(Graphics& graphics, CommandList* commandList, const void* data, size_t elementCount, std::vector<ElementRange>& changed);
 
+	// copies the elements to the start of the buffer, through their own place in the upload buffer of the frame.
+	// For content which changes between draws of one frame
+	void UploadRegion(Graphics& graphics, CommandList* commandList, const void* data, size_t elementCount, size_t uploadOffset);
+
 private:
 	bool GrowIfNeeded(Graphics& graphics, std::unique_ptr<GraphicsBuffer>& buffer, size_t neededCount, GraphicsResource::CPUAccess cpuAccess, D3D12_RESOURCE_STATES targetState);
 

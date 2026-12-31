@@ -194,9 +194,10 @@ RenderTargetType SwapChainRenderTarget::GetRenderTargetType() const
 			// Render Target for back buffer
 */
 
-BackBufferRenderTarget::BackBufferRenderTarget(Graphics& graphics, DXGI_FORMAT format)
+BackBufferRenderTarget::BackBufferRenderTarget(Graphics& graphics, DXGI_FORMAT format, DirectX::XMUINT2 size)
 	:
-	RenderTarget(format)
+	RenderTarget(format),
+	m_requestedSize(size)
 {
 	HRESULT hr;
 	
@@ -222,7 +223,7 @@ BackBufferRenderTarget::BackBufferRenderTarget(Graphics& graphics, DXGI_FORMAT f
 	{
 		OwningRenderTargetData renderTargetData;
 
-		renderTargetData.texture = std::make_shared<GraphicsTexture>(CreateTexture(graphics, format));
+		renderTargetData.texture = std::make_shared<GraphicsTexture>(CreateTexture(graphics));
 
 		renderTargetData.descriptorHandle = m_pDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
 		renderTargetData.descriptorHandle.ptr += static_cast<SIZE_T>(accumulatedSizeOfDescriptor);
@@ -239,10 +240,17 @@ void BackBufferRenderTarget::Resize(Graphics& graphics)
 {
 	for (const OwningRenderTargetData& renderTargetData : m_ownedRenderTargets)
 	{
-		*renderTargetData.texture = CreateTexture(graphics, m_format);
+		*renderTargetData.texture = CreateTexture(graphics);
 
 		CreateRenderTargetViewOf(graphics, renderTargetData);
 	}
+}
+
+void BackBufferRenderTarget::Resize(Graphics& graphics, DirectX::XMUINT2 size)
+{
+	m_requestedSize = size;
+
+	Resize(graphics);
 }
 
 void BackBufferRenderTarget::CreateRenderTargetViewOf(Graphics& graphics, const OwningRenderTargetData& renderTargetData) const
@@ -255,11 +263,14 @@ void BackBufferRenderTarget::CreateRenderTargetViewOf(Graphics& graphics, const 
 	graphics.GetDeviceResources().GetDevice()->CreateRenderTargetView(renderTargetData.texture->GetResource(), &renderTargetViewDesc, renderTargetData.descriptorHandle);
 }
 
-GraphicsTexture BackBufferRenderTarget::CreateTexture(Graphics& graphics, DXGI_FORMAT format)
+GraphicsTexture BackBufferRenderTarget::CreateTexture(Graphics& graphics) const
 {
 	static constexpr DirectX::XMFLOAT4 optimizedClearValue = { 0.01f, 0.02f, 0.03f, 1.0f };
 
-	return GraphicsTexture(graphics, GraphicsTextureDimensions(graphics.GetWidth(), graphics.GetHeight()), format, RenderTargetClearValue(optimizedClearValue), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
+	const unsigned int width = m_requestedSize.x == 0 ? graphics.GetWidth() : m_requestedSize.x;
+	const unsigned int height = m_requestedSize.y == 0 ? graphics.GetHeight() : m_requestedSize.y;
+
+	return GraphicsTexture(graphics, GraphicsTextureDimensions(width, height), m_format, RenderTargetClearValue(optimizedClearValue), GraphicsResource::CPUAccess::notavailable, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
 }
 
 const D3D12_CPU_DESCRIPTOR_HANDLE& BackBufferRenderTarget::GetDescriptor(Graphics& graphics) const

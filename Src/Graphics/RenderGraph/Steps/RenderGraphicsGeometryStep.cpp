@@ -95,8 +95,8 @@ void RenderGraphicsGeometryStep::InitializeMaterialBindings()
 	// steps of a material share its bindings, otherwise textured objects could never be instanced
 	if (m_material)
 		m_materialBindings = m_material->GetMaterialBindings();
-	else if (!GetBindableContainer().GetTextures().empty())
-		m_materialBindings = std::make_shared<MaterialBindings>(GetBindableContainer().GetTextures());
+	else if (!GetBindableContainer().GetIndexedTextures().empty())
+		m_materialBindings = std::make_shared<MaterialBindings>(GetBindableContainer().GetIndexedTextures());
 
 	if (!m_materialBindings)
 		return;

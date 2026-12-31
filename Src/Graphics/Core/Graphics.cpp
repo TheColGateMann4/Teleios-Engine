@@ -173,6 +173,12 @@ void Graphics::WaitForGPU()
 	m_graphicFences.at(GetCurrentBufferIndex()).WaitForGPU(*this);
 }
 
+void Graphics::WaitForSubmittedFrames()
+{
+	for (Fence& fence : m_graphicFences)
+		fence.WaitForValue(*this);
+}
+
 void Graphics::WaitForGPUIfNeeded()
 {
 	m_graphicFences.at(GetCurrentBufferIndex()).SetWaitValue(*this);

@@ -84,6 +84,7 @@ cbuffer modelBuffer : register(b1)
 
 #define FLAG_WORKFLOW_METALNESS (1 << 0)
 #define FLAG_WORKFLOW_SPECULAR (1 << 1)
+#define FLAG_UNLIT (1 << 2)
 
 float GetFlagData(uint flags)
 {
@@ -136,6 +137,10 @@ PSOut PSMain(
 )
 {
     
+#ifdef FLIP_TEXTURE_U
+    textureCoords.x = 1.0f - textureCoords.x;
+#endif
+
 #ifdef TEXTURE_NORMAL
     {
         // transpose() since matrices on gpu have to be transposed
@@ -241,6 +246,9 @@ PSOut PSMain(
 #elif defined (SPECULAR_PIPELINE)
     flags |= FLAG_WORKFLOW_SPECULAR;
 #endif    
+#ifdef UNLIT
+    flags |= FLAG_UNLIT;
+#endif
     
     PSOut psout;
     

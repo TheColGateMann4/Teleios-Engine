@@ -43,7 +43,17 @@ enum TextureFlags
 	NoCompression = 1 << 1
 };
 
-class Texture : public Bindable, public DescriptorBindable
+// a texture which shaders reach through its index in the descriptor heap
+class IndexedTexture
+{
+public:
+	virtual ~IndexedTexture() = default;
+
+	virtual UINT GetOffsetInDescriptor() const = 0;
+	virtual TextureType GetTextureType() const = 0;
+};
+
+class Texture : public Bindable, public DescriptorBindable, public IndexedTexture
 {
 private:
 	enum class TextureProcessingStage
@@ -86,9 +96,9 @@ public:
 
 	virtual D3D12_GPU_DESCRIPTOR_HANDLE GetDescriptorHeapGPUHandle(Graphics& graphics) const override;
 
-	TextureType GetTextureType() const;
+	virtual TextureType GetTextureType() const override;
 
-	UINT GetOffsetInDescriptor() const;
+	virtual UINT GetOffsetInDescriptor() const override;
 
 	GraphicsTexture* GetTexture() const;
 

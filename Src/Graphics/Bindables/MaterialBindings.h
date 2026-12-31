@@ -6,12 +6,12 @@
 #include "RootSignatureConstants.h"
 #include "DescriptorHeapBindable.h"
 
-class Texture;
+class IndexedTexture;
 
 class MaterialBindings
 {
 public:
-	MaterialBindings(const std::vector<Texture*>& textures);
+	MaterialBindings(const std::vector<IndexedTexture*>& textures);
 
 public:
 	RootSignatureConstants* GetTextureIndexesConstants();

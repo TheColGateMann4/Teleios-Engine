@@ -55,11 +55,29 @@ void GeometryPass::Initialize(Graphics& graphics, Scene& scene)
 
 void GeometryPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 {
-	unsigned int currentCameraIndex = scene.GetActiveCameraComponent().cameraIndex;
-
-	SetCameraTransformIndex(currentCameraIndex);
+	SetView(scene.GetActiveCameraComponent());
 
 	m_bindableContainer.Update();
+}
+
+void GeometryPass::SetView(const CameraComponent& camera)
+{
+	SetCameraTransformIndex(camera.cameraIndex);
+}
+
+void GeometryPass::PrepareViewDraws(InstanceBuffer& instanceBuffer, const Scene& scene, size_t view)
+{
+	if (m_offscreenDraws.size() <= view)
+		m_offscreenDraws.resize(view + 1);
+
+	PrepareDraws(instanceBuffer, scene);
+
+	m_draws.swap(m_offscreenDraws[view]);
+}
+
+void GeometryPass::UseViewDraws(size_t view)
+{
+	m_draws.swap(m_offscreenDraws.at(view));
 }
 
 void GeometryPass::AddBindable(std::shared_ptr<Bindable> bindable)

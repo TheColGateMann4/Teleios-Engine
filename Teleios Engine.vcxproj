@@ -222,6 +222,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Graphics\Bindables\SkinBuffers.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\TransformBuffer.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\LightBuffer.cpp" />
+    <ClCompile Include="Src\Graphics\Bindables\RenderTexture.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ShadowPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\EmissivePass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\TransparentSorting.cpp" />
@@ -241,6 +242,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Scene\RenderTechnique.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsGeometryStep.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderGraph.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderTextureViews.cpp" />
     <ClCompile Include="Src\Graphics\Core\DeviceResources.cpp" />
     <ClCompile Include="Src\Application.cpp" />
     <ClCompile Include="Src\HeadlessApplication.cpp" />
@@ -334,6 +336,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\Scene\Systems\CameraSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\LightSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\ShadowSelection.cpp" />
+    <ClCompile Include="Src\Scene\Systems\RenderViewSelection.cpp" />
     <ClCompile Include="Src\Scene\Systems\ShadowCascades.cpp" />
     <ClCompile Include="Src\Scene\Systems\MeshSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\PhysicsSystem.cpp" />
@@ -426,6 +429,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Graphics\Bindables\SkinBuffers.h" />
     <ClInclude Include="Src\Graphics\Bindables\TransformBuffer.h" />
     <ClInclude Include="Src\Graphics\Bindables\LightBuffer.h" />
+    <ClInclude Include="Src\Graphics\Bindables\RenderTexture.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ShadowPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\EmissivePass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\TransparentSorting.h" />
@@ -446,6 +450,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Scene\RenderTechnique.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsGeometryStep.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderGraph.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderTextureViews.h" />
     <ClInclude Include="Src\Graphics\Core\DeviceResources.h" />
     <ClInclude Include="Src\Application.h" />
     <ClInclude Include="Src\HeadlessApplication.h" />
@@ -545,6 +550,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Ecs\Registry.h" />
     <ClInclude Include="Src\Ecs\SystemScheduler.h" />
     <ClInclude Include="Src\Scene\Components\CameraComponent.h" />
+    <ClInclude Include="Src\Scene\Components\CameraRenderTargetComponent.h" />
     <ClInclude Include="Src\Scene\Components\AudioGeometryComponent.h" />
     <ClInclude Include="Src\Scene\Components\AudioReverbVolumeComponent.h" />
     <ClInclude Include="Src\Scene\Components\AudioSourceComponent.h" />
@@ -567,6 +573,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Scene\Systems\EntityOrder.h" />
     <ClInclude Include="Src\Scene\Systems\LightSystem.h" />
     <ClInclude Include="Src\Scene\Systems\ShadowSelection.h" />
+    <ClInclude Include="Src\Scene\Systems\RenderViewSelection.h" />
     <ClInclude Include="Src\Scene\Systems\ShadowCascades.h" />
     <ClInclude Include="Src\Scene\Systems\MeshSystem.h" />
     <ClInclude Include="Src\Scene\Systems\PhysicsSystem.h" />
@@ -608,6 +615,7 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\Scene\Systems\AudioSceneSystem.h" />
     <ClInclude Include="Src\Scene\Systems\TransformSystem.h" />
     <ClInclude Include="Src\Scene\SceneLimits.h" />
+    <ClInclude Include="Src\Scene\RenderTextureView.h" />
     <ClInclude Include="Src\Scene\AudioDebugWindow.h" />
     <ClInclude Include="Src\Scene\SceneInspector.h" />
     <ClInclude Include="Src\Scene\LightInspector.h" />

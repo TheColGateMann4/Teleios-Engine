@@ -65,6 +65,16 @@ void FullscreenPass::AddBindable(std::shared_ptr<Bindable> bind)
 	m_bindables.push_back(std::move(bind));
 }
 
+void FullscreenPass::SetViewPort(std::shared_ptr<ViewPort> viewPort)
+{
+	m_viewPort = std::move(viewPort);
+}
+
+std::shared_ptr<ViewPort> FullscreenPass::GetViewPort(Graphics& graphics) const
+{
+	return m_viewPort ? m_viewPort : ViewPort::GetResource(graphics);
+}
+
 void FullscreenPass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene)
 {
 	commandList->BeginRenderPass(graphics, this);

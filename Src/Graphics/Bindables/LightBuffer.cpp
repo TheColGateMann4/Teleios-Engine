@@ -33,3 +33,18 @@ void LightBuffer::Update(Graphics& graphics, CommandList* commandList, const voi
 	m_changed.assign(1, { 0, static_cast<unsigned int>(elementCount) });
 	UploadRanges(graphics, commandList, data, elementCount, m_changed);
 }
+
+void LightBuffer::Override(Graphics& graphics, CommandList* commandList, const void* data, size_t elementCount, unsigned int view)
+{
+	THROW_INTERNAL_ERROR_IF("There were more lights than the light buffer has slots", elementCount > m_capacity);
+
+	// the first place of the upload buffer is the one of Update
+	if (elementCount != 0)
+		UploadRegion(graphics, commandList, data, elementCount, static_cast<size_t>(view + 1) * m_capacity);
+}
+
+void LightBuffer::Restore(Graphics& graphics, CommandList* commandList)
+{
+	if (!m_content.empty())
+		UploadRegion(graphics, commandList, m_content.data(), m_content.size() / m_stride, 0);
+}

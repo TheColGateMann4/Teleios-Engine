@@ -10,6 +10,7 @@ class IndexBuffer;
 class InputLayout;
 class CachedConstantBuffer;
 class Texture;
+class IndexedTexture;
 class Shader;
 
 struct BindableContainerRevision
@@ -105,7 +106,8 @@ public:
 
 	InputLayout* GetInputLayout() const;
 	const std::vector<CachedConstantBuffer*>& GetCachedBuffers() const;
-	const std::vector<Texture*>& GetTextures() const;
+	const std::vector<Texture*>& GetTextures() const; // loaded from files
+	const std::vector<IndexedTexture*>& GetIndexedTextures() const; // those and render textures
 
 private:
 	virtual void SegregateBindableByClass(Bindable* bindable) override;
@@ -119,6 +121,7 @@ private:
 
 	std::vector<CachedConstantBuffer*> m_cachedBuffers;
 	std::vector<Texture*> m_textures;
+	std::vector<IndexedTexture*> m_indexedTextures;
 };
 
 class ComputeBindableContainer : public BindableContainer
