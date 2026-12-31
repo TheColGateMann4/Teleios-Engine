@@ -4,6 +4,7 @@
 #include "EcsSampleApplication.h"
 #include "AudioSampleApplication.h"
 #include "AnimationSampleApplication.h"
+#include "AnimationLayerSampleApplication.h"
 #include "OutdoorSampleApplication.h"
 #include "ParticleSampleApplication.h"
 #include "Networking/NetworkSampleHeadless.h"
@@ -49,6 +50,9 @@ int WINAPI WinMain
 			app = std::make_unique<EcsSampleApplication>(screenWidth, screenHeight, "Teleios Engine");
 		else if (std::string_view(commandLine).find("-audio") != std::string_view::npos)
 			app = std::make_unique<AudioSampleApplication>(screenWidth, screenHeight, "Teleios Engine");
+		// animation layers, aiming and a view model
+		else if (std::string_view(commandLine).find("-anim-layers") != std::string_view::npos)
+			app = std::make_unique<AnimationLayerSampleApplication>(screenWidth, screenHeight, "Teleios Engine", commandLine);
 		else if (std::string_view(commandLine).find("-animation") != std::string_view::npos)
 			app = std::make_unique<AnimationSampleApplication>(screenWidth, screenHeight, "Teleios Engine", std::nullopt);
 		else if (std::string_view(commandLine).find("-outdoor") != std::string_view::npos)

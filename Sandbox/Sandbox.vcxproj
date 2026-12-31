@@ -55,6 +55,7 @@
     <ClCompile Include="Src\EcsSampleApplication.cpp" />
     <ClCompile Include="Src\AudioSampleApplication.cpp" />
     <ClCompile Include="Src\AnimationSampleApplication.cpp" />
+    <ClCompile Include="Src\AnimationLayerSampleApplication.cpp" />
     <ClCompile Include="Src\OutdoorSampleApplication.cpp" />
     <ClCompile Include="Src\ParticleSampleApplication.cpp" />
     <ClCompile Include="Src\Networking\NetworkSampleOptions.cpp" />
@@ -78,6 +79,7 @@
     <ClInclude Include="Src\EcsSampleApplication.h" />
     <ClInclude Include="Src\AudioSampleApplication.h" />
     <ClInclude Include="Src\AnimationSampleApplication.h" />
+    <ClInclude Include="Src\AnimationLayerSampleApplication.h" />
     <ClInclude Include="Src\OutdoorSampleApplication.h" />
     <ClInclude Include="Src\ParticleSampleApplication.h" />
     <ClInclude Include="Src\Networking\NetworkSampleOptions.h" />
