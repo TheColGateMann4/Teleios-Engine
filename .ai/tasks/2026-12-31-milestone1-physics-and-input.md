@@ -13,6 +13,27 @@ Everything in milestone 1 of [ROADMAP.md](../../ROADMAP.md), and a sample with a
 - Gamepads through XInput, behind an engine interface.
 - For milestone 2: scene and asset files are binary only. Mods are not touched for now.
 
+## Decisions made without asking
+
+Physics:
+
+- Several shapes for one body are a `PhysicsCompoundShape`, so `description.shape` stays as it is. Hits tell the part.
+- Cooked meshes are kept in the shape object, so bodies and worlds share them.
+- Every query gives a body at most once. `PhysicsQueryFilter::ignoredBody` leaves out the asking one.
+- Events are stored during a step and delivered right after it, so handlers may create and destroy bodies. One handler for each world. Contacts are only reported for bodies which ask for it.
+- A body which is destroyed inside a trigger still gives a leave event, with a null pointer and its user data.
+- Hinge, slider and ball are D6 joints. A joint whose body or world is gone is detached and harmless.
+
+Input:
+
+- Missed taps and lost mouse movement are fixed as part of the new input state.
+- The window is a Unicode window and aware of the DPI, otherwise fullscreen would not have the size of the monitor.
+- Fullscreen is borderless. The engine handles Alt+Enter by itself.
+- The free camera uses the time of the frame, since its speed would follow the frame rate without VSync.
+- Actions are calculated from `Input` when asked, without an update of their own.
+
+Input is done in a second worktree, `C:\Projects\Teleios Engine Input`, at the same time as physics.
+
 ## Parts
 
 Each is one or more commits.

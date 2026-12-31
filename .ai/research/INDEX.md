@@ -12,5 +12,7 @@ One line per report. Check here before starting new research, and use the freshn
 | [dlss-sdk.md](dlss-sdk.md) | DLSS on D3D12: files, API order, inputs, modes, presets, measured times on a RTX 2070 Super | SDK `v310.9.16` |
 | [upscaling-render-path.md](upscaling-render-path.md) | Passes, targets and everything that depends on the window size, resize chain, command list state, before upscaling | `29a687d` |
 | [motion-and-camera-data.md](motion-and-camera-data.md) | Who may see jitter, missing data of the last frame, mip bias, camera cuts, before upscaling | `29a687d` |
+| [physics-extension.md](physics-extension.md) | PhysX 5.5 rules for meshes, casts, events and joints, and physics before milestone 1 | `dac56d1` |
+| [input-and-window.md](input-and-window.md) | Input, window, present and DPI before milestone 1, gamepad libraries compared | `dac56d1` |
 
 General engine knowledge is in `ARCHITECTURE.md`.
