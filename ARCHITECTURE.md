@@ -16,6 +16,8 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Audio | `Src/Audio/` (interface), `Src/Audio/SteamAudio/` (implementation), `Src/Scene/Systems/AudioSceneSystem.cpp` (link to entities) |
 | Networking | `Src/Networking/` (interface), `Src/Networking/Socket/` (implementation), `Src/Scene/Replication/` (entity sync) |
 | Animation | `Src/Animation/` (data, sampling, import), `Src/Scene/Systems/AnimationSystem.cpp` (playback on entities), `Src/Scene/SkinMatrixStorage.cpp` and `Src/Graphics/Bindables/SkinBuffers.cpp` (matrices for the GPU) |
+| Describing types, saving and loading objects | `Src/Serialization/` |
+| Worker threads, work for the main thread | `Src/System/JobSystem.cpp` |
 | Running without a window or GPU | `Src/HeadlessApplication.cpp` |
 | Automated tests | `Tests/Src/`, one file per topic |
 | Entities, components, update stages | `Src/Ecs/`, `Src/Scene/Components/`, `Src/Scene/Systems/` |
@@ -288,6 +290,37 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - The scene always has an active camera: when it is destroyed, the oldest other one takes over, or a new one is created.
 - **Timers and coroutines** (`Src/Scene/TimerScheduler.{h,cpp}`, `Src/Scene/Coroutine.h`, `Src/Scene/CoroutineScheduler.{h,cpp}`): exposed on `Scene` (`SetTimeout`, `SetInterval`, `DestroyAfter`, `StartCoroutine`, `StopCoroutine`, `SetTimeScale`, etc.) and ticked identically in both `Application::Update` and `HeadlessApplication::Step`. Scaled timers and `WaitForSeconds` use `deltaTime * timeScale`; realtime timers and `WaitForSecondsRealtime` use unscaled `deltaTime`. Coroutines use C++23 `<coroutine>`, support `WaitForNextFrame`, `WaitForSeconds`, `WaitForSecondsRealtime`, `WaitForFixedUpdate`, `WaitForEndOfFrame`, `WaitUntil`, `WaitWhile`, nested `co_await Child()`, exception propagation, and safe self-cancellation. Timers and coroutines attached to an `Entity` cancel automatically in `Scene::DestroyEntity` (cascading to children).
 - Capacities are in `SceneLimits.h` and must match the shaders, for example 64 point and 64 spot lights and 128 camera slots, most of which are taken by shadow views. Exceeding them throws in `Scene::Update`.
+
+## Serialization (`Src/Serialization/`)
+
+- A type is described field by field, and `ObjectWriter` and `ObjectReader` save and load through that. They know nothing about the type itself:
+
+```cpp
+void Describe(TypeBuilder<DoorComponent>& type)
+{
+	type.SetName("Door");
+	type.Field("openAngle", &DoorComponent::openAngle).SetLimits(0.0, 3.14).AddOldName("angle");
+}
+```
+
+- `Describe` is a function beside the type, or a friend inside it for private fields. A static member function is not found. It has to be declared before the first use of `GetType`. Enums need one with an `EnumBuilder`.
+- A described type needs a default constructor. It may not contain itself, also not in an array.
+- Fields can be numbers, `bool`, `XMFLOAT2` to `XMFLOAT4X4`, `std::string`, `Entity`, described structs and enums, and `std::vector`, `std::array` and `std::optional` of these. No `std::vector<bool>`.
+- Files stay loadable when fields are added, removed or moved, renamed with `AddOldName`, or changed to another number type. Fractions are cut off for integers. A number which doesn't fit is left out.
+- Enum values are saved by name, so their numbers may change. A renamed value needs `OldName`.
+- **The numbers of `ValueKind` are in files.** Never change them, add new kinds at the end.
+- A field which is missing or can't be used keeps the value of the object. An array of arrays which doesn't fit as a whole is not changed at all. A number outside of its limits is moved to the limit. `GetIssues` lists what couldn't be used, not the fields which the type no longer has.
+- `ObjectReader` never throws for bad content: `Read` returns false after damaged data, and fields read before are changed already. A wrong description throws.
+- Elements of a `std::vector` are read into new ones, elements of a `std::array` keep the fields which are missing.
+- Entities are saved as ids. The writer and the reader get a function which translates them.
+
+## Jobs (`Src/System/JobSystem.h`)
+
+- `Application` and `HeadlessApplication` have a `JobSystem` named `jobs`. `Run` starts a function on a worker and returns a `Job`, `ParallelFor` splits a loop, and the calling thread takes part.
+- **Jobs may not use the scene, the registry, `Graphics`, `ResourceList` or the profiler**: none of them has locks. Give the result to the main thread with a completion function or `RunOnMainThread`.
+- What a job captures has to live until it is done. Members of a derived application are destroyed before the job system.
+- `Background` jobs are for long work such as loading. `Normal` ones are taken first, and background jobs leave one worker free if there are several.
+- `UpdateMainThread` runs the queued functions every frame, before the `Normal` systems, with a budget of 2 ms. It runs at least one, so one long function still makes a long frame.
 
 ## Input and window (`Src/System/`)
 

@@ -347,6 +347,9 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClCompile Include="Src\System\ContentPaths.cpp" />
     <ClCompile Include="Src\System\Time.cpp" />
     <ClCompile Include="Src\System\JobSystem.cpp" />
+    <ClCompile Include="Src\Serialization\TypeDescription.cpp" />
+    <ClCompile Include="Src\Serialization\ObjectWriter.cpp" />
+    <ClCompile Include="Src\Serialization\ObjectReader.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\VisibleDebugPass.cpp" />
     <ClCompile Include="Src\Ecs\SystemScheduler.cpp" />
     <ClCompile Include="Src\Scene\Components\TransformComponent.cpp" />
@@ -602,6 +605,9 @@ if %ERRORLEVEL% LSS 8 cmd /c exit 0
     <ClInclude Include="Src\System\ContentPaths.h" />
     <ClInclude Include="Src\System\Time.h" />
     <ClInclude Include="Src\System\JobSystem.h" />
+    <ClInclude Include="Src\Serialization\TypeDescription.h" />
+    <ClInclude Include="Src\Serialization\ObjectWriter.h" />
+    <ClInclude Include="Src\Serialization\ObjectReader.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\VisibleDebugPass.h" />
     <ClInclude Include="Src\Ecs\Entity.h" />
     <ClInclude Include="Src\Ecs\Registry.h" />
