@@ -6,6 +6,8 @@
 #include "Physics/PhysX/PhysXGeometry.h"
 
 #include <algorithm>
+#include <set>
+#include <unordered_set>
 
 using PhysXConversions::CheckSize;
 using PhysXConversions::FromPx;
@@ -36,6 +38,12 @@ namespace
 		return physx::PxFilterFlag::eDEFAULT;
 	}
 
+	// userData of every actor points at its body
+	PhysXBody* GetBody(const physx::PxActor* actor)
+	{
+		return static_cast<PhysXBody*>(actor->userData);
+	}
+
 	// shapes keep layer in word0, trigger flag in word1 and part index in word2 of their query filter data
 	class QueryFilterCallback : public physx::PxQueryFilterCallback
 	{
@@ -49,8 +57,11 @@ namespace
 		}
 
 	public:
-		virtual physx::PxQueryHitType::Enum preFilter(const physx::PxFilterData&, const physx::PxShape* shape, const physx::PxRigidActor*, physx::PxHitFlags&) override
+		virtual physx::PxQueryHitType::Enum preFilter(const physx::PxFilterData&, const physx::PxShape* shape, const physx::PxRigidActor* actor, physx::PxHitFlags&) override
 		{
+			if (m_filter.ignoredBody != nullptr && GetBody(actor) == m_filter.ignoredBody)
+				return physx::PxQueryHitType::eNONE;
+
 			const physx::PxFilterData shapeData = shape->getQueryFilterData();
 
 			if ((m_filter.layerMask & (1u << shapeData.word0)) == 0)
@@ -110,16 +121,39 @@ namespace
 		return filterData;
 	}
 
-	// userData of every actor points at its body
-	PhysXBody* GetBody(const physx::PxActor* actor)
-	{
-		return static_cast<PhysXBody*>(actor->userData);
-	}
-
 	template<class HitType>
 	PhysicsRaycastHit GetHit(const HitType& hit)
 	{
-		return { GetBody(hit.actor), FromPx(hit.position), FromPx(hit.normal), hit.distance };
+		return { GetBody(hit.actor), FromPx(hit.position), FromPx(hit.normal), hit.distance, hit.shape->getQueryFilterData().word2 };
+	}
+
+	PhysicsRaycastHit GetSweepHit(const physx::PxSweepHit& sweepHit, const DirectX::XMFLOAT3& origin)
+	{
+		PhysicsRaycastHit hit = GetHit(sweepHit);
+
+		// PhysX does not provide a position for initial overlaps
+		if (sweepHit.hadInitialOverlap())
+			hit.point = origin;
+
+		return hit;
+	}
+
+	// sorts by distance and leaves only the nearest hit of each body
+	void KeepNearestHits(std::vector<PhysicsRaycastHit>& hits)
+	{
+		std::stable_sort(hits.begin(), hits.end(), [](const PhysicsRaycastHit& a, const PhysicsRaycastHit& b) { return a.distance < b.distance; });
+
+		std::unordered_set<const PhysicsBody*> listed;
+		std::erase_if(hits, [&](const PhysicsRaycastHit& hit) { return !listed.insert(hit.body).second; });
+	}
+
+	PhysXShapePart MakeQueryPart(const physx::PxGeometry& geometry, const physx::PxTransform& pose)
+	{
+		PhysXShapePart part;
+		part.geometry.storeAny(geometry);
+		part.pose = pose;
+
+		return part;
 	}
 }
 
@@ -345,39 +379,85 @@ std::vector<PhysicsRaycastHit> PhysXWorld::RaycastAll(const DirectX::XMFLOAT3& o
 	for (const physx::PxRaycastHit& hit : collector.hits)
 		result.push_back(GetHit(hit));
 
-	std::sort(result.begin(), result.end(), [](const PhysicsRaycastHit& a, const PhysicsRaycastHit& b) { return a.distance < b.distance; });
+	KeepNearestHits(result);
 
 	return result;
 }
 
 std::optional<PhysicsRaycastHit> PhysXWorld::SphereCast(const DirectX::XMFLOAT3& origin, float radius, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter) const
 {
-	physx::PxSweepBuffer buffer;
-	QueryFilterCallback filterCallback(filter, physx::PxQueryHitType::eBLOCK);
+	return Cast({ MakeQueryPart(physx::PxSphereGeometry(CheckSize(radius)), physx::PxTransform(ToPx(origin))) }, origin, direction, maxDistance, filter);
+}
 
-	const bool hasHit = m_scene->sweep(physx::PxSphereGeometry(CheckSize(radius)), physx::PxTransform(ToPx(origin)), ToDirection(direction), ToDistance(maxDistance, PX_MAX_SWEEP_DISTANCE), buffer, physx::PxHitFlag::eDEFAULT, GetQueryFilterData(false), &filterCallback);
-	m_foundation->ThrowIfErrorsReported();
+std::optional<PhysicsRaycastHit> PhysXWorld::ShapeCast(const PhysicsShape& shape, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter) const
+{
+	return Cast(GetQueryParts(shape, position, rotation), position, direction, maxDistance, filter);
+}
 
-	if (!hasHit)
-		return std::nullopt;
+std::vector<PhysicsRaycastHit> PhysXWorld::ShapeCastAll(const PhysicsShape& shape, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter) const
+{
+	const std::vector<PhysXShapePart> parts = GetQueryParts(shape, position, rotation);
+	const physx::PxVec3 unitDirection = ToDirection(direction);
+	const float distance = ToDistance(maxDistance, PX_MAX_SWEEP_DISTANCE);
 
-	PhysicsRaycastHit hit = GetHit(buffer.block);
+	QueryFilterCallback filterCallback(filter, physx::PxQueryHitType::eTOUCH);
+	std::vector<PhysicsRaycastHit> result;
 
-	// PhysX does not provide a position for initial overlaps
-	if (buffer.block.hadInitialOverlap())
-		hit.point = origin;
+	for (const PhysXShapePart& part : parts)
+	{
+		HitCollector<physx::PxSweepHit> collector;
 
-	return hit;
+		m_scene->sweep(part.geometry.any(), part.pose, unitDirection, distance, collector, physx::PxHitFlag::eDEFAULT, GetQueryFilterData(true), &filterCallback);
+		m_foundation->ThrowIfErrorsReported();
+
+		for (const physx::PxSweepHit& hit : collector.hits)
+			result.push_back(GetSweepHit(hit, position));
+	}
+
+	KeepNearestHits(result);
+
+	return result;
+}
+
+std::vector<PhysicsBody*> PhysXWorld::OverlapShape(const PhysicsShape& shape, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation, const PhysicsQueryFilter& filter) const
+{
+	return Overlap(GetQueryParts(shape, position, rotation), filter);
+}
+
+std::vector<PhysicsPenetration> PhysXWorld::GetPenetrations(const PhysicsShape& shape, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation, const PhysicsQueryFilter& filter) const
+{
+	std::vector<PhysicsPenetration> result;
+
+	for (const PhysXShapePart& part : GetQueryParts(shape, position, rotation))
+		for (const physx::PxOverlapHit& hit : OverlapPart(part, filter))
+		{
+			physx::PxVec3 direction(0.0f);
+			physx::PxF32 depth = 0.0f;
+
+			const bool overlaps = physx::PxGeometryQuery::computePenetration(direction, depth, part.geometry.any(), part.pose, hit.shape->getGeometry(), physx::PxShapeExt::getGlobalPose(*hit.shape, *hit.actor));
+			m_foundation->ThrowIfErrorsReported();
+
+			if (overlaps && depth > 0.0f)
+				result.push_back({ GetBody(hit.actor), hit.shape->getQueryFilterData().word2, FromPx(direction), depth });
+		}
+
+	std::stable_sort(result.begin(), result.end(), [](const PhysicsPenetration& a, const PhysicsPenetration& b) { return a.depth > b.depth; });
+
+	// parts of the asking shape can overlap the same part of a body, the deepest one stays
+	std::set<std::pair<const PhysicsBody*, unsigned int>> listed;
+	std::erase_if(result, [&](const PhysicsPenetration& penetration) { return !listed.emplace(penetration.body, penetration.partIndex).second; });
+
+	return result;
 }
 
 std::vector<PhysicsBody*> PhysXWorld::OverlapSphere(const DirectX::XMFLOAT3& center, float radius, const PhysicsQueryFilter& filter) const
 {
-	return Overlap(physx::PxSphereGeometry(CheckSize(radius)), physx::PxTransform(ToPx(center)), filter);
+	return Overlap({ MakeQueryPart(physx::PxSphereGeometry(CheckSize(radius)), physx::PxTransform(ToPx(center))) }, filter);
 }
 
 std::vector<PhysicsBody*> PhysXWorld::OverlapBox(const DirectX::XMFLOAT3& center, const DirectX::XMFLOAT3& halfExtents, const DirectX::XMFLOAT4& rotation, const PhysicsQueryFilter& filter) const
 {
-	return Overlap(ToBoxGeometry(halfExtents), ToPx(center, rotation), filter);
+	return Overlap({ MakeQueryPart(ToBoxGeometry(halfExtents), ToPx(center, rotation)) }, filter);
 }
 
 physx::PxMaterial& PhysXWorld::GetMaterial(float friction, float restitution)
@@ -408,21 +488,69 @@ std::vector<physx::PxActor*> PhysXWorld::GetActors() const
 	return actors;
 }
 
-std::vector<PhysicsBody*> PhysXWorld::Overlap(const physx::PxGeometry& geometry, const physx::PxTransform& pose, const PhysicsQueryFilter& filter) const
+std::vector<PhysXShapePart> PhysXWorld::GetQueryParts(const PhysicsShape& shape, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation) const
+{
+	const physx::PxTransform pose = ToPx(position, rotation);
+	std::vector<PhysXShapePart> parts = m_geometry->GetParts(shape);
+
+	for (PhysXShapePart& part : parts)
+	{
+		THROW_INTERNAL_ERROR_IF("Triangle mesh can't be the shape of a physics query, also not as a part of a compound", part.geometry.getType() == physx::PxGeometryType::eTRIANGLEMESH);
+
+		part.pose = pose * part.pose;
+	}
+
+	return parts;
+}
+
+std::optional<PhysicsRaycastHit> PhysXWorld::Cast(const std::vector<PhysXShapePart>& parts, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter) const
+{
+	const physx::PxVec3 unitDirection = ToDirection(direction);
+	float distance = ToDistance(maxDistance, PX_MAX_SWEEP_DISTANCE);
+
+	QueryFilterCallback filterCallback(filter, physx::PxQueryHitType::eBLOCK);
+	std::optional<PhysicsRaycastHit> result;
+
+	for (const PhysXShapePart& part : parts)
+	{
+		physx::PxSweepBuffer buffer;
+
+		const bool hasHit = m_scene->sweep(part.geometry.any(), part.pose, unitDirection, distance, buffer, physx::PxHitFlag::eDEFAULT, GetQueryFilterData(false), &filterCallback);
+		m_foundation->ThrowIfErrorsReported();
+
+		if (!hasHit || (result && buffer.block.distance >= result->distance))
+			continue;
+
+		result = GetSweepHit(buffer.block, position);
+
+		// later parts only have to look for nearer hits
+		distance = result->distance;
+	}
+
+	return result;
+}
+
+std::vector<physx::PxOverlapHit> PhysXWorld::OverlapPart(const PhysXShapePart& part, const PhysicsQueryFilter& filter) const
 {
 	HitCollector<physx::PxOverlapHit> collector;
 	QueryFilterCallback filterCallback(filter, physx::PxQueryHitType::eTOUCH);
 
-	m_scene->overlap(geometry, pose, collector, GetQueryFilterData(true), &filterCallback);
+	m_scene->overlap(part.geometry.any(), part.pose, collector, GetQueryFilterData(true), &filterCallback);
 	m_foundation->ThrowIfErrorsReported();
 
+	return std::move(collector.hits);
+}
+
+std::vector<PhysicsBody*> PhysXWorld::Overlap(const std::vector<PhysXShapePart>& parts, const PhysicsQueryFilter& filter) const
+{
 	std::vector<PhysicsBody*> result;
-	result.reserve(collector.hits.size());
+	std::unordered_set<const PhysicsBody*> listed;
 
 	// hits are for each shape, a body is listed once
-	for (const physx::PxOverlapHit& hit : collector.hits)
-		if (PhysicsBody* pBody = GetBody(hit.actor); std::find(result.begin(), result.end(), pBody) == result.end())
-			result.push_back(pBody);
+	for (const PhysXShapePart& part : parts)
+		for (const physx::PxOverlapHit& hit : OverlapPart(part, filter))
+			if (PhysicsBody* pBody = GetBody(hit.actor); listed.insert(pBody).second)
+				result.push_back(pBody);
 
 	return result;
 }

@@ -6,6 +6,7 @@
 
 class PhysXFoundation;
 class PhysXGeometry;
+struct PhysXShapePart;
 
 // internal to the PhysX backend
 class PhysXWorld : public PhysicsWorld
@@ -29,6 +30,12 @@ public: // queries
 	virtual std::vector<PhysicsRaycastHit> RaycastAll(const DirectX::XMFLOAT3& origin, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter) const override;
 	virtual std::optional<PhysicsRaycastHit> SphereCast(const DirectX::XMFLOAT3& origin, float radius, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter) const override;
 
+	virtual std::optional<PhysicsRaycastHit> ShapeCast(const PhysicsShape& shape, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter) const override;
+	virtual std::vector<PhysicsRaycastHit> ShapeCastAll(const PhysicsShape& shape, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter) const override;
+
+	virtual std::vector<PhysicsBody*> OverlapShape(const PhysicsShape& shape, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation, const PhysicsQueryFilter& filter) const override;
+	virtual std::vector<PhysicsPenetration> GetPenetrations(const PhysicsShape& shape, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation, const PhysicsQueryFilter& filter) const override;
+
 	virtual std::vector<PhysicsBody*> OverlapSphere(const DirectX::XMFLOAT3& center, float radius, const PhysicsQueryFilter& filter) const override;
 	virtual std::vector<PhysicsBody*> OverlapBox(const DirectX::XMFLOAT3& center, const DirectX::XMFLOAT3& halfExtents, const DirectX::XMFLOAT4& rotation, const PhysicsQueryFilter& filter) const override;
 
@@ -48,7 +55,15 @@ private:
 
 	std::vector<physx::PxActor*> GetActors() const;
 
-	std::vector<PhysicsBody*> Overlap(const physx::PxGeometry& geometry, const physx::PxTransform& pose, const PhysicsQueryFilter& filter) const;
+	// parts of the shape of a query with poses in the world, throws for meshes
+	std::vector<PhysXShapePart> GetQueryParts(const PhysicsShape& shape, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation) const;
+
+	// nearest hit of all parts, position is the point of hits which start inside
+	std::optional<PhysicsRaycastHit> Cast(const std::vector<PhysXShapePart>& parts, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter) const;
+
+	std::vector<physx::PxOverlapHit> OverlapPart(const PhysXShapePart& part, const PhysicsQueryFilter& filter) const;
+
+	std::vector<PhysicsBody*> Overlap(const std::vector<PhysXShapePart>& parts, const PhysicsQueryFilter& filter) const;
 
 private:
 	static constexpr unsigned int layerCount = 32;

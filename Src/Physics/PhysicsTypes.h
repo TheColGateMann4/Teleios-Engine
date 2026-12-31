@@ -62,6 +62,7 @@ struct PhysicsQueryFilter
 {
 	unsigned int layerMask = 0xFFFFFFFF; // bit n enables layer n
 	bool includeTriggers = false;
+	const PhysicsBody* ignoredBody = nullptr; // never found, for the body which asks
 };
 
 struct PhysicsRaycastHit
@@ -70,4 +71,14 @@ struct PhysicsRaycastHit
 	DirectX::XMFLOAT3 point = { 0.0f, 0.0f, 0.0f };
 	DirectX::XMFLOAT3 normal = { 0.0f, 0.0f, 0.0f };
 	float distance = 0.0f;
+	unsigned int partIndex = 0; // part of the compound shape of the body, 0 for other shapes
+};
+
+// moving the asking shape by direction * depth separates it from the part of the body
+struct PhysicsPenetration
+{
+	PhysicsBody* body = nullptr; // not owned
+	unsigned int partIndex = 0;
+	DirectX::XMFLOAT3 direction = { 0.0f, 0.0f, 0.0f };
+	float depth = 0.0f;
 };

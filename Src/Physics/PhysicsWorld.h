@@ -47,14 +47,29 @@ public: // bodies
 	virtual std::unique_ptr<PhysicsBody> CreateBody(const PhysicsBodyDescription& description) = 0;
 
 public: // queries
+	// a query gives each body at most once, except GetPenetrations which has one entry for each overlapped part
 	// a ray or sphere which starts inside of a shape hits it at distance 0
 	virtual std::optional<PhysicsRaycastHit> Raycast(const DirectX::XMFLOAT3& origin, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter = {}) const = 0;
 
-	// sorted by distance
+	// sorted by distance, the nearest hit of each body
 	virtual std::vector<PhysicsRaycastHit> RaycastAll(const DirectX::XMFLOAT3& origin, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter = {}) const = 0;
 
 	// point equals origin when the sphere starts inside of a shape
 	virtual std::optional<PhysicsRaycastHit> SphereCast(const DirectX::XMFLOAT3& origin, float radius, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter = {}) const = 0;
+
+	// casts and overlaps with any shape work with all shapes but meshes and compounds with a mesh part, those throw
+	// a cast which starts inside of a shape hits it at distance 0, point is the position and normal is against the direction
+	// GetPenetrations tells how to get out
+	virtual std::optional<PhysicsRaycastHit> ShapeCast(const PhysicsShape& shape, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter = {}) const = 0;
+
+	// sorted by distance, the nearest hit of each body
+	virtual std::vector<PhysicsRaycastHit> ShapeCastAll(const PhysicsShape& shape, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter = {}) const = 0;
+
+	virtual std::vector<PhysicsBody*> OverlapShape(const PhysicsShape& shape, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation, const PhysicsQueryFilter& filter = {}) const = 0;
+
+	// deepest first, shapes which only touch are left out
+	// for a compound as the asking shape the deepest of its parts counts for each part of a body
+	virtual std::vector<PhysicsPenetration> GetPenetrations(const PhysicsShape& shape, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation, const PhysicsQueryFilter& filter = {}) const = 0;
 
 	virtual std::vector<PhysicsBody*> OverlapSphere(const DirectX::XMFLOAT3& center, float radius, const PhysicsQueryFilter& filter = {}) const = 0;
 	virtual std::vector<PhysicsBody*> OverlapBox(const DirectX::XMFLOAT3& center, const DirectX::XMFLOAT3& halfExtents, const DirectX::XMFLOAT4& rotation, const PhysicsQueryFilter& filter = {}) const = 0;
