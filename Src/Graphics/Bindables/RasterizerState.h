@@ -37,8 +37,13 @@ public:
 
 	void SetCulling(CullingMode cullingMode);
 
+	// of objects whose transform mirrors, whose front faces are wound the other way round
+	bool GetIsMirrored() const;
+	void SetIsMirrored(bool isMirrored);
+
 private:
 	CullingMode m_cullingMode = CullingMode::cull_back;
+	bool m_isMirrored = false;
 };
 
 class RasterizerState : public Bindable, public PipelineStateBindable

@@ -126,7 +126,7 @@ void RenderGraphicsGeometryJob::Initialize(Graphics& graphics, Pipeline& pipelin
 	{
 		BuildRootSignature(graphics, material);
 
-		BuildPipelineState(graphics, material);
+		m_pipelineState = BuildPipelineState(graphics, material, false);
 
 		cache.entries.emplace(cache.scratchKey, GeometryJobCache::Entry{ m_rootSignature, m_pipelineState, m_rasterizerState });
 	}
@@ -183,7 +183,10 @@ void RenderGraphicsGeometryJob::Update(Graphics& graphics)
 		BuildRootSignature(graphics, stepMaterial);
 
 	if (psoDirty || rsDirty)
-		BuildPipelineState(graphics, stepMaterial);
+	{
+		m_pipelineState = BuildPipelineState(graphics, stepMaterial, false);
+		m_mirroredPipelineState = nullptr;
+	}
 }
 
 void RenderGraphicsGeometryJob::InitializeGraphicResources(Graphics& graphics, Pipeline& pipeline)
@@ -200,9 +203,22 @@ void RenderGraphicsGeometryJob::InitializeGraphicResources(Graphics& graphics, P
 
 void RenderGraphicsGeometryJob::Execute(Graphics& graphics, CommandList* commandList, unsigned int instanceCount) const
 {
+	Draw(graphics, commandList, m_pipelineState.get(), instanceCount);
+}
+
+void RenderGraphicsGeometryJob::ExecuteMirrored(Graphics& graphics, CommandList* commandList, unsigned int instanceCount)
+{
+	if (!m_mirroredPipelineState)
+		m_mirroredPipelineState = BuildPipelineState(graphics, GetStep()->GetMaterial(), true);
+
+	Draw(graphics, commandList, m_mirroredPipelineState.get(), instanceCount);
+}
+
+void RenderGraphicsGeometryJob::Draw(Graphics& graphics, CommandList* commandList, GraphicsPipelineState* pipelineState, unsigned int instanceCount) const
+{
 	START_CPU_EVENT(PIX_COLOR(0, 127, 127), "DrawIndexed");
 
-	commandList->SetPipelineState(graphics, m_pipelineState.get());
+	commandList->SetPipelineState(graphics, pipelineState);
 
 	commandList->SetGraphicsRootSignature(graphics, m_rootSignature.get());
 
@@ -358,7 +374,7 @@ void RenderGraphicsGeometryJob::BuildRootSignature(Graphics& graphics, Material*
 	m_rootSignature = RootSignature::GetResource(graphics, std::move(rootParams));
 }
 
-void RenderGraphicsGeometryJob::BuildPipelineState(Graphics& graphics, Material* material)
+std::shared_ptr<GraphicsPipelineState> RenderGraphicsGeometryJob::BuildPipelineState(Graphics& graphics, Material* material, bool isMirrored)
 {
 	const std::vector<RenderPass::RenderTargetData>& renderTargets = m_pass->GetRenderTargets();
 	RenderPass::DepthStencilData depthStencilView = m_pass->GetDepthStencilView();
@@ -376,8 +392,14 @@ void RenderGraphicsGeometryJob::BuildPipelineState(Graphics& graphics, Material*
 			for (auto& pPipelineStateBindable : material->GetBindableContainer().GetPipelineStateBindables())
 				pPipelineStateBindable->AddPipelineStateParam(graphics, &pipelineStateParams);
 
-		m_rasterizerState = RasterizerState::GetResource(graphics, m_pass->GetRasterizerOptions(), GetObjectRasterizerOptions(*GetStep(), material));
-		pipelineStateParams.SetRasterizerState(m_rasterizerState.get());
+		ObjectRasterizerStateOptions objectOptions = GetObjectRasterizerOptions(*GetStep(), material);
+		objectOptions.SetIsMirrored(isMirrored);
+
+		std::shared_ptr<RasterizerState> rasterizerState = RasterizerState::GetResource(graphics, m_pass->GetRasterizerOptions(), objectOptions);
+		pipelineStateParams.SetRasterizerState(rasterizerState.get());
+
+		if (!isMirrored)
+			m_rasterizerState = std::move(rasterizerState);
 
 		pipelineStateParams.SetRootSignature(m_rootSignature.get());
 
@@ -393,5 +415,5 @@ void RenderGraphicsGeometryJob::BuildPipelineState(Graphics& graphics, Material*
 		pipelineStateParams.SetDepthStencilFormat(depthStencilView.resource ? depthStencilView.resource->GetResource(graphics)->GetFormat() : DXGI_FORMAT_UNKNOWN);
 	}
 
-	m_pipelineState = GraphicsPipelineState::GetResource(graphics, std::move(pipelineStateParams));
+	return GraphicsPipelineState::GetResource(graphics, std::move(pipelineStateParams));
 }

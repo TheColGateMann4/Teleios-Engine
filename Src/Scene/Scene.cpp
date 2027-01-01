@@ -1159,6 +1159,7 @@ void Scene::RemoveDestroyedEntities(Graphics* graphics)
 			{
 				m_skins.Release(sceneIndex);
 				m_transformHistory.Release(sceneIndex);
+				m_mirrored.Release(sceneIndex);
 				m_instanceProperties.Release(sceneIndex);
 				m_lods.Remove(sceneIndex);
 				m_sceneIndices.Release(sceneIndex);
@@ -1350,7 +1351,7 @@ void Scene::InitializeNewMeshes(Graphics& graphics)
 
 void Scene::UpdateTransformBuffer(Graphics& graphics)
 {
-	MeshSystem::CollectChanges(m_registry, m_changedEntities, m_sceneIndices.GetCount(), m_transforms, m_bounds, m_changedIndices, m_changedCasters, &m_lods);
+	MeshSystem::CollectChanges(m_registry, m_changedEntities, m_sceneIndices.GetCount(), m_transforms, m_bounds, m_changedIndices, m_changedCasters, &m_lods, &m_mirrored);
 	m_changedEntities.clear();
 
 	CommandList* commandList = graphics.GetRenderer().GetPipeline().GetGraphicCommandList();
@@ -1460,6 +1461,11 @@ void Scene::UpdateParticles(Graphics& graphics, float deltaTime)
 const std::vector<BoundingBox>& Scene::GetWorldBounds() const
 {
 	return m_bounds;
+}
+
+const std::uint8_t* Scene::GetMirroredFlags() const
+{
+	return m_mirrored.GetFlags();
 }
 
 const std::uint8_t* Scene::GetLevelBits() const

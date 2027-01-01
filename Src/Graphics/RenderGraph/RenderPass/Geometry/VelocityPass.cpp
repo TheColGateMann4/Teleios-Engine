@@ -53,7 +53,7 @@ void VelocityPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& sce
 	const std::uint8_t* visibility = scene.GetVisibility(m_visibilityIndex).data();
 	const std::uint8_t* levelBits = scene.GetLevelBits();
 
-	AddFilteredDraws(instanceBuffer, m_draws, [&](const RenderGraphicsGeometryJob::Instance& instance)
+	AddFilteredDraws(instanceBuffer, scene.GetMirroredFlags(), m_draws, [&](const RenderGraphicsGeometryJob::Instance& instance)
 		{
 			return instance.sceneIndex < moved.size() && moved[instance.sceneIndex]
 				&& visibility[instance.sceneIndex] && instance.IsOfLevel(levelBits);

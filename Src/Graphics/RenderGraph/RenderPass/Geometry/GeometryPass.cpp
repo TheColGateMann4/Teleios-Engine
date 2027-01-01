@@ -232,7 +232,7 @@ void GeometryPass::AddDraws(InstanceBuffer& instanceBuffer, const Scene& scene, 
 	const std::uint8_t* visibility = scene.GetVisibility(cameraIndex).data();
 	const std::uint8_t* levelBits = scene.GetLevelBits();
 
-	AddFilteredDraws(instanceBuffer, draws, [&](const RenderGraphicsGeometryJob::Instance& instance)
+	AddFilteredDraws(instanceBuffer, scene.GetMirroredFlags(), draws, [&](const RenderGraphicsGeometryJob::Instance& instance)
 		{
 			return visibility[instance.sceneIndex] && instance.IsOfLevel(levelBits);
 		});
@@ -263,7 +263,10 @@ void GeometryPass::ExecuteDraws(Graphics& graphics, CommandList* commandList, co
 		*m_instanceRootConstant->GetData().Get<DynamicConstantBuffer::ElementType::Uint>("firstInstance") = draw.firstInstance;
 		m_instanceRootConstant->SetUpdated(true);
 
-		draw.job->Execute(graphics, commandList, draw.instanceCount);
+		if (draw.isMirrored)
+			draw.job->ExecuteMirrored(graphics, commandList, draw.instanceCount);
+		else
+			draw.job->Execute(graphics, commandList, draw.instanceCount);
 	}
 
 	commandList->EndRenderPass(graphics);

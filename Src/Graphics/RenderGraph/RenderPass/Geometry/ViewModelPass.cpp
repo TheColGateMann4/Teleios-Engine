@@ -56,7 +56,7 @@ void ViewModelPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& sc
 {
 	const std::uint8_t* levelBits = scene.GetLevelBits();
 
-	AddFilteredDraws(instanceBuffer, m_draws, [&](const RenderGraphicsGeometryJob::Instance& instance)
+	AddFilteredDraws(instanceBuffer, scene.GetMirroredFlags(), m_draws, [&](const RenderGraphicsGeometryJob::Instance& instance)
 		{
 			return instance.IsOfLevel(levelBits);
 		});

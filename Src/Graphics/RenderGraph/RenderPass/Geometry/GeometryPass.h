@@ -7,6 +7,7 @@
 #include "Graphics/Bindables/RasterizerState.h"
 #include "Graphics/Core/BindableContainer.h"
 #include "Graphics/RenderGraph/DrawStatistics.h"
+#include "Scene/MirroredObjects.h"
 
 class RenderJob;
 class Material;
@@ -67,16 +68,17 @@ public: // drawing
 protected:
 	struct Draw
 	{
-		const RenderGraphicsGeometryJob* job;
+		RenderGraphicsGeometryJob* job;
 		unsigned int firstInstance;
 		unsigned int instanceCount;
+		bool isMirrored; // the instances are wound the other way round
 	};
 
 	void SetCameraTransformIndex(unsigned int cameraIndex);
 
-	// draws of the instances which 'isDrawn' accepts
+	// draws of the instances which 'isDrawn' accepts. 'mirrored' are the flags of Scene::GetMirroredFlags
 	template<class Filter>
-	void AddFilteredDraws(InstanceBuffer& instanceBuffer, std::vector<Draw>& draws, const Filter& isDrawn) const
+	void AddFilteredDraws(InstanceBuffer& instanceBuffer, const std::uint8_t* mirrored, std::vector<Draw>& draws, const Filter& isDrawn) const
 	{
 		draws.clear();
 
@@ -89,16 +91,19 @@ protected:
 
 			instanceBuffer.EnsureSpaceFor(instances.size());
 
-			const unsigned int firstInstance = instanceBuffer.GetWrittenCount();
+			ForEachWinding(mirrored, isDrawn, [&](bool isMirrored, const auto& accepts)
+				{
+					const unsigned int firstInstance = instanceBuffer.GetWrittenCount();
 
-			for (const RenderGraphicsGeometryJob::Instance& instance : instances)
-				if (isDrawn(instance))
-					instanceBuffer.Push(instance.sceneIndex);
+					for (const RenderGraphicsGeometryJob::Instance& instance : instances)
+						if (accepts(instance))
+							instanceBuffer.Push(instance.sceneIndex);
 
-			const unsigned int instanceCount = instanceBuffer.GetWrittenCount() - firstInstance;
+					const unsigned int instanceCount = instanceBuffer.GetWrittenCount() - firstInstance;
 
-			if (instanceCount > 0)
-				draws.push_back({ job.get(), firstInstance, instanceCount });
+					if (instanceCount > 0)
+						draws.push_back({ job.get(), firstInstance, instanceCount, isMirrored });
+				});
 		}
 	}
 

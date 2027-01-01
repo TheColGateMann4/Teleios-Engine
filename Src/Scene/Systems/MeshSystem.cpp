@@ -16,6 +16,7 @@
 #include "Scene/Components/TransformComponent.h"
 #include "Scene/Components/ViewModelComponent.h"
 #include "Scene/Systems/LodSelection.h"
+#include "Scene/MirroredObjects.h"
 
 #include "Macros/ErrorMacros.h"
 
@@ -276,10 +277,13 @@ bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneInde
 }
 
 void MeshSystem::CollectChanges(Registry& registry, const std::vector<Entity>& changed, unsigned int indexCount,
-	std::vector<DirectX::XMMATRIX>& transforms, std::vector<BoundingBox>& bounds, std::vector<unsigned int>& changedIndices, std::vector<unsigned int>& changedCasters, LodSelection* lods)
+	std::vector<DirectX::XMMATRIX>& transforms, std::vector<BoundingBox>& bounds, std::vector<unsigned int>& changedIndices, std::vector<unsigned int>& changedCasters, LodSelection* lods, MirroredObjects* mirrored)
 {
 	transforms.resize(indexCount);
 	bounds.resize(indexCount);
+
+	if (mirrored)
+		mirrored->Reserve(indexCount);
 
 	for (const Entity entity : changed)
 	{
@@ -313,6 +317,9 @@ void MeshSystem::CollectChanges(Registry& registry, const std::vector<Entity>& c
 		bounds[mesh->sceneIndex] = box.GetTransformed(worldMatrix);
 		changedIndices.push_back(mesh->sceneIndex);
 		mesh->boundingBoxChanged = false;
+
+		if (mirrored)
+			mirrored->Set(mesh->sceneIndex, worldMatrix);
 
 		if (lods)
 			lods->SetBounds(mesh->sceneIndex, box, worldMatrix);

@@ -40,6 +40,8 @@ std::string ObjectRasterizerStateOptions::GetIdentifier()
 	std::string resultString = "ObjectRasterizerStateOptions#";
 
 	resultString += std::to_string(static_cast<std::underlying_type_t<decltype(m_cullingMode)>>(m_cullingMode));
+	resultString += '@';
+	resultString += std::to_string(m_isMirrored);
 
 	return resultString;
 }
@@ -64,6 +66,16 @@ void ObjectRasterizerStateOptions::SetCulling(CullingMode cullingMode)
 	m_cullingMode = cullingMode;
 }
 
+bool ObjectRasterizerStateOptions::GetIsMirrored() const
+{
+	return m_isMirrored;
+}
+
+void ObjectRasterizerStateOptions::SetIsMirrored(bool isMirrored)
+{
+	m_isMirrored = isMirrored;
+}
+
 RasterizerState::RasterizerState(Graphics& graphics, RenderPassRasterizerStateOptions renderPassOptions, ObjectRasterizerStateOptions objectOptions)
 {
 	bool isShadowRasterizer = renderPassOptions.GetIsShadowRasterizer();
@@ -71,7 +83,7 @@ RasterizerState::RasterizerState(Graphics& graphics, RenderPassRasterizerStateOp
 	m_desc = {};
 	m_desc.FillMode = D3D12_FILL_MODE_SOLID;
 	m_desc.CullMode = objectOptions.GetCullMode();
-	m_desc.FrontCounterClockwise = false;
+	m_desc.FrontCounterClockwise = objectOptions.GetIsMirrored(); // also keeps SV_IsFrontFace right
 	m_desc.DepthBias = isShadowRasterizer ? 40 : 0;
 	// small, since shaders also move receivers along their normal
 	m_desc.DepthBiasClamp = isShadowRasterizer ? 0.001f : 0.0f;

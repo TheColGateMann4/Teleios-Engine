@@ -68,6 +68,7 @@ void TransparentPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& 
 	const std::uint8_t* levelBits = scene.GetLevelBits();
 	const std::vector<BoundingBox>& bounds = scene.GetWorldBounds();
 	const DirectX::XMMATRIX view = DirectX::XMLoadFloat4x4(&m_view);
+	const std::uint8_t* mirrored = scene.GetMirroredFlags();
 
 	for (unsigned int jobIndex = 0; jobIndex < m_jobs.size(); jobIndex++)
 	{
@@ -88,7 +89,10 @@ void TransparentPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& 
 			// the camera is at the origin of view space
 			const float distance = DirectX::XMVectorGetX(DirectX::XMVector3LengthSq(DirectX::XMVector3Transform(center, view)));
 
-			m_sortedInstances.push_back({ distance, instance.sceneIndex, jobIndex });
+			// both windings of a job are sorted as jobs of their own, since they can't share a draw
+			const unsigned int windingIndex = mirrored && mirrored[instance.sceneIndex] ? 1 : 0;
+
+			m_sortedInstances.push_back({ distance, instance.sceneIndex, jobIndex * 2 + windingIndex });
 		}
 	}
 
@@ -102,5 +106,5 @@ void TransparentPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& 
 		instanceBuffer.Push(instance.sceneIndex);
 
 	for (const TransparentSorting::Run& run : m_runs)
-		m_draws.push_back({ m_jobs[run.jobIndex].get(), firstInstance + run.first, run.count });
+		m_draws.push_back({ m_jobs[run.jobIndex / 2].get(), firstInstance + run.first, run.count, run.jobIndex % 2 != 0 });
 }

@@ -16,6 +16,7 @@
 #include "SceneInspector.h"
 #include "SceneIndexAllocator.h"
 #include "SkinMatrixStorage.h"
+#include "Scene/MirroredObjects.h"
 #include "TransformHistory.h"
 #include "InstancePropertiesStorage.h"
 #include "CameraHistory.h"
@@ -279,6 +280,9 @@ public:
 	// chosen level of detail of objects with a LodComponent, by MeshComponent::sceneIndex. See LodSelection
 	const std::uint8_t* GetLevelBits() const;
 
+	// not 0 for scene indices whose world transform mirrors, nullptr while there are none. See MirroredObjects
+	const std::uint8_t* GetMirroredFlags() const;
+
 	// of the object, empty without levels. The count of levels if it is culled
 	std::optional<unsigned int> GetLevelOfDetail(Entity entity) const;
 
@@ -419,6 +423,7 @@ private:
 	// indexed by scene index
 	std::vector<DirectX::XMMATRIX> m_transforms;
 	std::vector<BoundingBox> m_bounds; // world space, for culling
+	MirroredObjects m_mirrored;
 
 	std::vector<SceneAnimationEvent> m_animationEvents;
 	std::function<void(const SceneAnimationEvent&)> m_animationEventHandler;

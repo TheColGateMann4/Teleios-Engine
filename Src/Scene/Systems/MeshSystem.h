@@ -12,6 +12,7 @@ class Scene;
 class BoundingBox;
 class SceneIndexAllocator;
 class LodSelection;
+class MirroredObjects;
 struct MeshComponent;
 struct SurfaceShapeComponent;
 
@@ -36,9 +37,9 @@ namespace MeshSystem
 	// for each changed entity whose world matrix or bounding box differs, writes matrix and world space bounds at its scene index
 	// and appends the index to 'changedIndices'. Unused indices keep any value
 	// indices of meshes which cast a shadow are also appended to 'changedCasters'
-	// 'lods' gets the new bounds of the objects which it knows
+	// 'lods' gets the new bounds of the objects which it knows, 'mirrored' whether the written matrices mirror
 	void CollectChanges(Registry& registry, const std::vector<Entity>& changed, unsigned int indexCount,
-		std::vector<DirectX::XMMATRIX>& transforms, std::vector<BoundingBox>& bounds, std::vector<unsigned int>& changedIndices, std::vector<unsigned int>& changedCasters, LodSelection* lods = nullptr);
+		std::vector<DirectX::XMMATRIX>& transforms, std::vector<BoundingBox>& bounds, std::vector<unsigned int>& changedIndices, std::vector<unsigned int>& changedCasters, LodSelection* lods = nullptr, MirroredObjects* mirrored = nullptr);
 
 	// a mesh of it is drawn into shadow maps
 	bool CastsShadow(MeshComponent& mesh);

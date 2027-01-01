@@ -450,6 +450,7 @@
     <ClCompile Include="Src\Scene\RangeAllocator.cpp" />
     <ClCompile Include="Src\Scene\SkinMatrixStorage.cpp" />
     <ClCompile Include="Src\Scene\InstancePropertiesStorage.cpp" />
+    <ClCompile Include="Src\Scene\MirroredObjects.cpp" />
     <ClCompile Include="Src\Scene\TransformHistory.cpp" />
     <ClCompile Include="Src\Graphics\Upscaling\Upscaler.cpp" />
     <ClCompile Include="Src\Graphics\Upscaling\UpscalingSystem.cpp" />
@@ -811,6 +812,7 @@
     <ClInclude Include="Src\Scene\RangeAllocator.h" />
     <ClInclude Include="Src\Scene\SkinMatrixStorage.h" />
     <ClInclude Include="Src\Scene\InstancePropertiesStorage.h" />
+    <ClInclude Include="Src\Scene\MirroredObjects.h" />
     <ClInclude Include="Src\Scene\CameraHistory.h" />
     <ClInclude Include="Src\Scene\TransformHistory.h" />
     <ClInclude Include="Src\Graphics\Upscaling\UpscalerTypes.h" />

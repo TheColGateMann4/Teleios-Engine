@@ -82,6 +82,9 @@ public:
 
 	virtual void Execute(Graphics& graphics, CommandList* commandList, unsigned int instanceCount = 1) const override;
 
+	// Execute for instances whose transform mirrors. The pipeline state with the opposite winding is made at the first call
+	void ExecuteMirrored(Graphics& graphics, CommandList* commandList, unsigned int instanceCount);
+
 	// the representative step which state is taken from. All instances share every bindable by pointer,
 	// so when it is removed the next one takes over and the root signature layout stays valid
 	RenderGraphicsGeometryStep* GetStep() const;
@@ -96,7 +99,9 @@ private:
 
 	void BuildRootSignature(Graphics& graphics, Material* material);
 
-	void BuildPipelineState(Graphics& graphics, Material* material);
+	std::shared_ptr<GraphicsPipelineState> BuildPipelineState(Graphics& graphics, Material* material, bool isMirrored);
+
+	void Draw(Graphics& graphics, CommandList* commandList, GraphicsPipelineState* pipelineState, unsigned int instanceCount) const;
 
 protected:
 	std::vector<Instance> m_instances;
@@ -106,6 +111,8 @@ protected:
 
 	// not added to the step, since depth steps are used by more than one pass
 	std::shared_ptr<RasterizerState> m_rasterizerState;
+
+	std::shared_ptr<GraphicsPipelineState> m_mirroredPipelineState; // null until mirrored instances are drawn
 
 	BindableContainerRevision m_stepLastRevision;
 	BindableContainerRevision m_materialLastRevision;
