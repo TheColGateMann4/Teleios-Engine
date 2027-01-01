@@ -74,6 +74,7 @@ namespace
 		NetworkSampleSessionOptions options;
 		options.role = NetworkSampleRole::Client;
 		options.port = server.GetSession().GetPort();
+		options.network.SetServerKey(*server.GetSession().GetPublicKey());
 		options.version = networkSampleVersion + 1;
 		check.Require(client.GetSession().Start(options), "the client did not start");
 
@@ -94,6 +95,7 @@ namespace
 		NetworkSampleSessionOptions options;
 		options.role = NetworkSampleRole::Client;
 		options.port = server.GetSession().GetPort();
+		options.network.SetServerKey(*server.GetSession().GetPublicKey());
 		check.Require(late.GetSession().Start(options), "the client did not start");
 
 		check.Wait("the second client is refused", [&] { return late.GetSession().GetLastDisconnectReason().has_value(); });

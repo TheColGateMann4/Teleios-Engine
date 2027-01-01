@@ -33,9 +33,10 @@ struct NetworkSampleOptions
 	std::optional<float> visibleDistance; // servers send only what is near a player
 
 	std::string filter; // of the checks
+	std::optional<NetworkPublicKey> serverKey; // of the server or host to connect to
 
 public:
-	// with protocol and simulation
+	// with protocol, simulation and server key
 	NetworkOptions MakeNetworkOptions() const;
 };
 

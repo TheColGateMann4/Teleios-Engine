@@ -140,8 +140,10 @@ namespace
 			});
 	}
 
-	void Join(Nodes& nodes, const NetworkOptions& options = {})
+	// the first node is the host
+	void Join(Nodes& nodes, NetworkOptions options = {})
 	{
+		options.SetServerKey(nodes.front()->peer.GetPublicKey());
 		nodes.push_back(std::make_unique<Node>(options));
 		nodes.back()->peer.JoinSession("127.0.0.1", nodes.front()->peer.GetPort());
 	}
@@ -270,6 +272,10 @@ TEST_SUITE("Network")
 		{
 			NetworkOptions options;
 			options.SetSimulation({ 0.2f, 0.0f, 0.05f, 0.03f, 100 + i });
+
+			if (i > 0)
+				options.SetServerKey(nodes[0]->peer.GetPublicKey());
+
 			nodes.push_back(std::make_unique<Node>(options));
 		}
 
@@ -373,6 +379,8 @@ TEST_SUITE("Network")
 	{
 		NetworkOptions options;
 		options.SetTimeout(1.0f);
+		// it joins several things one after another
+		options.SetUnknownServersAllowed(true);
 
 		// takes the datagrams and answers none of them
 		const UdpSocket silent = UdpSocket::Open(0);
@@ -594,7 +602,7 @@ TEST_SUITE("Network")
 		for (const NetworkProtocol protocol : { NetworkProtocol::Udp, NetworkProtocol::Tcp })
 		{
 			const std::unique_ptr<NetworkServer> server = NetworkServer::Create(GetOptions(protocol));
-			const std::unique_ptr<NetworkClient> client = NetworkClient::Create(GetOptions(protocol));
+			const std::unique_ptr<NetworkClient> client = CreateClient(*server, GetOptions(protocol));
 			REQUIRE(Connect(*server, *client));
 
 			unsigned int replies = 0;
@@ -624,7 +632,7 @@ TEST_SUITE("Network")
 		for (const NetworkProtocol protocol : { NetworkProtocol::Udp, NetworkProtocol::Tcp })
 		{
 			const std::unique_ptr<NetworkServer> server = NetworkServer::Create(GetOptions(protocol));
-			const std::unique_ptr<NetworkClient> client = NetworkClient::Create(GetOptions(protocol));
+			const std::unique_ptr<NetworkClient> client = CreateClient(*server, GetOptions(protocol));
 
 			MachineId seenByServer;
 			MachineId seenByClient;

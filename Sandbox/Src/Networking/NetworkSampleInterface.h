@@ -11,6 +11,7 @@ struct NetworkSampleSettings
 	NetworkSampleRole role = NetworkSampleRole::Server;
 	std::optional<float> visibleDistance; // of a server, only from the command line
 	std::array<char, 128> address = {};
+	std::array<char, 2 * NetworkPublicKey::size + 1> serverKey = {}; // of who is connected to, may be empty
 	int port = 27015;
 	bool isTcp = false;
 	std::array<char, maxSampleNameLength + 1> name = {};

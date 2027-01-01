@@ -1,5 +1,6 @@
 #pragma once
 #include "Includes/CppIncludes.h"
+#include "Networking/NetworkKeys.h"
 
 #include <cstdint>
 
@@ -122,6 +123,9 @@ public:
 	std::size_t GetMaxQueuedBytes() const;
 	const NetworkSimulation& GetSimulation() const;
 	bool IsIntroducerOnly() const;
+	const std::optional<NetworkKeyPair>& GetKeyPair() const;
+	const std::optional<NetworkPublicKey>& GetServerKey() const;
+	bool AreUnknownServersAllowed() const;
 
 public:
 	void SetListenPort(std::uint16_t port); // 0 takes any free one. Not used by clients
@@ -134,6 +138,10 @@ public:
 	void SetMaxQueuedBytes(std::size_t size); // waiting to be sent on one connection
 	void SetSimulation(const NetworkSimulation& simulation);
 	void SetIntroducerOnly(bool isIntroducerOnly); // of a host which only brings peers together
+	void SetKeyPair(const NetworkKeyPair& keyPair); // of a server or the host of a session. Without one each makes its own
+	void SetServerKey(const NetworkPublicKey& key); // the client, or the joining peer, only connects to its owner
+	// connects without a server key. Encrypted, but someone in between could pretend to be the server
+	void SetUnknownServersAllowed(bool areAllowed);
 
 private:
 	std::uint16_t m_listenPort = 0;
@@ -146,4 +154,7 @@ private:
 	std::size_t m_maxQueuedBytes = 8 * 1024 * 1024;
 	NetworkSimulation m_simulation;
 	bool m_isIntroducerOnly = false;
+	std::optional<NetworkKeyPair> m_keyPair;
+	std::optional<NetworkPublicKey> m_serverKey;
+	bool m_areUnknownServersAllowed = false;
 };

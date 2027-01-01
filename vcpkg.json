@@ -23,7 +23,8 @@
 		"stb",
 		"entt",
 		"doctest",
-		"rmlui"
+		"rmlui",
+		"libsodium"
 	],
 	"overrides": [
 		{

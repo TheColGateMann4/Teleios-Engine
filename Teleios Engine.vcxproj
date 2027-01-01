@@ -183,11 +183,13 @@
     <ClCompile Include="Src\Networking\NetworkClient.cpp" />
     <ClCompile Include="Src\Networking\NetworkPeer.cpp" />
     <ClCompile Include="Src\Networking\NetworkEndpoint.cpp" />
+    <ClCompile Include="Src\Networking\NetworkKeys.cpp" />
     <ClCompile Include="Src\Networking\NetworkServer.cpp" />
     <ClCompile Include="Src\Networking\NetworkTypes.cpp" />
     <ClCompile Include="Src\Networking\PacketReader.cpp" />
     <ClCompile Include="Src\Networking\PacketWriter.cpp" />
     <ClCompile Include="Src\Networking\Socket\MessageFramer.cpp" />
+    <ClCompile Include="Src\Networking\Socket\Crypto.cpp" />
     <ClCompile Include="Src\Networking\Socket\MessageLayer.cpp" />
     <ClCompile Include="Src\Networking\Socket\NetworkTransport.cpp" />
     <ClCompile Include="Src\Networking\Socket\Socket.cpp">
@@ -195,6 +197,7 @@
       <ForcedIncludeFiles>
       </ForcedIncludeFiles>
     </ClCompile>
+    <ClCompile Include="Src\Networking\Socket\SecureHandshake.cpp" />
     <ClCompile Include="Src\Networking\Socket\SocketClient.cpp" />
     <ClCompile Include="Src\Networking\Socket\PeerProtocol.cpp" />
     <ClCompile Include="Src\Networking\Socket\SocketPeer.cpp" />
@@ -507,10 +510,13 @@
     <ClInclude Include="Src\Networking\NetworkClient.h" />
     <ClInclude Include="Src\Networking\NetworkPeer.h" />
     <ClInclude Include="Src\Networking\NetworkEndpoint.h" />
+    <ClInclude Include="Src\Networking\NetworkKeys.h" />
     <ClInclude Include="Src\Networking\NetworkServer.h" />
     <ClInclude Include="Src\Networking\NetworkTypes.h" />
     <ClInclude Include="Src\Networking\PacketReader.h" />
     <ClInclude Include="Src\Networking\PacketWriter.h" />
+    <ClInclude Include="Src\Networking\Socket\Crypto.h" />
+    <ClInclude Include="Src\Networking\Socket\SecureHandshake.h" />
     <ClInclude Include="Src\Networking\Socket\MessageFramer.h" />
     <ClInclude Include="Src\Networking\Socket\MessageLayer.h" />
     <ClInclude Include="Src\Networking\Socket\NetworkTransport.h" />

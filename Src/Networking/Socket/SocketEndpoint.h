@@ -1,6 +1,21 @@
 #pragma once
 #include "Networking/Socket/MessageLayer.h"
 
+// for what listens: without a key pair of the application it makes its own
+inline NetworkOptions WithKeyPair(NetworkOptions options)
+{
+	if (!options.GetKeyPair())
+		options.SetKeyPair(NetworkKeyPair::Generate());
+
+	return options;
+}
+
+// for what connects to a server
+inline bool CanConnect(const NetworkOptions& options)
+{
+	return options.GetServerKey() || options.AreUnknownServersAllowed();
+}
+
 // implements NetworkEndpoint for the interfaces derived from it
 template<typename TInterface>
 class SocketEndpoint : public TInterface

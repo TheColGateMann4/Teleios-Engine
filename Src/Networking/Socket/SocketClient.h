@@ -18,4 +18,5 @@ public:
 
 private:
 	ConnectionId m_connection;
+	bool m_canConnect = false; // there is a server key, or unknown servers are allowed
 };

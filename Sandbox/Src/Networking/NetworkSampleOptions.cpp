@@ -27,6 +27,9 @@ NetworkOptions NetworkSampleOptions::MakeNetworkOptions() const
 	options.SetProtocol(isTcp ? NetworkProtocol::Tcp : NetworkProtocol::Udp);
 	options.SetSimulation(simulation);
 
+	if (serverKey)
+		options.SetServerKey(*serverKey);
+
 	return options;
 }
 
@@ -119,7 +122,7 @@ bool ParseNetworkSampleOptions(const std::vector<std::string>& words, NetworkSam
 		}
 
 		const bool takesValue = word == "-address" || word == "-port" || word == "-name" || word == "-loss" || word == "-duplication"
-			|| word == "-latency" || word == "-jitter" || word == "-duration" || word == "-tile" || word == "-filter" || word == "-visible";
+			|| word == "-latency" || word == "-jitter" || word == "-duration" || word == "-tile" || word == "-filter" || word == "-visible" || word == "-key";
 
 		if (!takesValue)
 		{
@@ -149,6 +152,11 @@ bool ParseNetworkSampleOptions(const std::vector<std::string>& words, NetworkSam
 		{
 			options.filter = value;
 			hasFilter = true;
+		}
+		else if (word == "-key")
+		{
+			options.serverKey = NetworkPublicKey::FromString(value);
+			isValid = options.serverKey.has_value();
 		}
 		else if (word == "-port")
 		{
@@ -191,6 +199,8 @@ bool ParseNetworkSampleOptions(const std::vector<std::string>& words, NetworkSam
 		error = "-networking is missing";
 	else if (hasFilter && options.mode != NetworkSampleMode::SelfTest)
 		error = "-filter is only for -selftest";
+	else if (options.serverKey && options.mode != NetworkSampleMode::Menu && options.mode != NetworkSampleMode::Client && options.mode != NetworkSampleMode::Join)
+		error = "-key is only for -client, -join and the menu";
 	else if (options.visibleDistance && options.mode != NetworkSampleMode::Server && options.mode != NetworkSampleMode::Dedicated)
 		error = "-visible is only for -server and -dedicated";
 	else if (options.isTcp && (options.mode == NetworkSampleMode::Host || options.mode == NetworkSampleMode::Join || options.mode == NetworkSampleMode::Introducer))

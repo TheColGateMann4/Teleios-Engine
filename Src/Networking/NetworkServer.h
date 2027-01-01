@@ -16,5 +16,6 @@ public:
 
 public:
 	virtual std::uint16_t GetPort() const = 0;
+	virtual const NetworkPublicKey& GetPublicKey() const = 0; // which clients need, see NetworkOptions::SetServerKey
 	virtual NetworkRole GetRole() const override final { return NetworkRole::Server; }
 };

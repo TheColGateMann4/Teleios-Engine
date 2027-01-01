@@ -25,6 +25,7 @@ public: // session
 	// connections to other members follow after Joined, each is announced by the connected handler
 	virtual NetworkPeerState GetState() const = 0;
 	virtual std::uint16_t GetPort() const = 0; // 0 before the first session
+	virtual const NetworkPublicKey& GetPublicKey() const = 0; // own one as host, which joining peers need
 	virtual NetworkRole GetRole() const override final { return NetworkRole::Peer; }
 
 public: // connections

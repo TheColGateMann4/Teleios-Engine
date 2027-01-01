@@ -103,3 +103,33 @@ void NetworkOptions::SetIntroducerOnly(bool isIntroducerOnly)
 {
 	m_isIntroducerOnly = isIntroducerOnly;
 }
+
+const std::optional<NetworkKeyPair>& NetworkOptions::GetKeyPair() const
+{
+	return m_keyPair;
+}
+
+const std::optional<NetworkPublicKey>& NetworkOptions::GetServerKey() const
+{
+	return m_serverKey;
+}
+
+bool NetworkOptions::AreUnknownServersAllowed() const
+{
+	return m_areUnknownServersAllowed;
+}
+
+void NetworkOptions::SetKeyPair(const NetworkKeyPair& keyPair)
+{
+	m_keyPair = keyPair;
+}
+
+void NetworkOptions::SetServerKey(const NetworkPublicKey& key)
+{
+	m_serverKey = key;
+}
+
+void NetworkOptions::SetUnknownServersAllowed(bool areAllowed)
+{
+	m_areUnknownServersAllowed = areAllowed;
+}

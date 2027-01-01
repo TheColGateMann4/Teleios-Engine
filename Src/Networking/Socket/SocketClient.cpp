@@ -3,7 +3,8 @@
 
 SocketClient::SocketClient(const NetworkOptions& options)
 	:
-	SocketEndpoint(options, NetworkTransport::Create(options), true)
+	SocketEndpoint(options, NetworkTransport::Create(options), true),
+	m_canConnect(CanConnect(options))
 {
 
 }
@@ -11,6 +12,7 @@ SocketClient::SocketClient(const NetworkOptions& options)
 ConnectionId SocketClient::Connect(const std::string& host, std::uint16_t port)
 {
 	THROW_OBJECT_STATE_ERROR_IF("Network client is already connected or connecting", GetState() != NetworkClientState::Disconnected);
+	THROW_OBJECT_STATE_ERROR_IF("Connecting needs the key of the server, or unknown servers have to be allowed", !m_canConnect);
 
 	m_connection = m_layer->Connect(host, port);
 	return m_connection;

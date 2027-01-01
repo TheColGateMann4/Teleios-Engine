@@ -201,6 +201,7 @@ void NetworkSampleInterface::DrawMenu()
 
 	ImGui::BeginDisabled(!isJoining);
 	ImGui::InputText("address", m_settings.address.data(), m_settings.address.size());
+	ImGui::InputText("server key", m_settings.serverKey.data(), m_settings.serverKey.size());
 	ImGui::EndDisabled();
 
 	if (ImGui::InputInt("port", &m_settings.port))
@@ -243,6 +244,16 @@ void NetworkSampleInterface::DrawSession()
 {
 	ImGui::Text("%s, machine %u", GetRoleName(m_session.GetRole()), m_session.GetMachineId().value);
 	Text(m_session.GetStatus());
+
+	if (const std::optional<NetworkPublicKey> key = m_session.GetPublicKey())
+	{
+		const std::string text = key->ToString();
+		Text("key: " + text.substr(0, 16) + "...");
+		ImGui::SameLine();
+
+		if (ImGui::SmallButton("copy key"))
+			ImGui::SetClipboardText(text.c_str());
+	}
 
 	if (!m_session.GetMotd().empty())
 		Text("motd: " + m_session.GetMotd());
@@ -675,6 +686,22 @@ void NetworkSampleInterface::Launch(const char* mode, bool isBot)
 
 	if (m_settings.isTcp && (modeName == "-client" || modeName == "-dedicated"))
 		arguments.push_back("-tcp");
+
+	// the own one of a server or host, otherwise the one from the menu
+	if (isWindowed)
+	{
+		std::string key = m_settings.serverKey.data();
+
+		if (const std::optional<NetworkPublicKey> own = m_session.GetPublicKey())
+			key = own->ToString();
+
+		// something else would end the new instance
+		if (NetworkPublicKey::FromString(key))
+		{
+			arguments.push_back("-key");
+			arguments.push_back(std::move(key));
+		}
+	}
 
 	if (isWindowed)
 	{

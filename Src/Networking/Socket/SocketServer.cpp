@@ -2,7 +2,15 @@
 
 SocketServer::SocketServer(const NetworkOptions& options)
 	:
-	SocketEndpoint(options, CreateListening(options), false)
+	SocketServer(WithKeyPair(options), HasKeyPair{})
+{
+
+}
+
+SocketServer::SocketServer(const NetworkOptions& options, HasKeyPair)
+	:
+	SocketEndpoint(options, CreateListening(options), false),
+	m_publicKey(options.GetKeyPair()->GetPublicKey())
 {
 
 }
@@ -10,6 +18,11 @@ SocketServer::SocketServer(const NetworkOptions& options)
 std::uint16_t SocketServer::GetPort() const
 {
 	return m_layer->GetPort();
+}
+
+const NetworkPublicKey& SocketServer::GetPublicKey() const
+{
+	return m_publicKey;
 }
 
 std::unique_ptr<NetworkTransport> SocketServer::CreateListening(const NetworkOptions& options)

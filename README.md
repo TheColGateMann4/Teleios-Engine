@@ -12,7 +12,7 @@
 It started as a place to learn how DirectX 12 really works. Now it is growing towards one goal: everything an open-world multiplayer survival game needs, in a library that a game simply links.
 
 - The low-level parts are ours: render graph, memory, descriptors, frame sync, shaders.
-- Where a great library exists, it does the work behind our own interface: PhysX, Steam Audio, Recast, EnTT, DLSS.
+- Where a great library exists, it does the work behind our own interface: PhysX, Steam Audio, Recast, EnTT, libsodium, DLSS.
 - A game never sees any of them, only Teleios headers.
 
 What comes next is in the [roadmap](ROADMAP.md).

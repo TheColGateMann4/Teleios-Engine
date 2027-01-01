@@ -95,6 +95,7 @@
     <ClCompile Include="Src\RagdollTests.cpp" />
     <ClCompile Include="Src\SharedSkinTests.cpp" />
     <ClCompile Include="Src\ContentPathsTests.cpp" />
+    <ClCompile Include="Src\CryptoTests.cpp" />
     <ClCompile Include="Src\FbxImporterTests.cpp" />
     <ClCompile Include="Src\ModelDataTests.cpp" />
     <ClCompile Include="Src\ModelShapesTests.cpp" />

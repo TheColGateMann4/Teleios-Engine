@@ -104,6 +104,13 @@ bool NetworkSampleSession::StartNow(const NetworkSampleSessionOptions& options)
 		network.SetListenPort(options.role == NetworkSampleRole::Server || options.role == NetworkSampleRole::PeerHost
 			|| options.role == NetworkSampleRole::Introducer ? options.port : std::uint16_t{ 0 });
 
+		const bool isConnecting = options.role == NetworkSampleRole::Client || options.role == NetworkSampleRole::PeerJoin;
+		const bool isWithoutKey = isConnecting && !network.GetServerKey();
+
+		// the sample is for trying things out, a game would ship the key
+		if (isWithoutKey)
+			network.SetUnknownServersAllowed(true);
+
 		switch (options.role)
 		{
 			case NetworkSampleRole::Server:
@@ -149,6 +156,9 @@ bool NetworkSampleSession::StartNow(const NetworkSampleSessionOptions& options)
 
 		m_isRunning = true;
 
+		if (isWithoutKey)
+			Log("no server key given (-key), so someone in between could pretend to be the server");
+
 		if (m_pClient != nullptr)
 		{
 			m_pClient->Connect(options.address, options.port);
@@ -168,6 +178,9 @@ bool NetworkSampleSession::StartNow(const NetworkSampleSessionOptions& options)
 			Log("server listens on port " + std::to_string(GetPort()));
 		else
 			Log("started offline");
+
+		if (const std::optional<NetworkPublicKey> key = GetPublicKey())
+			Log("key for others (-key): " + key->ToString());
 
 		const bool isOwnerOfWorld = options.role == NetworkSampleRole::Offline || options.role == NetworkSampleRole::Server
 			|| options.role == NetworkSampleRole::PeerHost;
@@ -738,6 +751,17 @@ std::uint16_t NetworkSampleSession::GetPort() const
 		return m_pServer->GetPort();
 
 	return m_pPeer != nullptr ? m_pPeer->GetPort() : std::uint16_t{ 0 };
+}
+
+std::optional<NetworkPublicKey> NetworkSampleSession::GetPublicKey() const
+{
+	if (m_pServer != nullptr)
+		return m_pServer->GetPublicKey();
+
+	if (m_pPeer != nullptr && m_options.role != NetworkSampleRole::PeerJoin)
+		return m_pPeer->GetPublicKey();
+
+	return {};
 }
 
 const std::string& NetworkSampleSession::GetMotd() const

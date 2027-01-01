@@ -14,6 +14,13 @@ namespace NetworkTestTools
 		return options;
 	}
 
+	// a client which only takes the owner of the key of this server
+	inline std::unique_ptr<NetworkClient> CreateClient(const NetworkServer& server, NetworkOptions options)
+	{
+		options.SetServerKey(server.GetPublicKey());
+		return NetworkClient::Create(options);
+	}
+
 	struct DisconnectRecord
 	{
 		unsigned int count = 0;

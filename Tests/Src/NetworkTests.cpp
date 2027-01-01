@@ -1,6 +1,7 @@
 // networking over loopback
 #include "NetworkTestTools.h"
 
+#include "Networking/NetworkPeer.h"
 #include "Networking/Socket/MessageFramer.h"
 #include "Networking/Socket/NetworkTransport.h"
 #include "Networking/Socket/Socket.h"
@@ -222,8 +223,8 @@ TEST_SUITE("Network")
 		ForEachProtocol([](const NetworkOptions& options)
 			{
 				const auto server = NetworkServer::Create(options);
-				const auto first = NetworkClient::Create(options);
-				const auto second = NetworkClient::Create(options);
+				const auto first = CreateClient(*server, options);
+				const auto second = CreateClient(*server, options);
 
 				REQUIRE(Connect(*server, *first));
 				REQUIRE(Connect(*server, *second, "localhost"));
@@ -290,7 +291,7 @@ TEST_SUITE("Network")
 		ForEachProtocol([](const NetworkOptions& options)
 			{
 				const auto server = NetworkServer::Create(options);
-				const auto client = NetworkClient::Create(options);
+				const auto client = CreateClient(*server, options);
 				REQUIRE(Connect(*server, *client));
 
 				std::vector<NetworkResponder> kept;
@@ -338,7 +339,7 @@ TEST_SUITE("Network")
 		ForEachProtocol([](const NetworkOptions& options)
 			{
 				const auto server = NetworkServer::Create(options);
-				const auto client = NetworkClient::Create(options);
+				const auto client = CreateClient(*server, options);
 				REQUIRE(Connect(*server, *client));
 
 				BlobPacket sent;
@@ -366,7 +367,7 @@ TEST_SUITE("Network")
 				for (const bool isByServer : { false, true })
 				{
 					const auto server = NetworkServer::Create(options);
-					const auto client = NetworkClient::Create(options);
+					const auto client = CreateClient(*server, options);
 					REQUIRE(Connect(*server, *client));
 
 					NetworkEndpoint& requester = isByServer ? static_cast<NetworkEndpoint&>(*client) : *server;
@@ -416,7 +417,7 @@ TEST_SUITE("Network")
 		ForEachProtocol([](const NetworkOptions& options)
 			{
 				auto server = NetworkServer::Create(options);
-				auto client = NetworkClient::Create(options);
+				auto client = CreateClient(*server, options);
 				REQUIRE(Connect(*server, *client));
 
 				std::vector<NetworkResponder> kept;
@@ -437,14 +438,40 @@ TEST_SUITE("Network")
 			});
 	}
 
+	TEST_CASE("Connecting needs the key of the server or the permission to go without")
+	{
+		ForEachProtocol([](NetworkOptions options)
+			{
+				const auto server = NetworkServer::Create(options);
+				CHECK_FALSE(server->GetPublicKey().IsNull());
+
+				const auto client = NetworkClient::Create(options);
+				CHECK_THROWS(client->Connect("127.0.0.1", server->GetPort()));
+				CHECK(client->GetState() == NetworkClientState::Disconnected);
+
+				// one of the application is used as it is
+				const NetworkKeyPair keyPair = NetworkKeyPair::Generate();
+				options.SetKeyPair(keyPair);
+				CHECK(NetworkServer::Create(options)->GetPublicKey() == keyPair.GetPublicKey());
+
+				if (options.GetProtocol() == NetworkProtocol::Udp)
+				{
+					const auto peer = NetworkPeer::Create(options);
+					CHECK(peer->GetPublicKey() == keyPair.GetPublicKey());
+					CHECK_THROWS(peer->JoinSession("127.0.0.1", server->GetPort()));
+					CHECK(peer->GetState() == NetworkPeerState::None);
+				}
+			});
+	}
+
 	TEST_CASE("Server refuses full and other versions")
 	{
 		ForEachProtocol([](NetworkOptions options)
 			{
 				options.SetMaxConnections(1);
 				const auto server = NetworkServer::Create(options);
-				const auto first = NetworkClient::Create(options);
-				const auto second = NetworkClient::Create(options);
+				const auto first = CreateClient(*server, options);
+				const auto second = CreateClient(*server, options);
 				REQUIRE(Connect(*server, *first));
 
 				DisconnectRecord record;
@@ -456,7 +483,7 @@ TEST_SUITE("Network")
 				CHECK(server->GetConnections().size() == 1);
 
 				options.SetApplicationVersion(2);
-				const auto other = NetworkClient::Create(options);
+				const auto other = CreateClient(*server, options);
 				record.Watch(*other);
 				other->Connect("127.0.0.1", server->GetPort());
 				REQUIRE(Pump({ server.get(), other.get() }, [&]() { return record.count == 2; }));
@@ -473,6 +500,9 @@ TEST_SUITE("Network")
 
 				if (isUdp)
 					options.SetTimeout(1.0f);
+
+				// the server is made after the client, so there is no key yet
+				options.SetUnknownServersAllowed(true);
 
 				std::uint16_t freePort = 0;
 				freePort = NetworkServer::Create(options)->GetPort();
@@ -507,7 +537,7 @@ TEST_SUITE("Network")
 		ForEachProtocol([](const NetworkOptions& options)
 			{
 				const auto server = NetworkServer::Create(options);
-				const auto client = NetworkClient::Create(options);
+				const auto client = CreateClient(*server, options);
 				REQUIRE(Connect(*server, *client));
 
 				DisconnectRecord record;
@@ -526,7 +556,7 @@ TEST_SUITE("Network")
 	TEST_CASE("Hostile connections lose only themselves")
 	{
 		const auto server = NetworkServer::Create(GetOptions(NetworkProtocol::Tcp));
-		const auto client = NetworkClient::Create(GetOptions(NetworkProtocol::Tcp));
+		const auto client = CreateClient(*server, GetOptions(NetworkProtocol::Tcp));
 		REQUIRE(Connect(*server, *client));
 
 		DisconnectRecord record;
@@ -603,7 +633,7 @@ TEST_SUITE("Network")
 				options.SetMaxQueuedBytes(256 * 1024);
 
 				const auto server = NetworkServer::Create(options);
-				const auto client = NetworkClient::Create(options);
+				const auto client = CreateClient(*server, options);
 				REQUIRE(Connect(*server, *client));
 
 				DisconnectRecord record;
@@ -629,7 +659,7 @@ TEST_SUITE("Network")
 		ForEachProtocol([](const NetworkOptions& options)
 			{
 				const auto server = NetworkServer::Create(options);
-				const auto client = NetworkClient::Create(options);
+				const auto client = CreateClient(*server, options);
 
 				unsigned int handled = 0;
 				DisconnectRecord record;

@@ -170,6 +170,7 @@ public: // state
 	std::string GetStatus() const;
 	MachineId GetMachineId() const;
 	std::uint16_t GetPort() const; // of a server or peer
+	std::optional<NetworkPublicKey> GetPublicKey() const; // of a server or host, which others connect with
 	const std::string& GetMotd() const;
 	const std::string& GetLastError() const;
 	std::optional<DisconnectReason> GetLastDisconnectReason() const;

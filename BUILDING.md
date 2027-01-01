@@ -184,6 +184,7 @@ The picture is a greyscale PNG or TIFF with 16 bits, or little endian 16 bit val
 | `-address <host>`, `-port <n>` | 127.0.0.1 and 27015 by default |
 | `-tcp` | TCP for client and server |
 | `-name <text>`, `-bot` | player name, player which moves by itself |
+| `-key <64 digits>` | public key of the server or host to connect to, which it prints at its start. Without it the sample takes any server |
 | `-loss <0..1>`, `-duplication <0..1>`, `-latency <ms>`, `-jitter <ms>` | bad network, outgoing UDP |
 | `-duration <s>`, `-tile <0..3>` | ends by itself and prints a log, quarter of the screen |
 | `-visible <m>` | `-server` and `-dedicated`: a client only gets the entities this near to its player |

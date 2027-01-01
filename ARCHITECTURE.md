@@ -730,6 +730,7 @@ scene.GetRegistry().Add<NavigationAgentComponent>(zombie).goal = target;
 ## Networking (`Src/Networking/`)
 
 - `NetworkServer`, `NetworkClient` and `NetworkPeer` are abstract, as in physics and audio, and share `NetworkEndpoint`. The implementation is in `Src/Networking/Socket/`; only the three factory files may include from it, and only `Socket.cpp` may include Winsock. It has to come before `windows.h`, so before every engine header.
+- Cryptography is libsodium behind `Socket/Crypto.{h,cpp}`, and only `Crypto.cpp` includes it. `SecureHandshake` is the key exchange: one-time keys of both sides and the long-term key of the server. A server or host has a key pair (`NetworkOptions::SetKeyPair`, otherwise one is made) and tells it with `GetPublicKey`. Clients and joining peers need it (`SetServerKey`), or have to allow unknown servers.
 - An application creates what it needs and calls `Update(deltaTime)` once per frame. `Application` and `HeadlessApplication` know nothing about networking. Everything runs on the calling thread, except host name lookup.
 - A packet is a struct with `static constexpr std::uint16_t packetId`, `Write(PacketWriter&) const` and `Read(PacketReader&)`. Ids from 0xFF00 belong to the engine: 0xFF00 to 0xFF02 to peer sessions, 0xFF10 to 0xFF13 to entity sync.
 - Four message types: an indication (`Send`, `Broadcast`) has no answer, a request (`SendRequest`) ends in exactly one confirmation, rejection, timeout or lost connection. `NetworkResponder` may be kept and answered later.

@@ -228,7 +228,7 @@ TEST_SUITE("Network")
 		options.SetSimulation({ 0.2f, 0.1f, 0.05f, 0.03f, 7 });
 
 		const auto server = NetworkServer::Create(options);
-		const auto client = NetworkClient::Create(options);
+		const auto client = CreateClient(*server, options);
 		REQUIRE(Connect(*server, *client));
 
 		struct Side
@@ -330,7 +330,7 @@ TEST_SUITE("Network")
 	{
 		const NetworkOptions options = GetOptions(NetworkProtocol::Udp);
 		const auto server = NetworkServer::Create(options);
-		const auto client = NetworkClient::Create(options);
+		const auto client = CreateClient(*server, options);
 		REQUIRE(Connect(*server, *client));
 
 		const std::vector<std::uint8_t> data = MakeData(options.GetMaxMessageSize() - sizeof(std::uint32_t));
@@ -587,7 +587,7 @@ TEST_SUITE("Network")
 		options.SetMaxConnections(1);
 
 		const auto server = NetworkServer::Create(options);
-		const auto client = NetworkClient::Create(options);
+		const auto client = CreateClient(*server, options);
 		std::string address;
 
 		for (int i = 0; i < 3; i++)
@@ -610,7 +610,7 @@ TEST_SUITE("Network")
 	TEST_CASE("UDP limits unreliable packets to one datagram")
 	{
 		const auto server = NetworkServer::Create(GetOptions(NetworkProtocol::Udp));
-		const auto client = NetworkClient::Create(GetOptions(NetworkProtocol::Udp));
+		const auto client = CreateClient(*server, GetOptions(NetworkProtocol::Udp));
 		REQUIRE(Connect(*server, *client));
 
 		const std::size_t size = client->GetMaxUnreliableSize() - sizeof(std::uint32_t);
@@ -629,7 +629,7 @@ TEST_SUITE("Network")
 		options.SetHeartbeatInterval(0.1f);
 
 		const auto server = NetworkServer::Create(options);
-		const auto client = NetworkClient::Create(options);
+		const auto client = CreateClient(*server, options);
 		REQUIRE(Connect(*server, *client));
 
 		DisconnectRecord record;

@@ -163,6 +163,7 @@ namespace
 
 			std::unique_ptr<NetworkServer> pServer = NetworkServer::Create(options);
 			port = pServer->GetPort();
+			options.SetServerKey(pServer->GetPublicKey());
 			server.Start(std::move(pServer));
 			Connect(client);
 		}
@@ -369,6 +370,9 @@ TEST_SUITE("Replication")
 
 			for (std::size_t i = 0; i < 3; i++)
 			{
+				if (i > 0)
+					options.SetServerKey(peers[0]->GetPublicKey());
+
 				std::unique_ptr<NetworkPeer> pPeer = NetworkPeer::Create(options);
 				peers[i] = pPeer.get();
 				machines[i].Start(std::move(pPeer));
@@ -969,7 +973,12 @@ TEST_SUITE("Replication")
 
 		for (std::size_t i = 0; i < 2; i++)
 		{
-			std::unique_ptr<NetworkPeer> pPeer = NetworkPeer::Create(NetworkOptions{});
+			NetworkOptions options;
+
+			if (i > 0)
+				options.SetServerKey(peers[0]->GetPublicKey());
+
+			std::unique_ptr<NetworkPeer> pPeer = NetworkPeer::Create(options);
 			peers[i] = pPeer.get();
 			machines[i].Start(std::move(pPeer));
 			machines[i].CreateReplicator(GetNearOptions());

@@ -13,7 +13,15 @@ public:
 
 public:
 	virtual std::uint16_t GetPort() const override;
+	virtual const NetworkPublicKey& GetPublicKey() const override;
 
 private:
+	// so the transport and the server get the same key pair
+	struct HasKeyPair {};
+	SocketServer(const NetworkOptions& options, HasKeyPair);
+
 	static std::unique_ptr<NetworkTransport> CreateListening(const NetworkOptions& options);
+
+private:
+	NetworkPublicKey m_publicKey;
 };

@@ -307,6 +307,7 @@ namespace
 
 			options.role = NetworkSampleRole::Client;
 			options.port = server.GetSession().GetPort();
+			options.network.SetServerKey(*server.GetSession().GetPublicKey());
 			check.Require(client.GetSession().Start(options), "start of the client failed");
 			check.Wait("the client joined", [&] { return client.GetSession().IsReady() && !client.GetSession().GetLocalPlayer().IsNull(); });
 
@@ -517,6 +518,7 @@ namespace
 				NetworkSampleSessionOptions clientOptions;
 				clientOptions.role = NetworkSampleRole::Client;
 				clientOptions.port = server->GetPort();
+				clientOptions.network.SetServerKey(server->GetPublicKey());
 				check.Require(client.GetSession().Start(clientOptions), "the client did not start");
 
 				check.Wait("the client refused the spawn", [&] { return client.GetSession().GetLastDisconnectReason().has_value() && serverReason.has_value(); });
@@ -541,6 +543,7 @@ namespace
 
 		NetworkOptions options;
 		options.SetApplicationVersion(networkSampleVersion);
+		options.SetServerKey(*server.GetSession().GetPublicKey());
 		std::unique_ptr<NetworkClient> client = NetworkClient::Create(options);
 		bool isActive = true;
 		check.AddUpdate([&](float deltaTime)

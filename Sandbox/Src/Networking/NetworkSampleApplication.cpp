@@ -74,6 +74,9 @@ NetworkSampleApplication::NetworkSampleApplication(const NetworkSampleOptions& o
 		const std::string name = options.name.empty() ? "player" + std::to_string(index) : options.name;
 
 		options.address.copy(m_settings.address.data(), m_settings.address.size() - 1);
+
+		if (options.serverKey)
+			options.serverKey->ToString().copy(m_settings.serverKey.data(), m_settings.serverKey.size() - 1);
 		name.copy(m_settings.name.data(), m_settings.name.size() - 1);
 		m_settings.color = { playerColors[index].x, playerColors[index].y, playerColors[index].z };
 		m_settings.port = options.port;
@@ -220,6 +223,23 @@ void NetworkSampleApplication::StartSession()
 	options.port = static_cast<std::uint16_t>(m_settings.port);
 	options.network.SetProtocol(m_settings.isTcp && !isPeer ? NetworkProtocol::Tcp : NetworkProtocol::Udp);
 	options.network.SetSimulation(simulation);
+
+	const bool isConnecting = m_settings.role == NetworkSampleRole::Client || m_settings.role == NetworkSampleRole::PeerJoin;
+
+	if (isConnecting && m_settings.serverKey[0] != '\0')
+	{
+		const std::optional<NetworkPublicKey> key = NetworkPublicKey::FromString(m_settings.serverKey.data());
+
+		if (!key)
+		{
+			m_wasRunning = false;
+			m_interface->SetNotice("the server key has to be 64 hexadecimal digits");
+			return;
+		}
+
+		options.network.SetServerKey(*key);
+	}
+
 	options.color = { m_settings.color[0], m_settings.color[1], m_settings.color[2] };
 	options.hasLocalPlayer = m_settings.hasLocalPlayer;
 	options.isBot = m_settings.isBot;

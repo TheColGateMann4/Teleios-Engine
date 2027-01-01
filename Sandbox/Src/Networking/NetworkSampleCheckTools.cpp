@@ -145,6 +145,7 @@ NetworkSampleCheckMachine& NetworkSampleCheck::AddClient(const NetworkSampleChec
 
 	options.role = NetworkSampleRole::Client;
 	options.port = const_cast<NetworkSampleCheckMachine&>(server).GetSession().GetPort();
+	options.network.SetServerKey(*const_cast<NetworkSampleCheckMachine&>(server).GetSession().GetPublicKey());
 
 	Require(client.GetSession().Start(options), "the client did not start: " + client.GetSession().GetLastError());
 	Wait("the client joined", [&] { return client.GetSession().IsReady() && !client.GetSession().GetLocalPlayer().IsNull(); });
@@ -172,6 +173,7 @@ NetworkSampleCheckMachine& NetworkSampleCheck::AddPeer(const NetworkSampleCheckM
 
 	options.role = NetworkSampleRole::PeerJoin;
 	options.port = const_cast<NetworkSampleCheckMachine&>(host).GetSession().GetPort();
+	options.network.SetServerKey(*const_cast<NetworkSampleCheckMachine&>(host).GetSession().GetPublicKey());
 
 	Require(peer.GetSession().Start(options), "the peer did not start: " + peer.GetSession().GetLastError());
 	Wait("the peer joined", [&] { return peer.GetSession().IsReady() && !peer.GetSession().GetLocalPlayer().IsNull(); });

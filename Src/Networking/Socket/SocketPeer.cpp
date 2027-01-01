@@ -4,6 +4,13 @@
 
 SocketPeer::SocketPeer(const NetworkOptions& options)
 	:
+	SocketPeer(WithKeyPair(options), HasKeyPair{})
+{
+
+}
+
+SocketPeer::SocketPeer(const NetworkOptions& options, HasKeyPair)
+	:
 	SocketPeer(options, std::make_unique<UdpTransport>(options))
 {
 
@@ -75,6 +82,7 @@ void SocketPeer::HostSession()
 void SocketPeer::JoinSession(const std::string& host, std::uint16_t port)
 {
 	THROW_OBJECT_STATE_ERROR_IF("Network peer is already in a session", m_state != NetworkPeerState::None);
+	THROW_OBJECT_STATE_ERROR_IF("Joining needs the key of the host, or unknown servers have to be allowed", !CanConnect(m_options));
 
 	m_pTransport->Open(m_options.GetListenPort());
 
@@ -108,6 +116,11 @@ NetworkPeerState SocketPeer::GetState() const
 std::uint16_t SocketPeer::GetPort() const
 {
 	return m_layer->GetPort();
+}
+
+const NetworkPublicKey& SocketPeer::GetPublicKey() const
+{
+	return m_options.GetKeyPair()->GetPublicKey();
 }
 
 ConnectionId SocketPeer::GetConnection(MachineId machine) const

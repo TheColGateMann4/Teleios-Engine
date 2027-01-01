@@ -24,6 +24,7 @@ public:
 	virtual void LeaveSession() override;
 	virtual NetworkPeerState GetState() const override;
 	virtual std::uint16_t GetPort() const override;
+	virtual const NetworkPublicKey& GetPublicKey() const override;
 
 	virtual ConnectionId GetConnection(MachineId machine) const override;
 	virtual ConnectionId GetHostConnection() const override;
@@ -38,6 +39,9 @@ private:
 	};
 
 private:
+	// so the transport and the peer get the same key pair
+	struct HasKeyPair {};
+	SocketPeer(const NetworkOptions& options, HasKeyPair);
 	SocketPeer(const NetworkOptions& options, UdpTransport* pTransport, std::unique_ptr<UdpTransport>&& transport);
 	SocketPeer(const NetworkOptions& options, std::unique_ptr<UdpTransport> transport);
 
