@@ -6,16 +6,21 @@
 #include "Scene/SceneModelTypes.h"
 
 #include "Components/AudioReverbVolumeComponent.h"
+#include "Components/DataComponents.h"
 #include "Components/PhysicsComponent.h"
 #include "Components/TransformComponent.h"
 
+#include "SceneLimits.h"
 #include "SceneTableTypes.h"
+#include "Serialization/TypeSchema.h"
 #include "Systems/LodSelection.h"
 
 #include <algorithm>
 #include <cfloat>
 #include <cstring>
 #include <format>
+#include <map>
+#include <set>
 
 namespace
 {
@@ -104,9 +109,11 @@ namespace
 
 		type.has = [](const Registry& registry, Entity entity) { return registry.Has<TransformComponent>(entity); };
 
-		type.write = [](ComponentSaveContext& context, Entity entity)
+		type.description = &GetType<SavedTransform>();
+
+		type.save = [](const Scene& scene, Entity entity, ObjectWriter& writer)
 			{
-				const Registry& registry = context.scene.GetRegistry();
+				const Registry& registry = scene.GetRegistry();
 				const TransformComponent& transform = registry.Get<TransformComponent>(entity);
 
 				SavedTransform saved;
@@ -123,7 +130,33 @@ namespace
 						saved.rotation = pose.rotation;
 					}
 
-				context.writer.Write(saved);
+				writer.Write(saved);
+			};
+
+		type.write = [save = type.save](ComponentSaveContext& context, Entity entity) { save(context.scene, entity, context.writer); };
+
+		type.apply = [](Scene& scene, Entity entity, ObjectReader& reader)
+			{
+				TransformComponent& transform = scene.GetRegistry().Get<TransformComponent>(entity);
+
+				SavedTransform saved;
+				saved.position = transform.GetPosition();
+				saved.scale = transform.GetScale();
+				DirectX::XMStoreFloat4(&saved.rotation, transform.GetQuaternionRotation());
+
+				const SavedTransform before = saved;
+
+				THROW_INTERNAL_ERROR_IF("A transform is damaged", !reader.Read(saved));
+
+				// only what differs, since the transform of a moving body is not the pose which was shown
+				if (std::memcmp(&saved.position, &before.position, sizeof(saved.position)) != 0)
+					transform.SetPosition(saved.position);
+
+				if (std::memcmp(&saved.rotation, &before.rotation, sizeof(saved.rotation)) != 0)
+					transform.SetQuaternionRotation(DirectX::XMLoadFloat4(&saved.rotation));
+
+				if (std::memcmp(&saved.scale, &before.scale, sizeof(saved.scale)) != 0)
+					transform.SetScale(saved.scale);
 			};
 
 		type.read = [](ComponentLoadContext& context, Entity entity)
@@ -281,9 +314,11 @@ namespace
 
 		type.has = [](const Registry& registry, Entity entity) { return registry.Has<AudioReverbVolumeComponent>(entity); };
 
-		type.write = [](ComponentSaveContext& context, Entity entity)
+		type.description = &GetType<AudioReverbVolumeDescription>();
+
+		type.save = [](const Scene& scene, Entity entity, ObjectWriter& writer)
 			{
-				const AudioReverbVolumeComponent& component = context.scene.GetRegistry().Get<AudioReverbVolumeComponent>(entity);
+				const AudioReverbVolumeComponent& component = scene.GetRegistry().Get<AudioReverbVolumeComponent>(entity);
 
 				AudioReverbVolumeDescription description = component.description;
 
@@ -300,8 +335,47 @@ namespace
 					description.isEnabled = volume->IsEnabled();
 				}
 
-				context.writer.Write(description);
+				writer.Write(description);
 			};
+
+		type.write = [save = type.save](ComponentSaveContext& context, Entity entity) { save(context.scene, entity, context.writer); };
+
+		type.apply = [save = type.save](Scene& scene, Entity entity, ObjectReader& reader)
+			{
+				// from what it has now, the pose is not part of the saved data
+				ObjectWriter writer;
+				save(scene, entity, writer);
+				const std::vector<std::byte> now = writer.Finish();
+
+				AudioReverbVolumeComponent& component = scene.GetRegistry().Get<AudioReverbVolumeComponent>(entity);
+				AudioReverbVolumeDescription description = component.description;
+
+				ObjectReader current(now);
+				THROW_INTERNAL_ERROR_IF("A reverb volume is damaged", !current.Read(description) || !reader.Read(description));
+
+				if (AudioReverbVolume* volume = component.volume.get())
+				{
+					volume->SetHalfExtents(description.halfExtents);
+					volume->SetDecayTime(description.decayTime);
+					volume->SetDamping(description.damping);
+					volume->SetWetMix(description.wetMix);
+					volume->SetFadeDistance(description.fadeDistance);
+					volume->SetReflectionsScale(description.reflectionsScale);
+					volume->SetPriority(description.priority);
+					volume->SetEnabled(description.isEnabled);
+				}
+
+				component.description = description;
+			};
+
+		type.add = [](Scene& scene, Entity entity, const SceneLoadContext& context)
+			{
+				THROW_OBJECT_STATE_ERROR_IF("A reverb volume needs an audio system", context.audio == nullptr);
+
+				scene.AddAudioReverbVolume(entity, *context.audio);
+			};
+
+		type.remove = [](Scene& scene, Entity entity) { scene.GetRegistry().Remove<AudioReverbVolumeComponent>(entity); };
 
 		type.read = [](ComponentLoadContext& context, Entity entity)
 			{
@@ -355,6 +429,29 @@ namespace
 		table.insert(position, std::move(type));
 	}
 
+	// for components whose meshes or other parts are only made when a scene or model is loaded
+	ComponentType OnlyEdited(ComponentType type)
+	{
+		type.add = nullptr;
+		type.remove = nullptr;
+
+		return type;
+	}
+
+	// the scene throws in its update for more
+	template<class T>
+	ComponentType Limited(ComponentType type, unsigned int maxCount)
+	{
+		type.add = [add = type.add, maxCount](Scene& scene, Entity entity, const SceneLoadContext& context)
+			{
+				THROW_OBJECT_STATE_ERROR_IF("The scene has as many lights of this type as it supports", scene.GetRegistry().Count<T>() >= maxCount);
+
+				add(scene, entity, context);
+			};
+
+		return type;
+	}
+
 	std::vector<ComponentType> CreateEngineTypes()
 	{
 		std::vector<ComponentType> table;
@@ -365,20 +462,20 @@ namespace
 
 		Insert(table, ComponentTypes::Create<CameraComponent>(CheckCamera));
 		Insert(table, ComponentTypes::Create<FreeCameraComponent>());
-		Insert(table, ComponentTypes::Create<PointLightComponent>());
-		Insert(table, ComponentTypes::Create<SpotLightComponent>());
-		Insert(table, ComponentTypes::Create<DirectionalLightComponent>());
-		Insert(table, ComponentTypes::Create<LightSphereComponent>());
+		Insert(table, Limited<PointLightComponent>(ComponentTypes::Create<PointLightComponent>(), SceneLimits::maxPointLights));
+		Insert(table, Limited<SpotLightComponent>(ComponentTypes::Create<SpotLightComponent>(), SceneLimits::maxSpotLights));
+		Insert(table, Limited<DirectionalLightComponent>(ComponentTypes::Create<DirectionalLightComponent>(), SceneLimits::maxDirectionalLights));
+		Insert(table, OnlyEdited(ComponentTypes::Create<LightSphereComponent>()));
 		Insert(table, ComponentTypes::Create<WaterComponent>());
 		Insert(table, ComponentTypes::Create<NavigationAgentComponent>());
 		Insert(table, ComponentTypes::Create<NavigationAreaComponent>());
 		Insert(table, ComponentTypes::Create<ParticleEffectComponent>());
-		Insert(table, ComponentTypes::Create<PrimitiveComponent>());
-		Insert(table, ComponentTypes::Create<ViewModelComponent>());
+		Insert(table, OnlyEdited(ComponentTypes::Create<PrimitiveComponent>()));
+		Insert(table, OnlyEdited(ComponentTypes::Create<ViewModelComponent>()));
 		Insert(table, ComponentTypes::Create<InstancePropertiesComponent>());
-		Insert(table, ComponentTypes::Create<PrefabComponent>());
-		Insert(table, ComponentTypes::Create<LodComponent>(CheckLevelsOfDetail));
-		Insert(table, ComponentTypes::Create<MaterialComponent>());
+		Insert(table, OnlyEdited(ComponentTypes::Create<PrefabComponent>()));
+		Insert(table, OnlyEdited(ComponentTypes::Create<LodComponent>(CheckLevelsOfDetail)));
+		Insert(table, OnlyEdited(ComponentTypes::Create<MaterialComponent>()));
 
 		for (ComponentType& type : SceneModelTypes::Create())
 			Insert(table, std::move(type));
@@ -390,9 +487,50 @@ namespace
 		return table;
 	}
 
-	std::vector<ComponentType>& GetTable()
+	struct Entry
 	{
-		static std::vector<ComponentType> table = CreateEngineTypes();
+		ComponentType type;
+		bool isRegistered = false;
+		bool isOfGame = false;
+	};
+
+	struct TypeTable
+	{
+		// entries are never removed, so that pointers to types stay good
+		std::map<std::string, Entry, std::less<>> entries;
+		std::vector<ComponentType> sorted; // the registered ones
+
+		void Rebuild()
+		{
+			sorted.clear();
+
+			for (const auto& [name, entry] : entries)
+				if (entry.isRegistered)
+					sorted.push_back(entry.type);
+		}
+
+		void Set(ComponentType type, bool isOfGame)
+		{
+			Entry& entry = entries[type.name];
+			entry.type = std::move(type);
+			entry.isRegistered = true;
+			entry.isOfGame = isOfGame;
+		}
+	};
+
+	TypeTable& GetTable()
+	{
+		static TypeTable table = []()
+			{
+				TypeTable result;
+
+				for (ComponentType& type : CreateEngineTypes())
+					result.Set(std::move(type), false);
+
+				result.Rebuild();
+
+				return result;
+			}();
 
 		return table;
 	}
@@ -430,19 +568,108 @@ bool ComponentLoadContext::Try(Entity entity, std::string_view component, const 
 void ComponentTypes::Register(ComponentType type)
 {
 	THROW_INTERNAL_ERROR_IF("Component type needs a name and its functions", type.name.empty() || !type.has || !type.write || !type.read);
+	THROW_INTERNAL_ERROR_IF(("Component type is registered twice: " + type.name).c_str(), Find(type.name) != nullptr);
 
-	Insert(GetTable(), std::move(type));
+	TypeTable& table = GetTable();
+	table.Set(std::move(type), true);
+	table.Rebuild();
+}
+
+void ComponentTypes::Unregister(std::string_view name)
+{
+	TypeTable& table = GetTable();
+	const auto found = table.entries.find(name);
+
+	if (found == table.entries.end() || !found->second.isRegistered)
+		return;
+
+	THROW_INTERNAL_ERROR_IF("Types of the engine can't be removed", !found->second.isOfGame);
+
+	found->second.isRegistered = false;
+	table.Rebuild();
 }
 
 const std::vector<ComponentType>& ComponentTypes::GetAll()
 {
-	return GetTable();
+	return GetTable().sorted;
 }
 
 const ComponentType* ComponentTypes::Find(std::string_view name)
 {
-	const std::vector<ComponentType>& table = GetTable();
-	const auto found = std::ranges::find(table, name, &ComponentType::name);
+	const TypeTable& table = GetTable();
+	const auto found = table.entries.find(name);
 
-	return found == table.end() ? nullptr : &*found;
+	return found == table.entries.end() || !found->second.isRegistered ? nullptr : &found->second.type;
+}
+
+std::vector<ComponentType> ComponentTypes::GetAllWithUnknown(const Registry& registry, std::vector<std::string>& issues)
+{
+	std::vector<ComponentType> result = GetAll();
+	std::set<std::string> unknown;
+
+	registry.ForEach<DataComponents>([&](Entity, const DataComponents& data)
+		{
+			for (const DataComponent& component : data.components)
+			{
+				const ComponentType* type = Find(component.typeName);
+
+				if (type == nullptr)
+					unknown.insert(component.typeName);
+				// registered after the load: the type doesn't look into the data
+				else if (!type->schema)
+					issues.push_back(std::format("A component {} is kept as data and not saved, see ComponentAccess::ApplySchema", component.typeName));
+			}
+		});
+
+	for (const std::string& name : unknown)
+		Insert(result, DataComponentTypes::CreateUnknown(name));
+
+	return result;
+}
+
+std::vector<std::string> ComponentTypes::SaveSchema(const std::filesystem::path& path)
+{
+	TypeSchema schema;
+	std::vector<std::string> leftOut;
+
+	for (const auto& [name, entry] : GetTable().entries)
+	{
+		if (!entry.isRegistered || !entry.isOfGame || entry.type.schema)
+			continue;
+
+		if (entry.type.description == nullptr || entry.type.description->GetName() != name)
+			leftOut.push_back(name);
+		else
+			schema.AddType(*entry.type.description);
+	}
+
+	schema.SaveToFile(path);
+
+	return leftOut;
+}
+
+void ComponentTypes::RegisterSchema(TypeSchema schema)
+{
+	schema.Check();
+
+	TypeTable& table = GetTable();
+
+	for (const std::uint32_t index : schema.types)
+	{
+		const ComponentType* type = Find(schema.structs[index].name);
+
+		THROW_INTERNAL_ERROR_IF(("A type of the schema is registered already: " + schema.structs[index].name).c_str(),
+			type != nullptr && !type->schema);
+	}
+
+	for (auto& [name, entry] : table.entries)
+		if (entry.type.schema)
+			entry.isRegistered = false;
+
+	const std::shared_ptr<const TypeSchema> shared = std::make_shared<const TypeSchema>(std::move(schema));
+
+	for (const std::uint32_t index : shared->types)
+		table.Set(DataComponentTypes::Create(shared, index), true);
+
+	table.Rebuild();
 }

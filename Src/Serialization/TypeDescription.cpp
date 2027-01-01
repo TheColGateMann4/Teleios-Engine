@@ -13,6 +13,11 @@ const std::vector<EnumDescription::Value>& EnumDescription::GetValues() const
 	return m_values;
 }
 
+const std::vector<EnumDescription::Value>& EnumDescription::GetOldNames() const
+{
+	return m_oldNames;
+}
+
 const EnumDescription::Value* EnumDescription::Find(std::int64_t value) const
 {
 	const auto found = std::ranges::find(m_values, value, &Value::value);
@@ -73,6 +78,11 @@ const std::string& TypeDescription::GetName() const
 const std::vector<FieldDescription>& TypeDescription::GetFields() const
 {
 	return m_fields;
+}
+
+std::shared_ptr<void> TypeDescription::CreateObject() const
+{
+	return m_create();
 }
 
 std::optional<size_t> TypeDescription::FindField(std::string_view name) const

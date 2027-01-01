@@ -17,6 +17,7 @@ class SceneAssets;
 class SceneModelLoad;
 class SceneTableCollector;
 class SceneTableContents;
+class TypeSchema;
 
 // what loading needs besides the scene
 struct SceneLoadContext
@@ -32,6 +33,10 @@ struct SceneLoadContext
 	// what is loaded is added to what is there, also into a scene without entities: new ids, and settings and the
 	// active camera of the scene stay. Such as for the regions of WorldStreaming
 	bool isAdditive = false;
+
+	// components whose type isn't registered are kept as data (DataComponents) and saved again, still with an issue.
+	// For tools which don't have the types of a game, and for games which read such data without a type
+	bool keepsUnknownComponents = false;
 };
 
 struct ComponentSaveContext
@@ -121,6 +126,20 @@ struct ComponentType
 
 	bool needsPhysics = false; // can only be loaded with a physics world
 	bool needsAudio = false; // left out of a load without an audio system
+
+public: // for editing through ComponentAccess, all optional
+	const TypeDescription* description = nullptr; // of the object which save and apply read and write
+	std::shared_ptr<const TypeSchema> schema; // instead of a description for the types of a schema
+
+	// writes the object as it would be saved
+	std::function<void(const Scene&, Entity, ObjectWriter&)> save;
+
+	// reads the object into the component, which the entity has, and lets the systems know. Throws for refused values
+	std::function<void(Scene&, Entity, ObjectReader&)> apply;
+
+	// only for components which can be added and removed while the scene runs
+	std::function<void(Scene&, Entity, const SceneLoadContext&)> add;
+	std::function<void(Scene&, Entity)> remove;
 };
 
 // the types which scene files can hold. Those of the engine are there from the start, a game registers its own at startup
@@ -129,11 +148,26 @@ namespace ComponentTypes
 	// throws for a name which is registered already
 	void Register(ComponentType type);
 
-	// sorted by name
+	// removes a type of the game or of a schema. Nothing happens if there is none
+	void Unregister(std::string_view name);
+
+	// sorted by name. The reference is only good until types are registered or removed
 	const std::vector<ComponentType>& GetAll();
 
-	// nullptr if there is none
+	// nullptr if there is none. The pointer stays good, also after the type was replaced or removed
 	const ComponentType* Find(std::string_view name);
+
+	// GetAll and types for the components of the registry which are kept as data and have no type, so that they are saved
+	std::vector<ComponentType> GetAllWithUnknown(const Registry& registry, std::vector<std::string>& issues);
+
+	// writes the descriptions of all types which the game registered, not those of the engine. Returns the names of
+	// those which have none (written by hand), which an editor then only keeps
+	std::vector<std::string> SaveSchema(const std::filesystem::path& path);
+
+	// registers a type for each one of the schema, whose components are kept in DataComponents, and removes those of
+	// the schema before. Throws, without changing anything, for a name of another registered type. Not while
+	// something is prepared or loaded in the background
+	void RegisterSchema(TypeSchema schema);
 
 	// a component whose description covers its saved fields, the name is the one of the description.
 	// 'check' throws for values which limits of single fields can't keep out, the component is left out then
@@ -145,14 +179,67 @@ namespace ComponentTypes
 
 		type.has = [](const Registry& registry, Entity entity) { return registry.Has<T>(entity); };
 
-		type.write = [](ComponentSaveContext& context, Entity entity)
+		type.description = &GetType<T>();
+
+		type.save = [](const Scene& scene, Entity entity, ObjectWriter& writer)
 			{
 				// tags have no data to get
 				if constexpr (std::is_empty_v<T>)
-					context.writer.Write(T{});
+					writer.Write(T{});
 				else
-					context.writer.Write(context.scene.GetRegistry().Get<T>(entity));
+					writer.Write(scene.GetRegistry().Get<T>(entity));
 			};
+
+		type.write = [save = type.save](ComponentSaveContext& context, Entity entity) { save(context.scene, entity, context.writer); };
+
+		type.apply = [check](Scene& scene, Entity entity, ObjectReader& reader)
+			{
+				if constexpr (std::is_empty_v<T>)
+				{
+					T component{};
+
+					THROW_INTERNAL_ERROR_IF("A component is damaged", !reader.Read(component));
+
+					if (check != nullptr)
+						check(component);
+				}
+				else
+				{
+					T& component = scene.GetRegistry().Get<T>(entity);
+					std::vector<std::byte> before;
+
+					// entities go through as their handles
+					if (check != nullptr)
+					{
+						ObjectWriter writer([](Entity referenced) { return static_cast<std::uint64_t>(referenced.GetHandle()); });
+						writer.Write(component);
+						before = writer.Finish();
+					}
+
+					THROW_INTERNAL_ERROR_IF("A component is damaged", !reader.Read(component));
+
+					if (check != nullptr)
+					{
+						try
+						{
+							check(component);
+						}
+						catch (...)
+						{
+							ObjectReader restore(before, [](std::uint64_t id) { return Entity(static_cast<std::uint32_t>(id)); });
+							restore.Read(component);
+
+							throw;
+						}
+					}
+
+					if constexpr (requires { component.MarkChanged(); })
+						component.MarkChanged();
+				}
+			};
+
+		type.add = [](Scene& scene, Entity entity, const SceneLoadContext&) { scene.GetRegistry().Add<T>(entity); };
+		type.remove = [](Scene& scene, Entity entity) { scene.GetRegistry().Remove<T>(entity); };
 
 		type.read = [check, name = type.name](ComponentLoadContext& context, Entity entity)
 			{

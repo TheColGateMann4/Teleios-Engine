@@ -20,11 +20,12 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Imported audio files | `Src/Assets/AudioFile.cpp`, `Importer/AudioImport.cpp`, `Src/Audio/SteamAudio/SteamAudioVfs.cpp` (streams) |
 | Networking | `Src/Networking/` (interface), `Src/Networking/Socket/` (implementation), `Src/Scene/Replication/` (entity sync) |
 | Animation | `Src/Animation/` (data, sampling, sharing of sets), `Src/Scene/Systems/AnimationSystem.cpp` (playback on entities), `Src/Scene/Ragdolls.cpp` (falling characters), `Src/Scene/SkinMatrixStorage.cpp` and `Src/Graphics/Bindables/SkinBuffers.cpp` (matrices for the GPU) |
-| Describing types, saving and loading objects | `Src/Serialization/` |
+| Describing types, saving and loading objects, also without their C++ types (`DynamicObject`, `TypeSchema`) | `Src/Serialization/` |
 | Prefabs: saving an entity with its children and adding copies | `Src/Scene/Prefab.cpp` |
 | Loading models, prefabs and scenes in the background | `Src/Scene/AssetPreparation.cpp` |
 | Large maps: loading and unloading regions around points | `Src/Scene/WorldStreaming.cpp`, `Src/Scene/WorldDescription.cpp` |
 | Saving and loading scenes, which components can be saved | `Src/Scene/SceneFile.cpp`, `Src/Scene/ComponentTypes.cpp`, `Src/Scene/ComponentDescriptions.cpp` |
+| Components of games in an editor: kept as data, edited without their types | `Src/Scene/Components/DataComponents.cpp`, `Src/Scene/ComponentAccess.cpp` |
 | Objects which components of scene files share, such as decal materials and audio clips | `Src/Scene/SceneTables.cpp`, `Src/Scene/SceneTableTypes.cpp` |
 | Asset ids, the asset list, imported files | `Src/Assets/` |
 | Definitions (values of a game in `.data` files), references to assets | `Src/Assets/DataTypes.cpp`, `Src/Assets/DataFile.cpp`, `Src/Assets/AssetReference.h`, `Importer/ObjectImport.cpp` |
@@ -452,6 +453,11 @@ void Describe(TypeBuilder<DoorComponent>& type)
 - `ObjectReader` never throws for bad content: `Read` returns false after damaged data, and fields read before are changed already. A wrong description throws.
 - Elements of a `std::vector` are read into new ones, elements of a `std::array` keep the fields which are missing.
 - Entities are saved as ids. The writer and the reader get a function which translates them.
+
+Without the C++ types:
+
+- `DynamicObject` is an object of named fields made at runtime. Writer and reader give and take it byte for byte like a described type, also from data alone.
+- `TypeSchema` holds descriptions as data, with default values, and goes into `.types` files (version and checksum, loading throws for damaged data). `ObjectReader::Read(schema, ...)` converts stored fields by the same rules as for described types. **A change of these rules has to be made in both readers of `ObjectReader.cpp`.**
 
 ## Scene files (`Src/Scene/SceneFile.cpp`)
 
@@ -947,7 +953,10 @@ ComponentTypes::Register<DoorComponent>(); // throws if the name is taken
 
 - References to entities are translated. Structs of the engine can be fields, their descriptions are in `Src/Scene/ComponentDescriptions.h`.
 - `Register` takes a function which checks what limits of single fields can't, and throws for it.
-- A component which needs more registers a `ComponentType` with functions of its own. `write` writes exactly one object, `read` reads it and adds the component, and can leave work for after all other components in `afterComponents`.
+- A component which needs more registers a `ComponentType` with functions of its own. `write` writes exactly one object, `read` reads it and adds the component, and can leave work for after all other components in `afterComponents`. Without `description`, `save`, `apply` and the like an editor can't show it.
+- For an editor, which doesn't have the code of the game: after registering, the game calls `ComponentTypes::SaveSchema("Game.types")`, such as behind a command line switch of its own. It returns the names of the types which have no description. The editor loads the file with `TypeSchema::LoadFromFile` and `ComponentTypes::RegisterSchema`, then `ComponentAccess::ApplySchema` for a scene which is open. Their components are kept in one `DataComponents` per entity and saved like those of the game. The `check` of a type is not run in the editor.
+- `SceneLoadContext::keepsUnknownComponents` keeps components without a type in `DataComponents` too and saves them again. A game can read them with `DataComponents::Find` and `DynamicObject::Get`. Register types before loading, else `ApplySchema` has to convert them.
+- `ComponentAccess` lists, reads, changes, adds and removes components of both kinds, and gives them as bytes for undo. Not editable: `PhysicsBody` and the components which refer to tables of the file or to models. `LightSphere`, `Primitive`, `LevelsOfDetail`, `ViewModel`, `MaterialList` and `PrefabComponent` can't be added or removed, and changes of their fields only show after the scene was loaded again.
 
 ### Add a new kind of drawn entity
 

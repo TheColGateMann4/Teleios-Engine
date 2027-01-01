@@ -142,6 +142,94 @@ void ObjectWriter::WriteValue(PacketWriter& writer, const ValueDescription& desc
 	}
 }
 
+void ObjectWriter::Write(const DynamicObject& object)
+{
+	PacketWriter fields;
+	WriteFields(fields, object);
+
+	m_values.Write(static_cast<std::uint32_t>(fields.GetData().size()));
+	m_values.WriteBytes(fields.GetData());
+}
+
+void ObjectWriter::WriteFields(PacketWriter& writer, const DynamicObject& object)
+{
+	THROW_INTERNAL_ERROR_IF("An object has too many fields to be saved", object.fields.size() > std::numeric_limits<std::uint16_t>::max());
+
+	writer.Write(static_cast<std::uint16_t>(object.fields.size()));
+
+	for (const DynamicField& field : object.fields)
+	{
+		// the value first, since that is the order in which described types put their names into the table
+		PacketWriter value;
+		WriteValue(value, field.value);
+
+		THROW_INTERNAL_ERROR_IF(("Field is too large to be saved: " + field.name).c_str(), value.GetData().size() > std::numeric_limits<std::uint32_t>::max());
+
+		WriteName(writer, field.name);
+		writer.Write(field.value.kind);
+		writer.Write(static_cast<std::uint32_t>(value.GetData().size()));
+		writer.WriteBytes(value.GetData());
+	}
+}
+
+void ObjectWriter::WriteValue(PacketWriter& writer, const DynamicValue& value)
+{
+	switch (value.kind)
+	{
+		case ValueKind::Bool: writer.Write(value.integer != 0); break;
+		case ValueKind::Int8: writer.Write(static_cast<std::int8_t>(value.integer)); break;
+		case ValueKind::UInt8: writer.Write(static_cast<std::uint8_t>(value.integer)); break;
+		case ValueKind::Int16: writer.Write(static_cast<std::int16_t>(value.integer)); break;
+		case ValueKind::UInt16: writer.Write(static_cast<std::uint16_t>(value.integer)); break;
+		case ValueKind::Int32: writer.Write(static_cast<std::int32_t>(value.integer)); break;
+		case ValueKind::UInt32: writer.Write(static_cast<std::uint32_t>(value.integer)); break;
+		case ValueKind::Int64: writer.Write(static_cast<std::int64_t>(value.integer)); break;
+		case ValueKind::UInt64: writer.Write(value.integer); break;
+		case ValueKind::Double: writer.Write(value.number); break;
+
+		case ValueKind::Float:
+		case ValueKind::Float2:
+		case ValueKind::Float3:
+		case ValueKind::Float4:
+		case ValueKind::Float4x4:
+			THROW_INTERNAL_ERROR_IF("A value has the wrong count of numbers", value.floats.size() != DynamicDetail::GetFloatCount(value.kind));
+
+			WriteFloats(writer, value.floats.data(), value.floats.size());
+			break;
+
+		case ValueKind::String: writer.WriteString(value.text); break;
+		case ValueKind::Enum: WriteName(writer, value.text); break;
+
+		case ValueKind::Entity:
+			THROW_OBJECT_STATE_ERROR_IF("Entities can't be saved without a function which gives their ids", !value.entity.IsNull() && !m_entityToId);
+
+			writer.Write(value.entity.IsNull() ? nullEntityId : m_entityToId(value.entity));
+			break;
+
+		case ValueKind::Struct:
+			WriteFields(writer, value.object);
+			break;
+
+		case ValueKind::Array:
+			THROW_INTERNAL_ERROR_IF("Array is too large to be saved", value.elements.size() > std::numeric_limits<std::uint32_t>::max());
+
+			writer.Write(value.elementKind);
+			writer.Write(static_cast<std::uint32_t>(value.elements.size()));
+
+			for (const DynamicValue& element : value.elements)
+			{
+				THROW_INTERNAL_ERROR_IF("An element of an array has another kind than the array", element.kind != value.elementKind);
+
+				WriteValue(writer, element);
+			}
+
+			break;
+
+		default:
+			THROW_INTERNAL_ERROR("Unknown kind of value");
+	}
+}
+
 void ObjectWriter::WriteName(PacketWriter& writer, const std::string& name)
 {
 	const auto [found, isNew] = m_nameIndices.try_emplace(name, static_cast<std::uint16_t>(m_names.size()));

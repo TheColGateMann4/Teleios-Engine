@@ -20,6 +20,7 @@
 #include "Scene/SceneTerrainTypes.h"
 #include "Terrain/TerrainAssets.h"
 
+#include "Components/DataComponents.h"
 #include "Components/AnimatorComponent.h"
 #include "Components/DestroyedComponent.h"
 #include "Components/HierarchyComponent.h"
@@ -747,7 +748,7 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 
 	// components: the names which are used, then those of each entity
 	{
-		const std::vector<ComponentType>& table = ComponentTypes::GetAll();
+		const std::vector<ComponentType> table = ComponentTypes::GetAllWithUnknown(registry, result.issues);
 		std::vector<std::vector<std::uint32_t>> used(entities.size()); // indices into the table
 		std::vector<std::uint32_t> nameIndices(table.size(), UINT32_MAX);
 
@@ -1295,7 +1296,11 @@ void SceneContent::Builder::ReadComponents(size_t index)
 		}
 		else if (type == nullptr)
 		{
-			m_reader.Skip();
+			if (m_load.keepsUnknownComponents)
+				DataComponentTypes::CreateUnknown(*name).read(context, entity);
+			else
+				m_reader.Skip();
+
 			m_result.issues.push_back(std::format("Entity {}: component {} is not known", m_scene.GetDisplayName(entity), *name));
 		}
 		else

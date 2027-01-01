@@ -1,5 +1,6 @@
 #pragma once
 #include "Networking/PacketWriter.h"
+#include "Serialization/DynamicObject.h"
 #include "Serialization/TypeDescription.h"
 
 // saves objects of described types. Fields are stored with their names, so that a file can still be loaded after fields
@@ -25,6 +26,9 @@ public:
 
 	void Write(const TypeDescription& type, const void* object);
 
+	// the same bytes as for a described type with these fields
+	void Write(const DynamicObject& object);
+
 	// for values between the objects, which have to be read in the same order
 	PacketWriter& GetValues();
 
@@ -34,6 +38,8 @@ public:
 private:
 	void WriteFields(PacketWriter& writer, const TypeDescription& type, const void* object);
 	void WriteValue(PacketWriter& writer, const ValueDescription& description, const void* value);
+	void WriteFields(PacketWriter& writer, const DynamicObject& object);
+	void WriteValue(PacketWriter& writer, const DynamicValue& value);
 	void WriteName(PacketWriter& writer, const std::string& name);
 
 private:

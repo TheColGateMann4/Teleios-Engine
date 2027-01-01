@@ -2,6 +2,11 @@
 #include "Networking/PacketReader.h"
 #include "Serialization/ObjectWriter.h"
 
+struct SchemaField;
+struct SchemaStruct;
+struct SchemaValue;
+class TypeSchema;
+
 // reads what ObjectWriter wrote. Never throws for bad content: the reader is invalid after damaged data.
 // Fields which are missing or can't be used keep the value which the object had before, and GetIssues tells about the latter
 class ObjectReader
@@ -23,6 +28,13 @@ public:
 	}
 
 	bool Read(const TypeDescription& type, void* object);
+
+	// all of an object whose type isn't known, from the names and kinds in the data
+	bool Read(DynamicObject& object);
+
+	// like a described type: the object has the defaults of the type or former values, fields of the data are
+	// converted into them by the same rules
+	bool Read(const TypeSchema& schema, const SchemaStruct& type, DynamicObject& object);
 
 	// for copies which read the same data for other entities
 	void SetIdToEntity(IdToEntity idToEntity);
@@ -52,6 +64,16 @@ private:
 
 private:
 	void ReadFields(PacketReader& reader, const TypeDescription& type, void* object, const Path& path, unsigned int depth);
+
+	void ReadFields(PacketReader& reader, DynamicObject& object, const Path& path, unsigned int depth);
+	void ReadValue(PacketReader& reader, DynamicValue& value, const Path& path, unsigned int depth);
+	Entity ReadEntity(PacketReader& reader, const Path& path);
+
+	void ReadFields(PacketReader& reader, const TypeSchema& schema, const SchemaStruct& type, DynamicObject& object, const Path& path, unsigned int depth);
+
+	// 'level' is how many arrays of the field the value is inside of
+	bool ReadValue(PacketReader& reader, ValueKind storedKind, const TypeSchema& schema, const SchemaField& field, size_t level,
+		DynamicValue& value, const Path& path, unsigned int depth);
 
 	void CollectEntities(PacketReader& reader, ValueKind kind, std::vector<std::uint64_t>& entityIds, unsigned int depth);
 

@@ -86,6 +86,7 @@ public:
 public:
 	const std::string& GetName() const;
 	const std::vector<Value>& GetValues() const;
+	const std::vector<Value>& GetOldNames() const;
 
 	// nullptr if there is none
 	const Value* Find(std::int64_t value) const;
@@ -130,6 +131,9 @@ public:
 	// index into the fields, also by an old name
 	std::optional<size_t> FindField(std::string_view name) const;
 
+	// a default constructed object of the type
+	std::shared_ptr<void> CreateObject() const;
+
 private:
 	size_t AddField(FieldDescription field); // returns its index
 	void CheckNameIsNew(const std::string& name) const;
@@ -137,6 +141,7 @@ private:
 private:
 	std::string m_name;
 	std::vector<FieldDescription> m_fields;
+	std::shared_ptr<void> (*m_create)() = nullptr;
 };
 
 // for settings of a field after it was added
@@ -323,7 +328,7 @@ public:
 		:
 		m_pType(&type)
 	{
-
+		m_pType->m_create = []() -> std::shared_ptr<void> { return std::make_shared<T>(); };
 	}
 
 public:
