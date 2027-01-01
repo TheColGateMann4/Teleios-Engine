@@ -24,6 +24,7 @@
     <ClCompile Include="Src\WorldGraphicsSampleApplication.cpp" />
     <ClCompile Include="Src\TerrainSampleApplication.cpp" />
     <ClCompile Include="Src\UiSampleApplication.cpp" />
+    <ClCompile Include="Src\RagdollSampleApplication.cpp" />
     <ClCompile Include="Src\SampleReport.cpp" />
     <ClCompile Include="Src\UpscalingArguments.cpp" />
     <ClCompile Include="Src\UpscalerTestApplication.cpp" />
@@ -68,6 +69,7 @@
     <ClInclude Include="Src\WorldGraphicsSampleApplication.h" />
     <ClInclude Include="Src\TerrainSampleApplication.h" />
     <ClInclude Include="Src\UiSampleApplication.h" />
+    <ClInclude Include="Src\RagdollSampleApplication.h" />
     <ClInclude Include="Src\SampleReport.h" />
     <ClInclude Include="Src\UpscalingArguments.h" />
     <ClInclude Include="Src\UpscalerTestApplication.h" />

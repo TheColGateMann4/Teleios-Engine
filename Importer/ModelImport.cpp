@@ -40,7 +40,8 @@ namespace
 		const std::filesystem::path folder = std::filesystem::path(entry.path).parent_path();
 		const std::string extension = ModelFile::GetExtension(entry.path);
 
-		std::vector<std::string> result;
+		// events of the animations, the file is optional
+		std::vector<std::string> result = { entry.path + AnimationEvents::fileSuffix };
 
 		const auto add = [&](const std::filesystem::path& file)
 			{
@@ -102,11 +103,28 @@ namespace
 		return (modelFolder / texture).lexically_normal().generic_string();
 	}
 
+	void ApplyEvents(const std::filesystem::path& path, ModelData& model)
+	{
+		std::ifstream file(path, std::ios::binary);
+
+		if (!file)
+			return;
+
+		const std::string text{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
+
+		THROW_INTERNAL_ERROR_IF("A model without animations can't have events", !model.animations);
+
+		auto animations = std::make_shared<AnimationSet>(*model.animations);
+		AnimationEvents::Apply(*animations, AnimationEvents::Parse(text));
+		model.animations = std::move(animations);
+	}
+
 	ImportOutput Import(const std::filesystem::path& root, const AssetListEntry& entry)
 	{
 		THROW_INTERNAL_ERROR_IF("Models have no settings", !entry.settings.empty());
 
-		const ModelData model = ModelReader::Read((root / entry.path).string());
+		ModelData model = ModelReader::Read((root / entry.path).string());
+		ApplyEvents(root / (entry.path + AnimationEvents::fileSuffix), model);
 
 		ImportOutput result;
 		result.content = ModelContent::Write(model);

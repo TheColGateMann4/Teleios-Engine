@@ -41,6 +41,7 @@ Each one also starts directly, for example `Sandbox.exe -outdoor`:
 | `-particles` | Campfire, explosion, sparks and rain |
 | `-animation` | Skinned characters, cross-fades and a crowd |
 | `-anim-layers` | Aiming while walking, a weapon with a working scope, mirrors |
+| `-ragdoll` | Walking characters which fall and get up. Click or **F** pushes one, **H** only a part, **G** gets them up |
 | `-ecs` | Entities, components and systems |
 | `-audio` | Sound that goes around corners. Put headphones on |
 | `-networking` | Server, client and peer to peer, with a simulated bad connection if you like |
@@ -133,7 +134,7 @@ Got an RTX card? Add `-upscaler dlss -quality performance` to any of them but ne
 - **Physics** - PhysX 5 with fixed steps and interpolation, so movement is smooth at any frame rate. Joints, events, and queries with any shape.
 - **Input** - Keyboard, mouse and Xbox gamepads, with actions which can be rebound.
 - **Audio** - Steam Audio with HRTF: walls muffle a sound, open doors let it through, rooms echo.
-- **Animation** - Skinning, blending, layers, bone masks and things held in hands. 1000 animated foxes take 1.4 ms of CPU time.
+- **Animation** - Skinning, blending, layers, bone masks, clip events, ragdolls and things held in hands. 1000 animated foxes take 1.4 ms of CPU time.
 - **Networking** - Own reliable UDP next to TCP, client-server or peer to peer with hole punching, and entities that sync themselves.
 - **Scenes and assets** - Scene files, prefabs and definitions of the game, assets with ids which survive moving a file, and loading in the background while the game runs.
 - **Entities** - EnTT behind a small API, with systems, timers and C++23 coroutines.

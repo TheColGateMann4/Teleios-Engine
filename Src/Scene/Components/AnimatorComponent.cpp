@@ -252,6 +252,75 @@ void AnimatorComponent::ClearJointOverrides()
 	m_overrides.clear();
 }
 
+void AnimatorComponent::SetPose(std::span<const JointTransform> joints, float weight, const BoneMask& mask)
+{
+	THROW_OBJECT_STATE_ERROR_IF("Animator has no animations", m_animations == nullptr);
+
+	const std::size_t jointCount = m_animations->skeleton.GetJointCount();
+
+	THROW_INTERNAL_ERROR_IF("A pose needs one transform for each joint", joints.size() != jointCount);
+	THROW_INTERNAL_ERROR_IF("Bone mask does not fit the skeleton", !mask.IsEmpty() && mask.GetWeights().size() != jointCount);
+	THROW_INTERNAL_ERROR_IF("Weight of a pose has to be finite", !std::isfinite(weight));
+
+	const bool isSame = m_external.joints.size() == jointCount && m_externalMask == mask &&
+		std::memcmp(m_external.joints.data(), joints.data(), joints.size_bytes()) == 0;
+
+	if (!isSame)
+	{
+		m_external.joints.assign(joints.begin(), joints.end());
+		m_externalMask = mask;
+		m_outdated |= m_externalWeight > 0.0f;
+	}
+
+	SetPoseWeight(weight);
+}
+
+void AnimatorComponent::SetPoseWeight(float weight)
+{
+	THROW_INTERNAL_ERROR_IF("Weight of a pose has to be finite", !std::isfinite(weight));
+	THROW_OBJECT_STATE_ERROR_IF("Animator has no pose from code", m_external.joints.empty());
+
+	const float limited = std::clamp(weight, 0.0f, 1.0f);
+
+	m_outdated |= limited != m_externalWeight;
+	m_externalWeight = limited;
+}
+
+void AnimatorComponent::ClearPose()
+{
+	m_outdated |= m_externalWeight > 0.0f;
+	m_external.joints.clear();
+	m_externalMask = {};
+	m_externalWeight = 0.0f;
+}
+
+bool AnimatorComponent::HasPose() const
+{
+	return !m_external.joints.empty();
+}
+
+float AnimatorComponent::GetPoseWeight() const
+{
+	return m_externalWeight;
+}
+
+void AnimatorComponent::SetEventWeightThreshold(float threshold)
+{
+	THROW_INTERNAL_ERROR_IF("Weight threshold of events has to be finite", !std::isfinite(threshold));
+
+	m_eventThreshold = threshold;
+}
+
+const std::vector<AnimatorComponent::FiredEvent>& AnimatorComponent::GetFiredEvents() const
+{
+	return m_firedEvents;
+}
+
+const AnimationPose& AnimatorComponent::GetPose() const
+{
+	return m_pose;
+}
+
 const std::shared_ptr<const AnimationSet>& AnimatorComponent::GetAnimations() const
 {
 	return m_animations;
@@ -379,18 +448,32 @@ void AnimatorComponent::SetState(State state)
 
 void AnimatorComponent::Update(float deltaTime)
 {
+	m_firedEvents.clear();
+
 	if (m_animations == nullptr)
 		return;
 
 	if (!m_paused && std::isfinite(deltaTime) && deltaTime != 0.0f)
 	{
-		m_outdated |= m_base.Advance(*m_animations, deltaTime, m_speed);
+		// a pose from code over all joints takes that much of the weight of the clips
+		const ClipPlayback::EventSink sink{ &m_passedEvents, m_externalMask.IsEmpty() ? 1.0f - m_externalWeight : 1.0f, m_eventThreshold };
+
+		const bool changed = m_base.Advance(*m_animations, deltaTime, m_speed, &sink);
+		m_outdated |= changed && !IsPoseCovered();
+
+		AddFiredEvents(0);
 
 		if (!m_layers.empty())
 			AdvanceLayers(deltaTime);
 	}
 
 	if (m_outdated)
+		Evaluate();
+}
+
+void AnimatorComponent::Refresh()
+{
+	if (m_animations != nullptr && m_outdated)
 		Evaluate();
 }
 
@@ -428,16 +511,34 @@ void AnimatorComponent::SetOverride(const JointOverride& change)
 	}
 }
 
+void AnimatorComponent::AddFiredEvents(std::uint32_t layer)
+{
+	for (const ClipPlayback::PassedEvent& passed : m_passedEvents)
+		m_firedEvents.push_back({ layer, passed.clip, passed.event });
+
+	m_passedEvents.clear();
+}
+
+bool AnimatorComponent::IsPoseCovered() const
+{
+	return m_externalWeight >= 1.0f && m_externalMask.IsEmpty();
+}
+
 void AnimatorComponent::AdvanceLayers(float deltaTime)
 {
-	for (Layer& layer : m_layers)
+	const float visible = m_externalMask.IsEmpty() ? 1.0f - m_externalWeight : 1.0f;
+
+	for (std::size_t i = 0; i < m_layers.size(); i++)
 	{
+		Layer& layer = m_layers[i];
 		const float before = layer.GetWeight();
 
 		// fades run in real time, like those of the clips
 		bool changed = layer.weight.Advance(deltaTime);
 		changed |= layer.presence.Advance(deltaTime);
-		changed |= layer.playback.Advance(*m_animations, deltaTime, m_speed);
+		const ClipPlayback::EventSink sink{ &m_passedEvents, layer.GetWeight() * visible, m_eventThreshold };
+		changed |= layer.playback.Advance(*m_animations, deltaTime, m_speed, &sink);
+		AddFiredEvents(static_cast<std::uint32_t>(i + 1));
 
 		const bool wasVisible = before > 0.0f;
 
@@ -445,7 +546,7 @@ void AnimatorComponent::AdvanceLayers(float deltaTime)
 			layer.playback.Stop();
 
 		// a layer which can't be seen may advance without changing the pose
-		m_outdated |= changed && (wasVisible || layer.GetWeight() > 0.0f);
+		m_outdated |= changed && (wasVisible || layer.GetWeight() > 0.0f) && !IsPoseCovered();
 	}
 }
 
@@ -479,6 +580,16 @@ void AnimatorComponent::Evaluate()
 {
 	const Skeleton& skeleton = m_animations->skeleton;
 
+	m_outdated = false;
+	m_revision++;
+
+	if (IsPoseCovered())
+	{
+		m_pose.joints = m_external.joints;
+		m_pose.CalculateModelMatrices(skeleton, m_modelMatrices);
+		return;
+	}
+
 	m_base.Sample(*m_animations, m_pose, m_sample);
 
 	if (!m_layers.empty())
@@ -489,6 +600,9 @@ void AnimatorComponent::Evaluate()
 	if (!m_overrides.empty())
 		JointOverrides::Apply(skeleton, m_overrides, m_pose, m_modelMatrices);
 
-	m_outdated = false;
-	m_revision++;
+	if (m_externalWeight > 0.0f)
+	{
+		m_pose.BlendMasked(m_external, m_externalWeight, m_externalMask.GetWeights());
+		m_pose.CalculateModelMatrices(skeleton, m_modelMatrices);
+	}
 }

@@ -15,6 +15,22 @@ public:
 		bool loop = true;
 		float weight = 1.0f; // weights of all playing clips sum to 1
 		float fadeStartWeight = 0.0f; // weight when the running fade started
+		bool isStarting = false; // hasn't moved since it started, so the events at its first time are still to come
+	};
+
+	// an event which a playing clip passed
+	struct PassedEvent
+	{
+		std::uint32_t clip = 0;
+		const AnimationEvent* event = nullptr;
+	};
+
+	// where Advance puts the events which clips passed
+	struct EventSink
+	{
+		std::vector<PassedEvent>* events = nullptr;
+		float weight = 1.0f; // of the whole playback
+		float threshold = 0.5f; // clips whose weight times that of the playback is below it fire nothing
 	};
 
 	// everything which decides how it goes on, as plain data
@@ -34,7 +50,8 @@ public:
 	bool SetBlend(std::uint32_t first, std::uint32_t second, float weight, float firstSpeed, float secondSpeed);
 	bool Stop();
 	bool SetTime(const AnimationSet& animations, float time);
-	bool Advance(const AnimationSet& animations, float deltaTime, float animatorSpeed);
+	// events are appended in the order of the clips and, for each, in the order they are passed
+	bool Advance(const AnimationSet& animations, float deltaTime, float animatorSpeed, const EventSink* sink = nullptr);
 
 public:
 	const std::vector<PlayingClip>& GetClips() const; // oldest first
@@ -50,6 +67,10 @@ public:
 private:
 	// keeps the time inside of the clip
 	static float LimitTime(const AnimationSet& animations, const PlayingClip& playing, float time);
+
+	// the events between from and the time of the clip now, unclamped is where the step would lead without wrapping
+	static void CollectEvents(const AnimationClip& clip, const PlayingClip& playing, float from, float unclamped,
+		bool wasStarting, std::vector<PassedEvent>& events);
 
 private:
 	std::vector<PlayingClip> m_clips;

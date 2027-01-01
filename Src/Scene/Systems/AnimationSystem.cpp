@@ -7,6 +7,7 @@
 #include "Ecs/Registry.h"
 #include "Scene/Components/AnimatorComponent.h"
 #include "Scene/Components/HierarchyComponent.h"
+#include "Scene/Components/IdComponent.h"
 #include "Scene/Components/JointAttachmentComponent.h"
 #include "Scene/Components/MeshComponent.h"
 #include "Scene/Components/SkinComponent.h"
@@ -126,12 +127,33 @@ namespace
 	}
 }
 
-void AnimationSystem::Update(Registry& registry, float deltaTime)
+void AnimationSystem::Update(Registry& registry, float deltaTime, std::vector<SceneAnimationEvent>* events)
 {
-	registry.ForEach<AnimatorComponent>([&](Entity, AnimatorComponent& animator)
+	// animators which fired something, with the id of their entity for the order. Kept, so that playing does not allocate
+	static thread_local std::vector<std::pair<std::uint64_t, Entity>> firing;
+	firing.clear();
+
+	registry.ForEach<AnimatorComponent>([&](Entity entity, AnimatorComponent& animator)
 		{
 			animator.Update(deltaTime);
+
+			if (events != nullptr && !animator.GetFiredEvents().empty())
+			{
+				const IdComponent* id = registry.TryGet<IdComponent>(entity);
+				firing.emplace_back(id != nullptr ? id->id : 0, entity);
+			}
 		});
+
+	if (events != nullptr)
+	{
+		events->clear();
+
+		std::ranges::sort(firing, {}, [](const std::pair<std::uint64_t, Entity>& value) { return value.first; });
+
+		for (const auto& [id, entity] : firing)
+			for (const AnimatorComponent::FiredEvent& fired : registry.Get<AnimatorComponent>(entity).GetFiredEvents())
+				events->push_back({ entity, fired.layer, fired.clip, *fired.event });
+	}
 
 	UpdateAttachments(registry);
 

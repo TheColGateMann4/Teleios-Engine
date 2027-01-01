@@ -59,6 +59,9 @@ protected:
 	physx::PxTransform GetFrame0(const DirectX::XMFLOAT3& anchorB) const;
 	physx::PxTransform GetFrame1() const;
 
+	// turns the frames so that their Y axis is along the direction, as far as it is at a right angle to the axis
+	void SetSecondAxis(const DirectX::XMFLOAT3& direction);
+
 	// takes over a configured joint and tells the bodies
 	void Attach(JointPointer<physx::PxJoint> joint);
 

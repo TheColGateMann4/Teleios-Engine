@@ -10,6 +10,7 @@
 #include "WorldGraphicsSampleApplication.h"
 #include "TerrainSampleApplication.h"
 #include "UiSampleApplication.h"
+#include "RagdollSampleApplication.h"
 #include "LevelSampleApplication.h"
 #include "LevelSampleBuilder.h"
 #include "Playground/PlaygroundSampleApplication.h"
@@ -110,7 +111,7 @@ int WINAPI WinMain
 	if (isLevel && (words.find(" -build ") != std::string::npos || words.find(" -headless ") != std::string::npos))
 		return RunLevelTool(words.find(" -build ") != std::string::npos);
 
-	const bool isScripted = words.find(" -exit ") != std::string::npos || words.find(" -upscaler-test ") != std::string::npos
+	const bool isScripted = words.find(" -exit ") != std::string::npos || words.find(" -pictures ") != std::string::npos || words.find(" -upscaler-test ") != std::string::npos
 		|| (isLevel && words.find(" -check ") != std::string::npos);
 
 #ifdef _DEBUG
@@ -148,7 +149,7 @@ int WINAPI WinMain
 
 		std::unique_ptr<Application> app;
 
-		// the launcher starts the samples with these arguments. "-physics" starts the physics sample, as does a command line without a sample, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water, "-level" a level loaded from a file ("-build" makes the file, "-headless" and "-check" compare it without a GPU), "-playground" a character, a door, a vehicle and joints ("-demo" runs through it), "-terrain" tiles of terrain, "-ui" the interface of a game, "-upscaler-test" the checks of the upscaler on that scene. Arguments of all samples are in UpscalingArguments.h
+		// the launcher starts the samples with these arguments. "-physics" starts the physics sample, as does a command line without a sample, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water, "-level" a level loaded from a file ("-build" makes the file, "-headless" and "-check" compare it without a GPU), "-playground" a character, a door, a vehicle and joints ("-demo" runs through it), "-terrain" tiles of terrain, "-ui" the interface of a game, "-ragdoll" characters which fall and get up, "-upscaler-test" the checks of the upscaler on that scene. Arguments of all samples are in UpscalingArguments.h
 		if (sampleArguments.isUpscalerTest)
 			app = std::make_unique<UpscalerTestApplication>(screenWidth, screenHeight, "Teleios Engine", commandLine, sampleArguments);
 		else if (std::string_view(commandLine).find("-models") != std::string_view::npos)
@@ -159,6 +160,8 @@ int WINAPI WinMain
 		// only as an argument of its own, "-no-terrain-shadows" is one of its
 		else if (words.find(" -terrain ") != std::string::npos)
 			app = std::make_unique<ReportingSample<TerrainSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
+		else if (words.find(" -ragdoll ") != std::string::npos)
+			app = std::make_unique<ReportingSample<RagdollSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
 		else if (isLevel)
 			app = std::make_unique<ReportingSample<LevelSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
 		else if (std::string_view(commandLine).find("-playground") != std::string_view::npos)

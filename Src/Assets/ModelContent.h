@@ -13,7 +13,7 @@
 namespace ModelContent
 {
 	// of the layout, raise it when the content changes
-	constexpr std::uint32_t version = 1;
+	constexpr std::uint32_t version = 2;
 
 	// throws if the model is not consistent, has no nodes or has a render texture, which only exists while running
 	std::vector<std::byte> Write(const ModelData& model);

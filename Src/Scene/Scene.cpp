@@ -19,6 +19,7 @@
 #include "Components/CameraComponent.h"
 #include "Components/CameraRenderTargetComponent.h"
 #include "Components/DestroyedComponent.h"
+#include "Ragdolls.h"
 #include "Components/HierarchyComponent.h"
 #include "Components/IdComponent.h"
 #include "Components/LodComponent.h"
@@ -593,16 +594,36 @@ PhysicsComponent& Scene::AddPhysicsBody(Entity entity, PhysicsWorld& world, Phys
 void Scene::StorePhysicsPoses()
 {
 	PhysicsSystem::StorePreviousPoses(m_registry);
+	Ragdolls::StorePreviousPoses(m_registry);
 }
 
 void Scene::ApplyPhysicsPoses(float alpha)
 {
 	PhysicsSystem::ApplyPoses(m_registry, alpha);
+	Ragdolls::ApplyPoses(m_registry, alpha);
 }
 
 void Scene::UpdateAnimations(float deltaTime)
 {
-	AnimationSystem::Update(m_registry, deltaTime);
+	Ragdolls::Advance(m_registry, deltaTime);
+	AnimationSystem::Update(m_registry, deltaTime, &m_animationEvents);
+	Ragdolls::Record(m_registry, deltaTime);
+
+	// a copy, so that the handler may replace itself
+	if (const auto handler = m_animationEventHandler; handler != nullptr)
+		for (std::size_t i = 0; i < m_animationEvents.size(); i++)
+			if (IsAlive(m_animationEvents[i].entity))
+				handler(m_animationEvents[i]);
+}
+
+const std::vector<SceneAnimationEvent>& Scene::GetAnimationEvents() const
+{
+	return m_animationEvents;
+}
+
+void Scene::SetAnimationEventHandler(std::function<void(const SceneAnimationEvent&)> handler)
+{
+	m_animationEventHandler = std::move(handler);
 }
 
 AudioSourceComponent& Scene::AddAudioSource(Entity entity, AudioSystem& audio, std::shared_ptr<AudioClip> clip, const AudioSourceDescription& description)

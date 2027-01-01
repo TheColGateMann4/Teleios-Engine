@@ -422,6 +422,19 @@ std::unique_ptr<PhysicsBody> PhysXWorld::CreateBody(const PhysicsBodyDescription
 		pRigidDynamic->setAngularDamping(description.angularDamping);
 		pRigidDynamic->setActorFlag(physx::PxActorFlag::eDISABLE_GRAVITY, !description.gravityEnabled);
 		pRigidDynamic->setRigidDynamicLockFlags(PhysXConversions::ToPx(description.lockedAxes));
+
+		// before PhysXBody, which keeps the sleep threshold
+		if (description.sleepThreshold)
+		{
+			THROW_INTERNAL_ERROR_IF("Sleep threshold of physics body has to be zero or positive", !(*description.sleepThreshold >= 0.0f));
+			pRigidDynamic->setSleepThreshold(*description.sleepThreshold);
+		}
+
+		if (description.maxDepenetrationVelocity)
+		{
+			THROW_INTERNAL_ERROR_IF("Depenetration velocity of physics body has to be positive", !(*description.maxDepenetrationVelocity > 0.0f));
+			pRigidDynamic->setMaxDepenetrationVelocity(*description.maxDepenetrationVelocity);
+		}
 	}
 
 	std::unique_ptr<PhysXBody> body = std::make_unique<PhysXBody>(m_foundation, m_geometry, *m_events, m_nextBodyId++, pActor.get(), description);

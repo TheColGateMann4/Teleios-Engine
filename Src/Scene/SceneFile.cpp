@@ -27,6 +27,7 @@
 #include "Components/MeshSourceComponent.h"
 #include "Components/NameComponent.h"
 #include "Components/PhysicsComponent.h"
+#include "Components/RagdollComponent.h"
 #include "Components/PrefabComponent.h"
 #include "Components/SkinComponent.h"
 #include "Components/TerrainComponent.h"
@@ -478,6 +479,13 @@ namespace
 
 		if (registry.Has<AnimatorComponent>(entity))
 			report("AnimatorComponent", "its animations don't come from a model");
+
+		// what is saved of the animator is its clips, without a pose which code gives
+		if (const RagdollComponent* ragdoll = registry.TryGet<RagdollComponent>(entity);
+			ragdoll != nullptr && ragdoll->state != RagdollComponent::State::Animated)
+			issues.push_back(std::format("Entity {}: a running ragdoll can't be saved", scene.GetDisplayName(entity)));
+		else if (const AnimatorComponent* animator = registry.TryGet<AnimatorComponent>(entity); animator != nullptr && animator->HasPose())
+			issues.push_back(std::format("Entity {}: a pose given by code can't be saved", scene.GetDisplayName(entity)));
 
 		if (registry.Has<SkinComponent>(entity))
 			report("SkinComponent", "the entity has no mesh of a model");

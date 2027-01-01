@@ -1,4 +1,6 @@
 #pragma once
+#include "AnimationEvents.h"
+
 #include <DirectXMath.h>
 
 #include <cstdint>
@@ -37,4 +39,5 @@ struct AnimationClip
 	std::string name; // may be empty
 	float duration = 0.0f; // in seconds
 	std::vector<JointTrack> tracks;
+	std::vector<AnimationEvent> events; // sorted by time, see AnimationEvents::Add
 };

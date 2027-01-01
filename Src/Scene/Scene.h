@@ -29,6 +29,7 @@
 #include "Systems/LightSystem.h"
 #include "Systems/LodSelection.h"
 #include "Systems/ParticleSystem.h"
+#include "Systems/AnimationSystem.h"
 #include "Systems/ShadowViewCache.h"
 
 #include <unordered_set>
@@ -193,8 +194,16 @@ public: // particles
 	ParticleSystem& GetParticleSystem();
 
 public: // animation
-	// advances animators and moves their skins and attachments. Before Late systems and Update
+	// advances animators and moves their skins and attachments, then hands the events they fired to the handler.
+	// Before Late systems and Update
 	void UpdateAnimations(float deltaTime);
+
+	// those of the last UpdateAnimations, by the age of their entities
+	const std::vector<SceneAnimationEvent>& GetAnimationEvents() const;
+
+	// called for each of them after all animators are updated, so it may create and destroy entities. Events of an entity
+	// which an earlier call destroyed are left out. One handler, an empty function removes it
+	void SetAnimationEventHandler(std::function<void(const SceneAnimationEvent&)> handler);
 
 public: // audio
 	// one source per entity. The pose of the source is taken from the entity, it is not started
@@ -399,6 +408,9 @@ private:
 	// indexed by scene index
 	std::vector<DirectX::XMMATRIX> m_transforms;
 	std::vector<BoundingBox> m_bounds; // world space, for culling
+
+	std::vector<SceneAnimationEvent> m_animationEvents;
+	std::function<void(const SceneAnimationEvent&)> m_animationEventHandler;
 
 	std::vector<Entity> m_changedEntities; // moved or with a new bounding box, until collected
 	std::vector<unsigned int> m_changedIndices; // scene indices written in this update

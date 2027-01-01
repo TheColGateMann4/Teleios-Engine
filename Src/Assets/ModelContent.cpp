@@ -45,11 +45,20 @@ namespace
 		std::uint8_t scales = 0;
 	};
 
+	struct SavedEvent
+	{
+		float time = 0.0f;
+		std::string name;
+		float number = 0.0f;
+		std::string text;
+	};
+
 	struct SavedClip
 	{
 		std::string name;
 		float duration = 0.0f;
 		std::vector<SavedTrack> tracks;
+		std::vector<SavedEvent> events;
 	};
 
 	struct SavedModel
@@ -129,12 +138,22 @@ namespace
 		type.Field("scales", &SavedTrack::scales);
 	}
 
+	void Describe(TypeBuilder<SavedEvent>& type)
+	{
+		type.SetName("ModelEvent");
+		type.Field("time", &SavedEvent::time);
+		type.Field("name", &SavedEvent::name);
+		type.Field("number", &SavedEvent::number);
+		type.Field("text", &SavedEvent::text);
+	}
+
 	void Describe(TypeBuilder<SavedClip>& type)
 	{
 		type.SetName("ModelClip");
 		type.Field("name", &SavedClip::name);
 		type.Field("duration", &SavedClip::duration);
 		type.Field("tracks", &SavedClip::tracks);
+		type.Field("events", &SavedClip::events);
 	}
 
 	void Describe(TypeBuilder<SavedModel>& type)
@@ -335,6 +354,9 @@ std::vector<std::byte> ModelContent::Write(const ModelData& model)
 			result.name = clip.name;
 			result.duration = clip.duration;
 
+			for (const AnimationEvent& event : clip.events)
+				result.events.push_back({ event.time, event.name, event.number, event.text });
+
 			for (const JointTrack& track : clip.tracks)
 				result.tracks.push_back({ track.joint, static_cast<std::uint8_t>(track.positions.interpolation),
 					static_cast<std::uint8_t>(track.rotations.interpolation), static_cast<std::uint8_t>(track.scales.interpolation) });
@@ -458,6 +480,9 @@ ModelData ModelContent::Read(std::span<const std::byte> content)
 			AnimationClip& result = animations->clips.emplace_back();
 			result.name = std::move(clip.name);
 			result.duration = clip.duration;
+
+			for (SavedEvent& event : clip.events)
+				AnimationEvents::Add(result, { event.time, std::move(event.name), event.number, std::move(event.text) });
 
 			for (const SavedTrack& track : clip.tracks)
 			{

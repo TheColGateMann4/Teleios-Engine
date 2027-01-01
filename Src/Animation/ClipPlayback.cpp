@@ -18,6 +18,7 @@ bool ClipPlayback::Play(const AnimationSet& animations, std::uint32_t clip, floa
 	playing.clip = clip;
 	playing.loop = loop;
 	playing.speed = speed;
+	playing.isStarting = true;
 
 	if (speed * animatorSpeed < 0.0f)
 		playing.time = animations.clips[clip].duration;
@@ -66,7 +67,7 @@ bool ClipPlayback::SetBlend(std::uint32_t first, std::uint32_t second, float wei
 
 	if (!isBlending)
 	{
-		m_clips = { PlayingClip{ .clip = first }, PlayingClip{ .clip = second } };
+		m_clips = { PlayingClip{ .clip = first, .isStarting = true }, PlayingClip{ .clip = second, .isStarting = true } };
 		m_fadeTime = 0.0f;
 		changed = true;
 	}
@@ -100,17 +101,44 @@ bool ClipPlayback::SetTime(const AnimationSet& animations, float time)
 		return false;
 
 	m_clips.back().time = LimitTime(animations, m_clips.back(), time);
+	m_clips.back().isStarting = false; // setting the time fires nothing
 
 	return true;
 }
 
-bool ClipPlayback::Advance(const AnimationSet& animations, float deltaTime, float animatorSpeed)
+bool ClipPlayback::Advance(const AnimationSet& animations, float deltaTime, float animatorSpeed, const EventSink* sink)
 {
 	bool changed = false;
 
-	for (PlayingClip& playing : m_clips)
+	// what is needed for the events after the weights are known, only for clips which have any
+	struct Step
 	{
-		const float time = LimitTime(animations, playing, playing.time + deltaTime * playing.speed * animatorSpeed);
+		std::size_t playing;
+		float from;
+		float unclamped;
+		bool wasStarting;
+	};
+
+	std::array<Step, maxPlayingClips> steps;
+	std::size_t stepCount = 0;
+
+	for (std::size_t i = 0; i < m_clips.size(); i++)
+	{
+		PlayingClip& playing = m_clips[i];
+		const float step = deltaTime * playing.speed * animatorSpeed;
+		float time = LimitTime(animations, playing, playing.time + step);
+
+		// a loop which ends exactly at its seam stays at the end, as one which reaches it in one turn does
+		if (playing.loop && time == 0.0f && step > 0.0f)
+			time = animations.clips[playing.clip].duration;
+
+		if (step != 0.0f)
+		{
+			if (sink != nullptr && !animations.clips[playing.clip].events.empty())
+				steps[stepCount++] = { i, playing.time, playing.time + step, playing.isStarting };
+
+			playing.isStarting = false;
+		}
 
 		if (time != playing.time)
 		{
@@ -131,15 +159,62 @@ bool ClipPlayback::Advance(const AnimationSet& animations, float deltaTime, floa
 			playing.weight = playing.fadeStartWeight * (1.0f - progress);
 
 		m_clips.back().weight = progress;
+	}
 
-		if (progress >= 1.0f)
-		{
-			m_clips.erase(m_clips.begin(), m_clips.end() - 1);
-			m_fadeTime = 0.0f;
-		}
+	// clips are chosen by their weight after the step
+	for (std::size_t i = 0; i < stepCount; i++)
+	{
+		const PlayingClip& playing = m_clips[steps[i].playing];
+		const float weight = playing.weight * sink->weight;
+
+		if (weight > 0.0f && weight >= sink->threshold)
+			CollectEvents(animations.clips[playing.clip], playing, steps[i].from, steps[i].unclamped, steps[i].wasStarting, *sink->events);
+	}
+
+	// a finished fade leaves only the new clip
+	if (m_fadeTime > 0.0f && m_fadeElapsed >= m_fadeTime)
+	{
+		m_clips.erase(m_clips.begin(), m_clips.end() - 1);
+		m_fadeTime = 0.0f;
 	}
 
 	return changed;
+}
+
+void ClipPlayback::CollectEvents(const AnimationClip& clip, const PlayingClip& playing, float from, float unclamped,
+	bool wasStarting, std::vector<PassedEvent>& events)
+{
+	const float duration = clip.duration;
+
+	if (duration <= 0.0f)
+		return;
+
+	const float to = playing.time;
+	const bool isForward = unclamped > from;
+
+	// whole turns of the loop in the step. One which covers more of them than this fires only as many
+	constexpr float maxLoops = 32.0f;
+	const int loops = playing.loop ? static_cast<int>((std::min)(std::round(std::abs(unclamped - to) / duration), maxLoops)) : 0;
+
+	// the time before is left out, unless the clip starts there, and the time after is taken. So the events at the seam of
+	// a loop fire once, in the step which reaches them
+	for (int loop = 0; loop <= loops; loop++)
+	{
+		const bool isFirst = loop == 0;
+		const bool isLast = loop == loops;
+
+		for (std::size_t i = 0; i < clip.events.size(); i++)
+		{
+			const AnimationEvent& event = clip.events[isForward ? i : clip.events.size() - 1 - i];
+			const float time = event.time;
+
+			const bool isPassed = !isFirst || (isForward ? time > from : time < from) || (wasStarting && time == from);
+			const bool isReached = !isLast || (isForward ? time <= to : time >= to);
+
+			if (isPassed && isReached)
+				events.push_back({ playing.clip, &event });
+		}
+	}
 }
 
 const std::vector<ClipPlayback::PlayingClip>& ClipPlayback::GetClips() const

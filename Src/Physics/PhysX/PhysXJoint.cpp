@@ -84,6 +84,25 @@ namespace
 		joint.setMotion(physx::PxD6Axis::eSWING2, motion);
 	}
 
+	void CheckSwingLimits(const std::optional<PhysicsSwingLimits>& limits)
+	{
+		if (!limits)
+			return;
+
+		CheckAngleLimits(limits->y);
+		CheckAngleLimits(limits->z);
+	}
+
+	void ApplySwingLimits(physx::PxD6Joint& joint, const PhysicsSwingLimits& limits)
+	{
+		// PhysX wants lower below upper
+		joint.setPyramidSwingLimit(physx::PxJointLimitPyramid(limits.y.lower, std::max(limits.y.upper, limits.y.lower + 1.0e-4f),
+			limits.z.lower, std::max(limits.z.upper, limits.z.lower + 1.0e-4f)));
+
+		joint.setMotion(physx::PxD6Axis::eSWING1, physx::PxD6Motion::eLIMITED);
+		joint.setMotion(physx::PxD6Axis::eSWING2, physx::PxD6Motion::eLIMITED);
+	}
+
 	void ApplyDistances(physx::PxDistanceJoint& joint, float minDistance, float maxDistance)
 	{
 		const bool hasMaximum = std::isfinite(maxDistance);
@@ -192,6 +211,17 @@ void PhysXJoint::ApplyBreak()
 physx::PxPhysics& PhysXJoint::GetPhysics() const
 {
 	return m_foundation->GetPhysics();
+}
+
+void PhysXJoint::SetSecondAxis(const DirectX::XMFLOAT3& direction)
+{
+	const physx::PxVec3 axis = m_rotation.getBasisVector0();
+	physx::PxVec3 second = ToPx(direction);
+	second -= axis * second.dot(axis);
+
+	THROW_INTERNAL_ERROR_IF("Second axis of physics joint can't be zero or along its axis", second.normalize() <= 1.0e-4f);
+
+	m_rotation = physx::PxQuat(physx::PxMat33(axis, second, axis.cross(second))).getNormalized();
 }
 
 physx::PxRigidActor* PhysXJoint::GetActor0() const
@@ -492,12 +522,20 @@ PhysXBallJoint::PhysXBallJoint(std::shared_ptr<PhysXFoundation> foundation, Phys
 	PhysXJointImplementation(std::move(foundation), events, id, description)
 {
 	CheckSwingLimit(description.swingLimit);
+	CheckSwingLimits(description.swingLimits);
 	CheckAngleLimits(description.twistLimits);
+
+	if (description.swingLimits)
+		SetSecondAxis(description.swingAxis);
 
 	JointPointer<physx::PxD6Joint> joint(physx::PxD6JointCreate(GetPhysics(), GetActor0(), GetFrame0(description.anchor), GetActor1(), GetFrame1()));
 	CheckCreated(joint.get());
 
-	ApplySwingLimit(*joint, description.swingLimit);
+	if (description.swingLimits)
+		ApplySwingLimits(*joint, *description.swingLimits);
+	else
+		ApplySwingLimit(*joint, description.swingLimit);
+
 	ApplyTwistLimits(*joint, description.twistLimits);
 
 	Attach(JointPointer<physx::PxJoint>(joint.release()));

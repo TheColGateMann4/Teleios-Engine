@@ -1,0 +1,9 @@
+# footsteps: clip, time in seconds, name, and the joint which touches the ground
+Walk	0.02	footstep	text=b_RightFoot02_022
+Walk	0.07	footstep	text=b_LeftHand_011
+Walk	0.43	footstep	text=b_RightHand_08
+Walk	0.55	footstep	text=b_LeftFoot02_018
+Run	0.06	footstep	text=b_RightFoot02_022
+Run	0.45	footstep	text=b_RightHand_08
+Run	0.57	footstep	text=b_LeftHand_011
+Run	1.10	footstep	text=b_LeftFoot02_018

@@ -15,6 +15,14 @@ namespace
 
 		return cache;
 	}
+
+	// defined by code, by path
+	std::map<std::string, std::vector<AnimationEvents::ClipEvent>>& GetEvents()
+	{
+		static std::map<std::string, std::vector<AnimationEvents::ClipEvent>> events;
+
+		return events;
+	}
 }
 
 std::shared_ptr<const AnimationSet> AnimationSets::Load(const std::string& path, float scale)
@@ -36,10 +44,23 @@ std::shared_ptr<const AnimationSet> AnimationSets::Share(const std::string& path
 	if (std::shared_ptr<const AnimationSet> set = cached.lock())
 		return set;
 
-	std::shared_ptr<const AnimationSet> set = std::make_shared<const AnimationSet>(create());
+	AnimationSet made = create();
+
+	if (const auto events = GetEvents().find(path); events != GetEvents().end())
+		AnimationEvents::Apply(made, events->second);
+
+	std::shared_ptr<const AnimationSet> set = std::make_shared<const AnimationSet>(std::move(made));
 	cached = set;
 
 	return set;
+}
+
+void AnimationSets::AddEvent(const std::string& path, const std::string& clip, AnimationEvent event)
+{
+	for (const auto& [key, cached] : GetCache())
+		THROW_OBJECT_STATE_ERROR_IF(("Animation events have to be added before the model is loaded: " + path).c_str(), key.first == path && !cached.expired());
+
+	GetEvents()[path].push_back({ clip, std::move(event) });
 }
 
 std::optional<AnimationSets::Source> AnimationSets::Find(const AnimationSet& set)

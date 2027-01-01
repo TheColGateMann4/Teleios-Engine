@@ -339,6 +339,7 @@
     <ClCompile Include="Src\Scene\SceneFile.cpp" />
     <ClCompile Include="Src\Scene\SceneFileContent.cpp" />
     <ClCompile Include="Src\Scene\Prefab.cpp" />
+    <ClCompile Include="Src\Scene\Ragdolls.cpp" />
     <ClCompile Include="Src\Scene\SceneTables.cpp" />
     <ClCompile Include="Src\Scene\SceneTableTypes.cpp" />
     <ClCompile Include="Src\Scene\SceneTerrainTypes.cpp" />
@@ -399,8 +400,10 @@
     <ClCompile Include="Src\Scene\Systems\PhysicsSystem.cpp" />
     <ClCompile Include="Src\Animation\AnimationSets.cpp" />
     <ClCompile Include="Src\Animation\AnimationPose.cpp" />
+    <ClCompile Include="Src\Animation\AnimationEvents.cpp" />
     <ClCompile Include="Src\Animation\BoneMask.cpp" />
     <ClCompile Include="Src\Animation\ClipPlayback.cpp" />
+    <ClCompile Include="Src\Animation\RagdollDescription.cpp" />
     <ClCompile Include="Src\Animation\JointOverrides.cpp" />
     <ClCompile Include="Src\Animation\Skeleton.cpp" />
     <ClCompile Include="Src\Particles\ParticleCurve.cpp" />
@@ -636,6 +639,7 @@
     <ClInclude Include="Src\Scene\SceneFile.h" />
     <ClInclude Include="Src\Scene\SceneContent.h" />
     <ClInclude Include="Src\Scene\Prefab.h" />
+    <ClInclude Include="Src\Scene\Ragdolls.h" />
     <ClInclude Include="Src\Scene\Components\PrefabComponent.h" />
     <ClInclude Include="Src\Scene\SceneTables.h" />
     <ClInclude Include="Src\Scene\SceneTableTypes.h" />
@@ -732,9 +736,11 @@
     <ClInclude Include="Src\Animation\AnimationClip.h" />
     <ClInclude Include="Src\Animation\AnimationSets.h" />
     <ClInclude Include="Src\Animation\AnimationPose.h" />
+    <ClInclude Include="Src\Animation\AnimationEvents.h" />
     <ClInclude Include="Src\Animation\AnimationSet.h" />
     <ClInclude Include="Src\Animation\BoneMask.h" />
     <ClInclude Include="Src\Animation\ClipPlayback.h" />
+    <ClInclude Include="Src\Animation\RagdollDescription.h" />
     <ClInclude Include="Src\Animation\JointOverrides.h" />
     <ClInclude Include="Src\Animation\Skeleton.h" />
     <ClInclude Include="Src\Particles\ParticleCurve.h" />
@@ -775,6 +781,7 @@
     <ClInclude Include="Src\Animation\SkinData.h" />
     <ClInclude Include="Src\Scene\Components\AnimatorComponent.h" />
     <ClInclude Include="Src\Scene\Components\JointAttachmentComponent.h" />
+    <ClInclude Include="Src\Scene\Components\RagdollComponent.h" />
     <ClInclude Include="Src\Scene\Components\SkinComponent.h" />
     <ClInclude Include="Src\Scene\Components\ViewModelComponent.h" />
     <ClInclude Include="Src\Scene\Components\LodComponent.h" />

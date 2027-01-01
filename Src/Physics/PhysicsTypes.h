@@ -52,6 +52,10 @@ struct PhysicsBodyDescription
 	float friction = 0.6f;
 	float restitution = 0.0f;
 
+	// of dynamic bodies, the defaults of the engine when empty
+	std::optional<float> sleepThreshold; // a body whose mass normalized kinetic energy stays below it falls asleep
+	std::optional<float> maxDepenetrationVelocity; // how fast it is pushed out of what it overlaps, in metres per second
+
 	void* userData = nullptr;
 };
 

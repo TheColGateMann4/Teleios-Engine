@@ -80,6 +80,8 @@ This opens a window to pick a sample. It hides while the sample runs and comes b
 
 `Sandbox.exe -terrain` shows four tiles of terrain made in code, with a hole, a room below it, meshes, grass and balls on the height field colliders: **F** drops a ball, **G** removes or restores a tile. Where the middle of the screen points, **R** raises, **T** lowers, **Y** flattens, **U** smooths, **P** paints, **H** cuts holes and **J** closes them. Its panel has the brush, the distance of the levels of detail, level colors and a wireframe.
 
+`Sandbox.exe -ragdoll` shows walking characters which fall and get up: a click or **F** pushes the one in the middle of the view, **H** only its arm or head, **G** gets them up. A mark is left for each footstep event. `-auto` does all of it by itself, `-pictures <start of a path>` saves pictures of it and exits.
+
 | Argument | Meaning |
 | --- | --- |
 | `-view <near\|far\|border\|hole\|spot\|high\|grazing>` | where the camera starts |

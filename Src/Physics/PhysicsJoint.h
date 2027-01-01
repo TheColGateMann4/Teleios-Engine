@@ -63,11 +63,22 @@ struct PhysicsSliderJointDescription : PhysicsJointDescription
 	std::optional<PhysicsJointLimits> limits;
 };
 
+// separate limits of the swing around two axes which are at right angles to the axis of the joint, each inside of (-pi, pi)
+struct PhysicsSwingLimits
+{
+	PhysicsJointLimits y; // around swingAxis
+	PhysicsJointLimits z; // around the cross product of axis and swingAxis
+};
+
 // turns freely around the anchor
 struct PhysicsBallJointDescription : PhysicsJointDescription
 {
 	std::optional<float> swingLimit; // largest angle between the axes of the two bodies, inside of (0, pi)
 	std::optional<PhysicsJointLimits> twistLimits; // turn around the axis, inside of (-pi, pi)
+
+	// instead of swingLimit, for joints which turn further one way than the other, such as a knee
+	std::optional<PhysicsSwingLimits> swingLimits;
+	DirectX::XMFLOAT3 swingAxis = { 0.0f, 0.0f, 1.0f }; // of swingLimits, in world space, not along the axis
 };
 
 // keeps the distance between anchor, which is on A, and anchorB
@@ -148,6 +159,7 @@ public: // drive, a motor or a spring. One replaces the other
 class PhysicsBallJoint : public PhysicsJoint
 {
 public:
+	// replaces swingLimits of the description too
 	virtual void SetLimits(const std::optional<float>& swingLimit, const std::optional<PhysicsJointLimits>& twistLimits) = 0;
 };
 

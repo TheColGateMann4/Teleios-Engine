@@ -20,7 +20,7 @@ enum class AdditiveReference
 };
 
 // plays clips of an animation set, on the root entity of a model. Updated by AnimationSystem.
-// The pose is the base layer, then the further layers in their order, then the joint overrides
+// The pose is the base layer, then the further layers in their order, then the joint overrides, then the pose given by code
 class AnimatorComponent
 {
 public:
@@ -64,7 +64,16 @@ public:
 		Ramp presence;
 	};
 
-	// everything which decides the pose and how it goes on, without the animation set. For saving
+	// an event which a clip passed during the last Update
+	struct FiredEvent
+	{
+		std::uint32_t layer = 0; // 0 is the base layer, then the further ones from 1 on
+		std::uint32_t clip = 0;
+		const AnimationEvent* event = nullptr; // of the animation set
+	};
+
+	// everything which decides the pose and how it goes on, without the animation set. For saving.
+	// A pose given by code is not part of it: whoever gives it, such as a ragdoll, owns it
 	struct State
 	{
 		ClipPlayback::State base;
@@ -128,6 +137,24 @@ public: // joint overrides, which persist until they are cleared. One for each j
 	void ClearJointOverride(std::uint32_t joint);
 	void ClearJointOverrides();
 
+public: // a pose given by code
+	// local transforms of all joints, blended over what clips, layers and overrides give. With a mask only its joints,
+	// each with its weight. It stays until it is replaced or cleared, and giving the same one again changes nothing.
+	// While it covers all joints with weight 1, the clips go on but cost no evaluation and fire no events
+	void SetPose(std::span<const JointTransform> joints, float weight = 1.0f, const BoneMask& mask = {});
+	void SetPoseWeight(float weight); // of the pose which was given, from 0 to 1
+	void ClearPose();
+	bool HasPose() const;
+	float GetPoseWeight() const; // 0 without a pose
+
+public: // events
+	// of clips whose weight, times that of their layer, is at least this. With the default of 0.5 only one of two clips
+	// which are cross-faded fires
+	void SetEventWeightThreshold(float threshold);
+
+	// of the last Update, in the order of the layers, of the clips, and in the order the times were passed
+	const std::vector<FiredEvent>& GetFiredEvents() const;
+
 public: // state
 	const std::shared_ptr<const AnimationSet>& GetAnimations() const;
 	const std::vector<PlayingClip>& GetPlayingClips() const; // of the base layer, oldest first
@@ -142,6 +169,9 @@ public: // state
 	// matrices from joint space to the space of the entity, empty before the first Update
 	const std::vector<DirectX::XMMATRIX>& GetModelMatrices() const;
 
+	// local transforms of the joints as they are now, empty before the first Update
+	const AnimationPose& GetPose() const;
+
 	// changes whenever the model matrices do, 0 before the first Update
 	std::uint64_t GetPoseRevision() const;
 
@@ -154,10 +184,16 @@ public:
 	// advances the clips and calculates the matrices, if anything changed
 	void Update(float deltaTime);
 
+	// calculates the matrices of what was changed since, without advancing and keeping the fired events
+	void Refresh();
+
 private:
 	Layer& GetLayer(std::size_t layer);
 	void SetOverride(const JointOverride& change);
 	void AdvanceLayers(float deltaTime);
+	void AddFiredEvents(std::uint32_t layer);
+	// the pose given by code hides everything else
+	bool IsPoseCovered() const;
 	void ApplyLayers();
 	void Evaluate();
 
@@ -169,6 +205,12 @@ private:
 	float m_speed = 1.0f;
 	bool m_paused = false;
 
+	// the pose given by code
+	AnimationPose m_external;
+	BoneMask m_externalMask;
+	float m_externalWeight = 0.0f;
+	float m_eventThreshold = 0.5f;
+
 	// runtime data
 	bool m_outdated = true;
 	std::uint64_t m_revision = 0;
@@ -177,4 +219,6 @@ private:
 	AnimationPose m_sample;
 	AnimationPose m_layerPose;
 	AnimationPose m_referencePose;
+	std::vector<FiredEvent> m_firedEvents;
+	std::vector<ClipPlayback::PassedEvent> m_passedEvents;
 };

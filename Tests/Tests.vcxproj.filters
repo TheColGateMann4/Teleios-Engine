@@ -26,6 +26,8 @@
     <ClCompile Include="Src\TextureProcessorTests.cpp" />
     <ClCompile Include="Src\AnimationTests.cpp" />
     <ClCompile Include="Src\AnimationLayerTests.cpp" />
+    <ClCompile Include="Src\AnimationEventTests.cpp" />
+    <ClCompile Include="Src\RagdollTests.cpp" />
     <ClCompile Include="Src\SharedSkinTests.cpp" />
     <ClCompile Include="Src\ContentPathsTests.cpp" />
     <ClCompile Include="Src\FbxImporterTests.cpp" />
