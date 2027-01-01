@@ -258,6 +258,17 @@ Entity EntityFactory::CreateDirectionalLight(Scene& scene, DirectX::XMFLOAT3 rot
 
 Entity EntityFactory::CreatePrimitive(Graphics& graphics, Scene& scene, const std::string& material, const PrimitiveDescription& description, DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation, std::string name)
 {
+	const Entity entity = CreatePrimitive(scene, material, description, position, rotation, std::move(name));
+
+	MeshComponent mesh;
+	mesh.meshes.push_back(PrimitiveMesh::Build(graphics, entity, description));
+	scene.GetRegistry().Add<MeshComponent>(entity, std::move(mesh));
+
+	return entity;
+}
+
+Entity EntityFactory::CreatePrimitive(Scene& scene, const std::string& material, const PrimitiveDescription& description, DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation, std::string name)
+{
 	const Entity entity = scene.CreateEntity(std::move(name));
 	Registry& registry = scene.GetRegistry();
 
@@ -268,10 +279,6 @@ Entity EntityFactory::CreatePrimitive(Graphics& graphics, Scene& scene, const st
 	registry.Add<PrimitiveComponent>(entity).description = description;
 	registry.Add<MaterialComponent>(entity).materials = { material };
 	AddSource(registry, entity, MeshSourceType::Primitive, description);
-
-	MeshComponent mesh;
-	mesh.meshes.push_back(PrimitiveMesh::Build(graphics, entity, description));
-	registry.Add<MeshComponent>(entity, std::move(mesh));
 
 	return entity;
 }

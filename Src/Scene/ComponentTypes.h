@@ -23,7 +23,7 @@ struct SceneLoadContext
 {
 	Graphics* graphics = nullptr; // for meshes, materials and render textures, without it a loaded scene has none
 	PhysicsWorld* physics = nullptr; // for bodies
-	AudioSystem* audio = nullptr; // for sources, geometry and reverb volumes
+	AudioSystem* audio = nullptr; // for sources, geometry and reverb volumes, which are left out without it
 
 	const AssetLibrary* assets = nullptr; // in which assets are looked up, nullptr: the shared one
 	// the buses belong to the application, nullptr for an unknown name
@@ -116,7 +116,7 @@ struct ComponentType
 	std::function<void(ObjectReader&, PreparationNeeds&)> collect;
 
 	bool needsPhysics = false; // can only be loaded with a physics world
-	bool needsAudio = false; // can only be loaded with an audio system
+	bool needsAudio = false; // left out of a load without an audio system
 };
 
 // the types which scene files can hold. Those of the engine are there from the start, a game registers its own at startup

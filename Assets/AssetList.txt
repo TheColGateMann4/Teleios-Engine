@@ -66,3 +66,6 @@ Assets/Models/glTF/RecursiveSkeletons/glTF/RecursiveSkeletons.gltf	4ecddd99d58e3
 Assets/Models/glTF/RiggedFigure/glTF/RiggedFigure.gltf	e22a8a53be98674e	model
 Assets/Models/glTF/RiggedSimple/glTF/RiggedSimple.gltf	c5ba254288b5c5e9	model
 Assets/Models/glTF/SimpleSkin/glTF/SimpleSkin.gltf	c201886776f719cc	model
+Assets/Prefabs/Crate.prefab	ebd8e017b038031f	prefab
+Assets/Prefabs/Lamp.prefab	377a962251fc1b28	prefab
+Assets/Scenes/Level.scene	23bc87c366af256e	scene

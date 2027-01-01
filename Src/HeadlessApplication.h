@@ -14,8 +14,9 @@ class HeadlessApplication
 public:
 	HeadlessApplication(const HeadlessApplication&) = delete;
 
-	// by default audio is offline, so no sound device is opened
-	HeadlessApplication(const AudioSystemOptions& audioOptions = GetOfflineAudioOptions());
+	// by default audio is offline, so no sound device is opened. std::nullopt makes no audio system at all, as a
+	// server needs none: loaded scenes then have no audio components
+	HeadlessApplication(const std::optional<AudioSystemOptions>& audioOptions = GetOfflineAudioOptions());
 
 	virtual ~HeadlessApplication() = default;
 
@@ -56,6 +57,6 @@ protected:
 	// what a job captures has to live until it is done: members of a derived application are destroyed before the job system
 	JobSystem jobs; // has to outlive the scene, audio and physics
 	std::unique_ptr<PhysicsWorld> physics; // has to outlive the scene, whose entities own bodies
-	std::unique_ptr<AudioSystem> audio; // has to outlive the scene, whose entities own sources and geometry
+	std::unique_ptr<AudioSystem> audio; // null without audio options. Has to outlive the scene, whose entities own sources and geometry
 	Scene scene;
 };

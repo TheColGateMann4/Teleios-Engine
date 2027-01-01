@@ -833,6 +833,20 @@ void Scene::Update(Graphics& graphics, float deltaTime)
 	END_CPU_EVENT();
 }
 
+void Scene::RemoveAllEntities(Graphics* graphics)
+{
+	THROW_OBJECT_STATE_ERROR_IF("Scene has meshes, which need Graphics to be removed", graphics == nullptr && m_registry.Count<MeshComponent>() != 0);
+
+	// copies, since destroying changes nothing in the list but removing does
+	for (const Entity entity : std::vector<Entity>(m_rootEntities))
+		DestroyEntity(entity);
+
+	// without an active camera none is looked for
+	m_activeCamera = {};
+
+	RemoveDestroyedEntities(graphics);
+}
+
 void Scene::UpdateHeadless()
 {
 	THROW_OBJECT_STATE_ERROR_IF("Scene has meshes, which need Graphics, so it can't be updated headless", m_registry.Count<MeshComponent>() != 0);

@@ -52,6 +52,10 @@ public:
 	// The handle owns them until the material takes them. Only from the main thread
 	static PreparedHandle Prepare(Graphics& graphics, JobSystem& jobs, const std::string& filePath, const MaterialProperties::MaterialProperties& properties, bool isSkinned = false, bool isViewModel = false, JobPriority priority = JobPriority::Background);
 
+	// what the two below create from, for scenes without Graphics: register it with Scene::AddMaterialData
+	static MaterialData DescribeColored(DirectX::XMFLOAT3 albedo, float roughness, float metalness, float opacity = 1.0f);
+	static MaterialData DescribeTextured(const std::string& albedoPath, float roughness, float metalness);
+
 	// metalness roughness materials for objects made in code. Register them with Scene::AddMaterial
 	static std::shared_ptr<Material> CreateColored(Graphics& graphics, DirectX::XMFLOAT3 albedo, float roughness, float metalness, float opacity = 1.0f); // transparent below an opacity of 1
 	static std::shared_ptr<Material> CreateTextured(Graphics& graphics, const std::string& albedoPath, float roughness, float metalness); // path relative to the root, like "Assets/Images/brickwall.jpg"

@@ -237,7 +237,6 @@ namespace
 	}
 
 	constexpr const char* missingPhysics = "Scene has physics bodies, which need a physics world";
-	constexpr const char* missingAudio = "Scene has sounds, audio geometry or reverb volumes, which need an audio system";
 
 	// PhysX asserts on inertia which is not finite, so sizes of damaged data are kept in a sane range
 	constexpr float smallestShapeSize = 0.0001f;
@@ -1006,7 +1005,6 @@ void SceneContent::Create(Scene& scene, const SceneLoadContext& load, const Pref
 		const ComponentType* type = types[index].second;
 
 		THROW_OBJECT_STATE_ERROR_IF(missingPhysics, type != nullptr && type->needsPhysics && load.physics == nullptr);
-		THROW_OBJECT_STATE_ERROR_IF(missingAudio, type != nullptr && type->needsAudio && load.audio == nullptr);
 	}
 
 	data.CreateShapes();
@@ -1053,15 +1051,24 @@ void SceneContent::Create(Scene& scene, const SceneLoadContext& load, const Pref
 
 	ComponentLoadContext context(scene, reader, load, data.shapes, data.shapeIssues, data.models, tables.contents, result.issues);
 
+	// components which were left out for a missing audio system, by type
+	std::vector<std::uint32_t> silenced(types.size(), 0);
+
 	for (const Entity entity : result.entities)
 	{
 		const std::uint32_t count = ReadCount(reader, 2 * sizeof(std::uint32_t));
 
 		for (std::uint32_t j = 0; j < count; j++)
 		{
-			const auto& [name, type] = types[ReadValue<std::uint32_t>(reader)];
+			const std::uint32_t index = ReadValue<std::uint32_t>(reader);
+			const auto& [name, type] = types[index];
 
-			if (type == nullptr)
+			if (type != nullptr && type->needsAudio && load.audio == nullptr)
+			{
+				reader.Skip();
+				silenced[index]++;
+			}
+			else if (type == nullptr)
 			{
 				reader.Skip();
 				result.issues.push_back(std::format("Entity {}: component {} is not known", scene.GetDisplayName(entity), *name));
@@ -1075,6 +1082,11 @@ void SceneContent::Create(Scene& scene, const SceneLoadContext& load, const Pref
 				result.issues.push_back(std::format("Entity {}: {}", scene.GetDisplayName(entity), reader.GetIssues()[issueCount]));
 		}
 	}
+
+	// once for each type, a level can have many sounds
+	for (size_t i = 0; i < silenced.size(); i++)
+		if (silenced[i] != 0)
+			result.issues.push_back(std::format("{} components of type {} were left out, there is no audio system", silenced[i], *types[i].first));
 
 	// what is left are the tables
 	THROW_INTERNAL_ERROR_IF("There is data after the end of the scene", reader.GetValues().GetRemaining() != data.tableValues.GetRemaining());
@@ -1271,9 +1283,6 @@ std::string SceneContent::FindMissingSystem(const SceneLoadContext& context) con
 
 		if (type != nullptr && type->needsPhysics && context.physics == nullptr)
 			return missingPhysics;
-
-		if (type != nullptr && type->needsAudio && context.audio == nullptr)
-			return missingAudio;
 	}
 
 	return {};

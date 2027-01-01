@@ -56,6 +56,9 @@
     <ClCompile Include="Src\Launcher\LauncherView.cpp" />
     <ClCompile Include="Src\Launcher\LauncherSamples.cpp" />
     <ClCompile Include="Src\SandboxApplication.cpp" />
+    <ClCompile Include="Src\LevelSampleApplication.cpp" />
+    <ClCompile Include="Src\LevelSampleBuilder.cpp" />
+    <ClCompile Include="Src\LevelSampleCheck.cpp" />
     <ClCompile Include="Src\PhysicsSampleApplication.cpp" />
     <ClCompile Include="Src\Playground\PlayerCharacter.cpp" />
     <ClCompile Include="Src\Playground\Vehicle.cpp" />
@@ -94,6 +97,9 @@
     <ClInclude Include="Src\Launcher\LauncherSamples.h" />
     <ClInclude Include="Src\Launcher\LauncherResources.h" />
     <ClInclude Include="Src\SandboxApplication.h" />
+    <ClInclude Include="Src\LevelSampleApplication.h" />
+    <ClInclude Include="Src\LevelSampleBuilder.h" />
+    <ClInclude Include="Src\LevelSampleCheck.h" />
     <ClInclude Include="Src\PhysicsSampleApplication.h" />
     <ClInclude Include="Src\Playground\PlaygroundLayers.h" />
     <ClInclude Include="Src\Playground\PlayerCharacter.h" />
@@ -133,6 +139,7 @@
     <Image Include="Launcher\models.jpg" />
     <Image Include="Launcher\physics.jpg" />
     <Image Include="Launcher\playground.jpg" />
+    <Image Include="Launcher\level.jpg" />
     <Image Include="Launcher\particles.jpg" />
     <Image Include="Launcher\animation.jpg" />
     <Image Include="Launcher\anim-layers.jpg" />

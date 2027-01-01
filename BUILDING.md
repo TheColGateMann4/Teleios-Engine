@@ -70,6 +70,14 @@ This opens a window to pick a sample. It hides while the sample runs and comes b
 
 `Sandbox.exe -playground` starts the playground, with a walking character, a vehicle, joints and controls which can be rebound. With `-demo` it plays by itself and prints its checks, for example `-playground -demo -report 60 -exit`. `Sandbox.exe -models` starts the model scene, `Sandbox.exe -ecs` the entity component system sample, and `Sandbox.exe -audio` the audio sample, best heard with headphones. Their panels list the keys. `Sandbox.exe -animation` shows skinned characters, cross-fades and a crowd, and with `-duration <s>` it ends by itself and prints its checks. `Sandbox.exe -networking` is described below. In Visual Studio, set the argument under Sandbox > Properties > Debugging > Command Arguments.
 
+`Sandbox.exe -level` loads a level made of models and prefabs from `Assets/Scenes/Level.scene`: **F** spawns a crate in front of the camera, **L** saves the running level to a temporary file and loads it into its place. It prints a check of what was loaded, ids, names and colliders.
+
+| Argument | Meaning |
+| --- | --- |
+| `-level -headless` | no window, GPU or audio system: loads the level as a server does, steps it and prints its check, exit code 0 or 1 |
+| `-level -check` | loads it in the window and headless, and returns 0 only if both have the same level and saving it gives the bytes of the file |
+| `-level -build` | no window: makes the level and its prefabs from code again (`LevelSampleBuilder.cpp`), writes them into `Assets/` and lists them. Build afterwards to import them |
+
 ### Upscaling and window
 
 These work with every sample except networking, together with its own arguments:

@@ -59,6 +59,9 @@ public: // levels of detail, finest first
 public: // lit objects with a generated mesh
 	static Entity CreatePrimitive(Graphics& graphics, Scene& scene, const std::string& material, const PrimitiveDescription& description, DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation = noRotation, std::string name = "Primitive");
 
+	// without the mesh, for scenes without Graphics. Its MeshSourceComponent makes it when a saved one is loaded with them
+	static Entity CreatePrimitive(Scene& scene, const std::string& material, const PrimitiveDescription& description, DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation = noRotation, std::string name = "Primitive");
+
 	static Entity CreateCube(Graphics& graphics, Scene& scene, const std::string& material, DirectX::XMFLOAT3 size, DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation = noRotation, std::string name = "Cube");
 
 	static Entity CreateSphere(Graphics& graphics, Scene& scene, const std::string& material, float diameter, DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation = noRotation, std::string name = "Sphere");

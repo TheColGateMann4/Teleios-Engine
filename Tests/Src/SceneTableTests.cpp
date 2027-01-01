@@ -445,8 +445,13 @@ TEST_SUITE("SceneTables")
 		{
 			TableWorld loaded;
 
-			CHECK_THROWS_AS(SceneFile::Load(loaded.scene, saved.data), ErrorHandler::Exception);
-			CHECK(loaded.GetRegistry().GetEntityCount() == 0);
+			const SceneLoadResult result = SceneFile::Load(loaded.scene, saved.data);
+
+			// the sources, not their clips, which nothing is loaded for
+			REQUIRE(result.issues.size() == 1);
+			CHECK(result.issues.front().find("AudioSource") != std::string::npos);
+			CHECK(result.entities.size() == original.scene.GetRegistry().GetEntityCount());
+			CHECK(loaded.GetRegistry().Count<AudioSourceComponent>() == 0);
 		}
 	}
 
@@ -474,8 +479,8 @@ TEST_SUITE("SceneTables")
 		CHECK(wall.material.transmission.x == AudioMaterial::Wood().transmission.x);
 
 		TableWorld without;
-		CHECK_THROWS_AS(SceneFile::Load(without.scene, saved.data), ErrorHandler::Exception);
-		CHECK(without.GetRegistry().GetEntityCount() == 0);
+		CHECK(SceneFile::Load(without.scene, saved.data).issues.size() == 1);
+		CHECK(without.GetRegistry().Count<AudioGeometryComponent>() == 0);
 	}
 
 	TEST_CASE("Refused values leave only their component out")

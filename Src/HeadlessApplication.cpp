@@ -4,10 +4,10 @@
 
 #include <thread>
 
-HeadlessApplication::HeadlessApplication(const AudioSystemOptions& audioOptions)
+HeadlessApplication::HeadlessApplication(const std::optional<AudioSystemOptions>& audioOptions)
 	:
 	physics(PhysicsWorld::Create()),
-	audio(AudioSystem::Create(audioOptions)),
+	audio(audioOptions ? AudioSystem::Create(*audioOptions) : nullptr),
 	scene()
 {
 	scene.SetJobSystem(&jobs);
@@ -69,7 +69,8 @@ void HeadlessApplication::Step(float deltaTime)
 
 	scene.UpdateHeadless();
 
-	scene.UpdateAudio(*audio, deltaTime);
+	if (audio != nullptr)
+		scene.UpdateAudio(*audio, deltaTime);
 }
 
 void HeadlessApplication::Run(float frameTime)

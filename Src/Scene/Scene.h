@@ -228,6 +228,11 @@ public:
 	// update of a scene without Graphics, which can't have meshes: removes destroyed entities and updates transforms
 	void UpdateHeadless();
 
+	// removes every entity at once and creates no camera in their place, so that a scene can be loaded as into a new one.
+	// Materials and settings stay. Needs the Graphics which made the meshes, null for a scene without.
+	// With Graphics there has to be an active camera again before the next update, as a loaded scene brings one
+	void RemoveAllEntities(Graphics* graphics);
+
 	// indexed by MeshComponent::sceneIndex. Only for the active camera, the slots of the shadow views and the render texture views
 	const std::vector<std::uint8_t>& GetVisibility(unsigned int cameraIndex) const;
 

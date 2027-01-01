@@ -59,3 +59,7 @@
 #*.RTF   diff=astextplain
 #Assets/** filter=lfs diff=lfs merge=lfs -text
 #Assets/Models/intel_sponza/** !filter !diff !merge text
+
+# imported forms of scenes and prefabs, which are sources of assets
+*.scene    binary
+*.prefab   binary

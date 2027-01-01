@@ -8,6 +8,8 @@
 #include "OutdoorSampleApplication.h"
 #include "ParticleSampleApplication.h"
 #include "WorldGraphicsSampleApplication.h"
+#include "LevelSampleApplication.h"
+#include "LevelSampleBuilder.h"
 #include "Playground/PlaygroundSampleApplication.h"
 #include "SampleReport.h"
 #include "UpscalingArguments.h"
@@ -32,6 +34,35 @@ namespace
 			FILE* pConsole = nullptr;
 			freopen_s(&pConsole, "CONOUT$", "w", stdout);
 		}
+	}
+
+	// "-level -build" and "-level -headless", which have no window
+	int RunLevelTool(bool isBuild)
+	{
+		InitializeScriptOutput();
+
+		try
+		{
+			if (isBuild)
+				return BuildLevelSample();
+
+			LevelCheck check;
+			const bool isRight = RunLevelServer(check);
+
+			NetworkSampleConsole::Print(isRight ? "level check PASSED" : "level check FAILED");
+
+			return isRight ? EXIT_SUCCESS : EXIT_FAILURE;
+		}
+		catch (ErrorHandler::Exception& except)
+		{
+			NetworkSampleConsole::Print(std::string("error: ") + except.what());
+		}
+		catch (std::exception& except)
+		{
+			NetworkSampleConsole::Print(std::string("error: ") + except.what());
+		}
+
+		return EXIT_FAILURE;
 	}
 }
 
@@ -72,7 +103,13 @@ int WINAPI WinMain
 
 	// a run which ends by itself prints to the standard output, also when that is redirected, and shows no boxes
 	const std::string words = " " + std::string(commandLine) + " ";
-	const bool isScripted = words.find(" -exit ") != std::string::npos || words.find(" -upscaler-test ") != std::string::npos;
+	const bool isLevel = words.find(" -level ") != std::string::npos;
+
+	if (isLevel && (words.find(" -build ") != std::string::npos || words.find(" -headless ") != std::string::npos))
+		return RunLevelTool(words.find(" -build ") != std::string::npos);
+
+	const bool isScripted = words.find(" -exit ") != std::string::npos || words.find(" -upscaler-test ") != std::string::npos
+		|| (isLevel && words.find(" -check ") != std::string::npos);
 
 #ifdef _DEBUG
 	// as CONSOLE_HANDLE, but it stays unused in a scripted run
@@ -109,11 +146,13 @@ int WINAPI WinMain
 
 		std::unique_ptr<Application> app;
 
-		// the launcher starts the samples with these arguments. "-physics" starts the physics sample, as does a command line without a sample, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water, "-playground" a character, a door, a vehicle and joints ("-demo" runs through it), "-upscaler-test" the checks of the upscaler on that scene. Arguments of all samples are in UpscalingArguments.h
+		// the launcher starts the samples with these arguments. "-physics" starts the physics sample, as does a command line without a sample, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water, "-level" a level loaded from a file ("-build" makes the file, "-headless" and "-check" compare it without a GPU), "-playground" a character, a door, a vehicle and joints ("-demo" runs through it), "-upscaler-test" the checks of the upscaler on that scene. Arguments of all samples are in UpscalingArguments.h
 		if (sampleArguments.isUpscalerTest)
 			app = std::make_unique<UpscalerTestApplication>(screenWidth, screenHeight, "Teleios Engine", commandLine, sampleArguments);
 		else if (std::string_view(commandLine).find("-models") != std::string_view::npos)
 			app = std::make_unique<ReportingSample<SandboxApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine");
+		else if (isLevel)
+			app = std::make_unique<ReportingSample<LevelSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
 		else if (std::string_view(commandLine).find("-playground") != std::string_view::npos)
 			app = std::make_unique<ReportingSample<PlaygroundSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
 		else if (std::string_view(commandLine).find("-ecs") != std::string_view::npos)

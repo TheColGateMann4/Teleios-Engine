@@ -240,7 +240,7 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 		m_bindableContainer.AddBindable(Shader::GetResource(graphics, shader.name, shader.type, std::move(shader.macros)));
 }
 
-std::shared_ptr<Material> Material::CreateColored(Graphics& graphics, DirectX::XMFLOAT3 albedo, float roughness, float metalness, float opacity)
+MaterialData Material::DescribeColored(DirectX::XMFLOAT3 albedo, float roughness, float metalness, float opacity)
 {
 	MaterialProperties::MaterialProperties properties;
 	properties.opacity = opacity;
@@ -250,10 +250,10 @@ std::shared_ptr<Material> Material::CreateColored(Graphics& graphics, DirectX::X
 	properties.metalness = metalness;
 	properties.reflective = { 1.0f, 1.0f, 1.0f };
 
-	return std::make_shared<Material>(graphics, "", properties);
+	return { "", properties };
 }
 
-std::shared_ptr<Material> Material::CreateTextured(Graphics& graphics, const std::string& albedoPath, float roughness, float metalness)
+MaterialData Material::DescribeTextured(const std::string& albedoPath, float roughness, float metalness)
 {
 	MaterialProperties::MaterialProperties properties;
 	properties.hasAnyMap = true;
@@ -263,7 +263,21 @@ std::shared_ptr<Material> Material::CreateTextured(Graphics& graphics, const std
 	properties.metalness = metalness;
 	properties.reflective = { 1.0f, 1.0f, 1.0f };
 
-	return std::make_shared<Material>(graphics, "", properties);
+	return { "", properties };
+}
+
+std::shared_ptr<Material> Material::CreateColored(Graphics& graphics, DirectX::XMFLOAT3 albedo, float roughness, float metalness, float opacity)
+{
+	MaterialData data = DescribeColored(albedo, roughness, metalness, opacity);
+
+	return std::make_shared<Material>(graphics, std::move(data.filePath), data.properties);
+}
+
+std::shared_ptr<Material> Material::CreateTextured(Graphics& graphics, const std::string& albedoPath, float roughness, float metalness)
+{
+	MaterialData data = DescribeTextured(albedoPath, roughness, metalness);
+
+	return std::make_shared<Material>(graphics, std::move(data.filePath), data.properties);
 }
 
 std::shared_ptr<Material> Material::CreateFromRenderTexture(Graphics& graphics, std::shared_ptr<RenderTexture> renderTexture, float roughness, float metalness, bool unlit, bool mirrored)

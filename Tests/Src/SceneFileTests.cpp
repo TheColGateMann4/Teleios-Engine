@@ -845,7 +845,7 @@ TEST_SUITE("SceneFile")
 		CHECK(other.scene.GetMaterialData().size() == 2);
 	}
 
-	TEST_CASE("Bodies and reverb volumes need their systems")
+	TEST_CASE("Bodies need a physics world, audio is left out without an audio system")
 	{
 		World physical;
 		AddBody(physical, "body", Box(), { 0.0f, 0.0f, 0.0f });
@@ -853,14 +853,21 @@ TEST_SUITE("SceneFile")
 
 		World loud;
 		loud.scene.AddAudioReverbVolume(loud.scene.CreateEntity("room"), *loud.audio);
+		loud.scene.AddAudioReverbVolume(loud.scene.CreateEntity("hall"), *loud.audio);
 		const std::vector<std::byte> volumes = SceneFile::Save(loud.scene).data;
 
 		World loaded;
 		CHECK_THROWS_AS(SceneFile::Load(loaded.scene, bodies, { nullptr, nullptr, loaded.audio.get() }), ErrorHandler::Exception);
-		CHECK_THROWS_AS(SceneFile::Load(loaded.scene, volumes, { nullptr, loaded.physics.get(), nullptr }), ErrorHandler::Exception);
-
 		// nothing was created, so nothing has to be removed
 		CHECK(loaded.GetRegistry().GetEntityCount() == 0);
+
+		// one issue for all of a type
+		const SceneLoadResult result = SceneFile::Load(loaded.scene, volumes, { nullptr, loaded.physics.get(), nullptr });
+
+		REQUIRE(result.issues.size() == 1);
+		CHECK(result.issues.front().find("2 components of type") != std::string::npos);
+		CHECK(result.entities.size() == 2);
+		CHECK(loaded.GetRegistry().Count<AudioReverbVolumeComponent>() == 0);
 	}
 
 	TEST_CASE("Scenes go into files")
