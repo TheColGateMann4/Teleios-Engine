@@ -715,7 +715,6 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | Child processes and sockets | Sockets are inheritable handles. A child started with handle inheritance keeps the port of its parent taken: pass only the wanted handles with `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, as `NetworkSampleProcesses` does. | `Src/Networking/Socket/Socket.cpp` |
 | Keys of the samples while typing | Samples which use `GetKeyDown` react to keys which are typed in an ImGui field. Use `InputActionMap`, or check `IsKeyboardCaptured`. | `Sandbox/Src/` |
 | Audio in Debug | 16 reflecting sources take about 6 times real time to mix, so the sound drops out. Release needs a quarter of real time. | |
-| OGG Vorbis | Never tried with a real file, there is none in the repository. Only the refusal of broken data is tested. A stream is decoded in another mode than a clip in memory, so its length may differ a little. | `SteamAudioVfs`, `MiniaudioImplementation.cpp` |
 | Importing a sound which plays | A streamed clip which is playing holds its imported file open, so importing a changed source fails until it is destroyed. | `SteamAudioVfs.cpp` |
 | Network security | Nothing is encrypted and nobody is authenticated. Tokens only keep out those who can't read the traffic. Don't send passwords. | `Src/Networking/` |
 | UDP server with several addresses | Windows picks the address of a reply. If it is not the one the client connected to, the client ignores it. | `UdpSocket` |

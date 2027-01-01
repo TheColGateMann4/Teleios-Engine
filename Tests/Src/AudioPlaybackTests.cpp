@@ -110,6 +110,7 @@ TEST_SUITE("Audio")
 		check("Melody.wav", 2, 3.999f, 4.001f);
 		check("Melody.flac", 2, 3.999f, 4.001f);
 		check("Melody.mp3", 2, 3.999f, 4.1f); // encoders pad MP3
+		check("Melody.ogg", 2, 3.999f, 4.001f);
 	}
 
 	TEST_CASE("Files which are not imported throw")
@@ -120,9 +121,31 @@ TEST_SUITE("Audio")
 		CHECK_THROWS_AS(audio->LoadClip("Assets/Audio/NoSuchFile.wav", AudioLoadMode::Stream), ErrorHandler::Exception);
 	}
 
+	TEST_CASE("OGG Vorbis sounds like the file it was made from")
+	{
+		const auto render = [](const char* file)
+			{
+				const std::unique_ptr<AudioSystem> audio = CreateSystem();
+				const std::unique_ptr<AudioSource> source = audio->CreateSource(audio->LoadClip(file, AudioLoadMode::Decode), NonSpatial());
+				source->Play();
+
+				return Render(*audio, 3.9f);
+			};
+
+		const Samples original = render("Assets/Audio/Melody.wav");
+		const Samples decoded = render("Assets/Audio/Melody.ogg");
+
+		// it loses a little, but swapped channels or a shift in time would be far more
+		const float difference = Rms(Subtract(original, decoded)) / Rms(original);
+
+		CAPTURE(difference);
+		CHECK(difference > 0.0f);
+		CHECK(difference < 0.1f);
+	}
+
 	TEST_CASE("Decoded and streamed files sound the same")
 	{
-		for (const char* file : { "Assets/Audio/Melody.wav", "Assets/Audio/Melody.flac", "Assets/Audio/Melody.mp3" })
+		for (const char* file : { "Assets/Audio/Melody.wav", "Assets/Audio/Melody.flac", "Assets/Audio/Melody.mp3", "Assets/Audio/Melody.ogg" })
 		{
 			CAPTURE(file);
 
@@ -609,7 +632,8 @@ TEST_SUITE("Audio")
 		};
 
 		// the first one is shorter than one page of a stream
-		for (const File& file : { File{ "Assets/Audio/Clap.wav", 0.25f }, File{ "Assets/Audio/Melody.wav", 4.0f }, File{ "Assets/Audio/Melody.flac", 4.0f } })
+		for (const File& file : { File{ "Assets/Audio/Clap.wav", 0.25f }, File{ "Assets/Audio/Melody.wav", 4.0f }, File{ "Assets/Audio/Melody.flac", 4.0f },
+			File{ "Assets/Audio/Melody.ogg", 4.0f } })
 		{
 			CAPTURE(file.path);
 

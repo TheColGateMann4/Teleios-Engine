@@ -678,6 +678,83 @@ TEST_SUITE("Importer")
 		}
 	}
 
+	TEST_CASE("An OBJ model keeps its shape")
+	{
+		TemporaryProject project;
+
+		// walls without floor and a roof, whose top is off the middle so that a mirrored one shows
+		const std::string materials = "newmtl wall\nKd 0.8 0.7 0.6\nnewmtl roof\nKd 0.7 0.1 0.1\n";
+		const std::string model =
+			"mtllib house.mtl\n"
+			"v -1 0 -1\nv 1 0 -1\nv 1 0 1\nv -1 0 1\nv -1 1.5 -1\nv 1 1.5 -1\nv 1 1.5 1\nv -1 1.5 1\nv 0.5 2.5 0.25\n"
+			"vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
+			"o walls\nusemtl wall\nf 1/1 5/4 6/3 2/2\nf 2/1 6/4 7/3 3/2\nf 3/1 7/4 8/3 4/2\nf 4/1 8/4 5/3 1/2\n"
+			"o roof\nusemtl roof\nf 5/1 9/3 6/2\nf 6/1 9/3 7/2\nf 7/1 9/3 8/2\nf 8/1 9/3 5/2\n";
+
+		WriteBytes(project.root / "Assets" / "house.mtl", std::as_bytes(std::span(materials)));
+		WriteBytes(project.root / "Assets" / "house.obj", std::as_bytes(std::span(model)));
+
+		REQUIRE(AssetImport::Add(project.options, "Assets/house.obj"));
+		REQUIRE(AssetImport::Import(project.options).errors.empty());
+
+		const fs::path imported = project.GetImported("Assets/house.obj", AssetType::Model);
+		const ModelData read = ModelContent::Read(AssetFile::Read(imported, AssetType::Model, ModelContent::version));
+
+		size_t triangles = 0;
+		size_t outwards = 0;
+		float top = 0.0f;
+		DirectX::XMFLOAT3 peak = {};
+		DirectX::XMFLOAT3 low = { 10.0f, 10.0f, 10.0f };
+		DirectX::XMFLOAT3 high = { -10.0f, -10.0f, -10.0f };
+
+		for (const ModelNodeData& node : read.nodes)
+			for (const std::uint32_t index : node.meshes)
+			{
+				const MeshData& mesh = read.meshes[index];
+
+				CHECK(mesh.normals.size() == mesh.positions.size());
+				CHECK(mesh.textureCoords.size() == mesh.positions.size());
+
+				for (const DirectX::XMFLOAT3& position : mesh.positions)
+				{
+					low = { (std::min)(low.x, position.x), (std::min)(low.y, position.y), (std::min)(low.z, position.z) };
+					high = { (std::max)(high.x, position.x), (std::max)(high.y, position.y), (std::max)(high.z, position.z) };
+
+					if (position.y > top)
+					{
+						top = position.y;
+						peak = position;
+					}
+				}
+
+				for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
+				{
+					const DirectX::XMVECTOR a = DirectX::XMLoadFloat3(&mesh.positions[mesh.indices[i]]);
+					const DirectX::XMVECTOR b = DirectX::XMLoadFloat3(&mesh.positions[mesh.indices[i + 1]]);
+					const DirectX::XMVECTOR c = DirectX::XMLoadFloat3(&mesh.positions[mesh.indices[i + 2]]);
+
+					const DirectX::XMVECTOR normal = DirectX::XMVector3Cross(DirectX::XMVectorSubtract(b, a), DirectX::XMVectorSubtract(c, a));
+					const DirectX::XMVECTOR fromInside = DirectX::XMVectorSubtract(a, DirectX::XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
+
+					triangles++;
+					outwards += DirectX::XMVectorGetX(DirectX::XMVector3Dot(normal, fromInside)) > 0.0f;
+				}
+			}
+
+		CHECK(read.materials.size() >= 2);
+		CHECK(triangles == 12);
+		CHECK(outwards == triangles);
+
+		// z points the other way in the engine
+		CHECK(peak.x == doctest::Approx(0.5f));
+		CHECK(peak.y == doctest::Approx(2.5f));
+		CHECK(peak.z == doctest::Approx(-0.25f));
+		CHECK(low.x == doctest::Approx(-1.0f));
+		CHECK(low.y == doctest::Approx(0.0f));
+		CHECK(high.x == doctest::Approx(1.0f));
+		CHECK(high.z == doctest::Approx(1.0f));
+	}
+
 	TEST_CASE("Usage of textures of models")
 	{
 		TemporaryProject project;
@@ -868,7 +945,8 @@ TEST_SUITE("Importer")
 
 		// values taken from the headers of the files, encoders pad MP3
 		const File files[] = { { "Clap.wav", 1, 12000, 12000 }, { "Melody.wav", 2, 192000, 192000 },
-			{ "Melody.flac", 2, 192000, 192000 }, { "Melody.mp3", 2, 192000, 196800 } };
+			{ "Melody.flac", 2, 192000, 192000 }, { "Melody.mp3", 2, 192000, 196800 },
+			{ "Melody.ogg", 2, 192000, 192000 } };
 
 		for (const File& file : files)
 		{
@@ -878,7 +956,7 @@ TEST_SUITE("Importer")
 
 		const AssetImport::Result result = AssetImport::Import(project.options);
 		REQUIRE(result.errors.empty());
-		CHECK(result.imported == 4);
+		CHECK(result.imported == 5);
 
 		for (const File& file : files)
 		{
@@ -894,7 +972,7 @@ TEST_SUITE("Importer")
 			CHECK(audio.source == ReadBytes(project.root / "Assets" / file.name));
 		}
 
-		CHECK(AssetImport::Import(project.options).unchanged == 4);
+		CHECK(AssetImport::Import(project.options).unchanged == 5);
 	}
 
 	TEST_CASE("Audio which can't be used is refused with the reason")

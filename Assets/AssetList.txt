@@ -3,6 +3,7 @@
 Assets/Audio/Clap.wav	7829bac90cd99c54	audio
 Assets/Audio/Melody.flac	a13b82e96665cc63	audio
 Assets/Audio/Melody.mp3	68757032258b9d90	audio
+Assets/Audio/Melody.ogg	112d002828ed94eb	audio
 Assets/Audio/Melody.wav	5132fe36e0d0fad3	audio
 Assets/Images/brickwall.jpg	4f1f018c62a9869f	texture
 Assets/Images/wooden_studio_09_4k.hdr	3a59db797f4bc27a	texture	compression=no	mips=no	usage=data
