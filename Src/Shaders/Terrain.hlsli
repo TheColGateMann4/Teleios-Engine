@@ -6,7 +6,7 @@ struct TerrainLayerData
     uint orm;
     float inverseRepeat;
     float3 tint;
-    float padding;
+    uint hidesRepetition;
     float2 uvOffset; // of the corner of the tile in repetitions
     float2 padding2;
 };

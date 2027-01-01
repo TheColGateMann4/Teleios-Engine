@@ -180,7 +180,7 @@ TEST_SUITE("Terrain")
 
 	TEST_CASE("A tile survives a round trip, its weights are normalized")
 	{
-		TerrainLayer rock{ "Rock", "Assets/rock.png", "Assets/rock_n.png", "Assets/rock_orm.png", 2.5f, { 0.5f, 0.6f, 0.7f } };
+		TerrainLayer rock{ "Rock", "Assets/rock.png", "Assets/rock_n.png", "Assets/rock_orm.png", 2.5f, { 0.5f, 0.6f, 0.7f }, true };
 
 		TerrainTileData tile = TerrainTileData::Create(64.0f, 17, -3.0f, 12.0f, { TerrainLayer{ "Grass" }, rock, TerrainLayer{ "Sand" } }, 4);
 
@@ -212,6 +212,8 @@ TEST_SUITE("Terrain")
 		CHECK(read.layers[1].ormTexture == rock.ormTexture);
 		CHECK(read.layers[1].repeatSize == 2.5f);
 		CHECK(read.layers[1].tint.z == 0.7f);
+		CHECK(read.layers[1].hidesRepetition);
+		CHECK_FALSE(read.layers[0].hidesRepetition);
 
 		CHECK(read.GetWeight(0, 0, 0) == 255);
 		CHECK(read.GetWeight(1, 2, 0) == 255);

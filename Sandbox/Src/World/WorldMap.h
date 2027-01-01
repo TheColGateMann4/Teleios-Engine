@@ -17,7 +17,7 @@ namespace WorldMap
 
 	constexpr float holeX = 70.0f;
 	constexpr float holeZ = 40.0f;
-	constexpr float holeRadius = 3.5f;
+	constexpr float holeHalfSize = 3.0f; // whole cells, so its edges are straight
 	constexpr float cellarDepth = 6.0f;
 
 	// the car starts beside the main road

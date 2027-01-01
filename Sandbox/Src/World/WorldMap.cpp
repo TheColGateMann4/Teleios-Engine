@@ -104,10 +104,10 @@ TerrainTileData WorldMap::CreateTile(int regionX, int regionZ)
 	const std::string folder = "Assets/Models/sponza/textures/";
 
 	std::vector<TerrainLayer> layers(layerCount);
-	layers[grassLayer] = { "Grass", folder + "sponza_ceiling_a_diff.png", folder + "sponza_ceiling_ddn.jpg", "", 4.0f, { 0.32f, 0.62f, 0.2f } };
+	layers[grassLayer] = { "Grass", folder + "sponza_ceiling_a_diff.png", folder + "sponza_ceiling_ddn.jpg", "", 4.0f, { 0.32f, 0.62f, 0.2f }, true };
 	layers[rockLayer] = { "Rock", folder + "spnza_bricks_a_diff.png", folder + "spnza_bricks_a_ddn.png", "", 8.0f, { 0.75f, 0.75f, 0.8f } };
 	layers[roadLayer] = { "Road", folder + "sponza_floor_a_diff.png", folder + "sponza_floor_ddn.jpg", "", 4.0f, { 1.0f, 0.92f, 0.8f } };
-	layers[dirtLayer] = { "Dirt", folder + "sponza_ceiling_a_diff.png", folder + "sponza_ceiling_ddn.jpg", "", 8.0f, { 0.6f, 0.4f, 0.22f } };
+	layers[dirtLayer] = { "Dirt", folder + "sponza_ceiling_a_diff.png", folder + "sponza_ceiling_ddn.jpg", "", 8.0f, { 0.6f, 0.4f, 0.22f }, true };
 
 	TerrainTileData tile = TerrainTileData::Create(regionSize, tileSamples, lowestHeight, heightRange, std::move(layers));
 
@@ -154,7 +154,8 @@ TerrainTileData WorldMap::CreateTile(int regionX, int regionZ)
 
 	for (std::uint32_t z = 0; z < tile.GetCellCount(); z++)
 		for (std::uint32_t x = 0; x < tile.GetCellCount(); x++)
-			if (std::hypot(cornerX + (static_cast<float>(x) + 0.5f) * cellSize - holeX, cornerZ + (static_cast<float>(z) + 0.5f) * cellSize - holeZ) < holeRadius)
+			if (std::abs(cornerX + (static_cast<float>(x) + 0.5f) * cellSize - holeX) < holeHalfSize
+				&& std::abs(cornerZ + (static_cast<float>(z) + 0.5f) * cellSize - holeZ) < holeHalfSize)
 				tile.SetHole(x, z, true);
 
 	return tile;

@@ -564,6 +564,7 @@ void TerrainPass::CreateResources(Graphics& graphics, Resources& resources)
 		result = {};
 		result.inverseRepeat = 1.0f / layer.repeatSize;
 		result.tint = layer.tint;
+		result.hidesRepetition = layer.hidesRepetition;
 		result.albedo = LoadLayerTexture(graphics, resources, layer.albedoTexture, TextureType::texture_albedo);
 		result.normal = LoadLayerTexture(graphics, resources, layer.normalTexture, TextureType::texture_normal);
 		result.orm = LoadLayerTexture(graphics, resources, layer.ormTexture, TextureType::texture_metalness_roughness);

@@ -71,7 +71,7 @@ private:
 		std::uint32_t orm;
 		float inverseRepeat;
 		DirectX::XMFLOAT3 tint;
-		float padding;
+		std::uint32_t hidesRepetition;
 		DirectX::XMFLOAT2 uvOffset;
 		DirectX::XMFLOAT2 padding2;
 	};

@@ -19,6 +19,10 @@ struct PSOut
 
 static const float _defaultRoughness = 0.9f;
 
+// of layers which hide their repetition: size of the noise, in waves for each repetition, and its number of shifts
+static const float _noiseFrequency = 0.15f;
+static const float _bandCount = 8.0f;
+
 static const float3 _levelColors[8] = {
     { 0.8f, 0.1f, 0.1f }, { 0.9f, 0.5f, 0.05f }, { 0.8f, 0.8f, 0.05f }, { 0.1f, 0.7f, 0.1f },
     { 0.05f, 0.7f, 0.7f }, { 0.1f, 0.2f, 0.85f }, { 0.6f, 0.1f, 0.8f }, { 0.5f, 0.5f, 0.5f }
@@ -67,6 +71,82 @@ float GetSlope(TerrainTileData tile, float2 cells, float2 axis, uint lowSide, ui
     const float2 across = cells * (1.0f - axis);
 
     return (GetHeight(tile, across + axis * high) - GetHeight(tile, across + axis * low)) / ((high - low) * tile.cellSize);
+}
+
+float GetRandom(int2 corner)
+{
+    uint value = (uint(corner.x) * 0x9E3779B1u) ^ (uint(corner.y) * 0x85EBCA77u);
+    value = (value ^ (value >> 15)) * 0x2C1B3C6Du;
+    value = (value ^ (value >> 12)) * 0x297A2D39u;
+
+    return float((value ^ (value >> 15)) & 0xFFFFu) / 65535.0f;
+}
+
+// smooth, from 0 to 1
+float GetNoise(float2 position)
+{
+    const int2 corner = int2(floor(position));
+    const float2 part = smoothstep(0.0f, 1.0f, frac(position));
+
+    return lerp(
+        lerp(GetRandom(corner), GetRandom(corner + int2(1, 0)), part.x),
+        lerp(GetRandom(corner + int2(0, 1)), GetRandom(corner + int2(1, 1)), part.x), part.y);
+}
+
+// how a texture lies on the ground
+struct LayerPlace
+{
+    float2 uv;
+    float2 uvX; // change of uv to the next pixel
+    float2 uvY;
+    float2 turn; // cosine and sine
+};
+
+float2 Turn(float2 value, float2 turn)
+{
+    return float2(value.x * turn.x - value.y * turn.y, value.x * turn.y + value.y * turn.x);
+}
+
+LayerPlace GetTurnedPlace(float2 uv, float2 uvX, float2 uvY, float band)
+{
+    LayerPlace place;
+    sincos(band * 2.4f, place.turn.y, place.turn.x);
+    place.uv = Turn(uv, place.turn) + sin(float2(3.0f, 7.0f) * band);
+    place.uvX = Turn(uvX, place.turn);
+    place.uvY = Turn(uvY, place.turn);
+
+    return place;
+}
+
+float4 SampleLayer(uint texture, LayerPlace place)
+{
+    return t_textures[NonUniformResourceIndex(texture)].SampleGrad(s_layers, place.uv, place.uvX, place.uvY);
+}
+
+struct LayerSurface
+{
+    float3 color;
+    float3 normal;
+    float2 surface; // roughness and metalness
+};
+
+LayerSurface ReadLayer(TerrainLayerData layer, LayerPlace place)
+{
+    LayerSurface result = { layer.tint, float3(0.0f, 0.0f, 1.0f), float2(_defaultRoughness, 0.0f) };
+
+    if (layer.albedo != _noTexture)
+        result.color *= SampleLayer(layer.albedo, place).rgb;
+
+    if (layer.normal != _noTexture)
+    {
+        result.normal = SampleLayer(layer.normal, place).rgb * 2.0f - 1.0f;
+        result.normal.xy = Turn(result.normal.xy, float2(place.turn.x, -place.turn.y)); // back to the axes of the world
+    }
+
+    if (layer.orm != _noTexture)
+        result.surface = SampleLayer(layer.orm, place).gb;
+
+    return result;
 }
 
 PSOut PSMain(VSOut input)
@@ -168,27 +248,42 @@ PSOut PSMain(VSOut input)
         if (weight > 0.0f)
         {
             const TerrainLayerData layer = tile.layers[picked[i]];
-            const float2 uv = layer.uvOffset + metres * layer.inverseRepeat;
             const float2 uvX = metresX * layer.inverseRepeat;
             const float2 uvY = metresY * layer.inverseRepeat;
+            LayerSurface result;
 
-            float3 color = layer.tint;
-            float3 sampledNormal = float3(0.0f, 0.0f, 1.0f);
-            float2 surface = float2(_defaultRoughness, 0.0f); // roughness and metalness
+            // repetitions show when a texture lies in the same way everywhere. Here each band of a noise has its own
+            // turn and shift, and neighboring bands are blended. All of it follows the world, so that it goes on in the next tile
+            [branch]
+            if (layer.hidesRepetition)
+            {
+                const float2 world = (tile.position.xz + input.cells * tile.cellSize) * layer.inverseRepeat;
+                const float2 uv = world * float2(1.0f, -1.0f);
+                const float band = GetNoise(world * _noiseFrequency) * _bandCount;
+                const float blend = smoothstep(0.25f, 0.75f, frac(band));
 
-            if (layer.albedo != _noTexture)
-                color *= t_textures[NonUniformResourceIndex(layer.albedo)].SampleGrad(s_layers, uv, uvX, uvY).rgb;
+                result = ReadLayer(layer, GetTurnedPlace(uv, uvX, uvY, floor(band)));
 
-            if (layer.normal != _noTexture)
-                sampledNormal = t_textures[NonUniformResourceIndex(layer.normal)].SampleGrad(s_layers, uv, uvX, uvY).rgb * 2.0f - 1.0f;
+                [branch]
+                if (blend > 0.0f)
+                {
+                    const LayerSurface next = ReadLayer(layer, GetTurnedPlace(uv, uvX, uvY, floor(band) + 1.0f));
 
-            if (layer.orm != _noTexture)
-                surface = t_textures[NonUniformResourceIndex(layer.orm)].SampleGrad(s_layers, uv, uvX, uvY).gb;
+                    result.color = lerp(result.color, next.color, blend);
+                    result.normal = lerp(result.normal, next.normal, blend);
+                    result.surface = lerp(result.surface, next.surface, blend);
+                }
+            }
+            else
+            {
+                const LayerPlace place = { layer.uvOffset + metres * layer.inverseRepeat, uvX, uvY, float2(1.0f, 0.0f) };
+                result = ReadLayer(layer, place);
+            }
 
-            albedo += color * weight;
-            mapNormal += sampledNormal * weight;
-            roughness += surface.x * weight;
-            metalness += surface.y * weight;
+            albedo += result.color * weight;
+            mapNormal += result.normal * weight;
+            roughness += result.surface.x * weight;
+            metalness += result.surface.y * weight;
         }
     }
 

@@ -19,6 +19,7 @@ struct TerrainLayer
 	std::string ormTexture; // occlusion, roughness, metalness
 	float repeatSize = 4.0f; // metres which the textures cover once
 	DirectX::XMFLOAT3 tint = { 1.0f, 1.0f, 1.0f };
+	bool hidesRepetition = false; // turns and shifts the textures from place to place, for grass or earth but not for bricks
 };
 
 // parts of the grids of a tile in the change log of a tile

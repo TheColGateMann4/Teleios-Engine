@@ -29,6 +29,7 @@ namespace
 		type.Field("ormTexture", &TerrainLayer::ormTexture);
 		type.Field("repeatSize", &TerrainLayer::repeatSize);
 		type.Field("tint", &TerrainLayer::tint);
+		type.Field("hidesRepetition", &TerrainLayer::hidesRepetition);
 	}
 
 	void Describe(TypeBuilder<SavedTile>& type)

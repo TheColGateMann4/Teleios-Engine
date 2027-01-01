@@ -33,7 +33,7 @@ namespace
 	using Float3 = DirectX::XMFLOAT3;
 
 	// raise it when the world changes, so that it is built again
-	constexpr int generatorVersion = 2;
+	constexpr int generatorVersion = 3;
 
 	constexpr const char* crateModel = "Assets/Models/glTF/BoxTextured/glTF/BoxTextured.gltf";
 
@@ -266,6 +266,17 @@ namespace
 			{
 				AddSolid("Cellar wall", "worldCellar", Box(0.5f, wallHeight, 2.0f * half), { x + side * half, wallY, z });
 				AddSolid("Cellar wall", "worldCellar", Box(2.0f * half, wallHeight, 0.5f), { x, wallY, z + side * half });
+			}
+
+			// around the hole, over the edge of the ground
+			constexpr float rimWidth = 0.6f;
+			constexpr float rimPlace = WorldMap::holeHalfSize + 0.5f * rimWidth;
+			const float rimY = WorldMap::GetHeight(x, z) + 0.1f;
+
+			for (const float side : { -1.0f, 1.0f })
+			{
+				AddSolid("Cellar rim", "worldCellar", Box(rimWidth, 0.6f, 2.0f * (WorldMap::holeHalfSize + rimWidth)), { x + side * rimPlace, rimY, z });
+				AddSolid("Cellar rim", "worldCellar", Box(2.0f * WorldMap::holeHalfSize, 0.6f, rimWidth), { x, rimY, z + side * rimPlace });
 			}
 
 			Add("Treasure", "worldTreasure", { .type = PrimitiveType::Pyramid, .halfExtents = { 1.5f, 1.5f, 1.5f } }, { x, floor + 1.5f, z });
