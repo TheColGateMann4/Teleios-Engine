@@ -580,6 +580,10 @@ TEST_SUITE("SceneTables")
 				}
 
 				world.scene.UpdateHeadless();
+
+				// frees what destroyed sources leave to the simulation, which is many gigabytes over all loads
+				world.scene.UpdateAudio(*world.audio, 0.01f);
+
 				REQUIRE(world.GetRegistry().GetEntityCount() == 0);
 			};
 
