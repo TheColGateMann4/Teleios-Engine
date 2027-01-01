@@ -31,10 +31,13 @@ namespace
 	}
 }
 
-MessageLayer::MessageLayer(std::unique_ptr<NetworkTransport> transport, std::size_t maxMessageSize, bool isClient)
+MessageLayer::MessageLayer(std::unique_ptr<NetworkTransport> transport, const NetworkOptions& options, bool isClient)
 	:
 	m_transport(std::move(transport)),
-	m_maxMessageSize(maxMessageSize),
+	m_maxMessageSize(options.GetMaxMessageSize()),
+	m_maxConnections(options.GetMaxConnections()),
+	m_timeout(options.GetTimeout()),
+	m_credentials(options.GetCredentials()),
 	m_isClient(isClient),
 	m_machineId(isClient ? MachineId{} : serverMachineId)
 {
@@ -53,6 +56,8 @@ void MessageLayer::Update(float deltaTime)
 
 	// after the answers which have already arrived
 	ExpireRequests();
+	ExpireAdmissions();
+	DecideHeldAdmissions();
 	DispatchEvents();
 
 	// so that what handlers have sent does not wait for the next update
@@ -66,7 +71,9 @@ void MessageLayer::Flush()
 
 void MessageLayer::AddConnection(ConnectionId connection, MachineId machine)
 {
-	m_connections[connection].machineId = machine;
+	ConnectionData& data = m_connections[connection];
+	data.admission = Admission::None;
+	data.machineId = machine;
 }
 
 void MessageLayer::Close(ConnectionId connection, DisconnectReason reason, const std::string& text)
@@ -90,7 +97,7 @@ void MessageLayer::Discard(ConnectionId connection)
 
 	// only the requests have to hear about it
 	std::vector<Event> events = Remove(connection, DisconnectReason::LocalRequest, {});
-	events.pop_back();
+	std::erase_if(events, [](const Event& event) { return event.type == Event::Type::Disconnected; });
 
 	for (Event& event : events)
 		m_events.push_back(std::move(event));
@@ -114,7 +121,7 @@ std::vector<ConnectionId> MessageLayer::GetAllConnections() const
 ConnectionId MessageLayer::Connect(const std::string& host, std::uint16_t port)
 {
 	const ConnectionId connection = m_transport->Connect(host, port);
-	m_connections.emplace(connection, ConnectionData{});
+	m_connections[connection].admission = Admission::Outgoing;
 
 	return connection;
 }
@@ -123,8 +130,11 @@ void MessageLayer::Disconnect(ConnectionId connection, const std::string& text)
 {
 	const auto iterator = m_connections.find(connection);
 
-	// incoming ones are unknown to the application until they are established
-	if (iterator == m_connections.end() || (!m_isClient && !iterator->second.isEstablished))
+	if (iterator == m_connections.end())
+		return;
+
+	// not established ones are unknown to the application, unless its admission handler got them
+	if (!m_isClient && !iterator->second.isEstablished && (!iterator->second.hasCredentials || iterator->second.heldCredentials))
 		return;
 
 	Close(connection, DisconnectReason::LocalRequest, text);
@@ -193,6 +203,11 @@ void MessageLayer::SetDisconnectedHandler(NetworkEndpoint::DisconnectedHandler h
 	m_disconnectedHandler = Share(std::move(handler));
 }
 
+void MessageLayer::SetAdmissionHandler(NetworkEndpoint::AdmissionHandler handler)
+{
+	m_admissionHandler = Share(std::move(handler));
+}
+
 const std::vector<ConnectionId>& MessageLayer::GetConnections() const
 {
 	return m_establishedConnections;
@@ -243,12 +258,15 @@ std::size_t MessageLayer::GetMaxUnreliableSize() const
 
 void MessageLayer::OnConnected(ConnectionId connection, MachineId localMachine, MachineId remoteMachine)
 {
-	m_connections[connection].machineId = remoteMachine;
+	ConnectionData& data = m_connections[connection];
+	data.localMachine = localMachine;
+	data.machineId = remoteMachine;
+	// the other side waits longer, so it hears that it was not admitted in time
+	data.deadline = m_time + (data.admission == Admission::Incoming ? m_timeout : 2.0 * m_timeout);
 
 	Event event;
 	event.type = Event::Type::Connected;
 	event.connection = connection;
-	event.localMachine = localMachine;
 	m_events.push_back(std::move(event));
 }
 
@@ -323,15 +341,18 @@ void MessageLayer::DispatchEvent(Event& event)
 			if (iterator == m_connections.end())
 				return;
 
-			iterator->second.isEstablished = true;
-			m_establishedConnections.push_back(event.connection);
-			m_machineId = event.localMachine;
-
-			if (const auto handler = m_connectedHandler)
-				(*handler)(event.connection);
+			// incoming ones send their credentials first
+			if (iterator->second.admission == Admission::Outgoing)
+				SendMessageData(event.connection, NetworkMessageType::Indication, admissionRequestPacketId, 0, m_credentials, NetworkDelivery::Reliable);
+			else if (iterator->second.admission == Admission::None)
+				Establish(event.connection);
 
 			break;
 		}
+
+		case Event::Type::Accepted:
+			AcceptNow(event.connection);
+			break;
 
 		case Event::Type::Message:
 			DispatchMessage(event.connection, event.message);
@@ -368,8 +389,12 @@ void MessageLayer::DispatchEvent(Event& event)
 void MessageLayer::DispatchMessage(ConnectionId connection, std::span<const std::byte> message)
 {
 	// messages of a connection which is gone are dropped
-	if (!IsEstablished(connection))
+	const auto connectionIterator = m_connections.find(connection);
+
+	if (connectionIterator == m_connections.end())
 		return;
+
+	const ConnectionData& data = connectionIterator->second;
 
 	PacketReader reader(message);
 	const NetworkMessageType type = reader.Read<NetworkMessageType>();
@@ -377,7 +402,35 @@ void MessageLayer::DispatchMessage(ConnectionId connection, std::span<const std:
 	const std::uint32_t requestId = type == NetworkMessageType::Indication ? 0 : reader.Read<std::uint32_t>();
 	const std::span<const std::byte> body = reader.ReadBytes(reader.GetRemaining());
 
-	if (!reader.IsValid() || type > NetworkMessageType::Rejection || body.size() > m_maxMessageSize)
+	if (!reader.IsValid() || type > NetworkMessageType::Rejection)
+	{
+		Fail(connection, "received a bad message");
+		return;
+	}
+
+	// these have limits of their own
+	if (type == NetworkMessageType::Indication && packetId == admissionRequestPacketId)
+	{
+		HandleAdmissionRequest(connection, body);
+		return;
+	}
+
+	if (type == NetworkMessageType::Indication && packetId == admissionAnswerPacketId)
+	{
+		HandleAdmissionAnswer(connection, body);
+		return;
+	}
+
+	if (!data.isEstablished)
+	{
+		// an unreliable one of a server which has accepted may overtake its answer
+		if (data.admission == Admission::Incoming || (data.admission == Admission::Outgoing && type != NetworkMessageType::Indication))
+			Fail(connection, "received a message before the admission");
+
+		return;
+	}
+
+	if (body.size() > m_maxMessageSize)
 	{
 		Fail(connection, "received a bad message");
 		return;
@@ -496,9 +549,201 @@ void MessageLayer::ExpireRequests()
 	}
 }
 
+bool MessageLayer::IsAwaitingAdmission(ConnectionId connection) const
+{
+	const auto iterator = m_connections.find(connection);
+
+	return iterator != m_connections.end() && iterator->second.hasCredentials && !iterator->second.heldCredentials
+		&& !iterator->second.isEstablished && !iterator->second.isAccepted;
+}
+
+void MessageLayer::Accept(ConnectionId connection)
+{
+	if (!IsAwaitingAdmission(connection))
+		return;
+
+	m_connections.at(connection).isAccepted = true;
+
+	Event event;
+	event.type = Event::Type::Accepted;
+	event.connection = connection;
+
+	// from a handler it runs next, otherwise in the next update
+	if (m_isUpdating)
+	{
+		m_events.push_front(std::move(event));
+		m_eventsToDispatch++;
+	}
+	else
+		m_events.push_back(std::move(event));
+}
+
+void MessageLayer::Refuse(ConnectionId connection, std::string_view text)
+{
+	if (IsAwaitingAdmission(connection))
+		RefuseNow(connection, DisconnectReason::Refused, text);
+}
+
+void MessageLayer::Establish(ConnectionId connection)
+{
+	ConnectionData& data = m_connections.at(connection);
+	data.isEstablished = true;
+	m_establishedConnections.push_back(connection);
+	m_machineId = data.localMachine;
+
+	if (const auto handler = m_connectedHandler)
+		(*handler)(connection);
+}
+
+void MessageLayer::HandleAdmissionRequest(ConnectionId connection, std::span<const std::byte> credentials)
+{
+	ConnectionData& data = m_connections.at(connection);
+
+	if (data.admission != Admission::Incoming || data.isEstablished || data.hasCredentials
+		|| credentials.size() > NetworkOptions::maxCredentialsSize)
+	{
+		Fail(connection, "received credentials which were not expected");
+		return;
+	}
+
+	data.hasCredentials = true;
+	DecideAdmission(connection, credentials);
+}
+
+void MessageLayer::DecideAdmission(ConnectionId connection, std::span<const std::byte> credentials)
+{
+	// before the application is asked
+	if (IsFull())
+	{
+		if (m_transport->IsMakingRoom(connection))
+			m_connections.at(connection).heldCredentials.emplace(credentials.begin(), credentials.end());
+		else
+			RefuseNow(connection, DisconnectReason::ServerFull, "server is full");
+	}
+	else if (const auto handler = m_admissionHandler)
+	{
+		NetworkAdmission admission(weak_from_this(), connection, m_transport->GetAddress(connection), { credentials.begin(), credentials.end() });
+		(*handler)(std::move(admission));
+	}
+	else
+		AcceptNow(connection);
+}
+
+void MessageLayer::DecideHeldAdmissions()
+{
+	// collected first, as a handler may disconnect
+	std::vector<ConnectionId> held;
+
+	for (const auto& [id, data] : m_connections)
+		if (data.heldCredentials)
+			held.push_back(id);
+
+	for (const ConnectionId connection : held)
+	{
+		const auto iterator = m_connections.find(connection);
+
+		if (iterator == m_connections.end() || (IsFull() && m_transport->IsMakingRoom(connection)))
+			continue;
+
+		const std::vector<std::byte> credentials = std::move(*iterator->second.heldCredentials);
+		iterator->second.heldCredentials.reset();
+		DecideAdmission(connection, credentials);
+	}
+}
+
+void MessageLayer::HandleAdmissionAnswer(ConnectionId connection, std::span<const std::byte> body)
+{
+	const ConnectionData& data = m_connections.at(connection);
+
+	PacketReader reader(body);
+	const bool isAccepted = reader.Read<bool>();
+	DisconnectReason reason = DisconnectReason::Refused;
+	std::string text;
+
+	if (!isAccepted)
+	{
+		reason = reader.Read<DisconnectReason>();
+		text = reader.ReadString();
+	}
+
+	const bool isKnownReason = reason == DisconnectReason::Refused || reason == DisconnectReason::ServerFull || reason == DisconnectReason::Timeout;
+
+	if (data.admission != Admission::Outgoing || data.isEstablished || !reader.IsValid() || !reader.IsAtEnd()
+		|| !isKnownReason || text.size() > maxRefusalTextSize)
+	{
+		Fail(connection, "received an admission answer which was not expected");
+		return;
+	}
+
+	if (isAccepted)
+		Establish(connection);
+	else
+		Close(connection, reason, text);
+}
+
+void MessageLayer::AcceptNow(ConnectionId connection)
+{
+	if (!HasConnection(connection))
+		return;
+
+	// others may have been accepted meanwhile
+	if (IsFull())
+	{
+		RefuseNow(connection, DisconnectReason::ServerFull, "server is full");
+		return;
+	}
+
+	// sent first, so it arrives before anything the connected handler sends
+	PacketWriter writer;
+	writer.Write(true);
+	SendMessageData(connection, NetworkMessageType::Indication, admissionAnswerPacketId, 0, writer.GetData(), NetworkDelivery::Reliable);
+
+	Establish(connection);
+}
+
+void MessageLayer::RefuseNow(ConnectionId connection, DisconnectReason reason, std::string_view text)
+{
+	const std::string cut(text.substr(0, maxRefusalTextSize));
+
+	PacketWriter writer;
+	writer.Write(false);
+	writer.Write(reason);
+	writer.WriteString(cut);
+	SendMessageData(connection, NetworkMessageType::Indication, admissionAnswerPacketId, 0, writer.GetData(), NetworkDelivery::Reliable);
+
+	Close(connection, reason, cut);
+}
+
+void MessageLayer::ExpireAdmissions()
+{
+	std::vector<ConnectionId> expired;
+
+	// the deadline is known once the transport has connected
+	for (const auto& [id, data] : m_connections)
+		if (data.admission != Admission::None && data.machineId && !data.isEstablished && !data.isAccepted && data.deadline <= m_time)
+			expired.push_back(id);
+
+	for (const ConnectionId connection : expired)
+	{
+		if (m_connections.at(connection).admission == Admission::Incoming)
+			RefuseNow(connection, DisconnectReason::Timeout, "not admitted in time");
+		else
+			Close(connection, DisconnectReason::Timeout, "no answer to the admission");
+	}
+}
+
+bool MessageLayer::IsFull() const
+{
+	return m_establishedConnections.size() >= m_maxConnections;
+}
+
 std::vector<MessageLayer::Event> MessageLayer::Remove(ConnectionId connection, DisconnectReason reason, const std::string& text)
 {
 	const MachineId machine = GetMachineId(connection);
+
+	// the application never heard of incoming ones which were not admitted
+	const auto found = m_connections.find(connection);
+	const bool isUnknown = found != m_connections.end() && found->second.admission == Admission::Incoming && !found->second.isEstablished;
 
 	m_connections.erase(connection);
 	std::erase(m_establishedConnections, connection);
@@ -522,6 +767,9 @@ std::vector<MessageLayer::Event> MessageLayer::Remove(ConnectionId connection, D
 
 		iterator = m_requests.erase(iterator);
 	}
+
+	if (isUnknown)
+		return events;
 
 	Event& event = events.emplace_back();
 	event.type = Event::Type::Disconnected;

@@ -51,6 +51,7 @@ public:
 
 	virtual NetworkStatistics GetStatistics(ConnectionId connection) const override;
 	virtual std::string GetAddress(ConnectionId connection) const override;
+	virtual bool IsMakingRoom(ConnectionId connection) const override;
 	virtual std::size_t GetMaxUnreliableSize() const override;
 
 public: // peer to peer

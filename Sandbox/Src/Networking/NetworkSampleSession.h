@@ -30,6 +30,8 @@ struct NetworkSampleSessionOptions
 	std::uint32_t version = networkSampleVersion;
 
 	std::string name = "player";
+	// not empty: a server or host only lets in who has the same one, the others send theirs. Never logged
+	std::string password;
 	DirectX::XMFLOAT3 color = { 0.2f, 0.6f, 0.9f };
 	std::string motd = "welcome to the networking sample";
 

@@ -3,6 +3,7 @@
 
 #include "Networking/NetworkPeer.h"
 #include "Networking/Socket/MessageFramer.h"
+#include "Networking/Socket/MessageLayer.h"
 #include "Networking/Socket/NetworkTransport.h"
 #include "Networking/Socket/SecureHandshake.h"
 #include "Networking/Socket/Socket.h"
@@ -139,6 +140,28 @@ namespace
 			const auto result = handshake.OpenAccept(std::span(accept).subspan(1), server.GetPublicKey(), transcript.GetData());
 			REQUIRE(result.has_value());
 			channel.emplace(result->channel);
+		}
+
+		// the handshake and the admission with empty credentials, so the server counts the connection
+		void Join()
+		{
+			SendHello();
+
+			PacketWriter writer;
+			writer.Write(NetworkMessageType::Indication);
+			writer.Write(admissionRequestPacketId);
+			SendFramed(writer);
+
+			// the first sealed frame of the server
+			const std::vector<std::byte> answer = ReceiveFrame();
+			std::vector<std::byte> content;
+			REQUIRE(channel->Open(0, MessageFramer::MakeHeader(answer.size()), answer, content));
+
+			PacketReader reader(content);
+			CHECK(reader.Read<NetworkMessageType>() == NetworkMessageType::Indication);
+			CHECK(reader.Read<std::uint16_t>() == admissionAnswerPacketId);
+			CHECK(reader.Read<bool>());
+			CHECK(reader.IsAtEnd());
 		}
 
 		bool IsClosed()
@@ -798,7 +821,7 @@ TEST_SUITE("Network")
 		{
 			{
 				RawClient raw(*server);
-				raw.SendHello();
+				raw.Join();
 				raw.Send(ToBytes({ 100, 0, 0, 0, 0, 1 }));
 				REQUIRE(Pump({ server.get(), client.get() }, [&]() { return server->GetConnections().size() == 2; }));
 			}
@@ -810,7 +833,7 @@ TEST_SUITE("Network")
 		SUBCASE("huge length")
 		{
 			RawClient raw(*server);
-			raw.SendHello();
+			raw.Join();
 			raw.Send(ToBytes({ 0xFF, 0xFF, 0xFF, 0x7F }));
 			CHECK(Pump({ server.get(), client.get() }, [&]() { return record.count == 1; }));
 			CHECK(record.reason == DisconnectReason::ProtocolError);
@@ -819,7 +842,7 @@ TEST_SUITE("Network")
 		SUBCASE("message in clear after the handshake")
 		{
 			RawClient raw(*server);
-			raw.SendHello();
+			raw.Join();
 
 			PacketWriter writer;
 			writer.Write(NetworkMessageType::Indication);
@@ -837,7 +860,7 @@ TEST_SUITE("Network")
 		SUBCASE("frame which is too short to be sealed")
 		{
 			RawClient raw(*server);
-			raw.SendHello();
+			raw.Join();
 			raw.Send(ToBytes({ 3, 0, 0, 0, 1, 2, 3 }));
 
 			CHECK(Pump({ server.get(), client.get() }, [&]() { return record.count == 1; }));
@@ -851,7 +874,7 @@ TEST_SUITE("Network")
 			server->SetRequestHandler<NumberPacket>([&](ConnectionId, const NumberPacket&, NetworkResponder) { isHandled = true; });
 
 			RawClient raw(*server);
-			raw.SendHello();
+			raw.Join();
 
 			PacketWriter writer;
 			writer.Write(NetworkMessageType::Request);

@@ -25,9 +25,14 @@ const NetworkPublicKey& SocketServer::GetPublicKey() const
 	return m_publicKey;
 }
 
+void SocketServer::SetAdmissionHandler(AdmissionHandler handler)
+{
+	m_layer->SetAdmissionHandler(std::move(handler));
+}
+
 std::unique_ptr<NetworkTransport> SocketServer::CreateListening(const NetworkOptions& options)
 {
-	std::unique_ptr<NetworkTransport> transport = NetworkTransport::Create(options);
+	std::unique_ptr<NetworkTransport> transport = NetworkTransport::Create(WithAdmissionRoom(options));
 	transport->Listen(options.GetListenPort());
 
 	return transport;

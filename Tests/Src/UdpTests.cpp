@@ -2,6 +2,7 @@
 #include "NetworkTestTools.h"
 
 #include "Networking/PacketReader.h"
+#include "Networking/Socket/MessageLayer.h"
 #include "Networking/Socket/SecureHandshake.h"
 #include "Networking/Socket/Socket.h"
 #include "Networking/Socket/UdpConnection.h"
@@ -225,6 +226,36 @@ namespace
 		return lookup.GetAddresses().at(0);
 	}
 
+	// the datagrams of one reliable message, for a side without the engine
+	UdpConnection::Datagrams MakeReliable(UdpConnection& protocol, const PacketWriter& message)
+	{
+		REQUIRE(protocol.Queue(message.GetData(), NetworkDelivery::Reliable));
+
+		UdpConnection::Datagrams datagrams;
+		protocol.Flush(datagrams);
+		REQUIRE_FALSE(datagrams.empty());
+		return datagrams;
+	}
+
+	// with empty credentials, without it the server lists no connection
+	PacketWriter MakeAdmissionRequest()
+	{
+		PacketWriter writer;
+		writer.Write(NetworkMessageType::Indication);
+		writer.Write(admissionRequestPacketId);
+		return writer;
+	}
+
+	// accepted, without it the client stays connecting
+	PacketWriter MakeAdmissionAnswer()
+	{
+		PacketWriter writer;
+		writer.Write(NetworkMessageType::Indication);
+		writer.Write(admissionAnswerPacketId);
+		writer.Write(true);
+		return writer;
+	}
+
 	// does the handshake by hand, without the engine on its side
 	struct RawPeer
 	{
@@ -330,6 +361,12 @@ namespace
 			PacketReader content(result->content);
 			return { content.Read<std::uint64_t>(), result->channel };
 		}
+
+		void Admit(UdpConnection& protocol)
+		{
+			for (const Datagram& datagram : MakeReliable(protocol, MakeAdmissionRequest()))
+				Send(datagram);
+		}
 	};
 
 	// answers a client by hand, so the accept can be held back, changed and repeated
@@ -341,6 +378,7 @@ namespace
 		SocketAddress from;
 		NetworkPublicKey clientKey;
 		std::uint64_t nonce = 0;
+		std::optional<CryptoChannel> channel; // of the last accept which was made
 
 		explicit RawServer(NetworkClient& client_)
 			:
@@ -415,7 +453,7 @@ namespace
 		}
 
 		// for the response to the challenge of the stamp, as machine 2
-		Datagram MakeAccept(std::uint64_t stamp) const
+		Datagram MakeAccept(std::uint64_t stamp)
 		{
 			PacketWriter content;
 			content.Write(std::uint64_t{ 77 });
@@ -423,6 +461,7 @@ namespace
 
 			const auto exchange = ServerHandshake::MakeAccept(key, clientKey, UdpProtocol::MakeTranscript(0, nonce, stamp, stamp + 1), content.GetData());
 			REQUIRE(exchange.has_value());
+			channel.emplace(exchange->channel);
 
 			PacketWriter writer = UdpProtocol::Start(UdpProtocol::Kind::Accept);
 			writer.Write(nonce);
@@ -439,6 +478,16 @@ namespace
 			writer.Write(reason);
 			return writer.TakeData();
 		}
+
+		// lets the client in, once it has the last accept which was made
+		void Admit()
+		{
+			REQUIRE(channel.has_value());
+			UdpConnection protocol(GetSettings(0, 77), *channel);
+
+			for (const Datagram& datagram : MakeReliable(protocol, MakeAdmissionAnswer()))
+				Send(datagram);
+		}
 	};
 
 	// sits between a client and a server, as someone on the way could
@@ -450,6 +499,9 @@ namespace
 		std::vector<Datagram> fromClient;
 		std::vector<Datagram> fromServer;
 		bool isHoldingCloses = false; // those of the client are only recorded
+		// for several clients behind this one address, what the server sends reaches all of them
+		bool isForAllClients = false;
+		std::vector<SocketAddress> clients;
 
 		explicit Relay(std::uint16_t serverPort)
 			:
@@ -499,8 +551,17 @@ namespace
 			peer.keyExchange.emplace();
 			socket.Send(server, peer.MakeRequest());
 			socket.Send(server, peer.MakeResponse(receive(UdpProtocol::Kind::Challenge)));
-			receive(UdpProtocol::Kind::Accept);
-			CHECK(peer.server.GetConnections().size() == count + 1);
+			const RawPeer::Accepted accepted = peer.Open(receive(UdpProtocol::Kind::Accept));
+			UdpConnection protocol(GetSettings(0, accepted.connectionId), accepted.channel);
+
+			for (const Datagram& datagram : MakeReliable(protocol, MakeAdmissionRequest()))
+				socket.Send(server, datagram);
+
+			CHECK(Pump(endpoints, [&]()
+				{
+					Pass();
+					return peer.server.GetConnections().size() == count + 1;
+				}, 2.0f));
 		}
 
 		void Pass()
@@ -520,12 +581,21 @@ namespace
 				if (from == server)
 				{
 					fromServer.push_back(datagram);
-					socket.Send(client, datagram);
+
+					// each one ignores what belongs to another
+					if (isForAllClients)
+						for (const SocketAddress& address : clients)
+							socket.Send(address, datagram);
+					else
+						socket.Send(client, datagram);
 				}
 				else
 				{
 					client = from;
 					fromClient.push_back(datagram);
+
+					if (std::find(clients.begin(), clients.end(), from) == clients.end())
+						clients.push_back(from);
 
 					if (!isHoldingCloses || static_cast<UdpProtocol::Kind>(datagram.at(4)) != UdpProtocol::Kind::Close)
 						socket.Send(server, datagram);
@@ -1047,13 +1117,17 @@ TEST_SUITE("Network")
 		CHECK(peer.response != first);
 		peer.Send(peer.response);
 		CHECK(peer.Receive(UdpProtocol::Kind::Accept) == accept);
-		CHECK(connected == 1);
-		REQUIRE(server->GetConnections().size() == 1);
+
+		// not listed before its admission
+		CHECK(connected == 0);
+		CHECK(server->GetConnections().empty());
 
 		// once the client was heard it has the accept, and it is not kept
 		UdpConnection protocol(GetSettings(0, accepted.connectionId), accepted.channel);
-		peer.Send(TakePing(protocol));
+		peer.Admit(protocol);
 		Pump({ server.get() }, []() { return false; }, 0.1f);
+		CHECK(connected == 1);
+		REQUIRE(server->GetConnections().size() == 1);
 
 		// drops what is still waiting
 		SocketAddress from;
@@ -1089,8 +1163,11 @@ TEST_SUITE("Network")
 		// the same nonce with another key is no repeat
 		peer.Challenge(1);
 		peer.Send(peer.response);
-		CHECK(peer.Open(peer.Receive(UdpProtocol::Kind::Accept)).connectionId != accepted.connectionId);
-		CHECK(connected == 2);
+		const RawPeer::Accepted other = peer.Open(peer.Receive(UdpProtocol::Kind::Accept));
+		CHECK(other.connectionId != accepted.connectionId);
+		UdpConnection otherProtocol(GetSettings(0, other.connectionId), other.channel);
+		peer.Admit(otherProtocol);
+		CHECK(Pump({ server.get() }, [&]() { return connected == 2; }, 1.0f));
 		CHECK(server->GetConnections().size() == 2);
 
 		// the older one does not answer the probe
@@ -1102,6 +1179,8 @@ TEST_SUITE("Network")
 		peer.Send(peer.response);
 		const RawPeer::Accepted again = peer.Open(peer.Receive(UdpProtocol::Kind::Accept));
 		CHECK(again.connectionId != accepted.connectionId);
+		UdpConnection second(GetSettings(0, again.connectionId), again.channel);
+		peer.Admit(second);
 		CHECK(Pump({ server.get() }, [&]() { return record.count == 2; }, 4.0f));
 		CHECK(connected == 3);
 		CHECK(server->GetConnections().size() == 1);
@@ -1111,8 +1190,7 @@ TEST_SUITE("Network")
 		CHECK(peer.Receive(UdpProtocol::Kind::Accept, 0.1f).empty());
 		CHECK(connected == 3);
 
-		// a real close
-		UdpConnection second(GetSettings(0, again.connectionId), again.channel);
+		// a real close, with the counter after that of the admission
 		peer.Send(second.MakeClose(DisconnectReason::RemoteRequest, "done"));
 		CHECK(Pump({ server.get() }, [&]() { return record.count == 3; }));
 		CHECK(record.reason == DisconnectReason::RemoteRequest);
@@ -1153,6 +1231,7 @@ TEST_SUITE("Network")
 		CHECK(client->GetState() == NetworkClientState::Connecting);
 
 		server.Send(accept);
+		server.Admit();
 		CHECK(Pump({ client.get() }, [&]() { return client->GetState() == NetworkClientState::Connected; }));
 		CHECK(client->GetMachineId() == MachineId{ 2 });
 
@@ -1179,6 +1258,7 @@ TEST_SUITE("Network")
 
 		// the server has the connection of the first response and repeats its accept
 		server.Send(server.MakeAccept(100));
+		server.Admit();
 		CHECK(Pump({ client.get() }, [&]() { return client->GetState() == NetworkClientState::Connected; }));
 	}
 
@@ -1204,6 +1284,7 @@ TEST_SUITE("Network")
 		SUBCASE("the accept still comes")
 		{
 			server.Send(server.MakeAccept(100));
+			server.Admit();
 			CHECK(Pump({ client.get() }, [&]() { return client->GetState() == NetworkClientState::Connected; }));
 			CHECK(record.count == 0);
 		}
@@ -1233,6 +1314,7 @@ TEST_SUITE("Network")
 		server.SendChallenge(100);
 		server.ReceiveResponse(100);
 		server.Send(server.MakeAccept(100));
+		server.Admit();
 
 		CHECK(Pump({ client.get() }, [&]() { return client->GetState() == NetworkClientState::Connected; }));
 		CHECK(record.count == 0);
@@ -1463,6 +1545,46 @@ TEST_SUITE("Network")
 			{
 				return static_cast<UdpProtocol::Kind>(datagram.at(4)) == UdpProtocol::Kind::Deny;
 			}));
+	}
+
+	TEST_CASE("UDP client on the address of a living one is refused by a full server")
+	{
+		NetworkOptions options = UdpOptions();
+		options.SetMaxConnections(1);
+
+		const auto server = NetworkServer::Create(options);
+		const auto first = NetworkClient::Create(options);
+		const auto second = NetworkClient::Create(options);
+		Relay relay(server->GetPort());
+		relay.isForAllClients = true;
+		DisconnectRecord record;
+		record.Watch(*server);
+		DisconnectRecord refused;
+		refused.Watch(*second);
+
+		const auto pump = [&](auto isDone, float deadline)
+			{
+				return Pump({ server.get(), first.get(), second.get() }, [&]()
+					{
+						relay.Pass();
+						return isDone();
+					}, deadline);
+			};
+
+		first->Connect("127.0.0.1", relay.socket.GetLocalPort());
+		REQUIRE(pump([&]() { return first->GetState() == NetworkClientState::Connected && server->GetConnections().size() == 1; }, 5.0f));
+		const ConnectionId connection = server->GetConnections()[0];
+
+		// held while the first one is probed, which answers
+		second->Connect("127.0.0.1", relay.socket.GetLocalPort());
+		REQUIRE(pump([&]() { return refused.count == 1; }, 4.0f));
+		CHECK(refused.reason == DisconnectReason::ServerFull);
+
+		// longer than the probe
+		pump([]() { return false; }, 2.5f);
+		CHECK(record.count == 0);
+		CHECK(first->GetState() == NetworkClientState::Connected);
+		CHECK(server->GetConnections() == std::vector{ connection });
 	}
 
 	TEST_CASE("UDP handshake from the address of a living client leaves it connected")

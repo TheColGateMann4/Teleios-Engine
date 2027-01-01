@@ -57,6 +57,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Src\NetworkTests.cpp" />
+    <ClCompile Include="Src\NetworkAdmissionTests.cpp" />
     <ClCompile Include="Src\UdpTests.cpp" />
     <ClCompile Include="Src\PeerTests.cpp" />
     <ClCompile Include="Src\ReplicationTests.cpp" />

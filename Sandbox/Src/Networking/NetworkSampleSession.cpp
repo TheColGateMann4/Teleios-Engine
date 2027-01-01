@@ -26,7 +26,26 @@ const char* GetDisconnectReasonName(DisconnectReason reason)
 		case DisconnectReason::ProtocolError: return "protocol error";
 		case DisconnectReason::QueueFull: return "queue full";
 		case DisconnectReason::Unreachable: return "unreachable";
+		case DisconnectReason::Refused: return "refused";
 		default: return "unknown";
+	}
+}
+
+namespace
+{
+	// a game would ask for something of the player, not one password for everyone
+	NetworkEndpoint::AdmissionHandler MakePasswordCheck(const std::string& password)
+	{
+		return [password](NetworkAdmission admission)
+			{
+				const std::span<const std::byte> expected = std::as_bytes(std::span(password));
+				const std::span<const std::byte> sent = admission.GetCredentials();
+
+				if (std::equal(sent.begin(), sent.end(), expected.begin(), expected.end()))
+					admission.Accept();
+				else
+					admission.Refuse("wrong password");
+			};
 	}
 }
 
@@ -111,11 +130,17 @@ bool NetworkSampleSession::StartNow(const NetworkSampleSessionOptions& options)
 		if (isWithoutKey)
 			network.SetUnknownServersAllowed(true);
 
+		if (isConnecting)
+			network.SetCredentials(std::as_bytes(std::span(options.password)));
+
 		switch (options.role)
 		{
 			case NetworkSampleRole::Server:
 			{
 				std::unique_ptr<NetworkServer> server = NetworkServer::Create(network);
+				if (!options.password.empty())
+					server->SetAdmissionHandler(MakePasswordCheck(options.password));
+
 				m_pServer = server.get();
 				m_endpoint = std::move(server);
 				break;
@@ -132,6 +157,10 @@ bool NetworkSampleSession::StartNow(const NetworkSampleSessionOptions& options)
 			case NetworkSampleRole::Introducer:
 			{
 				std::unique_ptr<NetworkPeer> peer = NetworkPeer::Create(network);
+				// used while hosting
+				if (!isConnecting && !options.password.empty())
+					peer->SetAdmissionHandler(MakePasswordCheck(options.password));
+
 				m_pPeer = peer.get();
 				m_endpoint = std::move(peer);
 				break;

@@ -51,8 +51,6 @@ Separate from ImGui, which stays for tools.
 
 ### 7. Networking and voice
 - A tick clock shared by server and clients, as a base for prediction and lag compensation in the game
-- Encryption with libsodium: key exchange, authenticated encryption, protection against replays, for TCP, UDP and peer to peer
-- A hook to accept or refuse a connection by the credentials it brings. **No public test before this and encryption are done**
 - Voice: microphone, codec, and audio sources which are fed while they play
 
 **Done when:** two clients play on one server with encrypted traffic, also with simulated delay and loss, tampered or replayed data is rejected, and each only receives what is near it.

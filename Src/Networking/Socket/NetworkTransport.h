@@ -57,5 +57,7 @@ public:
 
 	virtual NetworkStatistics GetStatistics(ConnectionId connection) const = 0;
 	virtual std::string GetAddress(ConnectionId connection) const = 0;
+	// an older connection of this one's address still has to show that it is there, so its place may get free
+	virtual bool IsMakingRoom(ConnectionId) const { return false; }
 	virtual std::size_t GetMaxUnreliableSize() const = 0; // of one message
 };

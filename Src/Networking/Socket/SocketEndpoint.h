@@ -1,6 +1,9 @@
 #pragma once
 #include "Networking/Socket/MessageLayer.h"
 
+#include <algorithm>
+#include <limits>
+
 // for what listens: without a key pair of the application it makes its own
 inline NetworkOptions WithKeyPair(NetworkOptions options)
 {
@@ -16,6 +19,19 @@ inline bool CanConnect(const NetworkOptions& options)
 	return options.GetServerKey() || options.AreUnknownServersAllowed();
 }
 
+// how many connections may wait for their admission without taking the places of players
+inline constexpr std::uint32_t maxWaitingConnections = 16;
+
+// what the transport of an endpoint gets: room for the waiting ones and for the messages of the admission
+inline NetworkOptions WithAdmissionRoom(NetworkOptions options)
+{
+	const std::uint32_t connections = options.GetMaxConnections();
+	options.SetMaxConnections(connections + (std::min)(maxWaitingConnections, (std::numeric_limits<std::uint32_t>::max)() - connections));
+	options.SetMaxMessageSize((std::max)(options.GetMaxMessageSize(), NetworkOptions::maxCredentialsSize));
+
+	return options;
+}
+
 // implements NetworkEndpoint for the interfaces derived from it
 template<typename TInterface>
 class SocketEndpoint : public TInterface
@@ -23,7 +39,7 @@ class SocketEndpoint : public TInterface
 public:
 	SocketEndpoint(const NetworkOptions& options, std::unique_ptr<NetworkTransport> transport, bool isClient)
 		:
-		m_layer(std::make_shared<MessageLayer>(std::move(transport), options.GetMaxMessageSize(), isClient))
+		m_layer(std::make_shared<MessageLayer>(std::move(transport), options, isClient))
 	{
 
 	}

@@ -103,6 +103,35 @@ namespace
 		check.Require(server.GetSession().GetPlayers().size() == 1, "the first player should stay");
 	}
 
+	void CheckPassword(NetworkSampleCheck& check, NetworkProtocol protocol)
+	{
+		NetworkSampleSessionOptions serverOptions = WithProtocol(protocol);
+		serverOptions.password = "right";
+
+		NetworkSampleCheckMachine& server = check.AddServer(serverOptions);
+		NetworkSampleCheckMachine& wrong = check.AddMachine();
+
+		NetworkSampleSessionOptions options = WithProtocol(protocol);
+		options.role = NetworkSampleRole::Client;
+		options.port = server.GetSession().GetPort();
+		options.network.SetServerKey(*server.GetSession().GetPublicKey());
+		options.password = "wrong";
+		check.Require(wrong.GetSession().Start(options), "the client did not start");
+
+		check.Wait("the wrong password is refused", [&] { return wrong.GetSession().GetLastDisconnectReason().has_value(); });
+		check.Require(wrong.GetSession().GetLastDisconnectReason() == DisconnectReason::Refused
+			&& wrong.GetSession().GetLastDisconnectText() == "wrong password", "wrong reason or text of a refusal");
+		check.Require(server.GetSession().GetPlayers().empty() && server.GetSession().GetConnections().empty(), "the server knows who it refused");
+
+		options = WithProtocol(protocol);
+		options.password = "right";
+		check.AddClient(server, options);
+		check.Require(server.GetSession().GetPlayers().size() == 1, "the right password did not get in");
+	}
+
+	void CheckPasswordUdp(NetworkSampleCheck& check) { CheckPassword(check, NetworkProtocol::Udp); }
+	void CheckPasswordTcp(NetworkSampleCheck& check) { CheckPassword(check, NetworkProtocol::Tcp); }
+
 	void CheckRefused(NetworkSampleCheck& check, NetworkProtocol protocol)
 	{
 		NetworkSampleCheckMachine& client = check.AddMachine();
@@ -338,6 +367,8 @@ void AddNetworkSampleConnectionChecks(std::vector<NetworkSampleCheckCase>& check
 		{ "tcp connect, join and disconnect", &CheckConnectTcp },
 		{ "wrong version", &CheckWrongVersion },
 		{ "server full", &CheckServerFull },
+		{ "udp admission by password", &CheckPasswordUdp },
+		{ "tcp admission by password", &CheckPasswordTcp },
 		{ "udp connection refused", &CheckRefusedUdp },
 		{ "tcp connection refused", &CheckRefusedTcp },
 		{ "port in use", &CheckPortInUse },

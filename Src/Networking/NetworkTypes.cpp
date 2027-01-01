@@ -133,3 +133,14 @@ void NetworkOptions::SetUnknownServersAllowed(bool areAllowed)
 {
 	m_areUnknownServersAllowed = areAllowed;
 }
+
+const std::vector<std::byte>& NetworkOptions::GetCredentials() const
+{
+	return m_credentials;
+}
+
+void NetworkOptions::SetCredentials(std::span<const std::byte> credentials)
+{
+	THROW_INTERNAL_ERROR_IF("Network credentials are too large", credentials.size() > maxCredentialsSize);
+	m_credentials.assign(credentials.begin(), credentials.end());
+}

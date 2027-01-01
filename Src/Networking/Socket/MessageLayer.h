@@ -5,12 +5,19 @@
 #include <deque>
 #include <set>
 
+// of the admission, after the ids of peer sessions
+inline constexpr std::uint16_t admissionRequestPacketId = firstReservedPacketId + 3; // the body is the credentials
+inline constexpr std::uint16_t admissionAnswerPacketId = firstReservedPacketId + 4; // accepted, otherwise reason and text
+inline constexpr std::size_t maxRefusalTextSize = 256;
+
 // requests, handlers and dispatch on top of a transport, shared by all endpoints
 // what the transport reports is queued first, so handlers are free to call everything but Update
-class MessageLayer : public NetworkTransportListener, public NetworkResponderTarget, public std::enable_shared_from_this<MessageLayer>
+// a connection is established once it was admitted: the side which connected sends its credentials, the other one accepts
+class MessageLayer : public NetworkTransportListener, public NetworkResponderTarget, public NetworkAdmissionTarget,
+	public std::enable_shared_from_this<MessageLayer>
 {
 public:
-	MessageLayer(std::unique_ptr<NetworkTransport> transport, std::size_t maxMessageSize, bool isClient);
+	MessageLayer(std::unique_ptr<NetworkTransport> transport, const NetworkOptions& options, bool isClient);
 	MessageLayer(const MessageLayer&) = delete;
 	MessageLayer& operator=(const MessageLayer&) = delete;
 	MessageLayer(MessageLayer&&) = delete;
@@ -25,7 +32,7 @@ public:
 	std::uint16_t GetPort() const;
 
 public: // for endpoints built on the layer
-	// of a connection which the transport opened by other means than Connect
+	// of a connection which the transport opened by other means than Connect, it needs no admission
 	void AddConnection(ConnectionId connection, MachineId machine);
 	// ends it with a disconnected handler in the next update, also if it is not established yet
 	void Close(ConnectionId connection, DisconnectReason reason, const std::string& text);
@@ -43,6 +50,7 @@ public: // for endpoints built on the layer
 	void SetRequestFunction(std::uint16_t packetId, std::function<bool(ConnectionId, std::span<const std::byte>, NetworkResponder&)> function);
 	void SetConnectedHandler(NetworkEndpoint::ConnectedHandler handler);
 	void SetDisconnectedHandler(NetworkEndpoint::DisconnectedHandler handler);
+	void SetAdmissionHandler(NetworkEndpoint::AdmissionHandler handler);
 
 	const std::vector<ConnectionId>& GetConnections() const;
 	bool HasConnection(ConnectionId connection) const; // also one which is still connecting
@@ -62,15 +70,33 @@ public: // NetworkResponderTarget
 	virtual void Confirm(ConnectionId connection, std::uint32_t requestId, std::uint16_t packetId, std::span<const std::byte> body) override;
 	virtual void Reject(ConnectionId connection, std::uint32_t requestId, std::uint16_t requestPacketId, std::uint32_t code, std::string_view text) override;
 
+public: // NetworkAdmissionTarget
+	virtual bool IsAwaitingAdmission(ConnectionId connection) const override;
+	virtual void Accept(ConnectionId connection) override;
+	virtual void Refuse(ConnectionId connection, std::string_view text) override;
+
 private:
 	using IndicationFunction = std::function<bool(ConnectionId, std::span<const std::byte>)>;
 	using RequestFunction = std::function<bool(ConnectionId, std::span<const std::byte>, NetworkResponder&)>;
 	using ResponseFunction = std::function<bool(NetworkRequestStatus, std::span<const std::byte>, std::uint32_t, const std::string&)>;
 
+	enum class Admission
+	{
+		Incoming, // the other side waits until it is accepted here
+		Outgoing, // sends the credentials and waits
+		None // between members of a peer session, which the host introduced
+	};
+
 	struct ConnectionData
 	{
+		Admission admission = Admission::Incoming;
 		bool isEstablished = false;
-		MachineId machineId;
+		bool hasCredentials = false; // of an incoming one, so the application may know it, unless they are held
+		std::optional<std::vector<std::byte>> heldCredentials; // not decided, as a place of a full server may get free
+		bool isAccepted = false; // and about to be established
+		double deadline = 0.0; // to be admitted, once the transport has connected
+		MachineId localMachine;
+		MachineId machineId; // of the other side
 		std::set<std::uint32_t> unansweredRequests; // of the other side
 	};
 
@@ -107,6 +133,7 @@ private:
 		enum class Type
 		{
 			Connected,
+			Accepted,
 			Message,
 			TransportDisconnected,
 			RequestEnded,
@@ -115,7 +142,6 @@ private:
 
 		Type type = Type::Message;
 		ConnectionId connection;
-		MachineId localMachine;
 		MachineId remoteMachine; // of disconnected ones
 		std::vector<std::byte> message;
 		DisconnectReason reason = DisconnectReason::LocalRequest;
@@ -132,6 +158,16 @@ private:
 	void DispatchResponse(ConnectionId connection, NetworkMessageType type, std::uint16_t packetId, std::uint32_t requestId, std::span<const std::byte> body);
 	void ExpireRequests();
 
+	void Establish(ConnectionId connection);
+	void HandleAdmissionRequest(ConnectionId connection, std::span<const std::byte> credentials);
+	void HandleAdmissionAnswer(ConnectionId connection, std::span<const std::byte> body);
+	void DecideAdmission(ConnectionId connection, std::span<const std::byte> credentials);
+	void DecideHeldAdmissions();
+	void AcceptNow(ConnectionId connection);
+	void RefuseNow(ConnectionId connection, DisconnectReason reason, std::string_view text);
+	void ExpireAdmissions();
+	bool IsFull() const;
+
 	// removes the connection and returns what the application has to be told
 	std::vector<Event> Remove(ConnectionId connection, DisconnectReason reason, const std::string& text);
 
@@ -142,6 +178,9 @@ private:
 private:
 	std::unique_ptr<NetworkTransport> m_transport;
 	std::size_t m_maxMessageSize = 0;
+	std::uint32_t m_maxConnections = 0;
+	float m_timeout = 0.0f;
+	std::vector<std::byte> m_credentials;
 	bool m_isClient = false;
 	bool m_isUpdating = false;
 	double m_time = 0.0;
@@ -162,4 +201,5 @@ private:
 	std::map<std::uint16_t, std::shared_ptr<const RequestFunction>> m_requestFunctions;
 	std::shared_ptr<const NetworkEndpoint::ConnectedHandler> m_connectedHandler;
 	std::shared_ptr<const NetworkEndpoint::DisconnectedHandler> m_disconnectedHandler;
+	std::shared_ptr<const NetworkEndpoint::AdmissionHandler> m_admissionHandler;
 };

@@ -74,6 +74,52 @@ private:
 	bool m_canAnswer = false;
 };
 
+// where an admission sends its answer, implemented by the engine
+class NetworkAdmissionTarget
+{
+public:
+	virtual ~NetworkAdmissionTarget() = default;
+
+	virtual bool IsAwaitingAdmission(ConnectionId connection) const = 0;
+	virtual void Accept(ConnectionId connection) = 0;
+	virtual void Refuse(ConnectionId connection, std::string_view text) = 0;
+};
+
+// a client or joining peer which waits to be let in, answered at once or later. Destroyed without an answer it refuses
+// safe to use after the connection or the endpoint is gone
+class NetworkAdmission
+{
+public:
+	NetworkAdmission() = default;
+	NetworkAdmission(std::weak_ptr<NetworkAdmissionTarget> target, ConnectionId connection, std::string address, std::vector<std::byte> credentials);
+	NetworkAdmission(const NetworkAdmission&) = delete;
+	NetworkAdmission& operator=(const NetworkAdmission&) = delete;
+	NetworkAdmission(NetworkAdmission&& other) noexcept;
+	NetworkAdmission& operator=(NetworkAdmission&& other) noexcept;
+	~NetworkAdmission();
+
+public: // exactly one of them, once. They do nothing if the connection is gone
+	// the connected handler runs inside of an Update. A full server still refuses with ServerFull
+	void Accept();
+	// ends with DisconnectReason::Refused and the text there, of which 256 bytes are sent
+	void Refuse(const std::string& text = {});
+
+	bool CanAnswer() const; // not answered yet and still waiting
+	ConnectionId GetConnection() const;
+	const std::string& GetAddress() const;
+	std::span<const std::byte> GetCredentials() const; // from someone else's machine, check them
+
+private:
+	void Abandon() noexcept;
+
+private:
+	std::weak_ptr<NetworkAdmissionTarget> m_target;
+	ConnectionId m_connection;
+	std::string m_address;
+	std::vector<std::byte> m_credentials;
+	bool m_canAnswer = false;
+};
+
 // base of servers, clients and peers
 // all methods have to be called from one thread, and all handlers run inside Update
 // handlers may send, request, disconnect and set handlers, but must not call Update or destroy the endpoint
@@ -83,6 +129,7 @@ class NetworkEndpoint
 public:
 	using ConnectedHandler = std::function<void(ConnectionId)>;
 	using DisconnectedHandler = std::function<void(ConnectionId, DisconnectReason, const std::string&)>;
+	using AdmissionHandler = std::function<void(NetworkAdmission)>; // of servers and hosts
 
 public:
 	NetworkEndpoint() = default;
@@ -193,7 +240,7 @@ public: // handlers, an empty one removes the current one
 	virtual void SetDisconnectedHandler(DisconnectedHandler handler) = 0;
 
 public: // connections
-	// gone at once, the disconnected handler runs in the next Update
+	// gone at once, the disconnected handler runs in the next Update, but not for one which was not accepted yet
 	virtual void Disconnect(ConnectionId connection, const std::string& text = {}) = 0;
 
 	// established ones. Copy it before disconnecting in a loop over it

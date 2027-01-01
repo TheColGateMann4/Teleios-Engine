@@ -54,7 +54,8 @@ enum class DisconnectReason
 	VersionMismatch,
 	ProtocolError,
 	QueueFull,
-	Unreachable
+	Unreachable,
+	Refused // by the application of the server or host, with its text
 };
 
 enum class NetworkRequestStatus
@@ -113,6 +114,9 @@ struct NetworkSimulation
 class NetworkOptions
 {
 public:
+	static constexpr std::size_t maxCredentialsSize = 4096;
+
+public:
 	std::uint16_t GetListenPort() const;
 	NetworkProtocol GetProtocol() const;
 	std::uint32_t GetMaxConnections() const;
@@ -126,6 +130,7 @@ public:
 	const std::optional<NetworkKeyPair>& GetKeyPair() const;
 	const std::optional<NetworkPublicKey>& GetServerKey() const;
 	bool AreUnknownServersAllowed() const;
+	const std::vector<std::byte>& GetCredentials() const;
 
 public:
 	void SetListenPort(std::uint16_t port); // 0 takes any free one. Not used by clients
@@ -142,6 +147,9 @@ public:
 	void SetServerKey(const NetworkPublicKey& key); // the client, or the joining peer, only connects to its owner
 	// connects without a server key. Encrypted, but someone in between could pretend to be the server
 	void SetUnknownServersAllowed(bool areAllowed);
+	// what the admission handler of the server or host gets from a client or joining peer, throws above maxCredentialsSize
+	// only sent encrypted, to a server whose key was checked, unless SetUnknownServersAllowed was used
+	void SetCredentials(std::span<const std::byte> credentials);
 
 private:
 	std::uint16_t m_listenPort = 0;
@@ -157,4 +165,5 @@ private:
 	std::optional<NetworkKeyPair> m_keyPair;
 	std::optional<NetworkPublicKey> m_serverKey;
 	bool m_areUnknownServersAllowed = false;
+	std::vector<std::byte> m_credentials;
 };

@@ -25,6 +25,7 @@ public:
 	virtual NetworkPeerState GetState() const override;
 	virtual std::uint16_t GetPort() const override;
 	virtual const NetworkPublicKey& GetPublicKey() const override;
+	virtual void SetAdmissionHandler(AdmissionHandler handler) override;
 
 	virtual ConnectionId GetConnection(MachineId machine) const override;
 	virtual ConnectionId GetHostConnection() const override;

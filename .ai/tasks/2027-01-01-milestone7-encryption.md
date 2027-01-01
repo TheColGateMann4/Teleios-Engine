@@ -1,6 +1,6 @@
 # Milestone 7: encryption and admission
 
-Plan from 2027-01-01, nothing is written yet. Facts with lines: [network-encryption.md](../research/network-encryption.md). D1 to D12 are its open decisions. **The user decided D2, D7, D8 and that encryption can't be turned off on 2027-01-01**, all as written here. The others are decisions of the main agent.
+Plan from 2027-01-01, all parts are written. What differs from it is under "As built". Facts with lines: [network-encryption.md](../research/network-encryption.md). D1 to D12 are its open decisions. **The user decided D2, D7, D8 and that encryption can't be turned off on 2027-01-01**, all as written here. The others are decisions of the main agent.
 
 ## Decisions
 
@@ -46,5 +46,14 @@ Both sides derive the two keys from: one-time with one-time, one-time of the cli
 4. Peers: keys from the secret of each pair, which `Introduction` carries over the encrypted connection to the host. Also fixes `UdpTransport::HandlePayload`, which binds a punching connection to an address by the token alone.
 5. Admission: `SetCredentials` on the client, a handler with an answer object like `NetworkResponder` on the server, a timeout, a limit for waiting clients and for the size of the credentials.
 6. Sample, `ARCHITECTURE.md` (section "Networking", "Network security" in the known traps), `ROADMAP.md`.
+
+## As built
+
+- UDP and peers are one commit, as they share `UdpTransport`.
+- The accept also holds the public key of the server, so a client can say that it met another one. It repeats stamp and cookie in clear, as the server may answer an earlier response than the last.
+- A deny ends the attempt after 1 s without an accept, not only at the timeout: otherwise a full server would take 10 s to tell.
+- Admission is in `MessageLayer`, as two reliable messages. 16 places for waiting connections, 4096 bytes of credentials. The client gives up after twice its timeout.
+- The security review led to: several connections of one address with a probe of the older ones, an answer to every different challenge, and punched connections which follow authentic datagrams.
+- Left: the secret of a pair passes through message buffers which are not wiped.
 
 Voice comes after this. Have part 1 and 2 reviewed by a second agent with fresh eyes: errors here don't show in tests.

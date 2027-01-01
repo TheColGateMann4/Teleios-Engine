@@ -321,6 +321,24 @@ std::string UdpTransport::GetAddress(ConnectionId connection) const
 	return pConnection != nullptr ? pConnection->address.ToString() : std::string{};
 }
 
+bool UdpTransport::IsMakingRoom(ConnectionId connection) const
+{
+	const Connection* pConnection = Find(connection);
+
+	if (pConnection == nullptr)
+		return false;
+
+	const SocketAddress::Key key = pConnection->address.GetKey();
+
+	return std::any_of(m_connections.begin(), m_connections.end(), [&](const auto& entry)
+		{
+			const Connection& other = *entry.second;
+
+			return entry.first != connection && !other.isOutgoing && other.state == State::Established
+				&& other.probeAge.has_value() && other.address.GetKey() == key;
+		});
+}
+
 std::size_t UdpTransport::GetMaxUnreliableSize() const
 {
 	return UdpProtocol::maxUnreliableSize;

@@ -2,6 +2,7 @@
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <ClCompile Include="Src\NetworkTests.cpp" />
+    <ClCompile Include="Src\NetworkAdmissionTests.cpp" />
     <ClCompile Include="Src\UdpTests.cpp" />
     <ClCompile Include="Src\PeerTests.cpp" />
     <ClCompile Include="Src\ReplicationTests.cpp" />

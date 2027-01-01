@@ -11,7 +11,7 @@ SocketPeer::SocketPeer(const NetworkOptions& options)
 
 SocketPeer::SocketPeer(const NetworkOptions& options, HasKeyPair)
 	:
-	SocketPeer(options, std::make_unique<UdpTransport>(options))
+	SocketPeer(options, std::make_unique<UdpTransport>(WithAdmissionRoom(options)))
 {
 
 }
@@ -66,6 +66,11 @@ void SocketPeer::SetConnectedHandler(ConnectedHandler handler)
 void SocketPeer::SetDisconnectedHandler(DisconnectedHandler handler)
 {
 	m_disconnectedHandler = handler ? std::make_shared<const DisconnectedHandler>(std::move(handler)) : nullptr;
+}
+
+void SocketPeer::SetAdmissionHandler(AdmissionHandler handler)
+{
+	m_layer->SetAdmissionHandler(std::move(handler));
 }
 
 void SocketPeer::HostSession()

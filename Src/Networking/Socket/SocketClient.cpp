@@ -3,7 +3,7 @@
 
 SocketClient::SocketClient(const NetworkOptions& options)
 	:
-	SocketEndpoint(options, NetworkTransport::Create(options), true),
+	SocketEndpoint(options, NetworkTransport::Create(WithAdmissionRoom(options)), true),
 	m_canConnect(CanConnect(options))
 {
 

@@ -28,6 +28,9 @@ public: // session
 	virtual const NetworkPublicKey& GetPublicKey() const = 0; // own one as host, which joining peers need
 	virtual NetworkRole GetRole() const override final { return NetworkRole::Peer; }
 
+	// used while hosting, as NetworkServer::SetAdmissionHandler. Members don't ask each other
+	virtual void SetAdmissionHandler(AdmissionHandler handler) = 0;
+
 public: // connections
 	virtual ConnectionId GetConnection(MachineId machine) const = 0; // an established one
 	virtual ConnectionId GetHostConnection() const = 0; // none when hosting or once the host left

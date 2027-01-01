@@ -14,6 +14,7 @@ public:
 public:
 	virtual std::uint16_t GetPort() const override;
 	virtual const NetworkPublicKey& GetPublicKey() const override;
+	virtual void SetAdmissionHandler(AdmissionHandler handler) override;
 
 private:
 	// so the transport and the server get the same key pair
