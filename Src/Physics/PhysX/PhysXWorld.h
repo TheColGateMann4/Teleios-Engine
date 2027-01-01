@@ -4,6 +4,7 @@
 
 #include <physx/PxPhysicsAPI.h>
 
+class PhysXDispatcher;
 class PhysXFoundation;
 class PhysXEvents;
 class PhysXHeightFieldContacts;
@@ -85,7 +86,7 @@ private:
 
 	// the scene uses the dispatcher, both need the foundation
 	std::shared_ptr<PhysXFoundation> m_foundation;
-	std::unique_ptr<physx::PxDefaultCpuDispatcher, Releaser> m_dispatcher;
+	std::unique_ptr<PhysXDispatcher> m_dispatcher;
 	std::unique_ptr<PhysXEvents> m_events; // the scene calls it
 	std::unique_ptr<PhysXHeightFieldContacts> m_heightFieldContacts; // same
 	std::uint64_t m_nextBodyId = 0;

@@ -53,6 +53,61 @@ namespace
 
 TEST_SUITE("Physics")
 {
+	TEST_CASE("Any number of workers gives the same result")
+	{
+		const auto simulate = [](unsigned int workerCount)
+			{
+				PhysicsWorldOptions options;
+				options.SetWorkerThreadCount(workerCount);
+
+				const std::unique_ptr<PhysicsWorld> world = PhysicsWorld::Create(options);
+
+				PhysicsBodyDescription ground;
+				ground.shape = std::make_shared<PhysicsBoxShape>(DirectX::XMFLOAT3{ 50.0f, 0.5f, 50.0f });
+				ground.motionType = PhysicsMotionType::Static;
+
+				std::vector<std::unique_ptr<PhysicsBody>> bodies;
+				bodies.push_back(world->CreateBody(ground));
+
+				// many piles apart from each other, so that there is work for several workers
+				PhysicsBodyDescription box;
+				box.shape = std::make_shared<PhysicsBoxShape>(DirectX::XMFLOAT3{ 0.5f, 0.5f, 0.5f });
+				box.motionType = PhysicsMotionType::Dynamic;
+
+				for (int i = 0; i < 600; i++)
+				{
+					const float offset = static_cast<float>(i % 3) * 0.2f;
+
+					box.position = { static_cast<float>(i / 6 % 10) * 4.0f - 18.0f + offset, 1.0f + static_cast<float>(i % 6) * 1.2f, static_cast<float>(i / 60) * 4.0f - 18.0f };
+					bodies.push_back(world->CreateBody(box));
+				}
+
+				for (int i = 0; i < 100; i++)
+					world->Update(options.GetFixedTimestep(), nullptr);
+
+				std::vector<DirectX::XMFLOAT3> positions;
+
+				for (const std::unique_ptr<PhysicsBody>& body : bodies)
+					positions.push_back(body->GetPose().position);
+
+				return positions;
+			};
+
+		const std::vector<DirectX::XMFLOAT3> expected = simulate(0);
+
+		// the piles fell
+		CHECK(expected[6].y < 6.5f);
+
+		for (const unsigned int workerCount : { 1u, 2u, 8u })
+		{
+			CAPTURE(workerCount);
+
+			const std::vector<DirectX::XMFLOAT3> positions = simulate(workerCount);
+
+			CHECK(std::memcmp(positions.data(), expected.data(), expected.size() * sizeof(expected[0])) == 0);
+		}
+	}
+
 	TEST_CASE("A sphere falls and rests on a box")
 	{
 		TestApplication application;

@@ -49,6 +49,7 @@
     <ClCompile Include="Src\Physics\PhysX\PhysXBody.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXConversions.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXEvents.cpp" />
+    <ClCompile Include="Src\Physics\PhysX\PhysXDispatcher.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXFoundation.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXHeightFieldContacts.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXGeometry.cpp" />
@@ -365,6 +366,7 @@
     <ClInclude Include="Src\Physics\PhysX\PhysXBody.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXConversions.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXEvents.h" />
+    <ClInclude Include="Src\Physics\PhysX\PhysXDispatcher.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXFoundation.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXHeightFieldContacts.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXGeometry.h" />

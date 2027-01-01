@@ -2,6 +2,7 @@
 #include "Macros/ErrorMacros.h"
 #include "Physics/PhysX/PhysXBody.h"
 #include "Physics/PhysX/PhysXConversions.h"
+#include "Physics/PhysX/PhysXDispatcher.h"
 #include "Physics/PhysX/PhysXEvents.h"
 #include "Physics/PhysX/PhysXFoundation.h"
 #include "Physics/PhysX/PhysXGeometry.h"
@@ -189,10 +190,7 @@ PhysXWorld::PhysXWorld(const PhysicsWorldOptions& options)
 	m_foundation = PhysXFoundation::GetShared();
 	m_geometry = std::make_shared<PhysXGeometry>(m_foundation);
 
-	m_dispatcher.reset(physx::PxDefaultCpuDispatcherCreate(options.GetWorkerThreadCount()));
-
-	m_foundation->ThrowIfErrorsReported();
-	THROW_INTERNAL_ERROR_IF("Failed to create physics dispatcher", m_dispatcher == nullptr);
+	m_dispatcher = std::make_unique<PhysXDispatcher>(options.GetWorkerThreadCount());
 
 	m_events = std::make_unique<PhysXEvents>();
 	m_heightFieldContacts = std::make_unique<PhysXHeightFieldContacts>();
@@ -242,6 +240,7 @@ void PhysXWorld::Update(float deltaTime, const std::function<void(float)>& onFix
 			onFixedStep(m_fixedTimestep);
 
 		m_scene->simulate(m_fixedTimestep);
+		m_dispatcher->RunUntilDone();
 		m_scene->fetchResults(true);
 		m_events->EndStep();
 		m_foundation->ThrowIfErrorsReported();
