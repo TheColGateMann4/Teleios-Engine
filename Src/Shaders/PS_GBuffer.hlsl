@@ -157,6 +157,16 @@ PSOut PSMain(
     float3 worldPosition : WORLDPOSITION,
     float3 objectPosition : OBJECTPOSITION,
     float4 vertexColor : SURFACECOLOR,
+#endif
+
+#ifdef INPUT_NORMAL
+    nointerpolation float4 tint : INSTANCETINT, // of the instance
+#ifdef SURFACE_SHADER
+    nointerpolation float4 data : INSTANCEDATA,
+#endif
+#endif
+
+#ifdef SURFACE_SHADER
     float4 screenPosition : SV_POSITION,
 #endif
 
@@ -267,6 +277,14 @@ PSOut PSMain(
     
     float3 emissive = 0.0f;
 
+// surface shaders get the tint as input instead
+#if defined(INPUT_NORMAL) && !defined(SURFACE_SHADER)
+    diffuse *= tint.rgb;
+#ifdef TRANSPARENT
+    opacity *= tint.a;
+#endif
+#endif
+
 #ifdef SURFACE_SHADER
     {
         SurfaceInput input;
@@ -283,8 +301,13 @@ PSOut PSMain(
         input.viewNormal = 0.0f;
 #endif
         input.color = vertexColor;
+#ifdef INPUT_NORMAL
+        input.tint = tint;
+        input.data = data;
+#else
         input.tint = 1.0f;
         input.data = 0.0f;
+#endif
         input.screenPosition = screenPosition.xy;
         input.time = b_surfaceTime;
         input.parameters = GetSurfaceParameters(false);

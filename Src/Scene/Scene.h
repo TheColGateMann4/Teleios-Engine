@@ -17,6 +17,7 @@
 #include "SceneIndexAllocator.h"
 #include "SkinMatrixStorage.h"
 #include "TransformHistory.h"
+#include "InstancePropertiesStorage.h"
 #include "CameraHistory.h"
 #include "SceneLimits.h"
 #include "TimerScheduler.h"
@@ -49,6 +50,7 @@ struct AudioReverbVolumeComponent;
 struct TerrainComponent;
 struct TerrainTileData;
 class TransformBuffer;
+class InstancePropertiesBuffer;
 class SkinMatrixBuffer;
 class SkinOffsetBuffer;
 class LightBuffer;
@@ -329,6 +331,8 @@ private: // update
 
 	void UpdateTransformBuffer(Graphics& graphics);
 
+	void UpdateInstanceProperties(Graphics& graphics);
+
 	// uploads skinning matrices of changed skins and sets their boxes, before the transforms are collected
 	void UpdateSkinBuffers(Graphics& graphics);
 
@@ -397,6 +401,8 @@ private:
 	std::shared_ptr<CachedConstantBuffer> m_cameraBuffer;
 	std::shared_ptr<TransformBuffer> m_transformBuffer;
 	SceneIndexAllocator m_sceneIndices; // of meshes, into the transform buffer
+	InstancePropertiesStorage m_instanceProperties;
+	std::shared_ptr<InstancePropertiesBuffer> m_instancePropertiesBuffer;
 
 	SkinMatrixStorage m_skins;
 	std::shared_ptr<SkinMatrixBuffer> m_skinMatrixBuffer;

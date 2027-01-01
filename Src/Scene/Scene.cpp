@@ -3,6 +3,7 @@
 #include "Graphics/Core/Graphics.h"
 #include "Graphics/Core/OcclusionPrimitives.h"
 #include "Graphics/Bindables/TransformBuffer.h"
+#include "Graphics/Bindables/InstancePropertiesBuffer.h"
 #include "Graphics/Bindables/LightBuffer.h"
 #include "Graphics/Bindables/SkinBuffers.h"
 #include "Physics/PhysicsWorld.h"
@@ -945,10 +946,12 @@ void Scene::Update(Graphics& graphics, float deltaTime)
 
 		UpdateSkinBuffers(graphics);
 
+		UpdateInstanceProperties(graphics);
+
 		// surface shaders may cover other pixels, though neither transform nor pose changed
 		m_registry.ForEach<SurfaceShapeComponent, MeshComponent>([&](Entity, SurfaceShapeComponent& shape, MeshComponent& mesh)
 			{
-				if (!mesh.initialized || !MeshSystem::HasSurfaceShapeChanged(shape))
+				if (!mesh.initialized || (!MeshSystem::HasSurfaceShapeChanged(shape) && !m_instanceProperties.HasChanged(mesh.sceneIndex)))
 					return;
 
 				m_transformHistory.MarkMoved(mesh.sceneIndex);
@@ -1073,6 +1076,10 @@ void Scene::InitializeTransformBuffer(Graphics& graphics, Pipeline& pipeline)
 
 	pipeline.AddStaticResource("transformBuffer", m_transformBuffer);
 
+	m_instancePropertiesBuffer = std::make_shared<InstancePropertiesBuffer>(graphics);
+
+	pipeline.AddStaticResource("instancePropertiesBuffer", m_instancePropertiesBuffer);
+
 	m_previousTransformBuffer = std::make_shared<TransformBuffer>(graphics, 4);
 
 	pipeline.AddStaticResource("previousTransformBuffer", m_previousTransformBuffer);
@@ -1152,6 +1159,7 @@ void Scene::RemoveDestroyedEntities(Graphics* graphics)
 			{
 				m_skins.Release(sceneIndex);
 				m_transformHistory.Release(sceneIndex);
+				m_instanceProperties.Release(sceneIndex);
 				m_lods.Remove(sceneIndex);
 				m_sceneIndices.Release(sceneIndex);
 			}
@@ -1361,6 +1369,21 @@ void Scene::UpdateTransformBuffer(Graphics& graphics)
 		m_transformHistory.EndFrame(m_transforms, m_changedIndices);
 
 	m_previousTransformBuffer->Update(graphics, commandList, m_transformHistory.GetPrevious(), m_transformHistory.GetUploads());
+}
+
+void Scene::UpdateInstanceProperties(Graphics& graphics)
+{
+	m_instanceProperties.BeginFrame(m_sceneIndices.GetCount());
+
+	m_registry.ForEach<InstancePropertiesComponent, MeshComponent>([&](Entity, const InstancePropertiesComponent& properties, const MeshComponent& mesh)
+		{
+			if (mesh.initialized)
+				m_instanceProperties.Set(mesh.sceneIndex, properties);
+		});
+
+	m_instanceProperties.EndFrame();
+
+	m_instancePropertiesBuffer->Update(graphics, graphics.GetRenderer().GetPipeline().GetGraphicCommandList(), m_instanceProperties);
 }
 
 void Scene::UpdateSkinBuffers(Graphics& graphics)

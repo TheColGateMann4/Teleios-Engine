@@ -5,6 +5,16 @@ struct TransformModelData
 
 StructuredBuffer<TransformModelData> modelTransforms : register(t0);
 
+// tint and data of each object, indexed like the transforms. Has to match InstancePropertiesData
+struct InstanceProperties
+{
+    float4 tint;
+    float4 data;
+    float4 previousData; // of the last frame
+};
+
+StructuredBuffer<InstanceProperties> instanceProperties : register(t6);
+
 #ifndef NUM_CAMERAS
 #define NUM_CAMERAS 128 // has to match SceneLimits::maxCameraSlots
 #endif
@@ -112,6 +122,14 @@ struct VSOut
 	float3 objectPosition : OBJECTPOSITION;
 	float4 color : SURFACECOLOR;
 #endif
+
+#ifdef INPUT_NORMAL
+	// only the lit variants and those which clip, which all have normals
+	nointerpolation float4 tint : INSTANCETINT;
+#ifdef SURFACE_SHADER
+	nointerpolation float4 data : INSTANCEDATA;
+#endif
+#endif
 #endif
 
 	// precise, so that the velocity variant passes the depth test against the others
@@ -197,7 +215,11 @@ VSOut VSMain(
 #else
     surfaceInput.color = 1.0f;
 #endif
-    surfaceInput.tint = 1.0f;
+    {
+        const InstanceProperties properties = instanceProperties[instanceSceneIndices[firstInstance + instanceID]];
+        surfaceInput.tint = properties.tint;
+        surfaceInput.data = properties.data;
+    }
     surfaceInput.objectToWorld = transform;
 
     {
@@ -235,6 +257,7 @@ VSOut VSMain(
         {
             SurfaceVertexInput previousInput = surfaceInput;
             previousInput.position = previousPosition;
+            previousInput.data = instanceProperties[sceneIndex].previousData;
             previousInput.objectToWorld = previousTransforms[sceneIndex].transform;
 
             previousPosition = GetSurfaceVertex(previousInput, true).position;
@@ -279,6 +302,13 @@ VSOut VSMain(
     vsout.worldPosition = mul(float4(position, 1.0f), transform).xyz;
     vsout.objectPosition = position;
     vsout.color = surfaceInput.color;
+#endif
+
+#ifdef INPUT_NORMAL
+    vsout.tint = instanceProperties[instanceSceneIndices[firstInstance + instanceID]].tint;
+#ifdef SURFACE_SHADER
+    vsout.data = surfaceInput.data;
+#endif
 #endif
 #endif
 

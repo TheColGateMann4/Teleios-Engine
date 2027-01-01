@@ -63,8 +63,8 @@ struct SurfaceVertexInput
     float3 normal;
     float2 textureCoords;
     float4 color;
-    float4 tint; // of the instance, white so far
-    float4 data; // of the instance, zero so far
+    float4 tint; // of the instance, see InstancePropertiesComponent
+    float4 data; // of the instance, of the last frame while the velocity of the last frame is found
     float time;
     float4x4 objectToWorld; // mul(float4(position, 1), objectToWorld)
     SurfaceParameters parameters;

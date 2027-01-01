@@ -9,6 +9,7 @@
 #include "Scene/Components/CameraComponent.h"
 #include "Scene/Components/DirectionalLightComponent.h"
 #include "Scene/Components/FreeCameraComponent.h"
+#include "Scene/Components/InstancePropertiesComponent.h"
 #include "Scene/Components/LightSphereComponent.h"
 #include "Scene/Components/LodComponent.h"
 #include "Scene/Components/MaterialComponent.h"
@@ -87,4 +88,5 @@ void Describe(TypeBuilder<LodComponent>& type);
 void Describe(TypeBuilder<MaterialComponent>& type);
 void Describe(TypeBuilder<ModelComponent>& type);
 void Describe(TypeBuilder<ViewModelComponent>& type);
+void Describe(TypeBuilder<InstancePropertiesComponent>& type);
 void Describe(TypeBuilder<PrefabComponent>& type);

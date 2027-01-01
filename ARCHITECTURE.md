@@ -237,6 +237,7 @@ Automatic: steps with the same vertex and index entries, material, cull mode and
 
 - "Build instances", before the first pass, writes the scene indices of the visible instances of all passes and views into `InstanceBuffer`. `VS.hlsl` reads `modelTransforms[instanceSceneIndices[firstInstance + SV_InstanceID]]`.
 - **A bindable created for each object prevents instancing.** Share it through `GetResource` or the `Material`, or put the data in a buffer indexed by scene index.
+- **Values of one object** come from `InstancePropertiesComponent` (`tint`, `data`) on the entity with the `MeshComponent`, which keeps it in one draw with the others. `SetInstancePropertiesInHierarchy` sets it below a root, such as of a model. `Scene::Update` compares them with what is uploaded, through `InstancePropertiesStorage`, and copies only what changed into `instanceProperties[sceneIndex]` of `VS.hlsl`. The tint multiplies the diffuse colour, its alpha the opacity of transparent materials. Surface shaders get both as `input.tint` and `input.data` and apply them themselves. A change redraws the shadows and marks the object as moved for meshes with a `SurfaceShapeComponent`, and `MoveVertex` gets the data of the last frame for velocity, but the current tint.
 - Steps that change geometry or are enabled and disabled at runtime need `SetInstancingAllowed(false)` before they are submitted, as light spheres and camera frustum lines do. Other steps throw when that is changed after submission.
 - `ShadowPass` decides in `PrepareDraws` whether to redraw, and builds one list for each cube face.
 
@@ -275,6 +276,7 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 | VS | `b2` | current camera index | `GeometryPass` |
 | VS | `t1` | scene indices of visible instances | `InstanceBuffer`, `"instanceBuffer"` |
 | VS | `b3` | first instance of the draw in `t1` | `GeometryPass` |
+| VS | `t6` | tint and data for each scene index, passed on to the pixel shader by `VS.hlsl` | `InstancePropertiesBuffer`, `"instancePropertiesBuffer"` |
 | VS | `t2` | skinning matrices, only with `INPUT_SKINNING` | `SkinMatrixBuffer`, `"skinMatrixBuffer"` |
 | VS | `t3` | first skinning matrix for each scene index | `SkinOffsetBuffer`, `"skinOffsetBuffer"` |
 | VS | `t4`, `t5` | transforms and skinning matrices of the last frame, only with `OUTPUT_VELOCITY` | `"previousTransformBuffer"`, `"previousSkinMatrixBuffer"` |

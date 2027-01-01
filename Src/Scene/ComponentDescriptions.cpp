@@ -538,6 +538,13 @@ void Describe(TypeBuilder<PrefabComponent>& type)
 	type.Field("prefab", &PrefabComponent::prefab);
 }
 
+void Describe(TypeBuilder<InstancePropertiesComponent>& type)
+{
+	type.SetName("InstanceProperties");
+	type.Field("tint", &InstancePropertiesComponent::tint).SetLimits(0.0, largest);
+	type.Field("data", &InstancePropertiesComponent::data).SetLimits(-largest, largest);
+}
+
 void Describe(TypeBuilder<ViewModelComponent>& type)
 {
 	type.SetName("ViewModel");

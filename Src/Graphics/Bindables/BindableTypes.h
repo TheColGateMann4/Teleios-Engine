@@ -29,6 +29,7 @@ enum class BindableType
 	bindable_descriptorHeapBindable,
 	bindable_instanceBuffer,
 	bindable_transformBuffer,
+	bindable_instancePropertiesBuffer,
 	bindable_skinMatrixBuffer,
 	bindable_skinOffsetBuffer,
 	bindable_lightBuffer,

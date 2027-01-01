@@ -224,6 +224,7 @@
     <ClCompile Include="Src\Graphics\Bindables\InstanceBuffer.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\UploadedBuffer.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\SkinBuffers.cpp" />
+    <ClCompile Include="Src\Graphics\Bindables\InstancePropertiesBuffer.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\TransformBuffer.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\LightBuffer.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\RenderTexture.cpp" />
@@ -394,6 +395,7 @@
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\DebugDrawPass.cpp" />
     <ClCompile Include="Src\Ecs\SystemScheduler.cpp" />
     <ClCompile Include="Src\Scene\Components\TransformComponent.cpp" />
+    <ClCompile Include="Src\Scene\Components\InstancePropertiesComponent.cpp" />
     <ClCompile Include="Src\Scene\Systems\CameraSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\LightSystem.cpp" />
     <ClCompile Include="Src\Scene\Systems\ShadowSelection.cpp" />
@@ -447,6 +449,7 @@
     <ClCompile Include="Src\Particles\ParticleSorting.cpp" />
     <ClCompile Include="Src\Scene\RangeAllocator.cpp" />
     <ClCompile Include="Src\Scene\SkinMatrixStorage.cpp" />
+    <ClCompile Include="Src\Scene\InstancePropertiesStorage.cpp" />
     <ClCompile Include="Src\Scene\TransformHistory.cpp" />
     <ClCompile Include="Src\Graphics\Upscaling\Upscaler.cpp" />
     <ClCompile Include="Src\Graphics\Upscaling\UpscalingSystem.cpp" />
@@ -539,6 +542,7 @@
     <ClInclude Include="Src\Graphics\Bindables\InstanceBuffer.h" />
     <ClInclude Include="Src\Graphics\Bindables\UploadedBuffer.h" />
     <ClInclude Include="Src\Graphics\Bindables\SkinBuffers.h" />
+    <ClInclude Include="Src\Graphics\Bindables\InstancePropertiesBuffer.h" />
     <ClInclude Include="Src\Graphics\Bindables\TransformBuffer.h" />
     <ClInclude Include="Src\Graphics\Bindables\LightBuffer.h" />
     <ClInclude Include="Src\Graphics\Bindables\RenderTexture.h" />
@@ -753,6 +757,7 @@
     <ClInclude Include="Src\Scene\Components\MeshSourceComponent.h" />
     <ClInclude Include="Src\Scene\Components\MeshReplacementComponent.h" />
     <ClInclude Include="Src\Scene\Components\TransformComponent.h" />
+    <ClInclude Include="Src\Scene\Components\InstancePropertiesComponent.h" />
     <ClInclude Include="Src\Scene\Systems\CameraSystem.h" />
     <ClInclude Include="Src\Scene\Systems\EntityOrder.h" />
     <ClInclude Include="Src\Scene\Systems\LightSystem.h" />
@@ -805,6 +810,7 @@
     <ClInclude Include="Src\Particles\ParticleRandom.h" />
     <ClInclude Include="Src\Scene\RangeAllocator.h" />
     <ClInclude Include="Src\Scene\SkinMatrixStorage.h" />
+    <ClInclude Include="Src\Scene\InstancePropertiesStorage.h" />
     <ClInclude Include="Src\Scene\CameraHistory.h" />
     <ClInclude Include="Src\Scene\TransformHistory.h" />
     <ClInclude Include="Src\Graphics\Upscaling\UpscalerTypes.h" />

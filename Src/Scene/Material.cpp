@@ -169,6 +169,10 @@ MaterialResources Material::GetResources(const std::string& filePath, const Mate
 		if (isViewModel && surfaceShader != nullptr && surfaceShader->GetDescription().clips)
 			pixelMacros.push_back({ L"SURFACE_CLIPS_OPAQUE" });
 
+		// the alpha of the instance tint counts
+		if (properties.isTransparent)
+			pixelMacros.push_back({ L"TRANSPARENT" });
+
 		if (properties.isUnlit)
 			pixelMacros.push_back({ L"UNLIT" });
 

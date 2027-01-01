@@ -53,6 +53,7 @@
     <ClCompile Include="Src\LevelTests.cpp" />
     <ClCompile Include="Src\ViewModelTests.cpp" />
     <ClCompile Include="Src\TemporalHistoryTests.cpp" />
+    <ClCompile Include="Src\InstancePropertiesTests.cpp" />
     <ClCompile Include="Src\UpscalingTests.cpp" />
     <ClCompile Include="Src\UpscalingArgumentsTests.cpp" />
     <ClCompile Include="..\Sandbox\Src\UpscalingArguments.cpp" />

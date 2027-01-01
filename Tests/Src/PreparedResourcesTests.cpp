@@ -393,6 +393,9 @@ namespace
 		if (isForwardLit)
 			result.pixelMacros.push_back(L"FORWARD_LIT");
 
+		if (properties.isTransparent)
+			result.pixelMacros.push_back(L"TRANSPARENT");
+
 		if (properties.isUnlit)
 			result.pixelMacros.push_back(L"UNLIT");
 

@@ -15,6 +15,7 @@ GeometryPass::GeometryPass()
 {
 	AddStaticBindable("cameraBuffer");
 	AddStaticBindable("transformBuffer");
+	AddStaticBindable("instancePropertiesBuffer");
 	AddStaticBindable("instanceBuffer");
 	AddStaticBindable("skinMatrixBuffer"); // only read by the INPUT_SKINNING variant of VS
 	AddStaticBindable("skinOffsetBuffer");
