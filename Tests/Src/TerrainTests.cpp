@@ -691,47 +691,6 @@ TEST_SUITE("Terrain")
 		CHECK(ball->GetLinearVelocity().x > 3.99f);
 	}
 
-	TEST_CASE("A scene file leaves out height fields and says so")
-	{
-		TestApplication application;
-		const auto shape = TerrainAssets::BuildShape(MakeTile(16.0f, 5, Flat));
-
-		PhysicsCompoundPart part;
-		part.shape = shape;
-
-		for (const std::shared_ptr<const PhysicsShape>& used : { std::shared_ptr<const PhysicsShape>(shape),
-			std::shared_ptr<const PhysicsShape>(std::make_shared<PhysicsCompoundShape>(std::vector{ part })) })
-		{
-			PhysicsBodyDescription description;
-			description.shape = used;
-			description.motionType = PhysicsMotionType::Static;
-			application.scene.AddPhysicsBody(application.scene.CreateEntity("Ground"), *application.physics, description);
-		}
-
-		PhysicsBodyDescription box;
-		box.shape = Box();
-		application.scene.AddPhysicsBody(application.scene.CreateEntity("Box"), *application.physics, box);
-
-		const SceneSaveResult saved = SceneFile::Save(application.scene);
-		CHECK(saved.issues.size() == 2);
-
-		for (const std::string& issue : saved.issues)
-			CHECK(issue.find("height field") != std::string::npos);
-
-		TestApplication loaded;
-		const SceneLoadResult result = SceneFile::Load(loaded.scene, saved.data, { nullptr, loaded.physics.get() });
-
-		CHECK(result.issues.empty());
-		REQUIRE(result.entities.size() == 3);
-
-		int bodies = 0;
-
-		for (const Entity entity : result.entities)
-			bodies += loaded.scene.GetRegistry().Has<PhysicsComponent>(entity);
-
-		CHECK(bodies == 1);
-	}
-
 	TEST_CASE("Tiles of a picture keep its values and fit together")
 	{
 		const TemporaryFolder folder;

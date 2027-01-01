@@ -1,4 +1,5 @@
 #include "HeadlessApplication.h"
+#include "Terrain/TerrainEditing.h"
 #include "System/Time.h"
 #include "Macros/ErrorMacros.h"
 
@@ -47,6 +48,9 @@ void HeadlessApplication::Step(float deltaTime)
 			scene.UpdateFixedCoroutines(fixedDeltaTime);
 
 			OnFixedUpdate(fixedDeltaTime);
+
+			// changed terrain is under the bodies before they move
+			TerrainEditing::ApplyChanges(scene);
 		});
 
 	scene.ApplyPhysicsPoses(physics->GetInterpolationAlpha());

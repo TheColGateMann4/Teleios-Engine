@@ -78,7 +78,7 @@ This opens a window to pick a sample. It hides while the sample runs and comes b
 | `-level -check` | loads it in the window and headless, and returns 0 only if both have the same level and saving it gives the bytes of the file |
 | `-level -build` | no window: makes the level and its prefabs from code again (`LevelSampleBuilder.cpp`), writes them into `Assets/` and lists them. Build afterwards to import them |
 
-`Sandbox.exe -terrain` shows four tiles of terrain made in code, with a hole, a room below it, meshes, grass and balls on the height field colliders: **F** drops a ball, **G** removes or restores a tile. Its panel has the distance of the levels of detail, level colors and a wireframe.
+`Sandbox.exe -terrain` shows four tiles of terrain made in code, with a hole, a room below it, meshes, grass and balls on the height field colliders: **F** drops a ball, **G** removes or restores a tile. Where the middle of the screen points, **R** raises, **T** lowers, **Y** flattens, **U** smooths, **P** paints, **H** cuts holes and **J** closes them. Its panel has the brush, the distance of the levels of detail, level colors and a wireframe.
 
 | Argument | Meaning |
 | --- | --- |
@@ -88,6 +88,7 @@ This opens a window to pick a sample. It hides while the sample runs and comes b
 | `-drop`, `-move`, `-cycle` | drops balls at the start, moves the camera forwards and back, removes and adds a tile all the time |
 | `-crack` | magenta sky without fog, so that a gap in the ground shows |
 | `-no-terrain-shadows` | terrain casts no shadows |
+| `-edit` | makes a fixed set of changes of the ground after a few frames |
 
 ### Upscaling and window
 

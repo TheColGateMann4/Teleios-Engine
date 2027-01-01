@@ -32,4 +32,5 @@ struct PreparationNeeds
 	std::vector<ModelShapeDescription> modelShapes;
 	std::set<std::pair<std::string, TextureType>> textures; // which no material has, such as those of decals
 	std::set<std::pair<std::string, bool>> clips; // path and whether they are streamed
+	std::set<std::string> terrains; // imported tiles, by the path of their source
 };

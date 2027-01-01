@@ -168,6 +168,9 @@ public:
 	void CopyBufferRegion(Graphics& graphics, ID3D12Resource* dstResource, UINT64 dstOffset, ID3D12Resource* srcResource, UINT64 srcOffset, UINT64 numBytes);
 
 	void CopyTextureRegion(Graphics& graphics, ID3D12Resource* dstResource, ID3D12Resource* srcResource, unsigned int MipMapLvel);
+	// a rectangle of the first mip, from a place of a buffer which 'footprint' describes
+	void CopyBufferToTextureRegion(Graphics& graphics, ID3D12Resource* dstResource, unsigned int x, unsigned int y, ID3D12Resource* srcResource,
+		const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& footprint);
 
 	void CopyBufferToTexture(Graphics& graphics, ID3D12Resource* dstResource, ResourceFootprint& dstFootprint, ID3D12Resource* srcResource, unsigned int MipMapLvel);
 

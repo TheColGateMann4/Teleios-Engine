@@ -8,12 +8,14 @@
 #include "Scene/Components/TransformComponent.h"
 #include "Terrain/TerrainAssets.h"
 #include "Terrain/TerrainQueries.h"
+#include "Scene/Components/TerrainComponent.h"
 #include "Macros/ErrorMacros.h"
 
 #include <imgui.h>
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 
@@ -33,6 +35,9 @@ namespace
 
 	constexpr float ballRadius = 0.6f;
 	constexpr size_t maxBalls = 60;
+
+	constexpr float grassSquare = 16.0f;
+	constexpr float grassReach = 48.0f; // from the origin along X and Z
 
 	enum Layer : std::uint32_t
 	{
@@ -138,6 +143,8 @@ TerrainSampleApplication::TerrainSampleApplication(unsigned int width, unsigned 
 	m_dropsAtStart(HasArgument(commandLine, "-drop")),
 	m_isCrackCheck(HasArgument(commandLine, "-crack"))
 {
+	m_isEditCheck = HasArgument(commandLine, "-edit");
+
 	const std::string_view tiles = GetArgument(commandLine, "-tiles ");
 
 	if (!tiles.empty())
@@ -164,16 +171,17 @@ std::string TerrainSampleApplication::GetReportDetails()
 	for (const Entity ball : m_balls)
 	{
 		const DirectX::XMFLOAT3 position = scene.GetRegistry().Get<TransformComponent>(ball).GetPosition();
-		const float ground = GetGroundHeight(position.x, position.z);
+		// as it is now, with what was changed
+		const float ground = TerrainFoliage::Ground(scene).Get(position.x, position.z, {}).height;
 
 		resting += std::abs(position.y - ground - ballRadius) < 0.2f;
 		below += position.y < ground - ballRadius;
 	}
 
 	char text[256];
-	std::snprintf(text, sizeof(text), "terrain tiles %u, nodes %u, draws %u, shadow nodes %u in %u views, tile textures last %.3f ms longest %.3f ms, balls %zu resting %u below %u",
+	std::snprintf(text, sizeof(text), "terrain tiles %u, nodes %u, draws %u, shadow nodes %u in %u views, tile textures last %.3f ms longest %.3f ms, upload of the last changes %.3f ms, balls %zu resting %u below %u",
 		statistics.tiles, statistics.nodes, statistics.draws, statistics.shadowNodes, statistics.shadowViews,
-		statistics.lastTileMilliseconds, statistics.longestTileMilliseconds, m_balls.size(), resting, below);
+		statistics.lastTileMilliseconds, statistics.longestTileMilliseconds, statistics.lastChangeMilliseconds, m_balls.size(), resting, below);
 
 	return text;
 }
@@ -416,32 +424,201 @@ void TerrainSampleApplication::CreateRoom()
 	scene.AddPhysicsBody(entity, *physics, description);
 }
 
+// one field for each square of the ground, so that a change only needs new ones where it was
 void TerrainSampleApplication::CreateGrass()
 {
-	const auto surface = [](float x, float z)
-		{
-			FoliageSurface result;
-			result.height = GetGroundHeight(x, z);
-			result.allowed = GetPathDistance(x, z) > 3.0f && GetGroundSteepness(x, z) < 0.6f && GetDistance(x, z, holeX, holeZ) > 8.0f
-				&& GetDistance(x, z, -18.0f, 2.0f) > 6.0f;
+	for (const TerrainFoliage::Square square : TerrainFoliage::GetSquares({ -grassReach, -grassReach }, { grassReach, grassReach }, grassSquare))
+	{
+		const Entity entity = scene.CreateEntity("Grass " + std::to_string(square.x) + " " + std::to_string(square.z));
 
-			return result;
-		};
+		FoliageComponent& foliage = scene.GetRegistry().Add<FoliageComponent>(entity);
+		foliage.settings.fullDensityDistance = 20.0f;
+		foliage.settings.endDistance = 60.0f;
+
+		m_grass.emplace_back(square, entity);
+	}
+
+	ScatterGrass({ -grassReach, -grassReach }, { grassReach, grassReach });
+}
+
+void TerrainSampleApplication::ScatterGrass(DirectX::XMFLOAT2 areaMin, DirectX::XMFLOAT2 areaMax)
+{
+	const TerrainFoliage::Ground ground(scene);
+
+	TerrainFoliage::Rules rules;
+	rules.layers = { "Grass" };
+	rules.allows = [](float x, float z) { return GetDistance(x, z, -18.0f, 2.0f) > 6.0f; };
 
 	FoliageScatterSettings settings;
-	settings.areaMin = { -50.0f, -50.0f };
-	settings.areaMax = { 50.0f, 50.0f };
 	settings.density = 4.0f;
+	settings.minNormalY = 0.85f;
 
 	FoliageKind grass;
 	grass.vertices = Foliage::CreateGrassTuft(4, 0.35f, 0.035f, 0.09f);
 
-	const Entity entity = scene.CreateEntity("Grass");
+	const std::vector<TerrainFoliage::Square> squares = TerrainFoliage::GetSquares(areaMin, areaMax, grassSquare);
 
-	FoliageComponent& foliage = scene.GetRegistry().Add<FoliageComponent>(entity);
-	foliage.field = std::make_shared<const FoliageField>(Foliage::Scatter(settings, { grass }, surface));
-	foliage.settings.fullDensityDistance = 20.0f;
-	foliage.settings.endDistance = 60.0f;
+	for (const auto& [square, entity] : m_grass)
+	{
+		if (std::ranges::find(squares, square) == squares.end())
+			continue;
+
+		FoliageField field = TerrainFoliage::ScatterSquare(ground, rules, settings, grassSquare, square, { grass });
+
+		scene.GetRegistry().Get<FoliageComponent>(entity).field = field.instances.empty() ? nullptr : std::make_shared<const FoliageField>(std::move(field));
+	}
+}
+
+std::optional<DirectX::XMFLOAT3> TerrainSampleApplication::FindTarget()
+{
+	const TransformComponent& camera = scene.GetRegistry().Get<TransformComponent>(scene.GetActiveCamera());
+	const DirectX::XMFLOAT3 eye = camera.GetPosition();
+
+	DirectX::XMFLOAT3 direction;
+	DirectX::XMStoreFloat3(&direction, DirectX::XMVector3Rotate(DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f), camera.GetQuaternionRotation()));
+
+	const TerrainFoliage::Ground ground(scene);
+
+	// along the ray until it is below the ground, then closer to where it crossed
+	const auto isBelow = [&](float distance)
+		{
+			const float x = eye.x + direction.x * distance;
+			const float z = eye.z + direction.z * distance;
+			const FoliageSurface surface = ground.Get(x, z, {});
+
+			// beside the tiles the height is 0
+			return eye.y + direction.y * distance < surface.height;
+		};
+
+	constexpr float stride = 0.5f;
+
+	for (float distance = stride; distance < 200.0f; distance += stride)
+	{
+		if (!isBelow(distance))
+			continue;
+
+		float low = distance - stride;
+		float high = distance;
+
+		for (int i = 0; i < 12; i++)
+		{
+			const float middle = 0.5f * (low + high);
+
+			(isBelow(middle) ? high : low) = middle;
+		}
+
+		return DirectX::XMFLOAT3{ eye.x + direction.x * high, eye.y + direction.y * high, eye.z + direction.z * high };
+	}
+
+	return std::nullopt;
+}
+
+void TerrainSampleApplication::AddChangedGrass(const TerrainBrush& brush)
+{
+	m_changedGrass.push_back(brush);
+}
+
+void TerrainSampleApplication::EditWithKeys(float deltaTime)
+{
+	const bool isCaptured = window.input.IsKeyboardCaptured();
+	const auto isHeld = [&](int key) { return !isCaptured && window.input.GetKey(key); };
+
+	const bool raise = isHeld(KEY_R);
+	const bool lower = isHeld(KEY_T);
+	const bool flatten = isHeld(KEY_Y);
+	const bool smooth = isHeld(KEY_U);
+	const bool paint = isHeld(KEY_P);
+	const bool cut = isHeld(KEY_H);
+	const bool fill = isHeld(KEY_J);
+
+	if (!(raise || lower || flatten || smooth || paint || cut || fill))
+	{
+		// grass once the brush is put down, not in every frame
+		for (const TerrainBrush& brush : m_changedGrass)
+			ScatterGrass({ brush.position.x - brush.radius, brush.position.y - brush.radius }, { brush.position.x + brush.radius, brush.position.y + brush.radius });
+
+		m_changedGrass.clear();
+		return;
+	}
+
+	const std::optional<DirectX::XMFLOAT3> target = FindTarget();
+
+	if (!target)
+		return;
+
+	m_brush.position = { target->x, target->z };
+
+	if (!isCaptured && window.input.GetKeyDown(KEY_Y))
+		m_flattenHeight = target->y;
+
+	const auto start = std::chrono::steady_clock::now();
+
+	// metres per second at strength 1
+	constexpr float raiseSpeed = 3.0f;
+	const float blend = std::min(4.0f * m_strength * deltaTime, 1.0f);
+
+	if (raise)
+		TerrainEditing::Raise(scene, m_brush, raiseSpeed * m_strength * deltaTime);
+
+	if (lower)
+		TerrainEditing::Raise(scene, m_brush, -raiseSpeed * m_strength * deltaTime);
+
+	if (flatten)
+		TerrainEditing::Flatten(scene, m_brush, m_flattenHeight, blend);
+
+	if (smooth)
+		TerrainEditing::Smooth(scene, m_brush, std::min(4.0f * blend, 1.0f));
+
+	if (paint)
+		TerrainEditing::Paint(scene, m_brush, static_cast<std::uint32_t>(m_paintLayer), blend);
+
+	if (cut || fill)
+		TerrainEditing::SetHole(scene, m_brush, cut);
+
+	m_brushMilliseconds = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
+
+	AddChangedGrass(m_brush);
+}
+
+// the same each time, in front of the default camera and across the edges of the four tiles
+void TerrainSampleApplication::MakeFixedChanges(bool isSecond)
+{
+	const auto brush = [this](float x, float z, float radius, float softness = 0.6f)
+		{
+			const TerrainBrush result{ { x, z }, radius, softness };
+			AddChangedGrass(result);
+
+			return result;
+		};
+
+	const auto start = std::chrono::steady_clock::now();
+
+	// the first changes give every tile its own copy, whose textures are all written. The second ones only write what
+	// changed into those
+	if (!isSecond)
+	{
+		// a hill over the edge of two tiles, and a pit
+		TerrainEditing::Raise(scene, brush(0.0f, -17.0f, 7.0f), 3.5f);
+		TerrainEditing::Raise(scene, brush(-15.0f, -22.0f, 6.0f), -2.5f);
+
+		// a flat place over the corner of four tiles
+		TerrainEditing::Flatten(scene, brush(0.0f, 0.0f, 9.0f, 0.3f), GetGroundHeight(0.0f, 0.0f) + 0.5f, 1.0f);
+	}
+	else
+	{
+		// a soft heap beside the flat place
+		TerrainEditing::Raise(scene, brush(-12.0f, 6.0f, 5.0f, 1.0f), 2.5f);
+		TerrainEditing::Smooth(scene, brush(-12.0f, 6.0f, 7.0f), 1.0f);
+
+		TerrainEditing::Paint(scene, brush(9.0f, -20.0f, 6.0f), dirtLayer, 1.0f);
+		TerrainEditing::Paint(scene, brush(-9.0f, -10.0f, 4.0f), pathLayer, 1.0f);
+
+		// a new hole, and the old one partly closed
+		TerrainEditing::SetHole(scene, brush(-6.0f, -27.0f, 2.5f), true);
+		TerrainEditing::SetHole(scene, brush(holeX + 2.5f, holeZ, 2.5f), false);
+	}
+
+	m_brushMilliseconds = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
 }
 
 void TerrainSampleApplication::CreateLights()
@@ -538,8 +715,25 @@ void TerrainSampleApplication::OnUpdate(float deltaTime)
 	if (window.input.GetKeyDown(KEY_G) && !window.input.IsKeyboardCaptured())
 		ToggleTile();
 
-	if (m_isCycling && ++m_frame % 20 == 0)
+	m_frame++;
+
+	// after the ground was drawn as it was made, so that the changes go the way of those at runtime
+	if (m_isEditCheck && m_frame == 30)
+		MakeFixedChanges(false);
+
+	if (m_isEditCheck && m_frame == 60)
+	{
+		MakeFixedChanges(true);
+
+		// and balls onto what was changed
+		for (const float x : { -6.0f, -15.0f, 0.0f, 4.0f })
+			DropBall({ x, 9.0f, x == -6.0f ? -27.0f : x == -15.0f ? -22.0f : -17.0f });
+	}
+
+	if (m_isCycling && m_frame % 20 == 0)
 		ToggleTile();
+
+	EditWithKeys(deltaTime);
 
 	DrawPanel();
 }
@@ -550,7 +744,14 @@ void TerrainSampleApplication::DrawPanel()
 		return;
 
 	ImGui::SetNextWindowPos(ImVec2(static_cast<float>(graphics.GetWidth()) - 370.0f, 10.0f), ImGuiCond_FirstUseEver);
-	ImGui::SetNextWindowSize(ImVec2(360.0f, 300.0f), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowSize(ImVec2(360.0f, 460.0f), ImGuiCond_FirstUseEver);
+
+	// where the keys change the ground
+	{
+		const ImVec2 middle(0.5f * static_cast<float>(graphics.GetWidth()), 0.5f * static_cast<float>(graphics.GetHeight()));
+
+		ImGui::GetForegroundDrawList()->AddCircle(middle, 4.0f, IM_COL32(255, 255, 255, 200));
+	}
 
 	if (ImGui::Begin("Terrain sample"))
 	{
@@ -568,6 +769,14 @@ void TerrainSampleApplication::DrawPanel()
 		ImGui::Checkbox("cast shadows", &settings.castsShadows);
 
 		ImGui::Text("F drops a ball, %zu of %zu. G removes or restores a tile", m_balls.size(), maxBalls);
+
+		ImGui::Separator();
+		ImGui::Text("R raise, T lower, Y flatten, U smooth, P paint, H hole, J fill");
+		ImGui::SliderFloat("radius", &m_brush.radius, 0.5f, 20.0f, "%.1f m");
+		ImGui::SliderFloat("softness", &m_brush.softness, 0.0f, 1.0f, "%.2f");
+		ImGui::SliderFloat("strength", &m_strength, 0.1f, 4.0f, "%.1f");
+		ImGui::Combo("painted layer", &m_paintLayer, "grass\0rock\0path\0dirt\0");
+		ImGui::Text("Last brush: %.3f ms, upload %.3f ms", static_cast<double>(m_brushMilliseconds), static_cast<double>(statistics.lastChangeMilliseconds));
 	}
 
 	ImGui::End();

@@ -290,3 +290,39 @@ bool PhysicsHeightFieldShape::IsHole(std::uint32_t cellX, std::uint32_t cellZ) c
 
 	return (m_holes[bit / 8] >> (bit % 8) & 1) != 0;
 }
+
+const std::vector<std::uint8_t>& PhysicsHeightFieldShape::GetHoles() const
+{
+	return m_holes;
+}
+
+void PhysicsHeightFieldShape::SetSamples(const GridRect& changed, std::span<const std::uint16_t> heights, std::span<const std::uint8_t> holes)
+{
+	const size_t cells = m_samplesPerSide - 1;
+
+	THROW_INTERNAL_ERROR_IF("Number of heights of height field physics shape doesn't fit its samples", heights.size() != m_heights.size());
+	THROW_INTERNAL_ERROR_IF("Number of holes of height field physics shape doesn't fit its samples", !holes.empty() && holes.size() != (cells * cells + 7) / 8);
+	THROW_INTERNAL_ERROR_IF("Changed part of height field physics shape is outside of it",
+		changed.IsEmpty() || changed.x + changed.width > m_samplesPerSide || changed.z + changed.depth > m_samplesPerSide);
+
+	for (std::uint32_t z = changed.z; z < changed.z + changed.depth; z++)
+	{
+		const size_t first = size_t{ z } * m_samplesPerSide + changed.x;
+
+		std::copy_n(heights.begin() + first, changed.width, m_heights.begin() + first);
+	}
+
+	m_holes.assign(holes.begin(), holes.end());
+
+	m_changes.Add({ changed });
+}
+
+std::uint64_t PhysicsHeightFieldShape::GetRevision() const
+{
+	return m_changes.GetRevision();
+}
+
+GridRect PhysicsHeightFieldShape::GetChangedSince(std::uint64_t revision) const
+{
+	return m_changes.GetSince(revision)[0];
+}

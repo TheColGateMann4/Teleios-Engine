@@ -2,6 +2,8 @@
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <ClCompile Include="Src\Terrain\TerrainAssets.cpp" />
+    <ClCompile Include="Src\Terrain\TerrainEditing.cpp" />
+    <ClCompile Include="Src\Terrain\TerrainFoliage.cpp" />
     <ClCompile Include="Src\Terrain\TerrainFile.cpp" />
     <ClCompile Include="Src\Terrain\TerrainLod.cpp" />
     <ClCompile Include="Src\Terrain\TerrainQueries.cpp" />
@@ -104,6 +106,7 @@
     <ClCompile Include="Src\Scene\Prefab.cpp" />
     <ClCompile Include="Src\Scene\SceneTables.cpp" />
     <ClCompile Include="Src\Scene\SceneTableTypes.cpp" />
+    <ClCompile Include="Src\Scene\SceneTerrainTypes.cpp" />
     <ClCompile Include="Src\Scene\SceneAssets.cpp" />
     <ClCompile Include="Src\Scene\SceneModelLoad.cpp" />
     <ClCompile Include="Src\Scene\SceneModelTypes.cpp" />
@@ -266,6 +269,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\Terrain\TerrainAssets.h" />
+    <ClInclude Include="Src\Terrain\TerrainEditing.h" />
+    <ClInclude Include="Src\Terrain\TerrainFoliage.h" />
     <ClInclude Include="Src\Terrain\TerrainFile.h" />
     <ClInclude Include="Src\Terrain\TerrainLod.h" />
     <ClInclude Include="Src\Terrain\TerrainQueries.h" />
@@ -379,6 +384,7 @@
     <ClInclude Include="Src\Scene\Prefab.h" />
     <ClInclude Include="Src\Scene\SceneTables.h" />
     <ClInclude Include="Src\Scene\SceneTableTypes.h" />
+    <ClInclude Include="Src\Scene\SceneTerrainTypes.h" />
     <ClInclude Include="Src\Scene\SceneAssets.h" />
     <ClInclude Include="Src\Scene\SceneModelLoad.h" />
     <ClInclude Include="Src\Scene\SceneModelTypes.h" />
@@ -413,6 +419,7 @@
     <ClInclude Include="Src\System\ContentPaths.h" />
     <ClInclude Include="Src\System\Time.h" />
     <ClInclude Include="Src\System\JobSystem.h" />
+    <ClInclude Include="Src\System\GridChanges.h" />
     <ClInclude Include="Src\Serialization\TypeDescription.h" />
     <ClInclude Include="Src\Serialization\ObjectWriter.h" />
     <ClInclude Include="Src\Serialization\ObjectReader.h" />

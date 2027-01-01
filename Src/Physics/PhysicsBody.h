@@ -1,6 +1,9 @@
 #pragma once
 #include "Includes/CppIncludes.h"
 #include "Physics/PhysicsTypes.h"
+#include "System/GridChanges.h"
+
+class PhysicsHeightFieldShape;
 
 // body of a PhysicsWorld, destroying it removes it from the world
 // when the world is destroyed first, the body is detached: its methods throw, but destroying it is safe
@@ -45,6 +48,11 @@ public: // simulation
 	// always true for a static body
 	virtual bool IsSleeping() const = 0;
 	virtual void WakeUp() = 0;
+
+public: // height fields
+	// the body has to have one height field and nothing else, whose surface becomes that of 'shape', which needs the same
+	// samples, size and heights. 'changed' is the part in samples which differs, bodies which rest near it are woken
+	virtual void UpdateHeightField(const PhysicsHeightFieldShape& shape, const GridRect& changed) = 0;
 
 public: // properties of dynamic and kinematic bodies, for static ones the getters return zero or false and the setters throw
 	virtual float GetMass() const = 0;

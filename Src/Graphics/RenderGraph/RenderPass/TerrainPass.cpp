@@ -9,6 +9,7 @@
 #include "Graphics/Bindables/ParticleBuffer.h"
 #include "Graphics/Bindables/Texture.h"
 #include "Graphics/Resources/GraphicsTexture.h"
+#include "Graphics/Resources/GraphicsBuffer.h"
 
 #include "Scene/Scene.h"
 #include "Scene/SceneLimits.h"
@@ -59,17 +60,8 @@ namespace
 		return eye;
 	}
 
-	// of the descriptors of released textures, once no frame reads them anymore
-	struct DescriptorRelease
-	{
-		DescriptorHeap* heap;
-
-		void operator()(const std::uint32_t* descriptor) const
-		{
-			heap->Free(*descriptor);
-			delete descriptor;
-		}
-	};
+	// textures of each size and format which are kept for later tiles, together with their descriptors
+	constexpr size_t maxPooledTextures = 8;
 }
 
 TerrainPass::TerrainPass(Graphics& graphics)
@@ -181,6 +173,9 @@ void TerrainPass::Prepare(Graphics& graphics, CommandList* commandList, Scene& s
 	m_statistics.draws = 0;
 	m_statistics.shadowViews = 0;
 	m_statistics.shadowNodes = 0;
+	m_statistics.changedTiles = 0;
+
+	float changeMilliseconds = 0.0f;
 
 	for (auto& [data, resources] : m_resources)
 		resources.isUsed = false;
@@ -202,6 +197,15 @@ void TerrainPass::Prepare(Graphics& graphics, CommandList* commandList, Scene& s
 				m_statistics.lastTileMilliseconds = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
 				m_statistics.longestTileMilliseconds = (std::max)(m_statistics.longestTileMilliseconds, m_statistics.lastTileMilliseconds);
 			}
+			else if (resources.revision != terrain.tile->changes.GetRevision())
+			{
+				const auto start = std::chrono::steady_clock::now();
+
+				Update(graphics, resources);
+
+				changeMilliseconds += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
+				m_statistics.changedTiles++;
+			}
 
 			resources.isUsed = true;
 
@@ -222,6 +226,9 @@ void TerrainPass::Prepare(Graphics& graphics, CommandList* commandList, Scene& s
 		});
 
 	m_statistics.tiles = static_cast<unsigned int>(m_tiles.size());
+
+	if (m_statistics.changedTiles != 0)
+		m_statistics.lastChangeMilliseconds = changeMilliseconds;
 
 	if (m_tiles.empty())
 		return;
@@ -400,6 +407,7 @@ std::uint64_t TerrainPass::GetShadowStamp(const ShadowView& view) const
 
 		std::uint64_t hash = 0xcbf29ce484222325ull;
 		hash = Combine(hash, &resources.serial, sizeof(resources.serial));
+		hash = Combine(hash, &resources.revision, sizeof(resources.revision));
 		hash = Combine(hash, &tile.position, sizeof(tile.position));
 
 		stamp += hash;
@@ -534,6 +542,7 @@ void TerrainPass::CreateResources(Graphics& graphics, Resources& resources)
 	data.Validate();
 
 	resources.serial = m_nextSerial++;
+	resources.revision = data.changes.GetRevision();
 	resources.heights = TerrainLod::NodeHeights(data, TerrainLod::GetGridCells(data.GetCellCount()));
 	resources.hasHoles = std::ranges::any_of(data.holes, [](std::uint8_t bits) { return bits != 0; });
 
@@ -544,7 +553,8 @@ void TerrainPass::CreateResources(Graphics& graphics, Resources& resources)
 	if (data.layers.size() > 4)
 		resources.weightTextures[1] = CreateTexture(graphics, data.weightResolution, DXGI_FORMAT_R8G8B8A8_UNORM);
 
-	Upload(graphics, resources);
+	Upload(graphics, resources, { 0, 0, data.heightSamples, data.heightSamples }, { 0, 0, data.weightResolution, data.weightResolution },
+		{ 0, 0, data.GetCellCount(), data.GetCellCount() });
 
 	for (size_t i = 0; i < data.layers.size(); i++)
 	{
@@ -560,52 +570,147 @@ void TerrainPass::CreateResources(Graphics& graphics, Resources& resources)
 	}
 }
 
-void TerrainPass::Upload(Graphics& graphics, Resources& resources)
+void TerrainPass::Update(Graphics& graphics, Resources& resources)
 {
 	const TerrainTileData& data = *resources.data;
+	const GridChangeLog<3>::Rects changed = data.changes.GetSince(resources.revision);
+	const GridRect& heights = changed[static_cast<size_t>(TerrainGrid::Heights)];
+	const GridRect& holes = changed[static_cast<size_t>(TerrainGrid::Holes)];
 
-	UploadTexture(graphics, resources.heightTexture, data.heights.data(), data.heightSamples * 2, data.heightSamples);
+	resources.revision = data.changes.GetRevision();
+
+	if (!heights.IsEmpty())
+		resources.heights.Update(data, heights);
+
+	if (!holes.IsEmpty())
+		resources.hasHoles = std::ranges::any_of(data.holes, [](std::uint8_t bits) { return bits != 0; });
+
+	Upload(graphics, resources, heights, changed[static_cast<size_t>(TerrainGrid::Weights)], holes);
+}
+
+void TerrainPass::Upload(Graphics& graphics, Resources& resources, const GridRect& heights, const GridRect& weights, const GridRect& holes)
+{
+	const TerrainTileData& data = *resources.data;
+	std::vector<TextureCopy> copies;
+
+	if (!heights.IsEmpty())
+		copies.push_back({ &resources.heightTexture, heights, 2, [&data, heights](std::uint32_t row, std::uint8_t* target)
+			{
+				std::memcpy(target, data.heights.data() + size_t{ heights.z + row } * data.heightSamples + heights.x, size_t{ heights.width } * 2);
+			} });
 
 	// one byte for each cell
-	{
-		const std::uint32_t cells = data.GetCellCount();
-		std::vector<std::uint8_t> holes(size_t{ cells } * cells, 0);
-
-		if (resources.hasHoles)
-			for (std::uint32_t z = 0; z < cells; z++)
-				for (std::uint32_t x = 0; x < cells; x++)
-					holes[size_t{ z } * cells + x] = data.IsHoleCell(x, z) ? 255 : 0;
-
-		UploadTexture(graphics, resources.holeTexture, holes.data(), cells, cells);
-	}
+	if (!holes.IsEmpty())
+		copies.push_back({ &resources.holeTexture, holes, 1, [&data, holes](std::uint32_t row, std::uint8_t* target)
+			{
+				for (std::uint32_t x = 0; x < holes.width; x++)
+					target[x] = data.IsHoleCell(holes.x + x, holes.z + row) ? 255 : 0;
+			} });
 
 	// the weights of four layers in each texture
+	for (size_t texture = 0; texture < resources.weightTextures.size(); texture++)
 	{
-		const size_t texelCount = size_t{ data.weightResolution } * data.weightResolution;
-		std::vector<std::uint8_t> texels(texelCount * 4);
+		if (weights.IsEmpty() || !resources.weightTextures[texture].texture)
+			continue;
 
-		for (size_t texture = 0; texture < resources.weightTextures.size(); texture++)
-		{
-			if (!resources.weightTextures[texture].texture)
-				continue;
-
-			std::ranges::fill(texels, std::uint8_t{ 0 });
-
-			for (size_t channel = 0; channel < 4 && texture * 4 + channel < data.layers.size(); channel++)
+		copies.push_back({ &resources.weightTextures[texture], weights, 4, [&data, weights, texture](std::uint32_t row, std::uint8_t* target)
 			{
-				const std::uint8_t* source = data.weights.data() + (texture * 4 + channel) * texelCount;
+				const size_t texelCount = size_t{ data.weightResolution } * data.weightResolution;
+				const size_t first = size_t{ weights.z + row } * data.weightResolution + weights.x;
 
-				for (size_t texel = 0; texel < texelCount; texel++)
-					texels[texel * 4 + channel] = source[texel];
-			}
+				// whole texels at a time, as upload memory doesn't like scattered writes
+				const std::uint8_t* sources[4] = {};
 
-			UploadTexture(graphics, resources.weightTextures[texture], texels.data(), data.weightResolution * 4, data.weightResolution);
-		}
+				for (size_t channel = 0; channel < 4 && texture * 4 + channel < data.layers.size(); channel++)
+					sources[channel] = data.weights.data() + (texture * 4 + channel) * texelCount + first;
+
+				for (std::uint32_t x = 0; x < weights.width; x++)
+				{
+					std::uint32_t texel = 0;
+
+					for (std::uint32_t channel = 0; channel < 4; channel++)
+						if (sources[channel] != nullptr)
+							texel |= static_cast<std::uint32_t>(sources[channel][x]) << (8 * channel);
+
+					std::memcpy(target + size_t{ x } * 4, &texel, sizeof(texel));
+				}
+			} });
 	}
+
+	Copy(graphics, copies);
+}
+
+void TerrainPass::Copy(Graphics& graphics, std::span<const TextureCopy> copies)
+{
+	if (copies.empty())
+		return;
+
+	const auto align = [](size_t value, size_t alignment) { return (value + alignment - 1) / alignment * alignment; };
+
+	std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> footprints;
+	size_t size = 0;
+
+	for (const TextureCopy& copy : copies)
+	{
+		D3D12_PLACED_SUBRESOURCE_FOOTPRINT& footprint = footprints.emplace_back();
+		footprint.Offset = align(size, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
+		footprint.Footprint.Format = copy.texture->texture->GetFormat();
+		footprint.Footprint.Width = copy.rect.width;
+		footprint.Footprint.Height = copy.rect.depth;
+		footprint.Footprint.Depth = 1;
+		footprint.Footprint.RowPitch = static_cast<UINT>(align(size_t{ copy.rect.width } * copy.texelSize, D3D12_TEXTURE_DATA_PITCH_ALIGNMENT));
+
+		size = footprint.Offset + size_t{ footprint.Footprint.RowPitch } * copy.rect.depth;
+	}
+
+	std::shared_ptr<GraphicsBuffer> buffer = std::make_shared<GraphicsBuffer>(graphics, static_cast<unsigned int>(size), 1, GraphicsResource::CPUAccess::write);
+
+	{
+		std::uint8_t* mapped = static_cast<std::uint8_t*>(buffer->Map(graphics));
+
+		for (size_t i = 0; i < copies.size(); i++)
+			for (std::uint32_t row = 0; row < copies[i].rect.depth; row++)
+				copies[i].writeRow(row, mapped + footprints[i].Offset + size_t{ row } * footprints[i].Footprint.RowPitch);
+
+		buffer->UnMap(0, size);
+	}
+
+	CommandList* commandList = graphics.GetRenderer().GetPipeline().GetGraphicCommandList();
+
+	commandList->SetResourceState(graphics, buffer.get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
+
+	for (size_t i = 0; i < copies.size(); i++)
+	{
+		GraphicsTexture& texture = *copies[i].texture->texture;
+
+		commandList->SetResourceState(graphics, &texture, D3D12_RESOURCE_STATE_COPY_DEST);
+		commandList->CopyBufferToTextureRegion(graphics, texture.GetResource(), copies[i].rect.x, copies[i].rect.z, buffer->GetResource(), footprints[i]);
+		commandList->SetResourceState(graphics, &texture, texture.GetResourceTargetState());
+	}
+
+	graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(buffer));
 }
 
 TerrainPass::GeneratedTexture TerrainPass::CreateTexture(Graphics& graphics, unsigned int size, DXGI_FORMAT format)
 {
+	// one of a released tile, with its descriptor
+	{
+		std::vector<GeneratedTexture>& pooled = m_texturePool->textures;
+
+		const auto found = std::ranges::find_if(pooled, [&](const GeneratedTexture& texture)
+			{
+				return texture.texture->GetDimensions().width == size && texture.texture->GetFormat() == format;
+			});
+
+		if (found != pooled.end())
+		{
+			GeneratedTexture result = std::move(*found);
+			pooled.erase(found);
+
+			return result;
+		}
+	}
+
 	GeneratedTexture result;
 	result.texture = std::make_shared<GraphicsTexture>(graphics, GraphicsTextureDimensions(size, size, 1), format,
 		GraphicsTexture::CPUAccess::notavailable, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, D3D12_RESOURCE_FLAG_NONE);
@@ -623,11 +728,6 @@ TerrainPass::GeneratedTexture TerrainPass::CreateTexture(Graphics& graphics, uns
 	graphics.GetDescriptorHeap().CreateShaderResourceView(graphics, result.descriptor, result.texture->GetResource(), &viewDesc);
 
 	return result;
-}
-
-void TerrainPass::UploadTexture(Graphics& graphics, const GeneratedTexture& texture, const void* data, unsigned int rowSize, unsigned int rows)
-{
-	texture.texture->Update(graphics, graphics.GetRenderer().GetPipeline(), data, rowSize, rows, rowSize, 0, texture.texture->GetFormat());
 }
 
 std::uint32_t TerrainPass::LoadLayerTexture(Graphics& graphics, Resources& resources, const std::string& path, TextureType type)
@@ -660,8 +760,29 @@ void TerrainPass::Release(Graphics& graphics, Resources& resources)
 		if (!texture->texture)
 			continue;
 
-		deleter.DeleteResource(graphics, std::move(texture->texture));
-		deleter.DeleteResource(graphics, std::shared_ptr<const std::uint32_t>(new std::uint32_t(texture->descriptor),
-			DescriptorRelease{ &graphics.GetDescriptorHeap() }));
+		// back into the pool once no frame reads it anymore, together with the descriptor
+		const auto recycle = [pool = std::weak_ptr<TexturePool>(m_texturePool), heap = &graphics.GetDescriptorHeap()](GeneratedTexture* released)
+			{
+				const std::unique_ptr<GeneratedTexture> owner(released);
+
+				if (const std::shared_ptr<TexturePool> target = pool.lock())
+				{
+					const auto isAlike = [&](const GeneratedTexture& pooled)
+						{
+							return pooled.texture->GetDimensions().width == owner->texture->GetDimensions().width
+								&& pooled.texture->GetFormat() == owner->texture->GetFormat();
+						};
+
+					if (static_cast<size_t>(std::ranges::count_if(target->textures, isAlike)) < maxPooledTextures)
+					{
+						target->textures.push_back(std::move(*owner));
+						return;
+					}
+				}
+
+				heap->Free(owner->descriptor);
+			};
+
+		deleter.DeleteResource(graphics, std::shared_ptr<GeneratedTexture>(new GeneratedTexture(std::move(*texture)), recycle));
 	}
 }

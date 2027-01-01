@@ -1,4 +1,5 @@
 #include "Application.h"
+#include "Terrain/TerrainEditing.h"
 #include "Macros/ErrorMacros.h"
 #include "Scene/AudioDebugWindow.h"
 
@@ -206,6 +207,9 @@ void Application::Update()
 
 					OnFixedUpdate(fixedDeltaTime);
 				}
+
+				// changed terrain is under the bodies before they move
+				TerrainEditing::ApplyChanges(scene);
 			});
 
 		{

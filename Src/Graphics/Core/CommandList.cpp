@@ -633,6 +633,31 @@ void CommandList::CopyTextureRegion(Graphics& graphics, ID3D12Resource* dstResou
 	));
 }
 
+void CommandList::CopyBufferToTextureRegion(Graphics& graphics, ID3D12Resource* dstResource, unsigned int x, unsigned int y, ID3D12Resource* srcResource,
+	const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& footprint)
+{
+	THROW_OBJECT_STATE_ERROR_IF("Bundle command lists cannot copy resources", m_type == D3D12_COMMAND_LIST_TYPE_BUNDLE);
+
+	D3D12_TEXTURE_COPY_LOCATION dstTexture = {};
+	dstTexture.pResource = dstResource;
+	dstTexture.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+	dstTexture.SubresourceIndex = 0;
+
+	D3D12_TEXTURE_COPY_LOCATION srcBuffer = {};
+	srcBuffer.pResource = srcResource;
+	srcBuffer.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+	srcBuffer.PlacedFootprint = footprint;
+
+	THROW_INFO_ERROR(pCommandList->CopyTextureRegion(
+		&dstTexture,
+		x,
+		y,
+		0,
+		&srcBuffer,
+		nullptr
+	));
+}
+
 void CommandList::CopyBufferToTexture(Graphics& graphics, ID3D12Resource* dstResource, ResourceFootprint& dstFootprint, ID3D12Resource* srcResource, unsigned int MipMapLvel)
 {
 	THROW_OBJECT_STATE_ERROR_IF("Bundle command lists cannot copy resources", m_type == D3D12_COMMAND_LIST_TYPE_BUNDLE);

@@ -120,6 +120,7 @@
     <ClCompile Include="Src\ImporterTests.cpp" />
     <ClCompile Include="Src\TerrainLodTests.cpp" />
     <ClCompile Include="Src\TerrainTests.cpp" />
+    <ClCompile Include="Src\TerrainEditingTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\NetworkTestTools.h" />

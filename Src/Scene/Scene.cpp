@@ -239,6 +239,14 @@ TerrainComponent& Scene::AddTerrain(Entity entity, std::shared_ptr<const Terrain
 
 	tile->Validate();
 
+	// a changed tile belongs to the entity which changed it, and changes with it
+	if (tile->changes.GetRevision() != 0)
+	{
+		std::shared_ptr<TerrainTileData> copy = std::make_shared<TerrainTileData>(*tile);
+		copy->changes = {};
+		tile = std::move(copy);
+	}
+
 	TerrainComponent& terrain = m_registry.Add<TerrainComponent>(entity);
 	terrain.tile = std::move(tile);
 

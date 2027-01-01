@@ -424,7 +424,7 @@ std::unique_ptr<PhysicsBody> PhysXWorld::CreateBody(const PhysicsBodyDescription
 		pRigidDynamic->setRigidDynamicLockFlags(PhysXConversions::ToPx(description.lockedAxes));
 	}
 
-	std::unique_ptr<PhysXBody> body = std::make_unique<PhysXBody>(m_foundation, *m_events, m_nextBodyId++, pActor.get(), description);
+	std::unique_ptr<PhysXBody> body = std::make_unique<PhysXBody>(m_foundation, m_geometry, *m_events, m_nextBodyId++, pActor.get(), description);
 	physx::PxRigidActor* pAddedActor = pActor.release();
 
 	m_scene->addActor(*pAddedActor);

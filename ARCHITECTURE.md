@@ -352,14 +352,31 @@ Decals, terrain, foliage, water and particles draw without jobs. Their instance 
 
 ## Terrain (`Src/Terrain/`)
 
-Tiles of terrain with collision, drawn by `TerrainPass`. Data, queries, colliders and the choice of levels of detail don't need `Graphics`. Scenes can't save terrain yet.
+Tiles of terrain with collision, drawn by `TerrainPass`. Data, queries, changes, colliders, saving and the choice of levels of detail don't need `Graphics`.
 
 - `TerrainTileData` is one square tile: size (default 1024 m), heights as 16 bit on a grid of 2^k + 1 samples per side (257), weights of up to 8 layers (256 texels per side, layer after layer, 8 bit), holes as one bit for each cell, and the layers with their textures by source path. The importer adds the textures of the layers of a `.terrain` file to the asset list (albedo as color, normal and ORM with `usage=data`).
 - A tile lies from its corner in +X and +Z. Neighbours share their edge samples and need the same values there: `TerrainEdges` copies and compares them. Weights are texel centres, not shared.
 - **Every cell is split from its low corner (x, z) to the high one.** `TerrainQueries`, the height field collider and a renderer have to use the same triangles.
 - `TerrainQueries` give height (also in holes), normal, hole and strongest layer at a local point, without allocations, and nothing outside of the tile.
 - `TerrainFile` reads and writes `.terrain` files, which are `AssetFile`s of type `Terrain`: description of the small values, then heights, weights and holes as blocks. Writing normalizes the weights to 255 per texel. **Raise `TerrainFile::version` when the layout changes.**
-- `TerrainAssets` shares imported tiles and their colliders while someone holds them (main thread only), `BuildShape` makes a collider on any thread.
+- `TerrainAssets` shares imported tiles and one collider for each tile while someone holds them (main thread only), `BuildShape` makes a collider on any thread. It also remembers which asset a shared tile came from (`FindOrigin`) and which tile a shared collider is of (`IsShapeOf`).
+
+Saving and loading (`Scene/SceneTerrainTypes`):
+
+- `TerrainComponent` is the component type "Terrain" of scene files and prefabs, an index into the table "terrainTiles". A tile of an asset which was not changed is a reference to it, any other is stored with its content, once per file. A changed tile of an asset therefore costs its whole size in the file.
+- A body whose shape is the height field of the tile of its own entity is saved as that tile, without heights of its own, and gets the shared collider when loaded. A body with the collider of a tile of another entity, and any other height field, goes into the table "heightFields" with its data.
+- `AssetPreparation` reads imported tiles and cooks colliders in jobs and prepares the layer textures. Tiles whose content is in the file itself are parsed on the main thread. With a prepared default tile, `SceneFile::LoadAsset` took 0.2 ms instead of 44 ms, and its textures 1.9 ms in the next frame.
+
+Changing at runtime (`TerrainEditing`):
+
+- `SetHeights`, `SetWeights` and `SetHoles` change a rectangle of the tile of one entity and leave its neighbours as they are. The brushes `Raise`, `Flatten`, `Smooth`, `Paint` and `SetHole` work on world positions over every tile which they touch. Tiles with the same cell size and size which line up are one grid for them, so shared edge samples stay equal, within the step of the coarser tile if bases or ranges differ. Heights are limited to what all tiles which share the sample can hold.
+- **The first change of a tile copies it** (`TerrainComponent::editable`), so shared and imported tiles never change. Don't keep the `tile` pointer over a change, and don't write into a tile yourself: users see changes through `TerrainTileData::changes`, a log of changed rectangles with a revision.
+- A body on the same entity which has the collider of the tile follows it: the first change gives it a height field of its own (cooked, 0.3 ms for 257 samples), later ones use `modifySamples` and `setGeometry` in `ApplyChanges`, which `Application` and `HeadlessApplication` call after `OnFixedUpdate`. Call it yourself to have queries see a change at once. Dynamic bodies at the changed area are woken. The height bounds of the PhysX field only grow. Bodies on other entities are not followed.
+- A body does not ride up with ground which jumps over it: raise by little in each step.
+- A brush of 10 m radius on 0.5 m cells costs about 0.03 ms and 0.01 ms for the collider. The first one on a tile costs 0.1 to 1 ms.
+- Settings of `TerrainSettings` are not part of scene files.
+
+Plants (`TerrainFoliage`): `Ground` answers `Foliage::Scatter` from the tiles of a scene, with rules for the layers and an optional test of the game. Fields can't change, so keep one field and entity for each square (`GetSquares`, `ScatterSquare`, the same result for the same ground) and make new ones where the ground changed. A `Ground` holds the tiles of the moment it was made. Decals follow the ground by themselves, as long as it stays inside of their box.
 
 Drawing:
 
@@ -369,7 +386,7 @@ Drawing:
 - **Layers**: weights as one RGBA8 texture for four layers. Each pixel uses the four strongest, less what the fifth has. Textures repeat along the world, so they are continuous across tiles. There is no triplanar mapping (textures stretch on steep slopes), nothing against visible repetition, and the occlusion of ORM is not used, as with meshes. Weights of neighbor tiles are filtered each on their own.
 - **Holes** are `clip`ped by position in every pass, so levels of detail don't change them.
 - **Shadows**: sun cascades use one level everywhere, chosen by the size of their texels (at least 8 per cell, which is level 0 close up). Spot and point views choose levels from their own position, so a moving camera doesn't redraw them.
-- Textures of a `TerrainTileData` are made once, shared and released with the last component. `TerrainPass::Upload` fills them. Making them takes about 2 ms of the main thread for 257 samples and 256 weights, mostly in creating the GPU resources, and textures of layers which are not loaded yet are loaded then and there.
+- Textures of a `TerrainTileData` are made once, shared and released with the last component. Released ones are kept for later tiles of the same size and format (at most 8 of each), once no frame reads them. Changed rectangles are uploaded alone, through one staging buffer per tile. New textures take about 1.3 ms of the main thread for 257 samples and 256 weights, reused ones 0.7 ms. Layer textures which are not loaded or prepared yet are loaded then and there.
 - Terrain is not drawn into render textures.
 
 ## Serialization (`Src/Serialization/`)
@@ -672,8 +689,8 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | Host leaves a peer session | Connections stay, but nobody can join anymore. | `SocketPeer` |
 | Loading in the background | The sky picture and textures of particle effects are not prepared. Buffers which grow are made again in the frame which needs them, and one big texture or mesh is still one function on the main thread. | `AssetPreparation` |
 | World streaming | A region is created in one frame, so that frame takes longer. What `SceneLoadContext::isAdditive` does not cover stays a matter of the file: a file with more directional lights than the scene still supports fails or throws in `Scene::Update`. Physics bodies near a region which is not loaded yet have no ground: keep the load radius large enough for the speed. A moving body which left its region goes with it unless the game releases it. | `WorldStreaming` |
-| Terrain | Not saved in scene files and not in render textures. Neighboring tiles of other sizes or sample counts show cracks. A new tile costs about 2 ms of the main thread, more the first time its layer textures are loaded. | `TerrainPass` |
-| Height fields | Scene files can't save them: the body is left out and the issues say so. They have no thickness: a body which gets mostly below the surface, or a fast one without sweeping, falls through. | `SceneFile`, `PhysXGeometry` |
+| Terrain | Not in render textures. Neighboring tiles of other sizes or sample counts show cracks, and brushes don't keep their edges equal. A new tile costs about 1 ms of the main thread, much more if its layer textures were not prepared. | `TerrainPass` |
+| Height fields | They have no thickness: a body which gets mostly below the surface, or a fast one without sweeping, falls through. | `PhysXGeometry` |
 | Prefabs | A scene which has a material of the prefab already keeps it, also if it shows another render texture than the one the cameras of the instance draw into. Making a prefab from an entity loses no shared objects inside of it, but its render textures are new ones. Basic shapes build their vertex data on the CPU for each instance, though the buffers are shared. | `Prefab` |
 | Scene files | Sleep, joints, playback positions and effects of audio sources, timers, coroutines and systems are not saved. Loaded cameras keep their aspect ratio until the window is resized. Textures of particle effects and of the sky are saved as paths only, without ids. | `SceneFile` |
 

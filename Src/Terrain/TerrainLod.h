@@ -41,11 +41,18 @@ namespace TerrainLod
 		NodeHeights(const TerrainTileData& tile, std::uint32_t gridCells);
 
 	public:
+		// after a change of the samples in 'changed' of the tile which this was made of
+		void Update(const TerrainTileData& tile, const GridRect& changed);
+
 		// x and z count nodes of the level
 		const HeightBounds& Get(std::uint32_t level, std::uint32_t x, std::uint32_t z) const;
 
 		std::uint32_t GetLevelCount() const;
 		std::uint32_t GetGridCells() const;
+
+	private:
+		// of the nodes from (firstX, firstZ) to (lastX, lastZ) of a level, from the samples or the level below
+		void Calculate(const TerrainTileData& tile, size_t level, std::uint32_t firstX, std::uint32_t firstZ, std::uint32_t lastX, std::uint32_t lastZ);
 
 	private:
 		std::uint32_t m_gridCells = 0;

@@ -16,6 +16,8 @@
 #include "Scene/SceneAssets.h"
 #include "Scene/SceneContent.h"
 #include "Scene/SceneTableTypes.h"
+#include "Scene/SceneTerrainTypes.h"
+#include "Terrain/TerrainAssets.h"
 
 #include "Components/AnimatorComponent.h"
 #include "Components/DestroyedComponent.h"
@@ -27,6 +29,7 @@
 #include "Components/PhysicsComponent.h"
 #include "Components/PrefabComponent.h"
 #include "Components/SkinComponent.h"
+#include "Components/TerrainComponent.h"
 #include "Components/TransformComponent.h"
 
 #include <algorithm>
@@ -93,6 +96,10 @@ namespace
 		std::vector<std::uint32_t> indices;
 		std::vector<SavedPart> parts;
 		std::optional<SavedModelShape> model;
+
+		// of height fields one of these, into the table of the file with that name
+		std::optional<std::uint32_t> terrainTile; // the surface of that tile
+		std::optional<std::uint32_t> heightField;
 	};
 
 	struct SavedEntity
@@ -151,20 +158,8 @@ namespace
 		type.Field("indices", &SavedShape::indices);
 		type.Field("parts", &SavedShape::parts);
 		type.Field("model", &SavedShape::model);
-	}
-
-	// height fields can't be saved yet, also not as parts of a compound
-	bool CanSaveShape(const PhysicsShape& shape)
-	{
-		if (shape.GetType() == PhysicsShapeType::HeightField)
-			return false;
-
-		if (shape.GetType() == PhysicsShapeType::Compound)
-			for (const PhysicsCompoundPart& part : static_cast<const PhysicsCompoundShape&>(shape).GetParts())
-				if (part.shape->GetType() == PhysicsShapeType::HeightField)
-					return false;
-
-		return true;
+		type.Field("terrainTile", &SavedShape::terrainTile);
+		type.Field("heightField", &SavedShape::heightField);
 	}
 
 	// each shape once, the parts of a compound before it
@@ -174,23 +169,54 @@ namespace
 		std::unordered_map<const PhysicsShape*, std::uint32_t> indices;
 		std::unordered_map<const PhysicsShape*, ModelShapeDescription> models; // of those which come from a model
 
-		void Add(const PhysicsShape& shape)
+		// height fields, with the tile whose surface they are, if there is one
+		struct HeightField
 		{
+			std::shared_ptr<const PhysicsHeightFieldShape> shape;
+			std::shared_ptr<const TerrainTileData> tile;
+		};
+
+		std::unordered_map<const PhysicsShape*, HeightField> heightFields;
+		std::vector<std::shared_ptr<const TerrainTileData>> tiles; // of the saved entities
+
+		void Add(const std::shared_ptr<const PhysicsShape>& added, const TerrainComponent* terrain)
+		{
+			const PhysicsShape& shape = *added;
+
 			if (indices.contains(&shape))
 				return;
+
+			if (shape.GetType() == PhysicsShapeType::HeightField)
+			{
+				HeightField field{ std::static_pointer_cast<const PhysicsHeightFieldShape>(added), nullptr };
+
+				// the own collider of a changed tile follows it, also if that has not happened yet
+				if (terrain != nullptr && terrain->tile != nullptr
+					&& (terrain->collider == added || TerrainAssets::IsShapeOf(*field.shape, *terrain->tile)))
+					field.tile = terrain->tile;
+				else
+				{
+					const auto found = std::ranges::find_if(tiles, [&](const auto& tile) { return TerrainAssets::IsShapeOf(*field.shape, *tile); });
+
+					if (found != tiles.end())
+						field.tile = *found;
+				}
+
+				heightFields.emplace(&shape, std::move(field));
+			}
 
 			if (const std::optional<ModelShapeDescription> model = ModelShapes::FindDescription(shape))
 				models.emplace(&shape, *model);
 			else if (shape.GetType() == PhysicsShapeType::Compound)
 				for (const PhysicsCompoundPart& part : static_cast<const PhysicsCompoundShape&>(shape).GetParts())
-					Add(*part.shape);
+					Add(part.shape, terrain);
 
 			indices.emplace(&shape, static_cast<std::uint32_t>(shapes.size()));
 			shapes.push_back(&shape);
 		}
 	};
 
-	SavedShape ToSaved(const PhysicsShape& shape, const ShapeTable& table, SceneAssets& assets)
+	SavedShape ToSaved(const PhysicsShape& shape, const ShapeTable& table, SceneAssets& assets, SceneTableCollector& tables)
 	{
 		SavedShape saved;
 		saved.type = shape.GetType();
@@ -237,7 +263,17 @@ namespace
 					saved.parts.push_back({ table.indices.at(part.shape.get()), part.position, part.rotation, part.friction, part.restitution });
 				break;
 
-			case PhysicsShapeType::HeightField: // CanSaveShape keeps them out
+			case PhysicsShapeType::HeightField:
+			{
+				const ShapeTable::HeightField& field = table.heightFields.at(&shape);
+
+				if (field.tile != nullptr)
+					saved.terrainTile = tables.Add<TerrainTileTable>(field.tile);
+				else
+					saved.heightField = tables.Add<HeightFieldTable>(field.shape);
+				break;
+			}
+
 			default:
 				THROW_INTERNAL_ERROR("Unknown physics shape type");
 		}
@@ -293,7 +329,8 @@ namespace
 	}
 
 	// 'shapes' are the ones before this one. The constructors check the rest
-	std::shared_ptr<const PhysicsShape> CreateShape(const SavedShape& saved, const std::vector<std::shared_ptr<const PhysicsShape>>& shapes)
+	std::shared_ptr<const PhysicsShape> CreateShape(const SavedShape& saved, const std::vector<std::shared_ptr<const PhysicsShape>>& shapes,
+		const SceneTableContents* tables)
 	{
 		switch (saved.type)
 		{
@@ -328,7 +365,21 @@ namespace
 				return std::make_shared<PhysicsCompoundShape>(std::move(parts));
 			}
 
-			case PhysicsShapeType::HeightField: // CanSaveShape keeps them out
+			case PhysicsShapeType::HeightField:
+			{
+				THROW_INTERNAL_ERROR_IF("A height field has no data", tables == nullptr || (!saved.terrainTile && !saved.heightField));
+
+				const SceneTableEntry& entry = saved.terrainTile ? tables->Get<TerrainTileTable>(*saved.terrainTile)
+					: tables->Get<HeightFieldTable>(*saved.heightField);
+
+				THROW_INTERNAL_ERROR_IF(entry.problem.c_str(), entry.object == nullptr);
+
+				if (saved.terrainTile)
+					return TerrainAssets::GetSharedShape(std::static_pointer_cast<const TerrainTileData>(entry.object));
+
+				return std::static_pointer_cast<const PhysicsHeightFieldShape>(entry.object);
+			}
+
 			default:
 				THROW_INTERNAL_ERROR("Unknown physics shape type");
 		}
@@ -336,7 +387,7 @@ namespace
 
 	// nullptr and the reason for values which are refused, and for a model which can't be loaded
 	std::shared_ptr<const PhysicsShape> TryCreateShape(const SavedShape& saved, const std::vector<std::shared_ptr<const PhysicsShape>>& shapes,
-		SceneModelLoad& models, std::string& reason)
+		SceneModelLoad& models, const SceneTableContents& tables, std::string& reason)
 	{
 		try
 		{
@@ -350,7 +401,7 @@ namespace
 
 			CheckShape(saved);
 
-			return CreateShape(saved, shapes);
+			return CreateShape(saved, shapes, &tables);
 		}
 		catch (const ErrorHandler::InternalException& exception)
 		{
@@ -422,9 +473,6 @@ namespace
 				issues.push_back(std::format("Entity {}: MeshComponent can't be saved, its meshes have no MeshSourceComponent which fits them",
 					scene.GetDisplayName(entity)));
 		}
-
-		if (const PhysicsComponent* physics = registry.TryGet<PhysicsComponent>(entity); physics != nullptr && !CanSaveShape(*physics->description.shape))
-			issues.push_back(std::format("Entity {}: PhysicsBody can't be saved, its shape is a height field", scene.GetDisplayName(entity)));
 
 		if (registry.Has<AnimatorComponent>(entity))
 			report("AnimatorComponent", "its animations don't come from a model");
@@ -649,13 +697,17 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 	ShapeTable shapes;
 
 	for (const auto& [id, entity] : entities)
-		if (const PhysicsComponent* physics = registry.TryGet<PhysicsComponent>(entity); physics != nullptr && CanSaveShape(*physics->description.shape))
-			shapes.Add(*physics->description.shape);
+		if (const TerrainComponent* terrain = registry.TryGet<TerrainComponent>(entity); terrain != nullptr && terrain->tile != nullptr)
+			shapes.tiles.push_back(terrain->tile);
+
+	for (const auto& [id, entity] : entities)
+		if (const PhysicsComponent* physics = registry.TryGet<PhysicsComponent>(entity))
+			shapes.Add(physics->description.shape, registry.TryGet<TerrainComponent>(entity));
 
 	values.Write(static_cast<std::uint32_t>(shapes.shapes.size()));
 
 	for (const PhysicsShape* shape : shapes.shapes)
-		writer.Write(ToSaved(*shape, shapes, assets));
+		writer.Write(ToSaved(*shape, shapes, assets, tables));
 
 	// entities
 	values.Write(static_cast<std::uint32_t>(entities.size()));
@@ -787,7 +839,7 @@ struct SceneContent::Data
 	SceneModelLoad models;
 	std::vector<std::unique_ptr<Tables>> tables;
 
-	void CreateShapes();
+	void CreateShapes(const SceneTableContents& contents);
 	const Tables& GetTables(const SceneLoadContext& load, SceneAssets& assets);
 };
 
@@ -934,7 +986,7 @@ std::string SceneContent::GetExceptionReason()
 	}
 }
 
-void SceneContent::Data::CreateShapes()
+void SceneContent::Data::CreateShapes(const SceneTableContents& contents)
 {
 	if (hasShapes)
 		return;
@@ -957,7 +1009,7 @@ void SceneContent::Data::CreateShapes()
 			createdShape = preparedShapes[i];
 
 		if (reason.empty() && createdShape == nullptr)
-			createdShape = TryCreateShape(shape, shapes, models, reason);
+			createdShape = TryCreateShape(shape, shapes, models, contents, reason);
 
 		shapes.push_back(std::move(createdShape));
 		shapeIssues.push_back(std::move(reason));
@@ -1026,10 +1078,11 @@ void SceneContent::Create(Scene& scene, const SceneLoadContext& load, const Pref
 		THROW_OBJECT_STATE_ERROR_IF(missingPhysics, type != nullptr && type->needsPhysics && load.physics == nullptr);
 	}
 
-	data.CreateShapes();
-
 	// before anything is created, since damaged tables throw
 	const Data::Tables& tables = data.GetTables(load, assets);
+
+	// height fields take their data from the tables
+	data.CreateShapes(tables.contents);
 
 	const bool isRestored = placement == nullptr && !load.isAdditive && data.hasSettings && scene.GetRegistry().GetEntityCount() == 0;
 
@@ -1329,7 +1382,7 @@ std::vector<std::pair<size_t, std::function<std::shared_ptr<const PhysicsShape>(
 			{
 				CheckShape(*shape);
 
-				return CreateShape(*shape, {});
+				return CreateShape(*shape, {}, nullptr);
 			});
 	}
 
@@ -1364,6 +1417,18 @@ SceneContent::PreparedTables SceneContent::PrepareTables(const SceneLoadContext&
 			materialData.properties.renderTexture = found->second;
 
 		assets.ResolveTextures(material.textures, materialData);
+	}
+
+	{
+		const std::span<const SceneTableEntry> tiles = tables.contents.GetEntries<TerrainTileTable>();
+
+		for (const SceneTableEntry& entry : tiles)
+			if (entry.object != nullptr)
+				result.terrains.push_back(std::static_pointer_cast<const TerrainTileData>(entry.object));
+
+		for (const std::shared_ptr<const SavedShape>& shape : data.savedShapes)
+			if (shape->terrainTile && *shape->terrainTile < tiles.size() && tiles[*shape->terrainTile].object != nullptr)
+				result.colliderTerrains.push_back(std::static_pointer_cast<const TerrainTileData>(tiles[*shape->terrainTile].object));
 	}
 
 	// the load reads them again, so that it reports what is wrong at that time

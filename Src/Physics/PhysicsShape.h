@@ -1,5 +1,6 @@
 #pragma once
 #include "Includes/CppIncludes.h"
+#include "System/GridChanges.h"
 #include <mutex>
 #include <DirectXMath.h>
 
@@ -22,7 +23,8 @@ public:
 	virtual ~PhysicsCookedShape() = default;
 };
 
-// immutable description of a collision shape, one object can be shared by any number of bodies
+// description of a collision shape, one object can be shared by any number of bodies. Immutable, but for
+// PhysicsHeightFieldShape::SetSamples
 class PhysicsShape
 {
 public:
@@ -159,6 +161,15 @@ public:
 	float GetHeightRange() const;
 	const std::vector<std::uint16_t>& GetHeights() const;
 	bool IsHole(std::uint32_t cellX, std::uint32_t cellZ) const;
+	const std::vector<std::uint8_t>& GetHoles() const; // empty without holes
+
+public: // changing, only for a shape which has one owner, such as those of TerrainEditing. Main thread only
+	// copies the samples of 'changed', which includes the cells with the same x and z, from arrays like those of the
+	// constructor. Bodies follow with PhysicsBody::UpdateHeightField
+	void SetSamples(const GridRect& changed, std::span<const std::uint16_t> heights, std::span<const std::uint8_t> holes);
+
+	std::uint64_t GetRevision() const;
+	GridRect GetChangedSince(std::uint64_t revision) const; // in samples
 
 private:
 	std::uint32_t m_samplesPerSide;
@@ -167,6 +178,7 @@ private:
 	float m_heightRange;
 	std::vector<std::uint16_t> m_heights;
 	std::vector<std::uint8_t> m_holes;
+	GridChangeLog<1> m_changes;
 };
 
 struct PhysicsCompoundPart

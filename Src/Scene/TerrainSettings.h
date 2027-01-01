@@ -23,4 +23,6 @@ struct TerrainStatistics
 	unsigned int shadowNodes = 0;
 	float lastTileMilliseconds = 0.0f; // main thread time of the last tile which got its textures
 	float longestTileMilliseconds = 0.0f;
+	unsigned int changedTiles = 0; // which uploaded a change in that frame
+	float lastChangeMilliseconds = 0.0f; // main thread time of the changes of the last frame which had any
 };

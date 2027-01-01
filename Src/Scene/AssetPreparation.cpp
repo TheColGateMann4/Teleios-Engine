@@ -10,6 +10,8 @@
 #include "Graphics/Core/ResourceList.h"
 #include "Physics/PhysicsShape.h"
 #include "Physics/PhysicsWorld.h"
+#include "Terrain/TerrainAssets.h"
+#include "Terrain/TerrainFile.h"
 
 #include "Material.h"
 #include "Mesh.h"
@@ -43,6 +45,15 @@ namespace
 	{
 		ModelShapeDescription description; // with the root scale filled in
 		std::shared_ptr<const PhysicsShape> shape;
+	};
+
+	// a tile of terrain which a job read
+	struct ReadTerrain
+	{
+		AssetId id;
+		std::shared_ptr<const TerrainTileData> tile;
+		std::shared_ptr<const PhysicsHeightFieldShape> shape; // cooked, null without physics
+		std::string error;
 	};
 
 	// read and checked content of a scene or prefab, with what it needs
@@ -464,6 +475,106 @@ public: // what is prepared
 			});
 	}
 
+	// tiles and their colliders, then 'then' on the main thread
+	void AddTerrains(const std::set<std::string>& paths, float weight, std::function<void()> then)
+	{
+		if (paths.empty())
+		{
+			then();
+			return;
+		}
+
+		const AssetLibrary* library = context.assets;
+		const std::function<void(const PhysicsShape&)> cook = context.physics != nullptr ? context.physics->GetShapeCooker() : nullptr;
+		auto remaining = std::make_shared<size_t>(paths.size());
+		auto following = std::make_shared<std::function<void()>>(std::move(then));
+
+		for (const std::string& path : paths)
+			AddJob(weight / static_cast<float>(paths.size()), [library, path, cook]()
+				{
+					ReadTerrain result;
+
+					// what fails here is an issue of the load, and what comes after the tiles still has to run
+					try
+					{
+						const AssetLibrary& used = library != nullptr ? *library : AssetLibrary::GetShared();
+
+						result.id = used.Require(path, AssetType::Terrain);
+						result.tile = std::make_shared<const TerrainTileData>(TerrainFile::Read(used.Load(result.id, AssetType::Terrain, TerrainFile::version)));
+
+						if (cook)
+						{
+							result.shape = TerrainAssets::BuildShape(*result.tile);
+							cook(*result.shape);
+						}
+					}
+					catch (...)
+					{
+						result.error = SceneContent::GetExceptionReason();
+					}
+
+					return result;
+				}, [this, library, remaining, following](ReadTerrain& read, float)
+				{
+					if (!read.error.empty())
+						Fail(std::move(read.error));
+					else
+					{
+						const AssetLibrary& used = library != nullptr ? *library : AssetLibrary::GetShared();
+						std::shared_ptr<const TerrainTileData> tile = TerrainAssets::Share(used, read.id, std::move(read.tile));
+
+						if (read.shape != nullptr)
+							held.push_back(TerrainAssets::ShareShape(tile, std::move(read.shape)));
+
+						held.push_back(std::move(tile));
+					}
+
+					if (--*remaining == 0)
+						(*following)();
+				});
+	}
+
+	// layer textures and colliders of the tiles of a content, after its tables
+	void AddTerrainResources(const SceneContent::PreparedTables& tables, float weight)
+	{
+		if (context.graphics != nullptr)
+			for (const std::shared_ptr<const TerrainTileData>& tile : tables.terrains)
+				for (const TerrainLayer& layer : tile->layers)
+				{
+					// the usage of TerrainPass
+					const std::pair<const std::string*, TextureType> textures[] = { { &layer.albedoTexture, TextureType::texture_albedo },
+						{ &layer.normalTexture, TextureType::texture_normal }, { &layer.ormTexture, TextureType::texture_metalness_roughness } };
+
+					for (const auto& [path, type] : textures)
+						if (!path->empty())
+							AddTexture(*path, type, weight * 0.5f / static_cast<float>(tables.terrains.size() * tile->layers.size() * 3));
+				}
+
+		if (context.physics == nullptr)
+			return;
+
+		// those of tiles which the content holds itself, the imported ones are made already
+		for (const std::shared_ptr<const TerrainTileData>& tile : tables.colliderTerrains)
+		{
+			if (std::shared_ptr<const PhysicsHeightFieldShape> shape = TerrainAssets::FindSharedShape(tile))
+			{
+				held.push_back(std::move(shape));
+				continue;
+			}
+
+			AddJob(weight * 0.5f / static_cast<float>(tables.colliderTerrains.size()), [tile, cook = context.physics->GetShapeCooker()]()
+				{
+					std::shared_ptr<const PhysicsHeightFieldShape> shape = TerrainAssets::BuildShape(*tile);
+					cook(*shape);
+
+					return shape;
+				}, [this, tile](std::shared_ptr<const PhysicsHeightFieldShape>& shape, float)
+				{
+					held.push_back(TerrainAssets::ShareShape(tile, std::move(shape)));
+				});
+		}
+	}
+
 	void AddContent(SceneContent& content, const PreparationNeeds& needs, float weight)
 	{
 		// the load throws the same
@@ -496,7 +607,7 @@ public: // what is prepared
 		if (context.physics == nullptr)
 			shapes.clear();
 
-		const size_t count = models.size() * 4 + shapes.size() + 2;
+		const size_t count = models.size() * 4 + shapes.size() + needs.terrains.size() + 2;
 		const float share = weight * 0.95f / static_cast<float>(count);
 
 		for (auto& [key, request] : models)
@@ -525,18 +636,26 @@ public: // what is prepared
 			for (const auto& [path, isStreamed] : needs.clips)
 				clips->push_back(context.audio->PrepareClip(jobs, path, isStreamed ? AudioLoadMode::Stream : AudioLoadMode::Decode, priority));
 
-		AddHandles(share * 2.0f, std::move(clips), [this, &content](float tableWeight)
+		// the tables find the imported tiles which the jobs read
+		AddTerrains(needs.terrains, share * static_cast<float>(needs.terrains.size()), [this, &content, clips, share]()
 			{
-				const SceneContent::PreparedTables tables = content.PrepareTables(context);
+				AddHandles(share * 2.0f, clips, [this, &content](float tableWeight)
+					{
+						const SceneContent::PreparedTables tables = content.PrepareTables(context);
 
-				if (!tables.problem.empty())
-					Fail(tables.problem);
+						if (!tables.problem.empty())
+							Fail(tables.problem);
 
-				if (context.graphics == nullptr)
-					return;
+						AddTerrainResources(tables, tableWeight * (tables.materials.empty() ? 0.9f : 0.4f));
 
-				for (const MaterialData& material : tables.materials)
-					AddMaterial(material.filePath, material.properties, material.isSkinned, tableWeight * 0.9f / static_cast<float>(tables.materials.size()));
+						if (context.graphics == nullptr)
+							return;
+
+						const float materialWeight = tableWeight * (tables.terrains.empty() ? 0.9f : 0.5f);
+
+						for (const MaterialData& material : tables.materials)
+							AddMaterial(material.filePath, material.properties, material.isSkinned, materialWeight / static_cast<float>(tables.materials.size()));
+					});
 			});
 	}
 

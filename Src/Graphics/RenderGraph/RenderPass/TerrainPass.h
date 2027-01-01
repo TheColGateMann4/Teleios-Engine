@@ -5,6 +5,7 @@
 #include "Scene/TerrainSettings.h"
 #include "Terrain/TerrainLod.h"
 
+#include <span>
 #include <unordered_map>
 
 class ParticleBuffer;
@@ -40,7 +41,7 @@ public:
 	void InitializeShadows(Graphics& graphics, const RenderPass& shadowPass);
 
 public: // every frame, in this order and outside of render passes
-	// gets the textures of new tiles, releases those of removed ones and chooses the nodes of the camera
+	// gets the textures of new tiles, uploads what changed in others, releases those of removed ones and chooses the nodes of the camera
 	void Prepare(Graphics& graphics, CommandList* commandList, Scene& scene);
 
 	// differs when a view has to be drawn again because of terrain. 0 without terrain in it
@@ -111,6 +112,21 @@ private:
 		std::uint32_t descriptor = 0xFFFFFFFF;
 	};
 
+	// textures of released tiles, which no frame reads anymore, for the next ones
+	struct TexturePool
+	{
+		std::vector<GeneratedTexture> textures;
+	};
+
+	// a part of a texture and what goes into it, row by row
+	struct TextureCopy
+	{
+		const GeneratedTexture* texture = nullptr;
+		GridRect rect;
+		std::uint32_t texelSize = 0; // bytes
+		std::function<void(std::uint32_t row, std::uint8_t* target)> writeRow; // 'row' counts from the start of 'rect'
+	};
+
 	// of one TerrainTileData, shared by all components which have it
 	struct Resources
 	{
@@ -124,6 +140,7 @@ private:
 		bool hasHoles = false;
 		bool isUsed = false;
 		std::uint64_t serial = 0;
+		std::uint64_t revision = 0; // of the changes of the data, which the textures have
 	};
 
 	// a component in this frame
@@ -135,10 +152,13 @@ private:
 
 private:
 	void CreateResources(Graphics& graphics, Resources& resources);
-	// the content of the textures of a tile. Changing a part of a tile at runtime starts here
-	void Upload(Graphics& graphics, Resources& resources);
+	// the parts which changed since the textures were written
+	void Update(Graphics& graphics, Resources& resources);
+	// parts of the textures of a tile, in samples, texels and cells
+	void Upload(Graphics& graphics, Resources& resources, const GridRect& heights, const GridRect& weights, const GridRect& holes);
 	GeneratedTexture CreateTexture(Graphics& graphics, unsigned int size, DXGI_FORMAT format);
-	void UploadTexture(Graphics& graphics, const GeneratedTexture& texture, const void* data, unsigned int rowSize, unsigned int rows);
+	// through one buffer for all of them
+	void Copy(Graphics& graphics, std::span<const TextureCopy> copies);
 	std::uint32_t LoadLayerTexture(Graphics& graphics, Resources& resources, const std::string& path, TextureType type);
 	void Release(Graphics& graphics, Resources& resources);
 
@@ -156,6 +176,7 @@ private:
 	std::shared_ptr<RootSignatureConstants> m_constants;
 	std::shared_ptr<IndexBufferEntry> m_grid;
 
+	std::shared_ptr<TexturePool> m_texturePool = std::make_shared<TexturePool>();
 	std::unordered_map<const TerrainTileData*, Resources> m_resources;
 	std::uint64_t m_nextSerial = 1;
 

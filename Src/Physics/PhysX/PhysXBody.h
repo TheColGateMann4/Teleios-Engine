@@ -6,6 +6,7 @@
 
 class PhysXEvents;
 class PhysXFoundation;
+class PhysXGeometry;
 class PhysXJoint;
 
 // internal to the PhysX backend
@@ -14,7 +15,7 @@ class PhysXBody : public PhysicsBody
 public:
 	// takes ownership of the actor, whose userData is pointed at this object
 	// id tells the order in which the bodies of a world were created
-	PhysXBody(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, physx::PxRigidActor* pActor, const PhysicsBodyDescription& description);
+	PhysXBody(std::shared_ptr<PhysXFoundation> foundation, std::shared_ptr<const PhysXGeometry> geometry, PhysXEvents& events, std::uint64_t id, physx::PxRigidActor* pActor, const PhysicsBodyDescription& description);
 	virtual ~PhysXBody() override;
 
 public:
@@ -46,6 +47,9 @@ public: // simulation
 
 	virtual bool IsSleeping() const override;
 	virtual void WakeUp() override;
+
+public: // height fields
+	virtual void UpdateHeightField(const PhysicsHeightFieldShape& shape, const GridRect& changed) override;
 
 public: // properties
 	virtual float GetMass() const override;
@@ -97,6 +101,7 @@ private:
 
 private:
 	std::shared_ptr<PhysXFoundation> m_foundation; // errors are reported through it
+	std::shared_ptr<const PhysXGeometry> m_geometry;
 	physx::PxRigidActor* m_pActor = nullptr;
 	PhysXEvents* m_pEvents = nullptr; // of the world, only valid while there is an actor
 	std::uint64_t m_id = 0;

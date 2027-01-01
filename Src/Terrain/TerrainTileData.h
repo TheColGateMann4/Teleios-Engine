@@ -1,5 +1,6 @@
 #pragma once
 #include "Includes/CppIncludes.h"
+#include "System/GridChanges.h"
 
 #include <DirectXMath.h>
 
@@ -18,6 +19,14 @@ struct TerrainLayer
 	std::string ormTexture; // occlusion, roughness, metalness
 	float repeatSize = 4.0f; // metres which the textures cover once
 	DirectX::XMFLOAT3 tint = { 1.0f, 1.0f, 1.0f };
+};
+
+// parts of the grids of a tile in the change log of a tile
+enum class TerrainGrid
+{
+	Heights, // samples
+	Weights, // texels
+	Holes // cells
 };
 
 // a square piece of terrain. It lies from its corner in +X and +Z, the entity which has it gives the position of the corner.
@@ -53,6 +62,9 @@ struct TerrainTileData
 	std::vector<std::uint8_t> weights; // weightResolution * weightResolution for each layer
 	std::vector<std::uint8_t> holes; // bit (z * cells + x) % 8 of byte (z * cells + x) / 8
 	std::vector<TerrainLayer> layers; // 1 to maxLayers
+
+	// runtime data, not saved: what TerrainEditing changed, see TerrainGrid
+	GridChangeLog<3> changes;
 
 	// flat at the lowest height without holes, all of it the first layer. Throws like Validate
 	static TerrainTileData Create(float size, std::uint32_t heightSamples, float lowestHeight, float heightRange,

@@ -16,9 +16,10 @@ namespace
 	constexpr physx::PxU32 jointVelocityIterations = 1;
 }
 
-PhysXBody::PhysXBody(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, physx::PxRigidActor* pActor, const PhysicsBodyDescription& description)
+PhysXBody::PhysXBody(std::shared_ptr<PhysXFoundation> foundation, std::shared_ptr<const PhysXGeometry> geometry, PhysXEvents& events, std::uint64_t id, physx::PxRigidActor* pActor, const PhysicsBodyDescription& description)
 	:
 	m_foundation(std::move(foundation)),
+	m_geometry(std::move(geometry)),
 	m_pActor(pActor),
 	m_pEvents(&events),
 	m_id(id),
@@ -255,6 +256,77 @@ bool PhysXBody::IsSleeping() const
 void PhysXBody::WakeUp()
 {
 	GetSimulatedBody().wakeUp();
+	m_foundation->ThrowIfErrorsReported();
+}
+
+void PhysXBody::UpdateHeightField(const PhysicsHeightFieldShape& shape, const GridRect& changed)
+{
+	physx::PxRigidActor& actor = GetActor();
+
+	physx::PxShape* pShape = nullptr;
+
+	THROW_OBJECT_STATE_ERROR_IF("Physics body has no height field which could be changed",
+		actor.getNbShapes() != 1 || actor.getShapes(&pShape, 1) != 1 || pShape->getGeometry().getType() != physx::PxGeometryType::eHEIGHTFIELD);
+
+	const physx::PxHeightFieldGeometry previous = static_cast<const physx::PxHeightFieldGeometry&>(pShape->getGeometry());
+
+	// changes the cooked field of the shape, if it isn't up to date
+	const std::vector<PhysXShapePart> parts = m_geometry->GetParts(shape);
+	const physx::PxHeightFieldGeometry& next = static_cast<const physx::PxHeightFieldGeometry&>(parts.front().geometry.any());
+
+	THROW_INTERNAL_ERROR_IF("A height field can only be changed by one with the same samples, size and heights",
+		next.heightField->getNbRows() != previous.heightField->getNbRows() || next.rowScale != previous.rowScale
+		|| next.heightScale != previous.heightScale || pShape->getLocalPose().p.y != parts.front().pose.p.y);
+
+	// also for the field which the shape had already, PhysX does not see changes of its samples by itself
+	pShape->setGeometry(next);
+	m_foundation->ThrowIfErrorsReported();
+
+	physx::PxScene* pScene = actor.getScene();
+
+	if (changed.IsEmpty() || pScene == nullptr)
+		return;
+
+	// what rests on the changed part has to notice. It is as high as the field can be
+	{
+		constexpr float margin = 0.1f;
+
+		const PhysicsHeightFieldShape& field = shape;
+		const float cellSize = field.GetSize() / static_cast<float>(field.GetSamplesPerSide() - 1);
+
+		// cells on both sides of a changed sample
+		const physx::PxVec3 low((static_cast<float>(changed.x) - 1.0f) * cellSize, field.GetLowestHeight(), (static_cast<float>(changed.z) - 1.0f) * cellSize);
+		const physx::PxVec3 high(static_cast<float>(changed.x + changed.width) * cellSize, field.GetLowestHeight() + field.GetHeightRange(),
+			static_cast<float>(changed.z + changed.depth) * cellSize);
+
+		const physx::PxTransform pose = actor.getGlobalPose();
+		const physx::PxBoxGeometry box((high - low) * 0.5f + physx::PxVec3(margin));
+
+		struct Touched : physx::PxOverlapCallback
+		{
+			physx::PxOverlapHit buffer[64];
+			std::vector<physx::PxRigidDynamic*> bodies;
+
+			Touched() : physx::PxOverlapCallback(buffer, 64) {}
+
+			virtual physx::PxAgain processTouches(const physx::PxOverlapHit* hits, physx::PxU32 count) override
+			{
+				for (physx::PxU32 i = 0; i < count; i++)
+					if (physx::PxRigidDynamic* pBody = hits[i].actor->is<physx::PxRigidDynamic>())
+						bodies.push_back(pBody);
+
+				return true;
+			}
+		} touched;
+
+		const physx::PxQueryFilterData filter(physx::PxQueryFlag::eDYNAMIC | physx::PxQueryFlag::eNO_BLOCK);
+
+		pScene->overlap(box, physx::PxTransform(pose.transform((low + high) * 0.5f), pose.q), touched, filter);
+
+		for (physx::PxRigidDynamic* pBody : touched.bodies)
+			WakeIfSimulated(*pBody);
+	}
+
 	m_foundation->ThrowIfErrorsReported();
 }
 

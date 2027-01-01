@@ -42,6 +42,52 @@ namespace
 		MeshType* m_pMesh;
 	};
 
+	// remembers which changes of its shape it has
+	class CookedHeightField : public CookedMesh<physx::PxHeightField>
+	{
+	public:
+		CookedHeightField(std::shared_ptr<PhysXFoundation> foundation, physx::PxHeightField* pHeightField, std::uint64_t revision_)
+			:
+			CookedMesh(std::move(foundation), pHeightField),
+			revision(revision_)
+		{
+
+		}
+
+		mutable std::uint64_t revision; // only of shapes which are changed, on the main thread
+	};
+
+	// rows of PhysX go along X and columns along Z, ours the other way. The result is row after row of 'rect'
+	std::vector<physx::PxHeightFieldSample> MakeSamples(const PhysicsHeightFieldShape& shape, const GridRect& rect)
+	{
+		const std::uint32_t count = shape.GetSamplesPerSide();
+		const std::vector<std::uint16_t>& heights = shape.GetHeights();
+
+		std::vector<physx::PxHeightFieldSample> samples(size_t{ rect.width } * rect.depth);
+
+		// in blocks, as one of the two arrays is always read or written across its rows
+		constexpr std::uint32_t block = 64;
+
+		for (std::uint32_t blockX = rect.x; blockX < rect.x + rect.width; blockX += block)
+			for (std::uint32_t blockZ = rect.z; blockZ < rect.z + rect.depth; blockZ += block)
+				for (std::uint32_t x = blockX; x < std::min(blockX + block, rect.x + rect.width); x++)
+					for (std::uint32_t z = blockZ; z < std::min(blockZ + block, rect.z + rect.depth); z++)
+					{
+						// the last row and column have no cell
+						const bool isHole = x + 1 < count && z + 1 < count && shape.IsHole(x, z);
+						const physx::PxU8 material = isHole ? static_cast<physx::PxU8>(physx::PxHeightFieldMaterial::eHOLE) : physx::PxU8{ 0 };
+
+						physx::PxHeightFieldSample& sample = samples[size_t{ x - rect.x } * rect.depth + (z - rect.z)];
+						sample.height = static_cast<physx::PxI16>(heights[size_t{ z } * count + x] - 32768);
+
+						// the bit of the first material splits every cell from its corner at this sample to the opposite one
+						sample.materialIndex0 = physx::PxBitAndByte(material, true);
+						sample.materialIndex1 = physx::PxBitAndByte(material, false);
+					}
+
+		return samples;
+	}
+
 	// same corners as the drawn pyramid
 	physx::PxConvexMesh* CookPyramid(physx::PxPhysics& physics, const DirectX::XMFLOAT3& halfExtents)
 	{
@@ -329,30 +375,8 @@ physx::PxHeightField& PhysXGeometry::GetHeightField(const PhysicsHeightFieldShap
 	const std::shared_ptr<const PhysicsCookedShape> cooked = shape.GetCookedShape([&]() -> std::shared_ptr<const PhysicsCookedShape>
 		{
 			const std::uint32_t count = shape.GetSamplesPerSide();
-			const std::vector<std::uint16_t>& heights = shape.GetHeights();
-
-			// rows of PhysX go along X and columns along Z, ours the other way
-			std::vector<physx::PxHeightFieldSample> samples(size_t{ count } * count);
-
-			// in blocks, as one of the two arrays is always read or written across its rows
-			constexpr std::uint32_t block = 64;
-
-			for (std::uint32_t blockX = 0; blockX < count; blockX += block)
-				for (std::uint32_t blockZ = 0; blockZ < count; blockZ += block)
-					for (std::uint32_t x = blockX; x < std::min(blockX + block, count); x++)
-						for (std::uint32_t z = blockZ; z < std::min(blockZ + block, count); z++)
-						{
-							// the last row and column have no cell
-							const bool isHole = x + 1 < count && z + 1 < count && shape.IsHole(x, z);
-							const physx::PxU8 material = isHole ? static_cast<physx::PxU8>(physx::PxHeightFieldMaterial::eHOLE) : physx::PxU8{ 0 };
-
-							physx::PxHeightFieldSample& sample = samples[size_t{ x } * count + z];
-							sample.height = static_cast<physx::PxI16>(heights[size_t{ z } * count + x] - 32768);
-
-							// the bit of the first material splits every cell from its corner at this sample to the opposite one
-							sample.materialIndex0 = physx::PxBitAndByte(material, true);
-							sample.materialIndex1 = physx::PxBitAndByte(material, false);
-						}
+			const std::uint64_t revision = shape.GetRevision();
+			const std::vector<physx::PxHeightFieldSample> samples = MakeSamples(shape, { 0, 0, count, count });
 
 			physx::PxHeightFieldDesc description;
 			description.nbRows = count;
@@ -372,12 +396,46 @@ physx::PxHeightField& PhysXGeometry::GetHeightField(const PhysicsHeightFieldShap
 				THROW_INTERNAL_ERROR(message.c_str());
 			}
 
-			auto field = std::make_shared<CookedMesh<physx::PxHeightField>>(m_foundation, pHeightField);
+			auto field = std::make_shared<CookedHeightField>(m_foundation, pHeightField, revision);
 
 			THROW_INTERNAL_ERROR_IF(errors.c_str(), !errors.empty());
 
 			return field;
 		});
 
-	return static_cast<const CookedMesh<physx::PxHeightField>&>(*cooked).GetMesh();
+	const CookedHeightField& field = static_cast<const CookedHeightField&>(*cooked);
+
+	if (field.revision != shape.GetRevision())
+	{
+		const GridRect changed = shape.GetChangedSince(field.revision);
+		const std::uint32_t count = shape.GetSamplesPerSide();
+
+		// with a border, as PhysX keeps flags of a sample which depend on its neighbours
+		GridRect rect;
+		rect.x = changed.x - std::min(changed.x, 1u);
+		rect.z = changed.z - std::min(changed.z, 1u);
+		rect.width = std::min(changed.x + changed.width + 1, count) - rect.x;
+		rect.depth = std::min(changed.z + changed.depth + 1, count) - rect.z;
+
+		const std::vector<physx::PxHeightFieldSample> samples = MakeSamples(shape, rect);
+
+		physx::PxHeightFieldDesc description;
+		description.nbRows = rect.width;
+		description.nbColumns = rect.depth;
+		description.samples.stride = sizeof(physx::PxHeightFieldSample);
+		description.samples.data = samples.data();
+
+		PhysXErrorCapture capture;
+
+		// the bounds of the field only grow with this, which is right if not as tight as it could be
+		const bool isModified = field.GetMesh().modifySamples(static_cast<physx::PxI32>(rect.z), static_cast<physx::PxI32>(rect.x), description, false);
+
+		const std::string errors = capture.TakeErrors();
+
+		THROW_INTERNAL_ERROR_IF(("Failed to change height field\n" + errors).c_str(), !isModified || !errors.empty());
+
+		field.revision = shape.GetRevision();
+	}
+
+	return field.GetMesh();
 }

@@ -7,6 +7,7 @@
 #include <span>
 
 class AssetLibrary;
+struct TerrainTileData;
 struct PrefabPlacement;
 struct PreparationNeeds;
 
@@ -43,6 +44,8 @@ public: // for preparing in the background, see AssetPreparation
 	{
 		std::string problem; // why something of the tables can't be used, empty if all can
 		std::vector<MaterialData> materials; // of the content, with their render textures
+		std::vector<std::shared_ptr<const TerrainTileData>> terrains; // all tiles of the content
+		std::vector<std::shared_ptr<const TerrainTileData>> colliderTerrains; // those whose height field a body has
 	};
 
 	// reads only, so it may run on a worker while nothing else uses this

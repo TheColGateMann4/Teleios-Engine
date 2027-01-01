@@ -42,19 +42,58 @@ TerrainLod::NodeHeights::NodeHeights(const TerrainTileData& tile, std::uint32_t 
 
 	m_levels.resize(TerrainLod::GetLevelCount(m_cells, gridCells));
 
-	// the leaves from the samples, which include those on the shared edges
+	for (size_t level = 0; level < m_levels.size(); level++)
 	{
-		const std::uint32_t count = m_cells / gridCells;
-		m_levels[0].resize(size_t{ count } * count);
+		const std::uint32_t count = (m_cells / gridCells) >> level;
 
-		for (std::uint32_t nodeZ = 0; nodeZ < count; nodeZ++)
-			for (std::uint32_t nodeX = 0; nodeX < count; nodeX++)
+		m_levels[level].resize(size_t{ count } * count);
+		Calculate(tile, level, 0, 0, count - 1, count - 1);
+	}
+}
+
+void TerrainLod::NodeHeights::Update(const TerrainTileData& tile, const GridRect& changed)
+{
+	THROW_INTERNAL_ERROR_IF("Terrain nodes belong to another tile", tile.GetCellCount() != m_cells);
+	THROW_INTERNAL_ERROR_IF("Changed part of a terrain tile is outside of it",
+		changed.IsEmpty() || changed.x + changed.width > tile.heightSamples || changed.z + changed.depth > tile.heightSamples);
+
+	const std::uint32_t count = m_cells / m_gridCells;
+
+	// a sample on an edge belongs to the nodes on both sides
+	std::uint32_t firstX = (changed.x - std::min(changed.x, 1u)) / m_gridCells;
+	std::uint32_t firstZ = (changed.z - std::min(changed.z, 1u)) / m_gridCells;
+	std::uint32_t lastX = std::min((changed.x + changed.width - 1) / m_gridCells, count - 1);
+	std::uint32_t lastZ = std::min((changed.z + changed.depth - 1) / m_gridCells, count - 1);
+
+	for (size_t level = 0; level < m_levels.size(); level++)
+	{
+		Calculate(tile, level, firstX, firstZ, lastX, lastZ);
+
+		firstX /= 2;
+		firstZ /= 2;
+		lastX /= 2;
+		lastZ /= 2;
+	}
+}
+
+void TerrainLod::NodeHeights::Calculate(const TerrainTileData& tile, size_t level, std::uint32_t firstX, std::uint32_t firstZ,
+	std::uint32_t lastX, std::uint32_t lastZ)
+{
+	const std::uint32_t count = (m_cells / m_gridCells) >> level;
+
+	for (std::uint32_t nodeZ = firstZ; nodeZ <= lastZ; nodeZ++)
+		for (std::uint32_t nodeX = firstX; nodeX <= lastX; nodeX++)
+		{
+			HeightBounds bounds;
+
+			// the leaves from the samples, which include those on the shared edges
+			if (level == 0)
 			{
 				std::uint16_t lowest = TerrainTileData::maxStoredHeight;
 				std::uint16_t highest = 0;
 
-				for (std::uint32_t z = nodeZ * gridCells; z <= (nodeZ + 1) * gridCells; z++)
-					for (std::uint32_t x = nodeX * gridCells; x <= (nodeX + 1) * gridCells; x++)
+				for (std::uint32_t z = nodeZ * m_gridCells; z <= (nodeZ + 1) * m_gridCells; z++)
+					for (std::uint32_t x = nodeX * m_gridCells; x <= (nodeX + 1) * m_gridCells; x++)
 					{
 						const std::uint16_t height = tile.heights[size_t{ z } * tile.heightSamples + x];
 						lowest = std::min(lowest, height);
@@ -63,30 +102,22 @@ TerrainLod::NodeHeights::NodeHeights(const TerrainTileData& tile, std::uint32_t 
 
 				const float scale = tile.heightRange / TerrainTileData::maxStoredHeight;
 
-				m_levels[0][size_t{ nodeZ } * count + nodeX] = { tile.lowestHeight + lowest * scale, tile.lowestHeight + highest * scale };
+				bounds = { tile.lowestHeight + lowest * scale, tile.lowestHeight + highest * scale };
 			}
-	}
-
-	for (size_t level = 1; level < m_levels.size(); level++)
-	{
-		const std::uint32_t count = (m_cells / gridCells) >> level;
-		m_levels[level].resize(size_t{ count } * count);
-
-		for (std::uint32_t z = 0; z < count; z++)
-			for (std::uint32_t x = 0; x < count; x++)
+			else
 			{
-				HeightBounds bounds = Get(static_cast<std::uint32_t>(level - 1), 2 * x, 2 * z);
+				bounds = Get(static_cast<std::uint32_t>(level - 1), 2 * nodeX, 2 * nodeZ);
 
 				for (std::uint32_t child = 1; child < 4; child++)
 				{
-					const HeightBounds& other = Get(static_cast<std::uint32_t>(level - 1), 2 * x + (child & 1), 2 * z + (child >> 1));
+					const HeightBounds& other = Get(static_cast<std::uint32_t>(level - 1), 2 * nodeX + (child & 1), 2 * nodeZ + (child >> 1));
 					bounds.lowest = std::min(bounds.lowest, other.lowest);
 					bounds.highest = std::max(bounds.highest, other.highest);
 				}
-
-				m_levels[level][size_t{ z } * count + x] = bounds;
 			}
-	}
+
+			m_levels[level][size_t{ nodeZ } * count + nodeX] = bounds;
+		}
 }
 
 const TerrainLod::HeightBounds& TerrainLod::NodeHeights::Get(std::uint32_t level, std::uint32_t x, std::uint32_t z) const
