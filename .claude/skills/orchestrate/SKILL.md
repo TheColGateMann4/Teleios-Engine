@@ -25,6 +25,8 @@ The user has asked for this delegation on this project, so using these two agent
 4. Review `git diff` and update the docs. Then test and commit on `master`, without attribution lines. Research, task notes and other AI files go into that same commit, never into commits of their own. Don't repeat checks the implementer has shown to pass. Never push without being asked.
 5. Report what changed, what you decided and what was not checked.
 
+Builds cost the most time, not reading or writing: see "Working fast" in `.ai/workflow.md` before starting them.
+
 One implementer at a time. Run streams only when the user asks for them in that task.
 
 If an agent type is missing, use `general-purpose` with the same model, and effort medium for the implementer. It first reads its file in `.ai/agents/`.

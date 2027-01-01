@@ -7,7 +7,7 @@ Read this file first. It describes the whole folder, so there is no need to list
 | Path | What it holds | Who writes it |
 | --- | --- | --- |
 | `.ai/README.md` | This guide | Main agent |
-| `.ai/workflow.md` | How the main agent splits work, when it asks or decides, git, testing, and lessons from earlier work | Main agent |
+| `.ai/workflow.md` | How the main agent splits work, when it asks or decides, how to work fast, shared scripts, git, testing, and lessons from earlier work | Main agent |
 | `.ai/agents/researcher.md` | Full instructions for the researcher | Main agent |
 | `.ai/agents/implementer.md` | Full instructions for the implementer | Main agent |
 | `.ai/research/INDEX.md` | One line per saved report. Check it before starting new research | Main agent |
