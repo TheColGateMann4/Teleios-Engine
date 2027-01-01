@@ -247,7 +247,13 @@ void Graphics::PresentFrame(Graphics& graphics)
 
 	// the swap chain may stay at the same buffer then, so nothing of this frame may be in flight when the next one starts
 	if (isOccluded)
+	{
 		WaitForGPU();
+
+		// nothing waits for the monitor then, so the frame rate would have no limit
+		if (m_vsync)
+			Sleep(16);
+	}
 }
 
 void Graphics::WaitForGPU()
