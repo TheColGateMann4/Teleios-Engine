@@ -12,7 +12,6 @@
 #include <imgui.h>
 
 #include <dxgi1_4.h>
-#include <intrin.h>
 #include <psapi.h>
 #include <wrl.h>
 
@@ -505,16 +504,6 @@ void WorldSampleApplication::RecordFrame(float deltaTime)
 	if (!m_isMeasuring)
 		return;
 
-	// Windows counts the cycles of a thread with the same clock as __rdtsc
-	ULONG64 cycles = 0;
-	QueryThreadCycleTime(GetCurrentThread(), &cycles);
-
-	const std::uint64_t clock = __rdtsc();
-	const double runningShare = clock == m_lastClock ? 0.0 : static_cast<double>(cycles - m_lastCycles) / static_cast<double>(clock - m_lastClock);
-
-	m_lastCycles = cycles;
-	m_lastClock = clock;
-
 	if (m_warmUp > 0.0f)
 	{
 		m_warmUp -= deltaTime;
@@ -528,7 +517,7 @@ void WorldSampleApplication::RecordFrame(float deltaTime)
 
 	Frame frame;
 	frame.work = profiler.GetLastWork();
-	frame.running = static_cast<float>(runningShare * deltaTime * 1000.0);
+	frame.running = profiler.GetLastRunning();
 	frame.time = m_measuredTime;
 	frame.cameraX = GetCameraPosition().x;
 	frame.loads = m_session->GetLoadCount() - m_lastLoads;

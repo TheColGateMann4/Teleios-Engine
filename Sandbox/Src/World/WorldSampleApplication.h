@@ -90,8 +90,6 @@ private:
 
 	// measuring
 	std::vector<Frame> m_frames;
-	std::uint64_t m_lastCycles = 0; // of this thread and of the clock, when the last frame was recorded
-	std::uint64_t m_lastClock = 0;
 	float m_warmUp = 3.0f;
 	float m_measuredTime = 0.0f;
 	bool m_isMeasuring = false;

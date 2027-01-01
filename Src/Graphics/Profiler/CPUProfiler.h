@@ -12,6 +12,7 @@ public:
 		int parent = -1;
 		bool isWait = false;
 		std::chrono::steady_clock::time_point start;
+		std::uint64_t startCycles = 0; // of the thread, only for waits
 		float frameTime = 0.0f;
 		float lastFrameTime = 0.0f; // of the whole previous frame
 		StepStatistics statistics;
@@ -35,6 +36,10 @@ public:
 	// work of the previous frame in milliseconds, without waits. 0 before there is one
 	float GetLastWork() const;
 
+	// how long the thread had a processor outside of waits in the previous frame, in milliseconds. Much less than the
+	// work means that it waited for other threads, or that Windows paused it
+	float GetLastRunning() const;
+
 private:
 	std::vector<Node> m_nodes;
 	std::vector<int> m_openNodes; // indices, since m_nodes grows
@@ -43,6 +48,10 @@ private:
 	StepStatistics m_other;
 	unsigned int m_frameCount = 0;
 	float m_lastWork = 0.0f;
+	float m_lastRunning = 0.0f;
+	std::uint64_t m_frameCycles = 0; // of the thread and of the clock, at the start of the frame
+	std::uint64_t m_frameClock = 0;
+	std::uint64_t m_waitCycles = 0;
 	bool m_started = false;
 };
 
