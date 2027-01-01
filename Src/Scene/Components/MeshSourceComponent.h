@@ -2,12 +2,15 @@
 #include "Includes/CppIncludes.h"
 #include "Scene/Components/PrimitiveComponent.h"
 
+class MeshGeometry;
+
 enum class MeshSourceType
 {
 	Primitive, // a basic shape
 	ModelMesh, // a mesh of a node of a model
 	LightSphere, // the ball of a point light, sized by LightSphereComponent
-	CameraFrustum // the lines of a camera, shaped by CameraComponent
+	CameraFrustum, // the lines of a camera, shaped by CameraComponent
+	Generated // vertices and indices made in code
 };
 
 // what one mesh of a MeshComponent was made from
@@ -24,6 +27,9 @@ struct MeshSource
 	std::uint32_t node = 0;
 	std::string nodeName; // finds the node if its number changed
 	std::uint32_t mesh = 0; // of the node
+
+	// of Generated. Null if a loaded file had none which can be used
+	std::shared_ptr<const MeshGeometry> geometry;
 };
 
 // what the meshes of an entity were made from, so that scene files can make them again. Whoever creates meshes fills it:

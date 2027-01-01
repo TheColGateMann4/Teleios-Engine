@@ -1,14 +1,10 @@
 #include "PrimitiveMesh.h"
 
-#include "Includes/BindablesInclude.h"
-
-#include "Graphics/Data/DynamicVertex.h"
 #include "Graphics/Core/OcclusionPrimitives.h"
-#include "Graphics/RenderGraph/Steps/RenderGraphicsGeometryStep.h"
 
 #include "Physics/PhysicsShape.h"
 
-#include "Scene/RenderTechnique.h"
+#include "Scene/GeneratedMesh.h"
 
 #include "Macros/ErrorMacros.h"
 
@@ -17,24 +13,15 @@ namespace
 	constexpr unsigned int segmentCount = 32; // around the Y axis
 	constexpr unsigned int hemisphereRingCount = 8;
 
-	struct Vertex
-	{
-		DirectX::XMFLOAT3 position;
-		DirectX::XMFLOAT2 textureCoords;
-		DirectX::XMFLOAT3 normal;
-		DirectX::XMFLOAT3 tangent; // direction in which u grows
-		DirectX::XMFLOAT3 bitangent; // direction in which v grows
-	};
-
 	struct MeshData
 	{
-		std::vector<Vertex> vertices;
+		std::vector<MeshVertex> vertices;
 		std::vector<unsigned int> indices;
 	};
 
 	unsigned int AddVertex(MeshData& mesh, DirectX::XMVECTOR position, DirectX::XMFLOAT2 textureCoords, DirectX::XMVECTOR normal, DirectX::XMVECTOR tangent)
 	{
-		Vertex vertex = {};
+		MeshVertex vertex;
 		vertex.textureCoords = textureCoords;
 
 		DirectX::XMStoreFloat3(&vertex.position, position);
@@ -245,12 +232,11 @@ namespace
 		return name;
 	}
 
-	// not built from the position buffer, since DynamicVertex counts one vertex less than was pushed
 	BoundingBox GetBoundingBox(const MeshData& mesh)
 	{
 		BoundingBox boundingBox;
 
-		for (const Vertex& vertex : mesh.vertices)
+		for (const MeshVertex& vertex : mesh.vertices)
 			boundingBox.Add(BoundingBox(vertex.position, vertex.position));
 
 		return boundingBox;
@@ -260,65 +246,8 @@ namespace
 Mesh PrimitiveMesh::Build(Graphics& graphics, Entity entity, const PrimitiveDescription& description)
 {
 	const MeshData meshData = BuildMesh(description);
-	const std::string meshName = GetMeshName(description);
 
-	Mesh mesh;
-
-	RenderTechnique technique(RenderJob::JobType::GBuffer);
-	RenderGraphicsGeometryStep step(entity);
-	{
-		// attribute buffer, elements in the same order as in models
-		{
-			DynamicVertex::DynamicVertexLayout vertexLayout;
-			vertexLayout.AddElement<DynamicVertex::ElementType::Position>();
-			vertexLayout.AddElement<DynamicVertex::ElementType::TextureCoords>();
-			vertexLayout.AddElement<DynamicVertex::ElementType::Normal>();
-			vertexLayout.AddElement<DynamicVertex::ElementType::Tangent>();
-			vertexLayout.AddElement<DynamicVertex::ElementType::Bitangent>();
-
-			DynamicVertex::DynamicVertex vertexBuffer(vertexLayout, meshData.vertices.size());
-
-			for (const Vertex& vertex : meshData.vertices)
-			{
-				vertexBuffer.EmplaceBack();
-
-				vertexBuffer.Back().GetPropety<DynamicVertex::ElementType::Position>() = vertex.position;
-				vertexBuffer.Back().GetPropety<DynamicVertex::ElementType::TextureCoords>() = vertex.textureCoords;
-				vertexBuffer.Back().GetPropety<DynamicVertex::ElementType::Normal>() = vertex.normal;
-				vertexBuffer.Back().GetPropety<DynamicVertex::ElementType::Tangent>() = vertex.tangent;
-				vertexBuffer.Back().GetPropety<DynamicVertex::ElementType::Bitangent>() = vertex.bitangent;
-			}
-
-			step.SetAttributeBufferEntry(VertexBufferEntry::GetResource(graphics, meshName + "#AttributeBuffer", vertexBuffer));
-			step.AddBindable(InputLayout::GetResource(graphics, vertexLayout));
-		}
-
-		// position only buffer, used by depth technique
-		{
-			DynamicVertex::DynamicVertexLayout positionOnlyVertexLayout;
-			positionOnlyVertexLayout.AddElement<DynamicVertex::ElementType::Position>();
-
-			DynamicVertex::DynamicVertex positionOnlyVertexBuffer(positionOnlyVertexLayout, meshData.vertices.size());
-
-			for (const Vertex& vertex : meshData.vertices)
-			{
-				positionOnlyVertexBuffer.EmplaceBack();
-				positionOnlyVertexBuffer.Back().GetPropety<DynamicVertex::ElementType::Position>() = vertex.position;
-			}
-
-			step.SetPositionBufferEntry(VertexBufferEntry::GetResource(graphics, meshName + "#PositionBuffer", positionOnlyVertexBuffer));
-		}
-
-		std::vector<unsigned int> indices = meshData.indices;
-		step.SetIndexBufferEntry(IndexBufferEntry::GetResource(graphics, meshName + "#IndexBuffer", std::move(indices)));
-
-		step.SetBoundingBox(GetBoundingBox(meshData));
-		step.AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE));
-	}
-	technique.AddStep(std::move(step));
-	mesh.AddTechnique(std::move(technique));
-
-	return mesh;
+	return GeneratedMesh::BuildFromVertices(graphics, entity, GetMeshName(description), meshData.vertices, {}, meshData.indices, GetBoundingBox(meshData));
 }
 
 AudioMeshDescription PrimitiveMesh::GetAudioMesh(const PrimitiveDescription& description, const AudioMaterial& material)
@@ -330,7 +259,7 @@ AudioMeshDescription PrimitiveMesh::GetAudioMesh(const PrimitiveDescription& des
 	audioMesh.indices = std::move(meshData.indices);
 	audioMesh.vertices.reserve(meshData.vertices.size());
 
-	for (const Vertex& vertex : meshData.vertices)
+	for (const MeshVertex& vertex : meshData.vertices)
 		audioMesh.vertices.push_back(vertex.position);
 
 	return audioMesh;

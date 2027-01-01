@@ -8,6 +8,7 @@
 #include <span>
 
 class Graphics;
+class MeshGeometry;
 class Scene;
 
 // one level of detail of a basic shape
@@ -71,4 +72,19 @@ public: // lit objects with a generated mesh
 	static Entity CreatePyramid(Graphics& graphics, Scene& scene, const std::string& material, DirectX::XMFLOAT3 size, DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation = noRotation, std::string name = "Pyramid");
 
 	static Entity CreateQuad(Graphics& graphics, Scene& scene, const std::string& material, DirectX::XMFLOAT2 size, DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation = noRotation, std::string name = "Quad");
+
+public: // lit objects with a mesh made in code. Entities with the same geometry object share its GPU buffers and are instanced
+	static Entity CreateMesh(Graphics& graphics, Scene& scene, const std::string& material, std::shared_ptr<const MeshGeometry> geometry,
+		DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation = noRotation, std::string name = "Mesh");
+
+	// without the mesh, for scenes without Graphics
+	static Entity CreateMesh(Scene& scene, const std::string& material, std::shared_ptr<const MeshGeometry> geometry,
+		DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation = noRotation, std::string name = "Mesh");
+
+	// replaces the whole mesh of an entity of CreateMesh. The new one is drawn from the next update on, the buffers of
+	// the old one are retired. Physics and audio geometry which were made from the old one stay as they are
+	static void SetMesh(Graphics& graphics, Scene& scene, Entity entity, std::shared_ptr<const MeshGeometry> geometry);
+
+	// the same for a scene without Graphics
+	static void SetMesh(Scene& scene, Entity entity, std::shared_ptr<const MeshGeometry> geometry);
 };

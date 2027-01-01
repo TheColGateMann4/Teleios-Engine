@@ -24,6 +24,9 @@ public:
 public:
 	D3D12_INPUT_LAYOUT_DESC Get();
 
+	// such as "COLOR"
+	bool HasSemantic(std::string_view semantic) const;
+
 	virtual void AddPipelineStateParam(Graphics& graphics, GraphicsPipelineStateParams* params) override;
 
 	virtual BindableType GetBindableType() const override;

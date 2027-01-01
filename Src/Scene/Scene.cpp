@@ -1,4 +1,5 @@
 #include "Scene.h"
+#include "MeshReplacement.h"
 #include "Graphics/Core/Graphics.h"
 #include "Graphics/Core/OcclusionPrimitives.h"
 #include "Graphics/Bindables/TransformBuffer.h"
@@ -870,6 +871,8 @@ void Scene::Update(Graphics& graphics, float deltaTime)
 		CPUProfilerScope profilerScope(cpuProfiler, "Remove destroyed");
 
 		RemoveDestroyedEntities(&graphics);
+
+		MeshReplacement::Apply(graphics, m_registry, m_sceneIndices.GetCount(), m_changedCasters);
 	}
 
 	m_debugDraw.EndFrame();

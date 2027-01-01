@@ -9,6 +9,7 @@
 
 #include "CameraFrustumMesh.h"
 #include "ComponentTypes.h"
+#include "GeneratedMesh.h"
 #include "LightSphereMesh.h"
 #include "Material.h"
 #include "ModelImporter.h"
@@ -263,6 +264,16 @@ void SceneModelLoad::CreateEntityMeshes(Graphics& graphics, ComponentLoadContext
 						THROW_INTERNAL_ERROR_IF("The entity has no camera", camera == nullptr);
 
 						component.meshes.push_back(CameraFrustumMesh::Build(graphics, entity, camera->settings));
+
+						break;
+					}
+
+					case MeshSourceType::Generated:
+					{
+						THROW_INTERNAL_ERROR_IF("The mesh has no geometry which can be used", source.geometry == nullptr);
+
+						component.meshes.push_back(GeneratedMesh::Build(graphics, entity, *source.geometry));
+						result.isLit = true;
 
 						break;
 					}

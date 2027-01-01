@@ -292,6 +292,10 @@
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\BloomPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\AmbientOcclusionPass.cpp" />
     <ClCompile Include="Src\Scene\PrimitiveMesh.cpp" />
+    <ClCompile Include="Src\Scene\MeshGeometry.cpp" />
+    <ClCompile Include="Src\Scene\GeneratedMesh.cpp" />
+    <ClCompile Include="Src\Scene\MeshReplacement.cpp" />
+    <ClCompile Include="Src\Scene\SceneMeshTables.cpp" />
     <ClCompile Include="Src\Scene\LightSphereMesh.cpp" />
     <ClCompile Include="Src\Scene\ModelMesh.cpp" />
     <ClCompile Include="Src\Scene\ModelShapes.cpp" />
@@ -565,6 +569,7 @@
     <ClInclude Include="Src\Scene\Components\DirectionalLightComponent.h" />
     <ClInclude Include="Src\Scene\Components\PrimitiveComponent.h" />
     <ClInclude Include="Src\Scene\Components\MeshSourceComponent.h" />
+    <ClInclude Include="Src\Scene\Components\MeshReplacementComponent.h" />
     <ClInclude Include="Src\Scene\Components\TransformComponent.h" />
     <ClInclude Include="Src\Scene\Systems\CameraSystem.h" />
     <ClInclude Include="Src\Scene\Systems\EntityOrder.h" />
@@ -675,6 +680,10 @@
     <ClInclude Include="Src\Scene\PostProcessSettings.h" />
     <ClInclude Include="Src\Scene\LightData.h" />
     <ClInclude Include="Src\Scene\PrimitiveMesh.h" />
+    <ClInclude Include="Src\Scene\MeshGeometry.h" />
+    <ClInclude Include="Src\Scene\GeneratedMesh.h" />
+    <ClInclude Include="Src\Scene\MeshReplacement.h" />
+    <ClInclude Include="Src\Scene\SceneMeshTables.h" />
     <ClInclude Include="Src\Scene\LightSphereMesh.h" />
     <ClInclude Include="Src\Scene\ModelMesh.h" />
     <ClInclude Include="Src\Scene\ModelData.h" />

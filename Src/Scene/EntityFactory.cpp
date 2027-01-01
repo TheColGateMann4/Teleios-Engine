@@ -7,6 +7,8 @@
 #include "Scene/CameraFrustumMesh.h"
 #include "Scene/LightSphereMesh.h"
 #include "Scene/PrimitiveMesh.h"
+#include "Scene/GeneratedMesh.h"
+#include "Scene/Components/MeshReplacementComponent.h"
 #include "Scene/Components/FreeCameraComponent.h"
 #include "Scene/Components/LightSphereComponent.h"
 #include "Scene/Components/LodComponent.h"
@@ -306,4 +308,71 @@ Entity EntityFactory::CreatePyramid(Graphics& graphics, Scene& scene, const std:
 Entity EntityFactory::CreateQuad(Graphics& graphics, Scene& scene, const std::string& material, DirectX::XMFLOAT2 size, DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation, std::string name)
 {
 	return CreatePrimitive(graphics, scene, material, { .type = PrimitiveType::Plane, .halfExtents = { size.x * 0.5f, 0.0f, size.y * 0.5f } }, position, rotation, std::move(name));
+}
+
+Entity EntityFactory::CreateMesh(Graphics& graphics, Scene& scene, const std::string& material, std::shared_ptr<const MeshGeometry> geometry,
+	DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation, std::string name)
+{
+	const Entity entity = CreateMesh(scene, material, geometry, position, rotation, std::move(name));
+
+	MeshComponent mesh;
+	mesh.meshes.push_back(GeneratedMesh::Build(graphics, entity, *geometry));
+	scene.GetRegistry().Add<MeshComponent>(entity, std::move(mesh));
+
+	return entity;
+}
+
+Entity EntityFactory::CreateMesh(Scene& scene, const std::string& material, std::shared_ptr<const MeshGeometry> geometry,
+	DirectX::XMFLOAT3 position, DirectX::XMFLOAT4 rotation, std::string name)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to create a mesh without geometry", geometry == nullptr);
+
+	const Entity entity = scene.CreateEntity(std::move(name));
+	Registry& registry = scene.GetRegistry();
+
+	TransformComponent& transform = registry.Get<TransformComponent>(entity);
+	transform.SetPosition(position);
+	transform.SetQuaternionRotation(DirectX::XMLoadFloat4(&rotation));
+
+	registry.Add<MaterialComponent>(entity).materials = { material };
+	registry.Add<MeshSourceComponent>(entity).meshes.push_back({ .type = MeshSourceType::Generated, .geometry = std::move(geometry) });
+
+	return entity;
+}
+
+void EntityFactory::SetMesh(Graphics& graphics, Scene& scene, Entity entity, std::shared_ptr<const MeshGeometry> geometry)
+{
+	SetMesh(scene, entity, geometry);
+
+	Registry& registry = scene.GetRegistry();
+
+	MeshReplacementComponent replacement;
+	replacement.meshes.push_back(GeneratedMesh::Build(graphics, entity, *geometry));
+
+	// a scene which was loaded without usable geometry has no meshes to replace
+	if (!registry.Has<MeshComponent>(entity))
+	{
+		MeshComponent mesh;
+		mesh.meshes = std::move(replacement.meshes);
+		registry.Add<MeshComponent>(entity, std::move(mesh));
+	}
+	else if (MeshReplacementComponent* pending = registry.TryGet<MeshReplacementComponent>(entity))
+		*pending = std::move(replacement);
+	else
+		registry.Add<MeshReplacementComponent>(entity, std::move(replacement));
+}
+
+void EntityFactory::SetMesh(Scene& scene, Entity entity, std::shared_ptr<const MeshGeometry> geometry)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to set a mesh without geometry", geometry == nullptr);
+	THROW_INTERNAL_ERROR_IF("Tried to set the mesh of a destroyed entity", !scene.IsAlive(entity));
+
+	Registry& registry = scene.GetRegistry();
+	MeshSourceComponent* sources = registry.TryGet<MeshSourceComponent>(entity);
+
+	THROW_OBJECT_STATE_ERROR_IF("Only the mesh of an entity of CreateMesh can be replaced",
+		sources == nullptr || sources->meshes.size() != 1 || sources->meshes.front().type != MeshSourceType::Generated);
+	THROW_OBJECT_STATE_ERROR_IF("Meshes with levels of detail can't be replaced", registry.Has<LodComponent>(entity));
+
+	sources->meshes.front().geometry = std::move(geometry);
 }

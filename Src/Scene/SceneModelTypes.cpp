@@ -5,6 +5,7 @@
 
 #include "ComponentTypes.h"
 #include "PreparationNeeds.h"
+#include "SceneMeshTables.h"
 #include "SceneModelLoad.h"
 
 #include "Components/JointAttachmentComponent.h"
@@ -45,7 +46,7 @@ namespace
 		float importScale = 1.0f;
 		std::uint32_t node = 0;
 		std::string nodeName;
-		std::uint32_t mesh = 0;
+		std::uint32_t mesh = 0; // of Generated: into MeshGeometryTable
 	};
 
 	struct SavedMeshSources
@@ -75,6 +76,7 @@ void Describe(EnumBuilder<MeshSourceType>& type)
 	type.Value("ModelMesh", MeshSourceType::ModelMesh);
 	type.Value("LightSphere", MeshSourceType::LightSphere);
 	type.Value("CameraFrustum", MeshSourceType::CameraFrustum);
+	type.Value("Generated", MeshSourceType::Generated);
 }
 
 void Describe(EnumBuilder<AnimationLayerMode>& type)
@@ -412,8 +414,13 @@ namespace
 				SavedMeshSources saved;
 
 				for (const MeshSource& source : context.scene.GetRegistry().Get<MeshSourceComponent>(entity).meshes)
+				{
+					// in the field of model meshes, so that the format of the other sources stays as it was
+					const std::uint32_t mesh = source.type == MeshSourceType::Generated ? context.tables.Add<MeshGeometryTable>(source.geometry) : source.mesh;
+
 					saved.meshes.push_back({ source.type, source.primitive, context.assets.Save(source.path, AssetType::Model),
-						source.importScale, source.node, source.nodeName, source.mesh });
+						source.importScale, source.node, source.nodeName, mesh });
+				}
 
 				context.writer.Write(saved);
 			};
@@ -433,6 +440,24 @@ namespace
 
 					component.meshes.push_back({ source.type, source.primitive, isModel ? context.models.ResolveModel(source.model) : std::string(),
 						source.importScale, source.node, std::move(source.nodeName), source.mesh });
+
+					if (source.type != MeshSourceType::Generated)
+						continue;
+
+					std::string problem = "it has no geometry";
+					component.meshes.back().mesh = 0;
+
+					if (source.mesh != SceneTables::noIndex)
+					{
+						const SceneTableEntry& entry = context.tables.Get<MeshGeometryTable>(source.mesh);
+
+						component.meshes.back().geometry = std::static_pointer_cast<const MeshGeometry>(entry.object);
+						problem = entry.problem;
+					}
+
+					// with graphics SceneModelLoad reports the mesh which it can't make
+					if (component.meshes.back().geometry == nullptr && context.load.graphics == nullptr)
+						context.Report(entity, "MeshSourceComponent", problem);
 				}
 
 				context.scene.GetRegistry().Add<MeshSourceComponent>(entity, std::move(component));

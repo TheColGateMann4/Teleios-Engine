@@ -94,6 +94,7 @@
     <ClCompile Include="Src\ShadowViewCacheTests.cpp" />
     <ClCompile Include="Src\LodTests.cpp" />
     <ClCompile Include="Src\FoliageTests.cpp" />
+    <ClCompile Include="Src\GeneratedMeshTests.cpp" />
     <ClCompile Include="Src\DecalTests.cpp" />
     <ClCompile Include="Src\WaterTests.cpp" />
     <ClCompile Include="Src\PostProcessTests.cpp" />

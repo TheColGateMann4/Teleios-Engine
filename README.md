@@ -129,6 +129,7 @@ Got an RTX card? Add `-upscaler dlss -quality performance` to any of them but ne
 - **Light and shadow** - Up to 64 point and 64 spot lights, a sun with 4 shadow cascades, and shadow maps that are only redrawn when something in them changed.
 - **Outdoors** - Sky, fog, day and night cycle, grass, trees, water, decals and levels of detail.
 - **HDR and post-processing** - Bloom, ambient occlusion, exposure, tone mapping and color grading.
+- **Meshes made in code** - Vertices and indices become entities with physics, sound geometry and a place in scene files, and can be replaced while the game runs.
 - **Particles** - Up to 200 000 at once, as sprites or meshes, and they collide with the world.
 - **DLSS** - Super Resolution and DLAA, with every quality mode and model preset to choose from. It sits behind an interface made for more upscalers to come.
 

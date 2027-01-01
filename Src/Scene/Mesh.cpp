@@ -10,11 +10,33 @@
 
 #include <algorithm>
 
+namespace
+{
+	// Direct3D would only say that the pipeline state is invalid
+	void CheckVertexColors(RenderGraphicsGeometryStep& step)
+	{
+		const Material* material = step.GetMaterial();
+		const SurfaceShader* surface = material != nullptr ? material->GetSurfaceShader() : nullptr;
+
+		if (surface == nullptr || !surface->GetDescription().usesVertexColor)
+			return;
+
+		const InputLayout* inputLayout = step.GetBindableContainer().GetInputLayout();
+		const std::string message = "Surface shader \"" + surface->GetDescription().name + "\" uses vertex colors, but a mesh with it has none";
+
+		THROW_INTERNAL_ERROR_IF(message.c_str(), inputLayout == nullptr || !inputLayout->HasSemantic("COLOR"));
+	}
+}
+
 void Mesh::Initialize(Graphics& graphics, Pipeline& pipeline)
 {
 	for (auto& technique : m_techniques)
 		for (auto& step : technique.GetSteps())
+		{
+			CheckVertexColors(step);
+
 			step.Initialize(graphics, pipeline);
+		}
 
 	CreateImplicitTechniques(graphics, pipeline);
 }

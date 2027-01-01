@@ -36,6 +36,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Entities, components, update stages | `Src/Ecs/`, `Src/Scene/Components/`, `Src/Scene/Systems/` |
 | Lines and shapes for debugging | `Src/Scene/DebugDraw.cpp` (what is drawn), `RenderPass/DebugDrawPass.cpp` and `VS_DebugLine.hlsl` (drawing) |
 | Creating cameras, lights and basic shapes | `Src/Scene/EntityFactory.cpp`, `Src/Scene/PrimitiveMesh.cpp` |
+| Meshes from vertices and indices made in code | `Src/Scene/MeshGeometry.cpp` (data, normals, tangents, physics and audio), `Src/Scene/GeneratedMesh.cpp` (GPU buffers, also of basic shapes), `Src/Scene/MeshReplacement.cpp` |
 | Hierarchy and inspector window | `Src/Scene/SceneInspector.cpp` |
 | Pass order, render targets, pass inputs | `Src/Graphics/RenderGraph/RenderGraph.cpp` (`Initialize`) |
 | A fullscreen effect | `Src/Graphics/RenderGraph/RenderPass/Fullscreen/` (`SkyboxPass` is the best template) |
@@ -454,7 +455,7 @@ void Describe(TypeBuilder<DoorComponent>& type)
 - **`SceneLoadContext`** holds what a load needs: a `Graphics` for meshes, materials and render textures, a `PhysicsWorld` for bodies, an `AudioSystem` for sources, geometry and reverb volumes (without one they are left out, with one issue for each type), an `AssetLibrary` (the shared one if null) and `findBus` for the buses of sources. With `graphics` the load works in `InitializeScene` and while the application runs, like `AddModelFromFile`. Without it, such as on a server, the same file gives the same entities, ids and colliders, no meshes and no render textures.
 - Saved: a flag whether there are settings, settings (environment, post process, time scale, active camera), materials made in code, physics shapes (each once, sharing stays), entities with id, name and hierarchy, and their components in `ComponentTypes`: transform, lights, camera, free camera, water, particle effect, primitive, light sphere, view model tag, levels of detail, material names, model component, mesh sources, prefab origin, animator, skin, joint attachment, reverb volume, physics body, decal, foliage, render target of a camera, audio source and audio geometry, and materials which show a render texture.
 - `SceneSaveResult::issues` names what can't be saved: a `MeshComponent` without a fitting `MeshSourceComponent`, an animator whose animation set doesn't come from `AnimationSets`, a skin of an entity without a mesh of a model, and what of the other components is left out. **Components of a game which are not registered are left out without an issue**, the registry can't list them.
-- **Meshes are never saved, their sources are.** `MeshSourceComponent` holds for each mesh of `MeshComponent`, in its order, what it was made from: a basic shape, a mesh of a node of a model, the ball of a light or the lines of a camera. `EntityFactory` and `ModelImporter` fill it. **Whoever creates or moves meshes has to keep it in step**, as `CreateModelWithLevels` does.
+- **Meshes are never saved, their sources are.** `MeshSourceComponent` holds for each mesh of `MeshComponent`, in its order, what it was made from: a basic shape, a mesh of a node of a model, the ball of a light, the lines of a camera or a `MeshGeometry` made in code. `EntityFactory` and `ModelImporter` fill it. **Whoever creates or moves meshes has to keep it in step**, as `CreateModelWithLevels` does.
 - `SceneModelLoad` builds the meshes after all components and materials. Each model is read once per load, and geometry is shared with models added in the usual way (`ModelImporter::GetGeometryKey`). A mesh which can't be made is reported and removed together with its source, its material name and its place in `LodComponent`.
 - **Models which changed**: nodes, joints and clips are found by number if the name still fits, otherwise by name if exactly one has it (`SceneModelTypes`).
 - **Animators** are saved with their animation set (asset and scale) and the state of `AnimatorComponent::GetState`, so they go on as before. `SkinComponent` is made again from the model, only its animator is saved.
@@ -464,7 +465,7 @@ void Describe(TypeBuilder<DoorComponent>& type)
 - **Render textures** are saved by size and created while loading, which needs `graphics`. Without it the camera component and the materials which show one are left out. All render textures have one size, another one is refused.
 - **Audio sources** keep the values which can be changed on them, the clip (path and load mode) and the name of their bus, which `findBus` looks up. Without a match they play on the master bus. A source which played starts from the beginning: **the position isn't kept**. Effects are not saved, nor sources with clips made from samples.
 - **Audio geometry** saves the mesh of the component, without scale, and places it with the transform it has then. A scale or, for static geometry, a pose which changed after it was added is applied after loading.
-- **Tables** (`SceneTables.h`) hold objects which components share by pointer, once each: decal materials and their images, foliage fields, render textures, materials which show one, audio clips and meshes of audio geometry. They come after the components as blocks with name and size, and a file without such objects has none. Arrays are blocks of bytes. An entry may only refer to tables registered before its own, and a game adds one with `SceneTables::Register`. `SceneFile::CheckContent` walks the format without knowing any type, for the importer: **change it with the format**.
+- **Tables** (`SceneTables.h`) hold objects which components share by pointer, once each: decal materials and their images, foliage fields, mesh geometry made in code, render textures, materials which show one, audio clips and meshes of audio geometry. They come after the components as blocks with name and size, and a file without such objects has none. Arrays are blocks of bytes. An entry may only refer to tables registered before its own, and a game adds one with `SceneTables::Register`. `SceneFile::CheckContent` walks the format without knowing any type, for the importer: **change it with the format**.
 - `Scene::RemoveAllEntities` removes everything at once, without creating a camera for the removed one, so that the next load is one into an empty scene again.
 - `Sandbox.exe -level` (`LevelSample*.cpp`) is the example: a level with prefabs from a file, the same file loaded headless, and the comparison of both.
 - Into a scene without entities the ids, name indices and settings are those of the file. Into one with entities everything gets new ids, references are translated, and the settings of the scene stay. A material which is there already is kept.
@@ -877,6 +878,24 @@ scene.AddPhysicsBody(cube, *physics, description);
 ```
 
 Shapes use the same PBR `Material` and passes as models. Materials are referred to by name and must be registered with `Scene::AddMaterial` before the next `Scene::Update`.
+
+### Make a mesh in code
+
+```cpp
+MeshGeometryDescription description; // vertices, indices (clockwise from the front) and optionally colors
+// normals and tangents which are left zero are computed. Throws for a description which can't be used
+const std::shared_ptr<const MeshGeometry> geometry = MeshGeometry::Create(std::move(description));
+
+// entities with the same object share the buffers and are instanced, and a scene file holds it once
+const Entity rock = EntityFactory::CreateMesh(graphics, scene, "stone", geometry, { 0.0f, 1.0f, 0.0f });
+
+// a changed mesh is a new geometry, drawn from the next update on. The entity keeps its place and motion
+EntityFactory::SetMesh(graphics, scene, rock, MeshGeometry::Create(std::move(changed)));
+```
+
+- The geometry never changes. `SetMesh` only works for an entity of `CreateMesh` without `LodComponent`, and it leaves physics and audio geometry as they are: make them again from `GetPhysicsShape(isConvex)` and `GetAudioMesh(material)`. A convex shape is needed for moving bodies.
+- Vertex colors are only seen by surface shaders with `usesVertexColor`. Such a shader on a mesh without colors throws with its name.
+- Every replacement uploads the whole mesh and passes over all draw jobs. It is made for a few meshes in a frame, such as a chunk which was dug into, not for vertices which move all the time.
 
 ### Add a component and a system
 

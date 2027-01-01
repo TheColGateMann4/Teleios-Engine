@@ -5,6 +5,8 @@
 
 #include "Graphics/Core/ResourceList.h"
 
+#include <algorithm>
+
 InputLayout::InputLayout(Graphics& graphics, const DynamicVertex::DynamicVertexLayout& layout)
 	:
 	m_layoutElements(layout.GetInputLayout())
@@ -33,6 +35,11 @@ std::string InputLayout::GetIdentifier(const DynamicVertex::DynamicVertexLayout&
 D3D12_INPUT_LAYOUT_DESC InputLayout::Get()
 {
 	return m_desc;
+}
+
+bool InputLayout::HasSemantic(std::string_view semantic) const
+{
+	return std::ranges::any_of(m_layoutElements, [semantic](const D3D12_INPUT_ELEMENT_DESC& element) { return semantic == element.SemanticName; });
 }
 
 void InputLayout::AddPipelineStateParam(Graphics& graphics, GraphicsPipelineStateParams* params)

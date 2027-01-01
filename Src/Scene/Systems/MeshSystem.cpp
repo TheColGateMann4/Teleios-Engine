@@ -226,7 +226,9 @@ bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneInde
 			part.Initialize(graphics, pipeline);
 
 		// added after Mesh::Initialize, since meshes create implicit techniques there
-		mesh.sceneIndex = sceneIndices.Allocate();
+		// replaced meshes keep theirs, see MeshReplacement
+		if (mesh.sceneIndex == UINT_MAX)
+			mesh.sceneIndex = sceneIndices.Allocate();
 
 		for (Mesh& part : mesh.meshes)
 		{

@@ -3,6 +3,7 @@
 
 #include "Scene/PreparationNeeds.h"
 #include "Scene/SceneAssets.h"
+#include "Scene/SceneMeshTables.h"
 #include "Scene/SceneTerrainTypes.h"
 #include "Audio/AudioSystem.h"
 #include "Error/ErrorHandler.h"
@@ -919,6 +920,7 @@ std::vector<SceneTableType> CreateEngineSceneTables()
 	// each before those which refer to it
 	return
 	{
+		SceneTables::Create<MeshGeometryTable>(),
 		SceneTables::Create<DecalImageTable>(),
 		SceneTables::Create<DecalMaterialTable>(),
 		SceneTables::Create<FoliageFieldTable>(),
