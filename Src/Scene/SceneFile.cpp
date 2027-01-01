@@ -5,14 +5,20 @@
 #include "Physics/PhysicsShape.h"
 #include "Physics/PhysicsWorld.h"
 #include "Macros/ErrorMacros.h"
+#include "Graphics/Core/Graphics.h"
+#include "Scene/Material.h"
+#include "Scene/ModelShapes.h"
+#include "Scene/SceneModelLoad.h"
 #include "Scene/Scene.h"
+#include "Scene/SceneAssets.h"
 #include "Scene/SceneTableTypes.h"
 
 #include "Components/AnimatorComponent.h"
 #include "Components/DestroyedComponent.h"
 #include "Components/HierarchyComponent.h"
 #include "Components/IdComponent.h"
-#include "Components/JointAttachmentComponent.h"
+#include "Components/MeshComponent.h"
+#include "Components/MeshSourceComponent.h"
 #include "Components/NameComponent.h"
 #include "Components/PhysicsComponent.h"
 #include "Components/SkinComponent.h"
@@ -21,6 +27,14 @@
 #include <format>
 
 // The content: settings, materials, shapes, entities with their hierarchy, then the components of each entity.
+
+void Describe(EnumBuilder<ModelShapeType>& type)
+{
+	type.SetName("ModelShapeType");
+	type.Value("Mesh", ModelShapeType::Mesh);
+	type.Value("Convex", ModelShapeType::Convex);
+	type.Value("ConvexParts", ModelShapeType::ConvexParts);
+}
 
 namespace
 {
@@ -40,6 +54,7 @@ namespace
 		std::string filePath;
 		bool isSkinned = false;
 		MaterialProperties::MaterialProperties properties;
+		std::vector<AssetPath> textures; // the maps, so that moved ones are found
 	};
 
 	struct SavedPart
@@ -51,6 +66,15 @@ namespace
 		std::optional<float> restitution;
 	};
 
+	// a shape of ModelShapes is made again from its model, without its triangles
+	struct SavedModelShape
+	{
+		AssetPath model;
+		float importScale = 1.0f;
+		ModelShapeType type = ModelShapeType::Mesh;
+		std::optional<DirectX::XMFLOAT3> rootScale;
+	};
+
 	struct SavedShape
 	{
 		PhysicsShapeType type = PhysicsShapeType::Box;
@@ -60,6 +84,7 @@ namespace
 		std::vector<DirectX::XMFLOAT3> points; // of convex shapes and meshes
 		std::vector<std::uint32_t> indices;
 		std::vector<SavedPart> parts;
+		std::optional<SavedModelShape> model;
 	};
 
 	struct SavedEntity
@@ -68,26 +93,6 @@ namespace
 		std::string name;
 		std::uint32_t nameIndex = 0;
 		std::vector<std::uint64_t> children;
-	};
-
-	// components which exist, but can't be saved yet
-	struct UnsupportedType
-	{
-		const char* name = nullptr;
-		bool (*has)(const Registry&, Entity) = nullptr;
-	};
-
-	template<class T>
-	bool Has(const Registry& registry, Entity entity)
-	{
-		return registry.Has<T>(entity);
-	}
-
-	constexpr UnsupportedType unsupportedTypes[] =
-	{
-		{ "AnimatorComponent", &Has<AnimatorComponent> },
-		{ "SkinComponent", &Has<SkinComponent> },
-		{ "JointAttachmentComponent", &Has<JointAttachmentComponent> }
 	};
 
 	void Describe(TypeBuilder<SavedSettings>& type)
@@ -105,6 +110,7 @@ namespace
 		type.Field("filePath", &SavedMaterial::filePath);
 		type.Field("isSkinned", &SavedMaterial::isSkinned);
 		type.Field("properties", &SavedMaterial::properties);
+		type.Field("textures", &SavedMaterial::textures);
 	}
 
 	void Describe(TypeBuilder<SavedPart>& type)
@@ -117,6 +123,15 @@ namespace
 		type.Field("restitution", &SavedPart::restitution);
 	}
 
+	void Describe(TypeBuilder<SavedModelShape>& type)
+	{
+		type.SetName("ModelShape");
+		type.Field("model", &SavedModelShape::model);
+		type.Field("importScale", &SavedModelShape::importScale);
+		type.Field("type", &SavedModelShape::type);
+		type.Field("rootScale", &SavedModelShape::rootScale);
+	}
+
 	void Describe(TypeBuilder<SavedShape>& type)
 	{
 		type.SetName("Shape");
@@ -127,6 +142,7 @@ namespace
 		type.Field("points", &SavedShape::points);
 		type.Field("indices", &SavedShape::indices);
 		type.Field("parts", &SavedShape::parts);
+		type.Field("model", &SavedShape::model);
 	}
 
 	// each shape once, the parts of a compound before it
@@ -134,13 +150,16 @@ namespace
 	{
 		std::vector<const PhysicsShape*> shapes;
 		std::unordered_map<const PhysicsShape*, std::uint32_t> indices;
+		std::unordered_map<const PhysicsShape*, ModelShapeDescription> models; // of those which come from a model
 
 		void Add(const PhysicsShape& shape)
 		{
 			if (indices.contains(&shape))
 				return;
 
-			if (shape.GetType() == PhysicsShapeType::Compound)
+			if (const std::optional<ModelShapeDescription> model = ModelShapes::FindDescription(shape))
+				models.emplace(&shape, *model);
+			else if (shape.GetType() == PhysicsShapeType::Compound)
 				for (const PhysicsCompoundPart& part : static_cast<const PhysicsCompoundShape&>(shape).GetParts())
 					Add(*part.shape);
 
@@ -149,10 +168,19 @@ namespace
 		}
 	};
 
-	SavedShape ToSaved(const PhysicsShape& shape, const ShapeTable& table)
+	SavedShape ToSaved(const PhysicsShape& shape, const ShapeTable& table, SceneAssets& assets)
 	{
 		SavedShape saved;
 		saved.type = shape.GetType();
+
+		if (const auto found = table.models.find(&shape); found != table.models.end())
+		{
+			const ModelShapeDescription& model = found->second;
+
+			saved.model = SavedModelShape{ assets.Save(model.path, AssetType::Model), model.importScale, model.type, model.rootScale };
+
+			return saved;
+		}
 
 		switch (saved.type)
 		{
@@ -260,11 +288,9 @@ namespace
 			{
 				std::vector<PhysicsCompoundPart> parts;
 
+				// the parts were checked to come before. The constructor refuses compounds
 				for (const SavedPart& part : saved.parts)
 				{
-					THROW_INTERNAL_ERROR_IF("Part of a compound shape doesn't come before it", part.shape >= shapes.size());
-
-					// the constructor refuses compounds
 					parts.push_back({ shapes[part.shape], part.position, part.rotation, part.friction, part.restitution });
 				}
 
@@ -274,6 +300,40 @@ namespace
 			default:
 				THROW_INTERNAL_ERROR("Unknown physics shape type");
 		}
+	}
+
+	// nullptr and the reason for values which are refused, and for a model which can't be loaded
+	std::shared_ptr<const PhysicsShape> TryCreateShape(const SavedShape& saved, const std::vector<std::shared_ptr<const PhysicsShape>>& shapes,
+		SceneModelLoad& models, std::string& reason)
+	{
+		try
+		{
+			if (saved.model)
+			{
+				const std::string path = models.ResolveModel(saved.model->model);
+
+				return ModelShapes::GetShared({ path, saved.model->importScale, saved.model->type, saved.model->rootScale },
+					[&]() { return models.Require(path); });
+			}
+
+			CheckShape(saved);
+
+			return CreateShape(saved, shapes);
+		}
+		catch (const ErrorHandler::InternalException& exception)
+		{
+			reason = exception.GetErrorString();
+		}
+		catch (const ErrorHandler::Exception& exception)
+		{
+			reason = exception.what();
+		}
+		catch (const std::exception& exception)
+		{
+			reason = exception.what();
+		}
+
+		return nullptr;
 	}
 
 	template<class T>
@@ -309,6 +369,63 @@ namespace
 		THROW_INTERNAL_ERROR_IF("The data is damaged or cut off", !reader.IsValid());
 
 		return value;
+	}
+
+	// components of types which are saved, but not in this state
+	void ReportUnsaved(const Scene& scene, Entity entity, std::vector<std::string>& issues)
+	{
+		const Registry& registry = scene.GetRegistry();
+
+		const auto report = [&](const char* name, const char* reason)
+			{
+				if (!ComponentTypes::Find(name)->has(registry, entity))
+					issues.push_back(std::format("Entity {}: {} can't be saved, {}", scene.GetDisplayName(entity), name, reason));
+			};
+
+		if (const MeshComponent* mesh = registry.TryGet<MeshComponent>(entity))
+		{
+			const MeshSourceComponent* sources = registry.TryGet<MeshSourceComponent>(entity);
+
+			if (sources == nullptr || sources->meshes.size() != mesh->meshes.size())
+				issues.push_back(std::format("Entity {}: MeshComponent can't be saved, its meshes have no MeshSourceComponent which fits them",
+					scene.GetDisplayName(entity)));
+		}
+
+		if (registry.Has<AnimatorComponent>(entity))
+			report("AnimatorComponent", "its animations don't come from a model");
+
+		if (registry.Has<SkinComponent>(entity))
+			report("SkinComponent", "the entity has no mesh of a model");
+	}
+
+	// a material which can't be made, such as with a missing texture, is reported
+	void CreateMaterial(Graphics& graphics, Scene& scene, const std::string& name, const MaterialData& data, std::vector<std::string>& issues)
+	{
+		if (scene.HasMaterial(name))
+			return;
+
+		std::string reason;
+
+		try
+		{
+			scene.AddMaterial(name, std::make_shared<Material>(graphics, data.filePath, data.properties, data.isSkinned));
+
+			return;
+		}
+		catch (const ErrorHandler::InternalException& exception)
+		{
+			reason = exception.GetErrorString();
+		}
+		catch (const ErrorHandler::Exception& exception)
+		{
+			reason = exception.what();
+		}
+		catch (const std::exception& exception)
+		{
+			reason = exception.what();
+		}
+
+		issues.push_back(std::format("Material {} can't be made: {}", name, reason));
 	}
 
 	// throws unless the children form trees
@@ -353,11 +470,12 @@ namespace
 	}
 }
 
-SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* assets)
+SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* library)
 {
 	const Registry& registry = scene.GetRegistry();
 
 	SceneSaveResult result;
+	SceneAssets assets(library);
 
 	std::vector<std::pair<std::uint64_t, Entity>> entities; // by id
 
@@ -397,7 +515,7 @@ SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* assets)
 
 		for (const auto& [name, data] : scene.GetMaterialData())
 		{
-			materials.push_back({ name, data.filePath, data.isSkinned, data.properties });
+			materials.push_back({ name, data.filePath, data.isSkinned, data.properties, assets.SaveTextures(data) });
 
 			// which texture it shows is kept in a table, the description of the properties leaves it out
 			if (data.properties.renderTexture != nullptr)
@@ -420,7 +538,7 @@ SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* assets)
 	values.Write(static_cast<std::uint32_t>(shapes.shapes.size()));
 
 	for (const PhysicsShape* shape : shapes.shapes)
-		writer.Write(ToSaved(*shape, shapes));
+		writer.Write(ToSaved(*shape, shapes, assets));
 
 	// entities
 	values.Write(static_cast<std::uint32_t>(entities.size()));
@@ -448,9 +566,7 @@ SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* assets)
 		std::vector<std::vector<std::uint32_t>> used(entities.size()); // indices into the table
 		std::vector<std::uint32_t> nameIndices(table.size(), UINT32_MAX);
 
-		ComponentSaveContext context(scene, writer, shapes.indices);
-		context.tables = &tables;
-		context.issues = &result.issues;
+		ComponentSaveContext context(scene, writer, shapes.indices, assets, tables, result.issues);
 
 		for (size_t i = 0; i < entities.size(); i++)
 			for (std::uint32_t type = 0; type < table.size(); type++)
@@ -486,9 +602,7 @@ SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* assets)
 				table[type].write(context, entity);
 			}
 
-			for (const UnsupportedType& type : unsupportedTypes)
-				if (type.has(registry, entity))
-					result.issues.push_back(std::format("Entity {}: {} can't be saved yet", scene.GetDisplayName(entity), type.name));
+			ReportUnsaved(scene, entity, result.issues);
 		}
 	}
 
@@ -503,6 +617,8 @@ SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* assets)
 void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneLoadContext& load, SceneLoadResult& result)
 {
 	std::unordered_map<std::uint64_t, Entity> created; // by the ids of the file
+	SceneAssets assets(load.assets);
+	SceneModelLoad models(assets);
 
 	ObjectReader reader(data, [&created](std::uint64_t id)
 		{
@@ -524,7 +640,9 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 	for (SavedMaterial& material : materials)
 		ReadObject(reader, material);
 
+	// a shape which is refused is null, with its reason
 	std::vector<std::shared_ptr<const PhysicsShape>> shapes;
+	std::vector<std::string> shapeIssues;
 	{
 		const std::uint32_t count = ReadCount(reader, sizeof(std::uint32_t));
 
@@ -535,11 +653,28 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 			SavedShape shape;
 			ReadObject(reader, shape);
 
-			// a shape with other values would be another one without anyone noticing
-			THROW_INTERNAL_ERROR_IF("A physics shape is damaged", reader.GetIssues().size() != issueCount);
+			for (const SavedPart& part : shape.parts)
+			{
+				THROW_INTERNAL_ERROR_IF("Part of a compound shape doesn't come before it", part.shape >= shapes.size());
+			}
 
-			CheckShape(shape);
-			shapes.push_back(CreateShape(shape, shapes));
+			std::string reason;
+
+			// a shape with other values would be another one without anyone noticing
+			if (reader.GetIssues().size() != issueCount)
+				reason = "a physics shape is damaged";
+
+			for (const SavedPart& part : shape.parts)
+				if (reason.empty() && shapes[part.shape] == nullptr)
+					reason = shapeIssues[part.shape];
+
+			std::shared_ptr<const PhysicsShape> createdShape;
+
+			if (reason.empty())
+				createdShape = TryCreateShape(shape, shapes, models, reason);
+
+			shapes.push_back(std::move(createdShape));
+			shapeIssues.push_back(std::move(reason));
 		}
 	}
 
@@ -605,7 +740,7 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 
 		// before anything is created, since damaged tables throw
 		tableSize = scan.GetValues().GetRemaining();
-		tables = SceneTableContents::Read(scan.GetValues(), load);
+		tables = SceneTableContents::Read(scan.GetValues(), load, assets);
 	}
 
 	std::vector<std::string> materialIssues;
@@ -649,14 +784,12 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 			result.roots.push_back(entity);
 
 	// components
-	ComponentLoadContext context(scene, reader, load, shapes);
-	context.tables = &tables;
-	context.issues = &result.issues;
-	size_t issueCount = reader.GetIssues().size();
-
-	// issues of the settings and materials
+	// issues of the settings, materials and shapes
 	result.issues = reader.GetIssues();
 	result.issues.insert(result.issues.end(), materialIssues.begin(), materialIssues.end());
+	size_t issueCount = reader.GetIssues().size();
+
+	ComponentLoadContext context(scene, reader, load, shapes, shapeIssues, models, tables, result.issues);
 
 	for (const Entity entity : result.entities)
 	{
@@ -687,9 +820,21 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 	for (const std::function<void()>& function : context.afterComponents)
 		function();
 
-	// settings and materials last, so that a failed load doesn't change them
+	// settings and materials last, so that a failed load doesn't change them. Nothing from here on throws for bad content
 	for (SavedMaterial& material : materials)
-		scene.AddMaterialData(std::move(material.name), { std::move(material.filePath), std::move(material.properties), material.isSkinned });
+	{
+		MaterialData materialData{ std::move(material.filePath), std::move(material.properties), material.isSkinned };
+		assets.ResolveTextures(material.textures, materialData);
+
+		scene.AddMaterialData(material.name, materialData);
+
+		if (load.graphics != nullptr)
+			CreateMaterial(*load.graphics, scene, material.name, materialData, result.issues);
+	}
+
+	// after the materials which the meshes refer to
+	if (load.graphics != nullptr)
+		models.CreateMeshes(*load.graphics, context, result.entities);
 
 	if (!isEmpty)
 		return;
@@ -743,9 +888,9 @@ SceneLoadResult SceneFile::Load(Scene& scene, std::span<const std::byte> data, c
 	return LoadNamed(scene, data, context, "Scene content");
 }
 
-SceneSaveResult SceneFile::SaveToFile(const Scene& scene, const std::filesystem::path& path, const AssetLibrary* assets)
+SceneSaveResult SceneFile::SaveToFile(const Scene& scene, const std::filesystem::path& path, const AssetLibrary* library)
 {
-	SceneSaveResult result = Save(scene, assets);
+	SceneSaveResult result = Save(scene, library);
 
 	AssetFile::Write(path, AssetType::Scene, version, result.data);
 

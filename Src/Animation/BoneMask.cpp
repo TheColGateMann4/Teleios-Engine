@@ -12,6 +12,14 @@ BoneMask::BoneMask(const Skeleton& skeleton, float weight)
 
 }
 
+BoneMask::BoneMask(std::vector<float> weights)
+	:
+	m_weights(std::move(weights))
+{
+	for (float& weight : m_weights)
+		weight = std::clamp(weight, 0.0f, 1.0f);
+}
+
 void BoneMask::Include(const Skeleton& skeleton, const std::string& joint, float weight, std::uint32_t softJoints)
 {
 	const std::uint32_t first = FindJoint(skeleton, joint);

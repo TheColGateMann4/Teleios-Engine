@@ -4,6 +4,8 @@
 
 #include <DirectXMath.h>
 
+#include <functional>
+
 struct ModelData;
 class PhysicsShape;
 class Registry;
@@ -38,6 +40,10 @@ namespace ModelShapes
 
 	// shapes are shared while someone holds them, the model is only loaded if nobody does. Main thread only
 	std::shared_ptr<const PhysicsShape> GetShared(const ModelShapeDescription& description);
+
+	// the same, with a function which gives the model of the path of the description if it is needed
+	std::shared_ptr<const PhysicsShape> GetShared(const ModelShapeDescription& description,
+		const std::function<std::shared_ptr<const ModelData>()>& loadModel);
 
 	// shared shape for the root entity of a model, throws if it has no ModelComponent
 	std::shared_ptr<const PhysicsShape> GetShared(const Registry& registry, Entity root, ModelShapeType type);

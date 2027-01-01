@@ -1,7 +1,9 @@
 #include "ComponentTypes.h"
 #include "Audio/AudioSystem.h"
+#include "Error/ErrorHandler.h"
 #include "Physics/PhysicsWorld.h"
 #include "Macros/ErrorMacros.h"
+#include "Scene/SceneModelTypes.h"
 
 #include "Components/AudioReverbVolumeComponent.h"
 #include "Components/PhysicsComponent.h"
@@ -13,6 +15,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cstring>
+#include <format>
 
 namespace
 {
@@ -248,10 +251,16 @@ namespace
 				THROW_INTERNAL_ERROR_IF("A physics body is damaged", !context.reader.Read(saved));
 				THROW_INTERNAL_ERROR_IF("A physics body has a shape which doesn't exist", saved.shape >= context.shapes.size());
 
+				if (context.shapes[saved.shape] == nullptr)
+				{
+					context.Report(entity, "PhysicsBody", "its shape: " + context.shapeIssues[saved.shape]);
+					return;
+				}
+
 				// after the transforms
-				context.afterComponents.push_back([&scene = context.scene, pWorld = context.load.physics, entity, saved, shape = context.shapes[saved.shape]]()
+				context.afterComponents.push_back([&context, entity, saved, shape = context.shapes[saved.shape]]()
 					{
-						AddBody(scene, *pWorld, entity, saved, shape);
+						context.Try(entity, "PhysicsBody", [&]() { AddBody(context.scene, *context.load.physics, entity, saved, shape); });
 					});
 			};
 
@@ -295,9 +304,9 @@ namespace
 				THROW_INTERNAL_ERROR_IF("A reverb volume is damaged", !context.reader.Read(description));
 
 				// after the transforms of the entity and its parents
-				context.afterComponents.push_back([&scene = context.scene, pAudio = context.load.audio, entity, description]()
+				context.afterComponents.push_back([&context, entity, description]()
 					{
-						scene.AddAudioReverbVolume(entity, *pAudio, description);
+						context.Try(entity, "AudioReverbVolume", [&]() { context.scene.AddAudioReverbVolume(entity, *context.load.audio, description); });
 					});
 			};
 
@@ -311,6 +320,12 @@ namespace
 
 		THROW_INTERNAL_ERROR_IF("Near and far plane of a camera are not apart",
 			!(settings.farZ - settings.nearZ > 0.0001f) || !(settings.viewModelFarZ - settings.viewModelNearZ > 0.0001f));
+
+		// DirectXMath asserts on these in a later frame
+		THROW_INTERNAL_ERROR_IF("Field of view, aspect ratio or near plane of a camera is out of range",
+			!(settings.nearZ > 0.0f && settings.viewModelNearZ > 0.0f && settings.aspectRatio > 0.0001f
+				&& settings.fovAngleY > 0.001f && settings.fovAngleY < 3.14f
+				&& settings.viewModelFovAngleY > 0.001f && settings.viewModelFovAngleY < 3.14f));
 	}
 
 	void CheckLevelsOfDetail(const LodComponent& lod)
@@ -321,6 +336,8 @@ namespace
 		{
 			THROW_INTERNAL_ERROR_IF("Screen sizes of levels of detail have to fall", !(lod.levels[i].minScreenSize < lod.levels[i - 1].minScreenSize));
 		}
+
+		THROW_INTERNAL_ERROR_IF("Screen sizes of levels of detail can't be negative", !(lod.levels.back().minScreenSize >= 0.0f));
 	}
 
 	void Insert(std::vector<ComponentType>& table, ComponentType type)
@@ -352,7 +369,9 @@ namespace
 		Insert(table, ComponentTypes::Create<ViewModelComponent>());
 		Insert(table, ComponentTypes::Create<LodComponent>(CheckLevelsOfDetail));
 		Insert(table, ComponentTypes::Create<MaterialComponent>());
-		Insert(table, ComponentTypes::Create<ModelComponent>());
+
+		for (ComponentType& type : SceneModelTypes::Create())
+			Insert(table, std::move(type));
 
 		// those which refer to tables of the file
 		for (ComponentType& type : CreateTableComponentTypes())
@@ -367,6 +386,35 @@ namespace
 
 		return table;
 	}
+}
+
+void ComponentLoadContext::Report(Entity entity, std::string_view component, std::string_view reason)
+{
+	issues.push_back(std::format("Entity {}: {} was left out: {}", scene.GetDisplayName(entity), component, reason));
+}
+
+bool ComponentLoadContext::Try(Entity entity, std::string_view component, const std::function<void()>& function)
+{
+	try
+	{
+		function();
+
+		return true;
+	}
+	catch (const ErrorHandler::InternalException& exception)
+	{
+		Report(entity, component, exception.GetErrorString());
+	}
+	catch (const ErrorHandler::Exception& exception)
+	{
+		Report(entity, component, exception.what());
+	}
+	catch (const std::exception& exception)
+	{
+		Report(entity, component, exception.what());
+	}
+
+	return false;
 }
 
 void ComponentTypes::Register(ComponentType type)

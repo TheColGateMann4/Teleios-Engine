@@ -15,6 +15,7 @@
 #include "Scene/Systems/TransformSystem.h"
 #include "Scene/Components/MaterialComponent.h"
 #include "Scene/Components/MeshComponent.h"
+#include "Scene/Components/MeshSourceComponent.h"
 #include "Scene/Components/PointLightComponent.h"
 #include "Scene/Components/SpotLightComponent.h"
 #include "Scene/Components/DirectionalLightComponent.h"
@@ -24,6 +25,15 @@
 
 namespace
 {
+	void AddSource(Registry& registry, Entity entity, MeshSourceType type, const PrimitiveDescription& primitive = {})
+	{
+		MeshSource source;
+		source.type = type;
+		source.primitive = primitive;
+
+		registry.Add<MeshSourceComponent>(entity).meshes.push_back(std::move(source));
+	}
+
 	// the entity and everything below it
 	void CollectTree(const Registry& registry, Entity entity, std::vector<Entity>& entities)
 	{
@@ -48,6 +58,7 @@ Entity EntityFactory::CreatePrimitiveWithLevels(Graphics& graphics, Scene& scene
 	{
 		registry.Get<MeshComponent>(entity).meshes.push_back(PrimitiveMesh::Build(graphics, entity, levels[i].description));
 		registry.Get<MaterialComponent>(entity).materials.push_back(levels[i].material);
+		registry.Get<MeshSourceComponent>(entity).meshes.push_back({ .type = MeshSourceType::Primitive, .primitive = levels[i].description });
 		lod.levels.push_back({ levels[i].minScreenSize, { i } });
 	}
 
@@ -113,17 +124,21 @@ Entity EntityFactory::CreateModelWithLevels(Graphics& graphics, Scene& scene, st
 			std::vector<Mesh>& meshes = registry.Get<MeshComponent>(entity).meshes;
 			std::vector<std::string>& materials = registry.Get<MaterialComponent>(entity).materials;
 			std::vector<std::string>& targetMaterials = registry.Get<MaterialComponent>(target).materials;
+			std::vector<MeshSource>& sources = registry.Get<MeshSourceComponent>(entity).meshes;
+			std::vector<MeshSource>& targetSources = registry.Get<MeshSourceComponent>(target).meshes;
 
 			for (size_t i = 0; i < meshes.size(); i++)
 			{
 				lodLevel.meshes.push_back(static_cast<unsigned int>(targetMeshes.size()));
 				targetMeshes.push_back(std::move(meshes[i]));
 				targetMaterials.push_back(materials[i]);
+				targetSources.push_back(std::move(sources[i]));
 			}
 
 			// never initialized, so they have neither jobs nor a scene index
 			registry.Remove<MeshComponent>(entity);
 			registry.Remove<MaterialComponent>(entity);
+			registry.Remove<MeshSourceComponent>(entity);
 		}
 
 		THROW_INTERNAL_ERROR_IF("Model of a level of detail had no meshes", lodLevel.meshes.empty());
@@ -143,14 +158,31 @@ Entity EntityFactory::CreateCamera(Graphics& graphics, Scene& scene, DirectX::XM
 	CameraSettings cameraSettings = {};
 
 	if (settings != nullptr)
+		cameraSettings = *settings;
+	else
+		cameraSettings.aspectRatio = float(graphics.GetWidth()) / float(graphics.GetHeight());
+
+	const Entity entity = CreateCamera(scene, position, rotation, &cameraSettings);
+	Registry& registry = scene.GetRegistry();
+
+	MeshComponent mesh;
+	mesh.meshes.push_back(CameraFrustumMesh::Build(graphics, entity, cameraSettings));
+	registry.Add<MeshComponent>(entity, std::move(mesh));
+
+	return entity;
+}
+
+Entity EntityFactory::CreateCamera(Scene& scene, DirectX::XMFLOAT3 position, DirectX::XMFLOAT3 rotation, const CameraSettings* settings)
+{
+	CameraSettings cameraSettings = {};
+
+	if (settings != nullptr)
 	{
 		cameraSettings = *settings;
 
 		THROW_OBJECT_STATE_ERROR_IF("Member of camera settings was not initialized", cameraSettings.fovAngleY == 0.0f || cameraSettings.aspectRatio == 0.0f || cameraSettings.nearZ == 0.0f || cameraSettings.farZ == 0.0f);
 		THROW_OBJECT_STATE_ERROR_IF("NearZ can't be the same value as FarZ", cameraSettings.nearZ == cameraSettings.farZ);
 	}
-	else
-		cameraSettings.aspectRatio = float(graphics.GetWidth()) / float(graphics.GetHeight());
 
 	const Entity entity = scene.CreateEntity("Camera");
 	Registry& registry = scene.GetRegistry();
@@ -165,27 +197,36 @@ Entity EntityFactory::CreateCamera(Graphics& graphics, Scene& scene, DirectX::XM
 	freeCamera.pitch = rotation.x;
 	freeCamera.yaw = rotation.y;
 
-	MeshComponent mesh;
-	mesh.meshes.push_back(CameraFrustumMesh::Build(graphics, entity, cameraSettings));
-	registry.Add<MeshComponent>(entity, std::move(mesh));
+	AddSource(registry, entity, MeshSourceType::CameraFrustum);
 
 	return entity;
 }
 
 Entity EntityFactory::CreatePointLight(Graphics& graphics, Scene& scene, DirectX::XMFLOAT3 position, DirectX::XMFLOAT3 color)
 {
-	const Entity entity = scene.CreateEntity("PointLight");
+	const Entity entity = CreatePointLight(scene, position, color);
 	Registry& registry = scene.GetRegistry();
 
-	registry.Get<TransformComponent>(entity).SetPosition(position);
-	registry.Add<PointLightComponent>(entity).color = color;
-
-	LightSphereComponent& lightSphere = registry.Add<LightSphereComponent>(entity);
+	LightSphereComponent& lightSphere = registry.Get<LightSphereComponent>(entity);
 	lightSphere.lightIndexConstant = LightSphereMesh::CreateLightIndexConstant();
 
 	MeshComponent mesh;
 	mesh.meshes.push_back(LightSphereMesh::Build(graphics, entity, lightSphere));
 	registry.Add<MeshComponent>(entity, std::move(mesh));
+
+	return entity;
+}
+
+Entity EntityFactory::CreatePointLight(Scene& scene, DirectX::XMFLOAT3 position, DirectX::XMFLOAT3 color)
+{
+	const Entity entity = scene.CreateEntity("PointLight");
+	Registry& registry = scene.GetRegistry();
+
+	registry.Get<TransformComponent>(entity).SetPosition(position);
+	registry.Add<PointLightComponent>(entity).color = color;
+	registry.Add<LightSphereComponent>(entity);
+
+	AddSource(registry, entity, MeshSourceType::LightSphere);
 
 	return entity;
 }
@@ -226,6 +267,7 @@ Entity EntityFactory::CreatePrimitive(Graphics& graphics, Scene& scene, const st
 
 	registry.Add<PrimitiveComponent>(entity).description = description;
 	registry.Add<MaterialComponent>(entity).materials = { material };
+	AddSource(registry, entity, MeshSourceType::Primitive, description);
 
 	MeshComponent mesh;
 	mesh.meshes.push_back(PrimitiveMesh::Build(graphics, entity, description));

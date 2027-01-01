@@ -5,6 +5,18 @@
 
 #include <map>
 
+namespace
+{
+	using Cache = std::map<std::pair<std::string, float>, std::weak_ptr<const AnimationSet>>;
+
+	Cache& GetCache()
+	{
+		static Cache cache;
+
+		return cache;
+	}
+}
+
 std::shared_ptr<const AnimationSet> AnimationSets::Load(const std::string& path, float scale)
 {
 	return Share(path, scale, [&path, scale]()
@@ -19,9 +31,7 @@ std::shared_ptr<const AnimationSet> AnimationSets::Load(const std::string& path,
 
 std::shared_ptr<const AnimationSet> AnimationSets::Share(const std::string& path, float scale, const std::function<AnimationSet()>& create)
 {
-	static std::map<std::pair<std::string, float>, std::weak_ptr<const AnimationSet>> cache;
-
-	std::weak_ptr<const AnimationSet>& cached = cache[{ path, scale }];
+	std::weak_ptr<const AnimationSet>& cached = GetCache()[{ path, scale }];
 
 	if (std::shared_ptr<const AnimationSet> set = cached.lock())
 		return set;
@@ -30,4 +40,13 @@ std::shared_ptr<const AnimationSet> AnimationSets::Share(const std::string& path
 	cached = set;
 
 	return set;
+}
+
+std::optional<AnimationSets::Source> AnimationSets::Find(const AnimationSet& set)
+{
+	for (const auto& [key, cached] : GetCache())
+		if (cached.lock().get() == &set)
+			return Source{ key.first, key.second };
+
+	return std::nullopt;
 }

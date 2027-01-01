@@ -345,6 +345,12 @@ std::shared_ptr<const PhysicsShape> ModelShapes::Build(const ModelData& model, c
 
 std::shared_ptr<const PhysicsShape> ModelShapes::GetShared(const ModelShapeDescription& description)
 {
+	return GetShared(description, [&description]() { return std::make_shared<const ModelData>(ModelContent::Load(description.path)); });
+}
+
+std::shared_ptr<const PhysicsShape> ModelShapes::GetShared(const ModelShapeDescription& description,
+	const std::function<std::shared_ptr<const ModelData>()>& loadModel)
+{
 	// values which are not numbers would break the order of the cache
 	const auto isFinite = [](const XMFLOAT3& value) { return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z); };
 
@@ -377,7 +383,8 @@ std::shared_ptr<const PhysicsShape> ModelShapes::GetShared(const ModelShapeDescr
 	if (std::shared_ptr<const PhysicsShape> shape = Find(GetKey(description.rootScale)))
 		return shape;
 
-	const ModelData model = ModelContent::Load(description.path);
+	const std::shared_ptr<const ModelData> loaded = loadModel();
+	const ModelData& model = *loaded;
 
 	ModelShapeDescription resolved = description;
 

@@ -7,7 +7,7 @@
 #include <map>
 #include <span>
 
-class AssetLibrary;
+class SceneAssets;
 
 // tables of scene files: objects which components share by pointer are saved once, and shared again after loading.
 // A table is a struct with the name in files, the type of its objects and two functions:
@@ -20,8 +20,8 @@ class AssetLibrary;
 //		static std::shared_ptr<DoorSound> Read(SceneTableReader& context);
 //	};
 //
-// SceneTables::Register<DoorSoundTable>() at startup. A component calls context.tables->Add<DoorSoundTable>(sound) for
-// the index which it saves, and context.tables->Get<DoorSoundTable>(index) when it is loaded.
+// SceneTables::Register<DoorSoundTable>() at startup. A component calls context.tables.Add<DoorSoundTable>(sound) for
+// the index which it saves, and context.tables.Get<DoorSoundTable>(index) when it is loaded.
 // An entry may refer to tables which were registered before its own, and to no others
 class SceneTableCollector;
 class SceneTableContents;
@@ -51,11 +51,12 @@ struct SceneTableWriter
 // what reads one entry. Read has to consume the whole entry, also when it refuses it
 struct SceneTableReader
 {
-	SceneTableReader(ObjectReader& reader_, const SceneTableContents& tables_, const SceneLoadContext& load_)
+	SceneTableReader(ObjectReader& reader_, const SceneTableContents& tables_, const SceneLoadContext& load_, SceneAssets& assets_)
 		:
 		reader(reader_),
 		tables(tables_),
 		load(load_),
+		assets(assets_),
 		issueCount(reader_.GetIssues().size())
 	{}
 
@@ -66,6 +67,7 @@ struct SceneTableReader
 	ObjectReader& reader; // of this table
 	const SceneTableContents& tables;
 	const SceneLoadContext& load;
+	SceneAssets& assets; // of this load
 	std::string problem; // why the entry is refused, empty for a usable one
 	size_t issueCount = 0;
 
@@ -161,12 +163,11 @@ namespace SceneTables
 class SceneTableCollector
 {
 public:
-	// without a library the shared one is opened when the first asset is referred to
-	explicit SceneTableCollector(const AssetLibrary* library = nullptr);
+	// the assets of the save, which have to outlive this
+	explicit SceneTableCollector(SceneAssets& assets);
 
 public:
-	// nullptr if the assets were not imported
-	const AssetLibrary* GetLibrary();
+	SceneAssets& GetAssets();
 
 	// index of the object in its table, noIndex for null
 	template<class Table>
@@ -189,8 +190,7 @@ private:
 	std::uint32_t Add(const char* name, std::shared_ptr<const void> object);
 
 private:
-	const AssetLibrary* m_pLibrary = nullptr;
-	bool m_isLibraryOpened = false;
+	SceneAssets& m_assets;
 	std::map<std::string, Objects, std::less<>> m_tables;
 };
 
@@ -205,7 +205,7 @@ class SceneTableContents
 {
 public:
 	// all of what is left in the reader. Throws for damaged data, tables which are not registered are skipped
-	static SceneTableContents Read(PacketReader& reader, const SceneLoadContext& load);
+	static SceneTableContents Read(PacketReader& reader, const SceneLoadContext& load, SceneAssets& assets);
 
 public:
 	// throws for an index which the table doesn't have

@@ -16,7 +16,7 @@
 #include "Scene/Components/FoliageComponent.h"
 #include "Scene/Components/HierarchyComponent.h"
 #include "Scene/Components/IdComponent.h"
-#include "Scene/Components/JointAttachmentComponent.h"
+#include "Scene/Components/MeshComponent.h"
 #include "Scene/Components/NameComponent.h"
 #include "Scene/Components/PhysicsComponent.h"
 #include "Scene/Components/SkinComponent.h"
@@ -775,7 +775,7 @@ TEST_SUITE("SceneFile")
 		const Entity entity = original.scene.CreateEntity("everything");
 		registry.Add<AnimatorComponent>(entity);
 		registry.Add<SkinComponent>(entity);
-		registry.Add<JointAttachmentComponent>(entity);
+		registry.Add<MeshComponent>(entity);
 		// without what they would be made of
 		registry.Add<AudioSourceComponent>(entity);
 		registry.Add<AudioGeometryComponent>(entity);
@@ -784,7 +784,7 @@ TEST_SUITE("SceneFile")
 
 		REQUIRE(saved.issues.size() == 5);
 
-		for (const char* name : { "Animator", "Skin", "JointAttachment", "AudioSource", "AudioGeometry" })
+		for (const char* name : { "AnimatorComponent", "SkinComponent", "MeshComponent", "AudioSource", "AudioGeometry" })
 		{
 			CAPTURE(name);
 			CHECK(std::ranges::any_of(saved.issues, [name](const std::string& issue)

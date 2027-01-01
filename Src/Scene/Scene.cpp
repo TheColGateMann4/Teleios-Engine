@@ -340,12 +340,22 @@ bool Scene::HasMaterial(const std::string& name) const
 
 Entity Scene::AddModelFromFile(Graphics& graphics, const char* path, float scale)
 {
-	return ModelImporter::AddModelFromFile(graphics, path, scale, *this);
+	return ModelImporter::AddModelFromFile(&graphics, path, scale, *this);
+}
+
+Entity Scene::AddModelFromFile(const char* path, float scale)
+{
+	return ModelImporter::AddModelFromFile(nullptr, path, scale, *this);
 }
 
 std::vector<Entity> Scene::AddModelsFromFile(Graphics& graphics, const char* path, float scale, unsigned int count)
 {
-	return ModelImporter::AddModelsFromFile(graphics, path, scale, count, *this);
+	return ModelImporter::AddModelsFromFile(&graphics, path, scale, count, *this);
+}
+
+std::vector<Entity> Scene::AddModelsFromFile(const char* path, float scale, unsigned int count)
+{
+	return ModelImporter::AddModelsFromFile(nullptr, path, scale, count, *this);
 }
 
 void Scene::BeginInitialization(Graphics& graphics)

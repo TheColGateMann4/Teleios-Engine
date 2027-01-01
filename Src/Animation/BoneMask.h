@@ -7,6 +7,8 @@ class BoneMask
 public:
 	BoneMask() = default;
 	explicit BoneMask(const Skeleton& skeleton, float weight = 0.0f);
+	// one weight for each joint, none for all joints
+	explicit BoneMask(std::vector<float> weights);
 
 public:
 	// sets the joint and all its children. With softJoints the weight rises over that many joints from the given one down,

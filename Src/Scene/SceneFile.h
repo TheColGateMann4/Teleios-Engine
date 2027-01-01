@@ -24,7 +24,8 @@ struct SceneLoadResult
 	std::vector<std::string> issues; // what was left out or changed
 };
 
-// saves and loads whole scenes, also without a GPU. What can be saved is told by ComponentTypes.
+// saves and loads whole scenes, also without a GPU. What can be saved is told by ComponentTypes. Meshes and materials
+// are only made if the context has Graphics, in Scene initialization or while the application runs
 // Into a scene without entities ids, name indices and settings are those of the file. Into one with entities everything
 // gets new ids and the settings of the scene stay
 class SceneFile
@@ -33,14 +34,15 @@ public:
 	static constexpr std::uint32_t version = 1;
 
 public:
-	// 'assets' gives the ids of the assets which are referred to, nullptr: the shared library
-	static SceneSaveResult Save(const Scene& scene, const AssetLibrary* assets = nullptr);
+	// the library gives assets their ids, the shared one if null
+	static SceneSaveResult Save(const Scene& scene, const AssetLibrary* library = nullptr);
 
-	// throws for damaged data, the scene then has none of the loaded entities after its next update
+	// throws for damaged data, the scene then has none of the loaded entities after its next update.
+	// Values which are refused and assets which are gone only leave out what has them, which the issues tell
 	static SceneLoadResult Load(Scene& scene, std::span<const std::byte> data, const SceneLoadContext& context = {});
 
 public: // files of AssetType::Scene
-	static SceneSaveResult SaveToFile(const Scene& scene, const std::filesystem::path& path, const AssetLibrary* assets = nullptr);
+	static SceneSaveResult SaveToFile(const Scene& scene, const std::filesystem::path& path, const AssetLibrary* library = nullptr);
 	static SceneLoadResult LoadFromFile(Scene& scene, const std::filesystem::path& path, const SceneLoadContext& context = {});
 
 public: // imported scenes, from the library of the context or the shared one

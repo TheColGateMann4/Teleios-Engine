@@ -17,6 +17,14 @@ public:
 		float fadeStartWeight = 0.0f; // weight when the running fade started
 	};
 
+	// everything which decides how it goes on, as plain data
+	struct State
+	{
+		std::vector<PlayingClip> clips; // oldest first
+		float fadeTime = 0.0f; // 0 without a fade
+		float fadeElapsed = 0.0f;
+	};
+
 public:
 	// starting clips during fades drops the one with the lowest weight from here on
 	static constexpr size_t maxPlayingClips = 8;
@@ -30,6 +38,9 @@ public:
 
 public:
 	const std::vector<PlayingClip>& GetClips() const; // oldest first
+	State GetState() const;
+	// throws for more than maxPlayingClips or a fade without clips. The indices of the clips are not checked
+	void SetState(State state);
 	bool HasFinished(const AnimationSet& animations, float animatorSpeed) const;
 
 	// blend of the clips, the bind pose without any. atStart samples all of them at their first frame.

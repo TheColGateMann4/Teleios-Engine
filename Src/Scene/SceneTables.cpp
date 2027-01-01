@@ -1,6 +1,6 @@
 #include "SceneTables.h"
 
-#include "Assets/AssetPath.h"
+#include "Scene/SceneAssets.h"
 #include "Scene/SceneTableTypes.h"
 
 #include <algorithm>
@@ -38,23 +38,16 @@ void SceneTableReader::Refuse(std::string reason)
 		problem = std::move(reason);
 }
 
-SceneTableCollector::SceneTableCollector(const AssetLibrary* library)
+SceneTableCollector::SceneTableCollector(SceneAssets& assets)
 	:
-	m_pLibrary(library),
-	m_isLibraryOpened(library != nullptr)
+	m_assets(assets)
 {
 
 }
 
-const AssetLibrary* SceneTableCollector::GetLibrary()
+SceneAssets& SceneTableCollector::GetAssets()
 {
-	if (!m_isLibraryOpened)
-	{
-		m_pLibrary = AssetPaths::GetLibrary();
-		m_isLibraryOpened = true;
-	}
-
-	return m_pLibrary;
+	return m_assets;
 }
 
 std::uint32_t SceneTableCollector::Add(const char* name, std::shared_ptr<const void> object)
@@ -109,7 +102,7 @@ void SceneTableCollector::Write(PacketWriter& writer)
 	}
 }
 
-SceneTableContents SceneTableContents::Read(PacketReader& reader, const SceneLoadContext& load)
+SceneTableContents SceneTableContents::Read(PacketReader& reader, const SceneLoadContext& load, SceneAssets& assets)
 {
 	SceneTableContents contents;
 
@@ -154,7 +147,7 @@ SceneTableContents SceneTableContents::Read(PacketReader& reader, const SceneLoa
 
 		for (std::uint32_t i = 0; i < count; i++)
 		{
-			SceneTableReader context(table, contents, load);
+			SceneTableReader context(table, contents, load, assets);
 
 			std::shared_ptr<void> object = type.read(context);
 

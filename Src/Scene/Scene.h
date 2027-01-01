@@ -127,6 +127,10 @@ public: // assets
 	// several copies of one model, which reads the file once. Returns their root entities
 	std::vector<Entity> AddModelsFromFile(Graphics& graphics, const char* path, float scale, unsigned int count);
 
+	// the same without Graphics, such as on a server: the entities get no meshes, everything else is the same
+	Entity AddModelFromFile(const char* path, float scale = 1.0f);
+	std::vector<Entity> AddModelsFromFile(const char* path, float scale, unsigned int count);
+
 public:
 	// starts initialization state in pipeline, allows copying GPU resources and performing GPU operations
 	void BeginInitialization(Graphics& graphics);

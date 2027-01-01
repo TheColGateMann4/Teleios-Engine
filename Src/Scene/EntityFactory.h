@@ -35,7 +35,13 @@ public: // cameras and lights
 	// pitch and yaw of the free camera start from the rotation
 	static Entity CreateCamera(Graphics& graphics, Scene& scene, DirectX::XMFLOAT3 position = { 0.0f, 0.0f, -5.0f }, DirectX::XMFLOAT3 rotation = { 0.0f, 0.0f, 0.0f }, const CameraSettings* settings = nullptr);
 
+	// without the mesh, for scenes without Graphics. Without settings the aspect ratio is 1
+	static Entity CreateCamera(Scene& scene, DirectX::XMFLOAT3 position = { 0.0f, 0.0f, -5.0f }, DirectX::XMFLOAT3 rotation = { 0.0f, 0.0f, 0.0f }, const CameraSettings* settings = nullptr);
+
 	static Entity CreatePointLight(Graphics& graphics, Scene& scene, DirectX::XMFLOAT3 position = { -1.5f, 1.0f, -1.5f }, DirectX::XMFLOAT3 color = { 1.0f, 1.0f, 1.0f });
+
+	// without the mesh of its ball, for scenes without Graphics
+	static Entity CreatePointLight(Scene& scene, DirectX::XMFLOAT3 position = { -1.5f, 1.0f, -1.5f }, DirectX::XMFLOAT3 color = { 1.0f, 1.0f, 1.0f });
 
 	// without a mesh. Rotation is pitch, yaw and roll, the light shines along +Z
 	static Entity CreateSpotLight(Scene& scene, DirectX::XMFLOAT3 position, DirectX::XMFLOAT3 rotation, DirectX::XMFLOAT3 color = { 1.0f, 1.0f, 1.0f });

@@ -52,6 +52,28 @@ public:
 		float GetWeight() const; // what it is blended with, 0 without clips
 	};
 
+	// a layer as plain data
+	struct LayerState
+	{
+		std::string name;
+		BoneMask mask;
+		AnimationLayerMode mode = AnimationLayerMode::Override;
+		AdditiveReference reference = AdditiveReference::FirstFrame;
+		ClipPlayback::State playback;
+		Ramp weight;
+		Ramp presence;
+	};
+
+	// everything which decides the pose and how it goes on, without the animation set. For saving
+	struct State
+	{
+		ClipPlayback::State base;
+		std::vector<LayerState> layers;
+		std::vector<JointOverride> overrides;
+		float speed = 1.0f;
+		bool paused = false;
+	};
+
 public:
 	static constexpr size_t maxPlayingClips = ClipPlayback::maxPlayingClips;
 
@@ -122,6 +144,11 @@ public: // state
 
 	// changes whenever the model matrices do, 0 before the first Update
 	std::uint64_t GetPoseRevision() const;
+
+public: // all of the state at once
+	State GetState() const;
+	// replaces it, the next Update calculates the pose. Throws for clips, joints or masks which don't fit the animations
+	void SetState(State state);
 
 public:
 	// advances the clips and calculates the matrices, if anything changed

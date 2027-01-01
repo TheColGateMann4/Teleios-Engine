@@ -307,6 +307,76 @@ std::uint64_t AnimatorComponent::GetPoseRevision() const
 	return m_revision;
 }
 
+AnimatorComponent::State AnimatorComponent::GetState() const
+{
+	State state;
+	state.base = m_base.GetState();
+	state.overrides = m_overrides;
+	state.speed = m_speed;
+	state.paused = m_paused;
+
+	for (const Layer& layer : m_layers)
+		state.layers.push_back({ layer.name, layer.mask, layer.mode, layer.reference, layer.playback.GetState(), layer.weight, layer.presence });
+
+	return state;
+}
+
+void AnimatorComponent::SetState(State state)
+{
+	THROW_OBJECT_STATE_ERROR_IF("Animator has no animations", m_animations == nullptr);
+
+	const std::size_t jointCount = m_animations->skeleton.GetJointCount();
+
+	// all checked before anything changes
+	const auto checkPlayback = [&](const ClipPlayback::State& playback)
+		{
+			for (const PlayingClip& playing : playback.clips)
+			{
+				THROW_INTERNAL_ERROR_IF("Animation clip does not exist", playing.clip >= m_animations->clips.size());
+			}
+		};
+
+	checkPlayback(state.base);
+
+	for (const LayerState& layer : state.layers)
+	{
+		checkPlayback(layer.playback);
+		THROW_INTERNAL_ERROR_IF("Bone mask does not fit the skeleton", !layer.mask.IsEmpty() && layer.mask.GetWeights().size() != jointCount);
+	}
+
+	std::ranges::sort(state.overrides, {}, &JointOverride::joint);
+
+	for (std::size_t i = 0; i < state.overrides.size(); i++)
+	{
+		THROW_INTERNAL_ERROR_IF("Joint does not exist", state.overrides[i].joint >= jointCount);
+		THROW_INTERNAL_ERROR_IF("A joint has two overrides", i > 0 && state.overrides[i].joint == state.overrides[i - 1].joint);
+	}
+
+	ClipPlayback base;
+	base.SetState(std::move(state.base));
+
+	std::vector<Layer> layers;
+
+	for (LayerState& saved : state.layers)
+	{
+		Layer& layer = layers.emplace_back();
+		layer.name = std::move(saved.name);
+		layer.mask = std::move(saved.mask);
+		layer.mode = saved.mode;
+		layer.reference = saved.reference;
+		layer.playback.SetState(std::move(saved.playback));
+		layer.weight = saved.weight;
+		layer.presence = saved.presence;
+	}
+
+	m_base = std::move(base);
+	m_layers = std::move(layers);
+	m_overrides = std::move(state.overrides);
+	m_speed = state.speed;
+	m_paused = state.paused;
+	m_outdated = true;
+}
+
 void AnimatorComponent::Update(float deltaTime)
 {
 	if (m_animations == nullptr)

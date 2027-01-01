@@ -12,13 +12,15 @@ class AudioSystem;
 class Graphics;
 class PhysicsShape;
 class PhysicsWorld;
+class SceneAssets;
+class SceneModelLoad;
 class SceneTableCollector;
 class SceneTableContents;
 
 // what loading needs besides the scene
 struct SceneLoadContext
 {
-	Graphics* graphics = nullptr; // for render textures
+	Graphics* graphics = nullptr; // for meshes, materials and render textures, without it a loaded scene has none
 	PhysicsWorld* physics = nullptr; // for bodies
 	AudioSystem* audio = nullptr; // for sources, geometry and reverb volumes
 
@@ -29,11 +31,15 @@ struct SceneLoadContext
 
 struct ComponentSaveContext
 {
-	ComponentSaveContext(const Scene& scene_, ObjectWriter& writer_, const std::unordered_map<const PhysicsShape*, std::uint32_t>& shapeIndices_)
+	ComponentSaveContext(const Scene& scene_, ObjectWriter& writer_, const std::unordered_map<const PhysicsShape*, std::uint32_t>& shapeIndices_, SceneAssets& assets_,
+		SceneTableCollector& tables_, std::vector<std::string>& issues_)
 		:
 		scene(scene_),
 		writer(writer_),
-		shapeIndices(shapeIndices_)
+		shapeIndices(shapeIndices_),
+		assets(assets_),
+		tables(tables_),
+		issues(issues_)
 	{}
 
 	ComponentSaveContext(const ComponentSaveContext&) = delete;
@@ -43,19 +49,24 @@ struct ComponentSaveContext
 	const Scene& scene;
 	ObjectWriter& writer;
 	const std::unordered_map<const PhysicsShape*, std::uint32_t>& shapeIndices; // into the table of the file
-
-	SceneTableCollector* tables = nullptr; // for other objects which are shared, see SceneTables.h
-	std::vector<std::string>* issues = nullptr; // what is left out
+	SceneAssets& assets; // for paths of assets
+	SceneTableCollector& tables; // for other objects which are shared, see SceneTables.h
+	std::vector<std::string>& issues; // what is left out
 };
 
 struct ComponentLoadContext
 {
-	ComponentLoadContext(Scene& scene_, ObjectReader& reader_, const SceneLoadContext& load_, const std::vector<std::shared_ptr<const PhysicsShape>>& shapes_)
+	ComponentLoadContext(Scene& scene_, ObjectReader& reader_, const SceneLoadContext& load_, const std::vector<std::shared_ptr<const PhysicsShape>>& shapes_,
+		const std::vector<std::string>& shapeIssues_, SceneModelLoad& models_, const SceneTableContents& tables_, std::vector<std::string>& issues_)
 		:
 		scene(scene_),
 		reader(reader_),
 		load(load_),
-		shapes(shapes_)
+		shapes(shapes_),
+		shapeIssues(shapeIssues_),
+		models(models_),
+		tables(tables_),
+		issues(issues_)
 	{}
 
 	ComponentLoadContext(const ComponentLoadContext&) = delete;
@@ -66,12 +77,21 @@ struct ComponentLoadContext
 	ObjectReader& reader;
 	const SceneLoadContext& load;
 	const std::vector<std::shared_ptr<const PhysicsShape>>& shapes; // the table of the file
+	// why a shape of the table is null, empty for the others
+	const std::vector<std::string>& shapeIssues;
+	SceneModelLoad& models; // models and assets of this load
+	const SceneTableContents& tables; // see SceneTables.h
+	std::vector<std::string>& issues; // of the result: what is left out or changed
 
 	// for what needs the other components of all entities
 	std::vector<std::function<void()>> afterComponents;
 
-	const SceneTableContents* tables = nullptr; // see SceneTables.h
-	std::vector<std::string>* issues = nullptr; // what is left out or changed
+	// adds an issue which says that this component of the entity was left out
+	void Report(Entity entity, std::string_view component, std::string_view reason);
+
+	// for values which can be refused: false if the function threw, which is reported. Damaged data of the file
+	// is no such value, it has to throw out of the load
+	bool Try(Entity entity, std::string_view component, const std::function<void()>& function);
 };
 
 // a type of component which can be saved in a scene file
@@ -87,7 +107,7 @@ struct ComponentType
 	// writes exactly one object, so that a reader which doesn't know the type can skip it
 	std::function<void(ComponentSaveContext&, Entity)> write;
 
-	// reads that object and adds the component. Throws for damaged data
+	// reads that object and adds the component. Throws for damaged data, and reports values which it refuses
 	std::function<void(ComponentLoadContext&, Entity)> read;
 
 	bool needsPhysics = false; // can only be loaded with a physics world
@@ -107,7 +127,7 @@ namespace ComponentTypes
 	const ComponentType* Find(std::string_view name);
 
 	// a component whose description covers its saved fields, the name is the one of the description.
-	// 'check' throws for values which limits of single fields can't keep out
+	// 'check' throws for values which limits of single fields can't keep out, the component is left out then
 	template<class T>
 	ComponentType Create(void (*check)(const T&) = nullptr)
 	{
@@ -125,14 +145,14 @@ namespace ComponentTypes
 					context.writer.Write(context.scene.GetRegistry().Get<T>(entity));
 			};
 
-		type.read = [check](ComponentLoadContext& context, Entity entity)
+		type.read = [check, name = type.name](ComponentLoadContext& context, Entity entity)
 			{
 				T component{};
 
 				THROW_INTERNAL_ERROR_IF("A component is damaged", !context.reader.Read(component));
 
-				if (check != nullptr)
-					check(component);
+				if (check != nullptr && !context.Try(entity, name, [&]() { check(component); }))
+					return;
 
 				if constexpr (std::is_empty_v<T>)
 					context.scene.GetRegistry().Add<T>(entity);

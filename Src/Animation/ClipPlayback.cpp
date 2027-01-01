@@ -1,6 +1,7 @@
 #include "ClipPlayback.h"
 
 #include "Includes/CppIncludes.h"
+#include "Macros/ErrorMacros.h"
 
 #include <algorithm>
 
@@ -144,6 +145,21 @@ bool ClipPlayback::Advance(const AnimationSet& animations, float deltaTime, floa
 const std::vector<ClipPlayback::PlayingClip>& ClipPlayback::GetClips() const
 {
 	return m_clips;
+}
+
+ClipPlayback::State ClipPlayback::GetState() const
+{
+	return { m_clips, m_fadeTime, m_fadeElapsed };
+}
+
+void ClipPlayback::SetState(State state)
+{
+	THROW_INTERNAL_ERROR_IF("Too many playing clips", state.clips.size() > maxPlayingClips);
+	THROW_INTERNAL_ERROR_IF("A fade needs a playing clip", state.clips.empty() && state.fadeTime > 0.0f);
+
+	m_clips = std::move(state.clips);
+	m_fadeTime = state.fadeTime;
+	m_fadeElapsed = state.fadeElapsed;
 }
 
 bool ClipPlayback::HasFinished(const AnimationSet& animations, float animatorSpeed) const

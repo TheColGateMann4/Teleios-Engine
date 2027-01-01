@@ -1,6 +1,6 @@
 #include "SceneTableTypes.h"
 
-#include "Assets/AssetPath.h"
+#include "Scene/SceneAssets.h"
 #include "Audio/AudioSystem.h"
 #include "Error/ErrorHandler.h"
 #include "Graphics/Bindables/RenderTexture.h"
@@ -211,7 +211,7 @@ namespace
 	// the path of the saved asset in this library. A refused entry if there is none
 	std::string ResolveTexture(SceneTableReader& context, const AssetPath& asset, const AssetSettings& settings)
 	{
-		const std::optional<std::string> path = AssetPaths::Resolve(AssetPaths::GetLibrary(context.load.assets), asset, AssetType::Texture, settings);
+		const std::optional<std::string> path = context.assets.Find(asset, AssetType::Texture, settings);
 
 		if (path)
 			return *path;
@@ -234,19 +234,9 @@ namespace
 		return std::static_pointer_cast<const DecalImage>(entry.object);
 	}
 
-	std::string GetEntityText(const ComponentLoadContext& context, Entity entity)
-	{
-		return std::format("Entity {}", context.scene.GetDisplayName(entity));
-	}
-
-	void LeaveOut(const ComponentLoadContext& context, Entity entity, const char* component, const std::string& reason)
-	{
-		context.issues->push_back(std::format("{}: {} was left out: {}", GetEntityText(context, entity), component, reason));
-	}
-
 	void Report(const ComponentSaveContext& context, Entity entity, const char* component, const char* text)
 	{
-		context.issues->push_back(std::format("Entity {}: {} {}", context.scene.GetDisplayName(entity), component, text));
+		context.issues.push_back(std::format("Entity {}: {} {}", context.scene.GetDisplayName(entity), component, text));
 	}
 
 	// false if the component has to be left out, throws for damaged data
@@ -260,23 +250,23 @@ namespace
 		if (context.reader.GetIssues().size() == issueCount)
 			return true;
 
-		LeaveOut(context, entity, component, context.reader.GetIssues()[issueCount]);
+		context.Report(entity, component, context.reader.GetIssues()[issueCount]);
 
 		return false;
 	}
 
 	// the object of a table which a component refers to, false if the component has to be left out
 	template<class Table>
-	bool Find(const ComponentLoadContext& context, Entity entity, const char* component, std::uint32_t index, std::shared_ptr<typename Table::Type>& object)
+	bool Find(ComponentLoadContext& context, Entity entity, const char* component, std::uint32_t index, std::shared_ptr<typename Table::Type>& object)
 	{
 		if (index == SceneTables::noIndex)
 			return true;
 
-		const SceneTableEntry& entry = context.tables->Get<Table>(index);
+		const SceneTableEntry& entry = context.tables.Get<Table>(index);
 
 		if (entry.object == nullptr)
 		{
-			LeaveOut(context, entity, component, entry.problem);
+			context.Report(entity, component, entry.problem);
 
 			return false;
 		}
@@ -312,7 +302,7 @@ namespace
 				const DecalComponent& decal = context.scene.GetRegistry().Get<DecalComponent>(entity);
 
 				SavedDecal saved;
-				saved.material = context.tables->Add<DecalMaterialTable>(decal.material);
+				saved.material = context.tables.Add<DecalMaterialTable>(decal.material);
 				saved.opacity = decal.opacity;
 				saved.fadeStartAngle = decal.fadeStartAngle;
 				saved.fadeEndAngle = decal.fadeEndAngle;
@@ -353,7 +343,7 @@ namespace
 				const FoliageComponent& foliage = context.scene.GetRegistry().Get<FoliageComponent>(entity);
 
 				SavedFoliage saved;
-				saved.field = context.tables->Add<FoliageFieldTable>(foliage.field);
+				saved.field = context.tables.Add<FoliageFieldTable>(foliage.field);
 				saved.settings = foliage.settings;
 
 				context.writer.Write(saved);
@@ -386,7 +376,7 @@ namespace
 				const CameraRenderTargetComponent& target = context.scene.GetRegistry().Get<CameraRenderTargetComponent>(entity);
 
 				SavedRenderTarget saved;
-				saved.texture = context.tables->Add<RenderTextureTable>(target.texture);
+				saved.texture = context.tables.Add<RenderTextureTable>(target.texture);
 				saved.enabled = target.enabled;
 				saved.updateInterval = target.updateInterval;
 
@@ -404,7 +394,7 @@ namespace
 
 				if (saved.updateInterval == 0)
 				{
-					LeaveOut(context, entity, "CameraRenderTargetComponent", "its update interval is 0");
+					context.Report(entity, "CameraRenderTargetComponent", "its update interval is 0");
 					return;
 				}
 
@@ -460,7 +450,7 @@ namespace
 				const AudioSource& source = *audio.source;
 
 				SavedAudioSource saved;
-				saved.clip = context.tables->Add<AudioClipTable>(audio.clip);
+				saved.clip = context.tables.Add<AudioClipTable>(audio.clip);
 
 				// what can be changed is asked of the source, the description is the one it was created with
 				saved.description = audio.description;
@@ -487,35 +477,31 @@ namespace
 
 				if (clip == nullptr)
 				{
-					LeaveOut(context, entity, "AudioSourceComponent", "it has no clip");
+					context.Report(entity, "AudioSourceComponent", "it has no clip");
 					return;
 				}
 
 				// after the transforms of the entity and its parents
-				context.afterComponents.push_back([&scene = context.scene, &load = context.load, pIssues = context.issues, entity, saved, clip]()
+				context.afterComponents.push_back([&context, entity, saved, clip]()
 					{
 						AudioSourceDescription description = saved.description;
 
 						if (!saved.bus.empty())
 						{
-							description.bus = load.findBus ? load.findBus(saved.bus) : nullptr;
+							description.bus = context.load.findBus ? context.load.findBus(saved.bus) : nullptr;
 
 							if (description.bus == nullptr)
-								pIssues->push_back(std::format("Entity {}: there is no audio bus named {}, its source plays on the master bus",
-									scene.GetDisplayName(entity), saved.bus));
+								context.issues.push_back(std::format("Entity {}: there is no audio bus named {}, its source plays on the master bus",
+									context.scene.GetDisplayName(entity), saved.bus));
 						}
 
-						try
-						{
-							AudioSourceComponent& audio = scene.AddAudioSource(entity, *load.audio, clip, description);
+						context.Try(entity, "AudioSourceComponent", [&]()
+							{
+								AudioSourceComponent& audio = context.scene.AddAudioSource(entity, *context.load.audio, clip, description);
 
-							if (saved.isPlaying)
-								audio.source->Play();
-						}
-						catch (const ErrorHandler::InternalException& exception)
-						{
-							pIssues->push_back(std::format("Entity {}: AudioSourceComponent was left out: {}", scene.GetDisplayName(entity), exception.GetErrorString()));
-						}
+								if (saved.isPlaying)
+									audio.source->Play();
+							});
 					});
 			};
 
@@ -542,7 +528,7 @@ namespace
 				const AudioGeometryComponent& audio = context.scene.GetRegistry().Get<AudioGeometryComponent>(entity);
 
 				SavedAudioGeometry saved;
-				saved.mesh = context.tables->Add<AudioMeshTable>(audio.mesh);
+				saved.mesh = context.tables.Add<AudioMeshTable>(audio.mesh);
 				saved.material = audio.material;
 				saved.isMovable = audio.isMovable;
 
@@ -559,21 +545,17 @@ namespace
 
 				if (mesh == nullptr)
 				{
-					LeaveOut(context, entity, "AudioGeometryComponent", "it has no mesh");
+					context.Report(entity, "AudioGeometryComponent", "it has no mesh");
 					return;
 				}
 
 				// after the transforms, which place the vertices and scale them
-				context.afterComponents.push_back([&scene = context.scene, pAudio = context.load.audio, pIssues = context.issues, entity, saved, mesh]()
+				context.afterComponents.push_back([&context, entity, saved, mesh]()
 					{
-						try
-						{
-							scene.AddAudioGeometry(entity, *pAudio, mesh, saved.material, saved.isMovable);
-						}
-						catch (const ErrorHandler::InternalException& exception)
-						{
-							pIssues->push_back(std::format("Entity {}: AudioGeometryComponent was left out: {}", scene.GetDisplayName(entity), exception.GetErrorString()));
-						}
+						context.Try(entity, "AudioGeometryComponent", [&]()
+							{
+								context.scene.AddAudioGeometry(entity, *context.load.audio, mesh, saved.material, saved.isMovable);
+							});
 					});
 			};
 
@@ -652,19 +634,15 @@ std::shared_ptr<DecalImage> DecalImageTable::Read(SceneTableReader& context)
 
 void DecalMaterialTable::Write(SceneTableWriter& context, const DecalMaterial& material)
 {
-	const AssetLibrary* library = context.tables.GetLibrary();
-
 	SavedDecalMaterial saved;
 	saved.albedo = context.tables.Add<DecalImageTable>(material.albedo);
 	saved.normal = context.tables.Add<DecalImageTable>(material.normal);
 	saved.color = material.color;
 	saved.roughness = material.roughness;
 
-	if (!material.albedoPath.empty())
-		saved.albedoPath = AssetPaths::Make(library, material.albedoPath, AssetType::Texture, colorSettings);
+	saved.albedoPath = context.tables.GetAssets().Save(material.albedoPath, AssetType::Texture, colorSettings);
 
-	if (!material.normalPath.empty())
-		saved.normalPath = AssetPaths::Make(library, material.normalPath, AssetType::Texture, dataSettings);
+	saved.normalPath = context.tables.GetAssets().Save(material.normalPath, AssetType::Texture, dataSettings);
 
 	context.writer.Write(saved);
 }
@@ -835,7 +813,7 @@ std::shared_ptr<SceneMaterialTexture> MaterialTextureTable::Read(SceneTableReade
 void AudioClipTable::Write(SceneTableWriter& context, const AudioClip& clip)
 {
 	SavedAudioClip saved;
-	saved.asset = AssetPaths::Make(context.tables.GetLibrary(), clip.GetPath(), AssetType::Audio);
+	saved.asset = context.tables.GetAssets().Save(clip.GetPath(), AssetType::Audio);
 	saved.isStreamed = clip.GetLoadMode() == AudioLoadMode::Stream;
 
 	context.writer.Write(saved);
@@ -853,7 +831,7 @@ std::shared_ptr<AudioClip> AudioClipTable::Read(SceneTableReader& context)
 		return nullptr;
 
 	// an unknown asset keeps its path, so that loading it says what is missing
-	const std::string path = AssetPaths::Resolve(AssetPaths::GetLibrary(context.load.assets), saved.asset, AssetType::Audio).value_or(saved.asset.path);
+	const std::string path = context.assets.Resolve(saved.asset, AssetType::Audio);
 
 	try
 	{
