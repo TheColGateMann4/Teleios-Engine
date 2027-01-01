@@ -358,6 +358,7 @@
     <ClCompile Include="Src\Scene\SceneModelTypes.cpp" />
     <ClCompile Include="Src\Scene\ComponentTypes.cpp" />
     <ClCompile Include="Src\Scene\ComponentDescriptions.cpp" />
+    <ClCompile Include="Src\Scene\Replication\EntityRelevance.cpp" />
     <ClCompile Include="Src\Scene\Replication\EntityReplicator.cpp" />
     <ClCompile Include="Src\Scene\Replication\SceneEntityReplicator.cpp" />
     <ClCompile Include="Src\Scene\SceneIndexAllocator.cpp" />
@@ -691,6 +692,7 @@
     <ClInclude Include="Src\Scene\ComponentDescriptions.h" />
     <ClInclude Include="Src\Scene\MaterialDescription.h" />
     <ClInclude Include="Src\Networking\NetworkEngineAccess.h" />
+    <ClInclude Include="Src\Scene\Replication\EntityRelevance.h" />
     <ClInclude Include="Src\Scene\Replication\EntityReplicator.h" />
     <ClInclude Include="Src\Scene\Replication\NetworkEntityId.h" />
     <ClInclude Include="Src\Scene\Replication\ReplicationProtocol.h" />

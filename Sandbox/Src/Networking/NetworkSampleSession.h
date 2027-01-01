@@ -36,6 +36,7 @@ struct NetworkSampleSessionOptions
 	bool hasLocalPlayer = true; // not used by Client, PeerJoin and Introducer
 	bool hasLift = true; // Offline, Server and PeerHost
 	bool isBot = false; // the session makes the input of the local player
+	std::optional<float> visibleDistance; // Server only: clients get what is this near to their player
 
 	std::uint32_t maxObjectsPerPlayer = 200;
 	float spawnsPerSecond = 10.0f; // of one client, after a burst of 20

@@ -1,4 +1,5 @@
 #pragma once
+#include "Scene/Replication/EntityRelevance.h"
 #include "Scene/Replication/EntityReplicator.h"
 #include "Scene/Replication/ReplicationProtocol.h"
 
@@ -27,6 +28,12 @@ public:
 	virtual NetworkEntityId GetId(Entity entity) const override;
 	virtual bool IsOwned(Entity entity) const override;
 
+	virtual void SetViewer(ConnectionId connection, Entity entity) override;
+	virtual void SetViewPosition(ConnectionId connection, const DirectX::XMFLOAT3& position) override;
+	virtual void SetRelevance(Entity entity, NetworkRelevance relevance) override;
+	virtual void SetFilter(FilterFunction function) override;
+	virtual bool IsShownTo(ConnectionId connection, Entity entity) const override;
+
 private:
 	struct Owned
 	{
@@ -39,6 +46,31 @@ private:
 		ReplicationProtocol::Transform sent;
 		DirectX::XMFLOAT3 reliableScale = { 1.0f, 1.0f, 1.0f };
 		bool isScaleDirty = false; // the others may have another scale than reliableScale
+		std::uint32_t slot = 0;
+	};
+
+	// an owned entity as relevance sees it, compact. Slots of removed ones are used again
+	struct Slot
+	{
+		DirectX::XMFLOAT3 position = { 0.0f, 0.0f, 0.0f }; // of the last tick
+		std::uint32_t index = 0;
+		Owned* pOwned = nullptr;
+		bool isAnnounced = false; // not new anymore
+		bool isAlwaysRelevant = false;
+	};
+
+	struct Entering
+	{
+		float distanceSquared = 0.0f;
+		std::uint32_t index = 0;
+		std::uint32_t slot = 0;
+	};
+
+	// states of one tick, with the slot of each
+	struct StateList
+	{
+		std::vector<ReplicationProtocol::State> states;
+		std::vector<std::uint32_t> slots;
 	};
 
 	struct Snapshot
@@ -64,6 +96,11 @@ private:
 		std::optional<double> timeOffset; // local time minus the one of the sender
 		std::optional<double> renderTime; // of the sender, never goes back
 		bool knowsOwned = false;
+
+		std::vector<std::uint8_t> shown; // by slot, not 0 if the other one was told about the owned entity
+		Entity viewer; // null without one or once it was destroyed
+		std::optional<DirectX::XMFLOAT3> viewPosition;
+		bool isDue = false; // to be decided in the next Update
 	};
 
 private: // owner
@@ -71,11 +108,27 @@ private: // owner
 	void UpdateConnections();
 	void SendNewSpawns();
 	void SendStates();
-	void SendSpawn(ConnectionId connection, std::uint32_t index, const Owned& owned);
-	void SendDespawn(std::uint32_t index);
-	void SendBatches(const std::vector<ReplicationProtocol::State>& states, NetworkDelivery delivery);
+	void SendSpawn(ConnectionId connection, Owned& owned);
+	void SendDespawn(ConnectionId connection, std::uint32_t index);
+	void SendBatches(const StateList& list, NetworkDelivery delivery);
 	std::map<std::uint32_t, Owned>::iterator RemoveOwned(std::map<std::uint32_t, Owned>::iterator iterator);
 	std::optional<ReplicationProtocol::Transform> GetTransform(Entity entity) const;
+
+private: // relevance
+	void UpdateViewers();
+	void UpdateRelevance(float deltaTime);
+	// removes what is not relevant for the connection anymore and sends what became it
+	void Decide(ConnectionId connection, Remote& remote);
+	bool IsRelevant(ConnectionId connection, const Remote& remote, std::uint32_t slot, std::uint32_t viewerSlot, float& distanceSquared) const;
+	void SendEntering(ConnectionId connection, Remote& remote);
+	std::uint32_t GetViewerSlot(const Remote& remote) const;
+	std::optional<DirectX::XMFLOAT3> GetViewPosition(Entity entity) const;
+	Remote& GetViewingRemote(ConnectionId connection);
+	const Owned& GetOwned(Entity entity) const;
+	void CheckChange() const;
+	void CheckSendingSide(ConnectionId connection) const;
+	static bool IsShown(const Remote& remote, std::uint32_t slot);
+	void SetShown(Remote& remote, std::uint32_t slot, bool isShown) const;
 
 private: // receiver
 	void HandleSpawn(ConnectionId connection, const ReplicationProtocol::Spawn& spawn);
@@ -106,4 +159,15 @@ private:
 	std::map<std::uint32_t, Owned> m_owned; // by index
 	std::map<ConnectionId, Remote> m_remotes;
 	std::unordered_map<Entity, NetworkEntityId> m_ids; // of owned ones and replicas
+
+	EntityRelevance m_relevance;
+	FilterFunction m_filter;
+	bool m_isDeciding = false; // the filter may be running
+	std::vector<Slot> m_slots;
+	std::vector<std::uint32_t> m_freeSlots;
+
+	// kept so that they are not allocated again
+	std::vector<Entering> m_entering;
+	std::vector<std::uint32_t> m_leaving;
+	std::vector<std::uint32_t> m_new;
 };

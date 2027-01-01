@@ -119,7 +119,7 @@ bool ParseNetworkSampleOptions(const std::vector<std::string>& words, NetworkSam
 		}
 
 		const bool takesValue = word == "-address" || word == "-port" || word == "-name" || word == "-loss" || word == "-duplication"
-			|| word == "-latency" || word == "-jitter" || word == "-duration" || word == "-tile" || word == "-filter";
+			|| word == "-latency" || word == "-jitter" || word == "-duration" || word == "-tile" || word == "-filter" || word == "-visible";
 
 		if (!takesValue)
 		{
@@ -173,7 +173,11 @@ bool ParseNetworkSampleOptions(const std::vector<std::string>& words, NetworkSam
 		else
 		{
 			isValid = ParseNumber(value, number) && number > 0.0f;
-			options.duration = number;
+
+			if (word == "-visible")
+				options.visibleDistance = number;
+			else
+				options.duration = number;
 		}
 
 		if (!isValid)
@@ -187,6 +191,8 @@ bool ParseNetworkSampleOptions(const std::vector<std::string>& words, NetworkSam
 		error = "-networking is missing";
 	else if (hasFilter && options.mode != NetworkSampleMode::SelfTest)
 		error = "-filter is only for -selftest";
+	else if (options.visibleDistance && options.mode != NetworkSampleMode::Server && options.mode != NetworkSampleMode::Dedicated)
+		error = "-visible is only for -server and -dedicated";
 	else if (options.isTcp && (options.mode == NetworkSampleMode::Host || options.mode == NetworkSampleMode::Join || options.mode == NetworkSampleMode::Introducer))
 		error = "peer to peer works only over UDP, not with -tcp";
 	else if (options.port == 0 && (options.mode == NetworkSampleMode::Client || options.mode == NetworkSampleMode::Join))

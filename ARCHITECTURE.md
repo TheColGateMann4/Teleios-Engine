@@ -739,11 +739,16 @@ scene.GetRegistry().Add<NavigationAgentComponent>(zombie).goal = target;
 
 ### Entity sync (`Src/Scene/Replication/`)
 
-- `EntityReplicator` shows the entities which one machine owns on all others. The server owns all of them; in peer to peer everyone owns what they passed to `Replicate`. Only the transform is kept up to date: send the rest as packets, with `NetworkEntityId` to name entities.
+- `EntityReplicator` shows the entities which one machine owns on the others. The server owns all of them; in peer to peer everyone owns what they passed to `Replicate`. Only the transform is kept up to date: send the rest as packets, with `NetworkEntityId` to name entities.
 - Create it on every machine before connecting, register the same prefabs, and call its `Update` after that of the endpoint, in `OnUpdate`. Destroy it before the endpoint and the scene.
 - A prefab function builds the replica from the application's data. Returning a null entity refuses the data and closes the connection.
 - Replicas are drawn 0.1 s in the past. One with a body needs a kinematic one, which is then moved through physics.
 - Replicated entities may not have a parent.
+- A connection gets all owned entities unless it has a viewer (`SetViewer`, or `SetViewPosition` for spectators) and `EntityReplicatorOptions::SetVisibleDistance` is set. An entity comes in at that distance and leaves a margin behind it (a tenth by default). `SetRelevance(..., Always)` ignores the distance, `SetFilter` adds rules of the game, `IsShownTo` says who knows an entity. Set the viewer in the connected handler, otherwise the new connection is first sent everything.
+- Coming in and leaving are the usual spawn and despawn, so the replica is destroyed and built again by its prefab, and `GetMaxRemoteEntities` counts only what is shown. Packets of the application about an entity it does not know find nothing.
+- Each connection is decided again once per `SetRelevanceInterval` (0.25 s), spread over the frames: all entities are checked against it, without a grid. `EntityRelevance` holds the distance and the schedule, without network or scene. New entities and new viewers are decided in the next `Update`. Spawns of one decision go out nearest first.
+- A spawn whose transform differs from the last one which was sent makes a resting state follow, otherwise an entity which moves back before the next tick would stay wrong for that connection.
+- Connections which know all entities of a tick share its state batches, the others get their own.
 
 ## Headless mode and tests
 

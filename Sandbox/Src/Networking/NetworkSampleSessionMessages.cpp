@@ -105,6 +105,9 @@ void NetworkSampleSession::SetRequestHandlers()
 
 					pRemote->player = SpawnOwned(data, GetSpawnPoint(pRemote->machine));
 					confirmation.player = GetId(pRemote->player);
+
+					if (m_options.visibleDistance)
+						m_replicator->SetViewer(connection, pRemote->player);
 				}
 
 				Log(request.name + " joined as machine " + std::to_string(pRemote->machine.value));

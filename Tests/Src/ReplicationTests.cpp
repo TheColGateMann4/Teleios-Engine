@@ -6,6 +6,7 @@
 #include "Networking/NetworkPeer.h"
 #include "Physics/PhysicsBody.h"
 #include "Scene/Components/PhysicsComponent.h"
+#include "Scene/Replication/EntityRelevance.h"
 #include "Scene/Replication/EntityReplicator.h"
 #include "Scene/Replication/ReplicationProtocol.h"
 #include "Scene/Systems/PhysicsSystem.h"
@@ -126,6 +127,15 @@ namespace
 		simulation.jitter = 0.02f;
 		simulation.seed = 7;
 		return simulation;
+	}
+
+	EntityReplicatorOptions GetNearOptions()
+	{
+		EntityReplicatorOptions options;
+		options.SetVisibleDistance(10.0f);
+		options.SetLeaveMargin(2.0f);
+		options.SetRelevanceInterval(0.05f);
+		return options;
 	}
 
 	struct Session
@@ -651,5 +661,346 @@ TEST_SUITE("Replication")
 		CHECK_NOTHROW(Run({ &server, &client }, 0.3f));
 		CHECK(server.disconnects.count == 0);
 		CHECK(client.disconnects.count == 0);
+	}
+
+	TEST_CASE("relevance: distance with hysteresis, and viewers spread over the interval")
+	{
+		EntityRelevance relevance(10.0f, 2.0f, 0.25f);
+
+		CHECK(relevance.IsLimited());
+		CHECK(relevance.IsNear(100.0f, false));
+		CHECK_FALSE(relevance.IsNear(101.0f, false));
+		CHECK(relevance.IsNear(144.0f, true));
+		CHECK_FALSE(relevance.IsNear(145.0f, true));
+
+		const EntityRelevance unlimited(std::numeric_limits<float>::infinity(), 0.0f, 0.25f);
+		CHECK_FALSE(unlimited.IsLimited());
+		CHECK(unlimited.IsNear(1e30f, false));
+
+		// 50 viewers at 60 frames per second: a few in each frame, each one every interval
+		std::array<int, 50> decisions = {};
+		std::size_t most = 0;
+
+		for (int frame = 0; frame < 150; frame++)
+		{
+			const EntityRelevance::Due due = relevance.Advance(frameTime, decisions.size());
+			most = (std::max)(most, due.count);
+
+			for (std::size_t i = 0; i < due.count; i++)
+				decisions[(due.first + i) % decisions.size()]++;
+		}
+
+		CHECK(most <= 4);
+		CHECK(*std::min_element(decisions.begin(), decisions.end()) >= 9);
+		CHECK(*std::max_element(decisions.begin(), decisions.end()) <= 10);
+		CHECK(relevance.Advance(10.0f, 3).count == 3);
+		CHECK(relevance.Advance(frameTime, 0).count == 0);
+	}
+
+	TEST_CASE("far entities come and go with their exact transform, also on a bad network")
+	{
+		for (const bool isBad : { false, true })
+		{
+			CAPTURE(isBad);
+
+			Session session(NetworkProtocol::Udp, isBad ? GetBadNetwork() : NetworkSimulation{});
+			Machine& server = session.server;
+			Machine& client = session.client;
+			server.CreateReplicator(GetNearOptions());
+
+			const ConnectionId connection = server.endpoint->GetConnections()[0];
+			server.replicator->SetViewPosition(connection, { 0.0f, 0.0f, 0.0f });
+
+			const std::array<std::byte, 2> data = { { std::byte{ 4 }, std::byte{ 5 } } };
+			const Entity distant = server.app.CreateEntityAt("far", { 100.0f, 0.0f, 0.0f });
+			const Entity close = server.app.CreateEntityAt("near", { 5.0f, 0.0f, 0.0f });
+			const NetworkEntityId distantId = server.replicator->Replicate(distant, "plain", data);
+			server.replicator->Replicate(close, "plain");
+
+			REQUIRE(StepUntil({ &server, &client }, [&]() { return client.Has(0); }));
+			Run({ &server, &client }, 0.5f);
+			CHECK(client.replicas.size() == 1);
+			CHECK(client.replicator->FindEntity(distantId).IsNull());
+			CHECK(server.replicator->IsShownTo(connection, close));
+			CHECK_FALSE(server.replicator->IsShownTo(connection, distant));
+
+			server.app.GetTransform(distant).SetPosition({ 8.0f, 1.0f, 2.0f });
+			server.app.GetTransform(distant).SetScale({ 2.0f, 3.0f, 4.0f });
+			REQUIRE(StepUntil({ &server, &client }, [&]() { return client.Has(1); }));
+			CHECK(client.spawnData == std::vector<std::byte>(data.begin(), data.end()));
+
+			const auto isExact = [&]()
+				{
+					const Entity replica = client.replicator->FindEntity(distantId);
+
+					if (replica.IsNull())
+						return false;
+
+					const TransformComponent& source = server.app.GetTransform(distant);
+					const TransformComponent& copy = client.app.GetTransform(replica);
+
+					return copy.GetPosition().x == source.GetPosition().x && copy.GetPosition().y == source.GetPosition().y
+						&& copy.GetPosition().z == source.GetPosition().z && copy.GetScale().y == source.GetScale().y;
+				};
+
+			CHECK(StepUntil({ &server, &client }, isExact));
+
+			// leaves and comes back again and again while it moves, so old states and new spawns cross
+			int frame = 0;
+			server.move = [&]()
+				{
+					frame++;
+					const float x = (frame / 15) % 2 == 0 ? 8.0f : 30.0f;
+					server.app.GetTransform(distant).SetPosition({ x + 0.01f * static_cast<float>(frame % 15), 1.0f, 2.0f });
+				};
+			Run({ &server, &client }, 2.0f);
+			server.move = {};
+
+			// gone, changed while nobody saw it, and back
+			server.app.GetTransform(distant).SetPosition({ 40.0f, 0.0f, 0.0f });
+			REQUIRE(StepUntil({ &server, &client }, [&]() { return client.replicator->FindEntity(distantId).IsNull(); }));
+			server.app.GetTransform(distant).SetScale({ 5.0f, 5.0f, 5.0f });
+			Run({ &server, &client }, 0.3f);
+			server.app.GetTransform(distant).SetPosition({ 7.0f, -1.0f, 0.5f });
+			REQUIRE(StepUntil({ &server, &client }, isExact));
+			Run({ &server, &client }, 0.5f);
+			CHECK(isExact());
+			CHECK(client.disconnects.count == 0);
+		}
+	}
+
+	TEST_CASE("an entity which moves back before the next tick ends where it is")
+	{
+		Session session;
+		Machine& server = session.server;
+		Machine& client = session.client;
+
+		EntityReplicatorOptions options = GetNearOptions();
+		options.SetSendInterval(0.5f);
+		server.CreateReplicator(options);
+		client.CreateReplicator(options);
+
+		const ConnectionId connection = server.endpoint->GetConnections()[0];
+		server.replicator->SetViewPosition(connection, { 100.0f, 0.0f, 0.0f });
+
+		const Entity entity = server.app.CreateEntityAt("box", {});
+		server.replicator->Replicate(entity, "plain");
+		Run({ &server, &client }, 0.7f);
+
+		server.SetX(entity, 1.0f);
+		server.replicator->SetViewPosition(connection, { 101.0f, 0.0f, 0.0f });
+		Step({ &server, &client });
+		CHECK_FALSE(server.replicator->IsShownTo(connection, entity));
+
+		// a new viewer is decided in the next frame
+		const Entity viewer = server.app.CreateEntityAt("viewer", {});
+		server.replicator->SetViewer(connection, viewer);
+		Step({ &server, &client });
+		CHECK(server.replicator->IsShownTo(connection, entity));
+		server.SetX(entity, 0.0f);
+
+		REQUIRE(StepUntil({ &server, &client }, [&]() { return client.Has(0); }));
+		Run({ &server, &client }, 1.5f);
+		CHECK(client.GetX(client.replicas[0]) == 0.0f);
+	}
+
+	TEST_CASE("two clients get what is near to them, nearest first and without flicker")
+	{
+		Session session;
+		Machine& server = session.server;
+		Machine& first = session.client;
+		server.CreateReplicator(GetNearOptions());
+
+		std::vector<Entity> entities;
+
+		for (const float x : { 5.0f, 1.0f, 3.0f, 100.0f, 11.0f })
+		{
+			entities.push_back(server.app.CreateEntityAt("box", { x, 0.0f, 0.0f }));
+			server.replicator->Replicate(entities.back(), "plain");
+		}
+
+		Machine second;
+		server.replicator->SetViewPosition(server.endpoint->GetConnections()[0], { 0.0f, 0.0f, 0.0f });
+		server.endpoint->SetConnectedHandler([&](ConnectionId connection)
+			{
+				server.replicator->SetViewPosition(connection, { 101.0f, 0.0f, 0.0f });
+			});
+		session.Connect(second);
+
+		const Machines all = { &server, &first, &second };
+		REQUIRE(StepUntil(all, [&]() { return first.Has(2) && second.Has(0); }));
+		Run(all, 0.3f);
+
+		REQUIRE(first.replicas.size() == 3);
+		CHECK(first.GetX(first.replicas[0]) == 1.0f);
+		CHECK(first.GetX(first.replicas[1]) == 3.0f);
+		CHECK(first.GetX(first.replicas[2]) == 5.0f);
+		REQUIRE(second.replicas.size() == 1);
+		CHECK(second.GetX(second.replicas[0]) == 100.0f);
+
+		// both move, so each gets batches of its own
+		server.SetX(entities[0], 6.0f);
+		server.SetX(entities[3], 102.0f);
+		Run(all, 0.5f);
+		CHECK(first.GetX(first.replicas[2]) == 6.0f);
+		CHECK(second.GetX(second.replicas[0]) == 102.0f);
+
+		// between the distance and the margin, only what was shown before stays
+		int frame = 0;
+		server.move = [&]()
+			{
+				const float x = (frame++ / 5) % 2 == 0 ? 9.5f : 11.5f;
+				server.SetX(entities[0], x);
+			};
+		Run(all, 1.0f);
+		CHECK(first.replicas.size() == 3);
+		CHECK(first.app.scene.IsAlive(first.replicas[2]));
+	}
+
+	TEST_CASE("always relevant, filter, viewer, IsShownTo and entities which stay hidden")
+	{
+		Session session;
+		Machine& server = session.server;
+		Machine& client = session.client;
+		server.CreateReplicator(GetNearOptions());
+
+		EntityReplicatorOptions limit;
+		limit.SetMaxRemoteEntities(2);
+		client.CreateReplicator(limit);
+
+		const ConnectionId connection = server.endpoint->GetConnections()[0];
+		const Entity player = server.app.CreateEntityAt("player", {});
+		const Entity flag = server.app.CreateEntityAt("flag", { 500.0f, 0.0f, 0.0f });
+		const Entity house = server.app.CreateEntityAt("house", { 3000.0f, 0.0f, 0.0f });
+		server.replicator->Replicate(player, "plain");
+		server.replicator->Replicate(flag, "plain");
+		server.replicator->SetRelevance(flag, NetworkRelevance::Always);
+		server.replicator->SetViewer(connection, player);
+
+		// not more than the receiver takes, since hidden ones don't count
+		server.replicator->Replicate(house, "plain");
+		REQUIRE(StepUntil({ &server, &client }, [&]() { return client.Has(1); }));
+		Run({ &server, &client }, 0.3f);
+		CHECK(client.replicas.size() == 2);
+		CHECK(server.replicator->IsShownTo(connection, player));
+		CHECK(server.replicator->IsShownTo(connection, flag));
+		CHECK_FALSE(server.replicator->IsShownTo(connection, house));
+
+		// nothing is sent about one which the connection does not know
+		const std::uint64_t before = server.endpoint->GetStatistics(connection).bytesSent;
+		server.replicator->StopReplicating(house);
+		CHECK(server.endpoint->GetStatistics(connection).bytesSent == before);
+		server.replicator->Replicate(house, "plain");
+
+		bool wasAsked = false;
+		server.replicator->SetFilter([&](ConnectionId asked, Entity entity)
+			{
+				wasAsked = wasAsked || entity == player;
+				CHECK(asked == connection);
+				return entity != flag && entity != player;
+			});
+		REQUIRE(StepUntil({ &server, &client }, [&]() { return !server.replicator->IsShownTo(connection, flag); }));
+		Run({ &server, &client }, 0.3f);
+		CHECK(server.replicator->IsShownTo(connection, player));
+		CHECK_FALSE(wasAsked);
+
+		server.replicator->SetFilter({});
+		REQUIRE(StepUntil({ &server, &client }, [&]() { return server.replicator->IsShownTo(connection, flag); }));
+
+		// the last position of a destroyed viewer stays
+		const Entity camera = server.app.CreateEntityAt("camera", { 3000.0f, 0.0f, 0.0f });
+		server.replicator->SetRelevance(flag, NetworkRelevance::ByDistance);
+		server.replicator->SetViewer(connection, camera);
+		Step({ &server, &client });
+		server.app.scene.DestroyEntity(camera);
+		Run({ &server, &client }, 0.3f);
+		CHECK(server.replicator->IsShownTo(connection, house));
+		CHECK_FALSE(server.replicator->IsShownTo(connection, player));
+		CHECK(client.disconnects.count == 0);
+
+		server.endpoint->Disconnect(connection);
+		CHECK(StepUntil({ &server, &client }, [&]() { return client.disconnects.count == 1; }));
+		Run({ &server, &client }, 0.2f);
+		server.replicator->StopReplicating(flag);
+		server.app.scene.DestroyEntity(house);
+		CHECK_NOTHROW(Run({ &server, &client }, 0.2f));
+	}
+
+	TEST_CASE("peers filter what they own, the viewer is the replica of the other player")
+	{
+		std::array<Machine, 2> machines;
+		std::array<NetworkPeer*, 2> peers = {};
+
+		for (std::size_t i = 0; i < 2; i++)
+		{
+			std::unique_ptr<NetworkPeer> pPeer = NetworkPeer::Create(NetworkOptions{});
+			peers[i] = pPeer.get();
+			machines[i].Start(std::move(pPeer));
+			machines[i].CreateReplicator(GetNearOptions());
+		}
+
+		const Machines all = { &machines[0], &machines[1] };
+		peers[0]->HostSession();
+		peers[1]->JoinSession("127.0.0.1", peers[0]->GetPort());
+		REQUIRE(StepUntil(all, [&]() { return peers[0]->GetConnections().size() == 1 && peers[1]->GetConnections().size() == 1; }));
+
+		const NetworkEntityId playerId = machines[1].replicator->Replicate(machines[1].app.CreateEntityAt("player", { 100.0f, 0.0f, 0.0f }), "plain");
+		REQUIRE(StepUntil(all, [&]() { return !machines[0].replicator->FindEntity(playerId).IsNull(); }));
+
+		machines[0].replicator->SetViewer(peers[0]->GetConnections()[0], machines[0].replicator->FindEntity(playerId));
+		machines[0].replicator->Replicate(machines[0].app.CreateEntityAt("near", { 101.0f, 0.0f, 0.0f }), "plain");
+		machines[0].replicator->Replicate(machines[0].app.CreateEntityAt("far", {}), "plain");
+
+		REQUIRE(StepUntil(all, [&]() { return machines[1].Has(0); }));
+		Run(all, 0.3f);
+		CHECK(machines[1].replicas.size() == 1);
+		CHECK(machines[1].GetX(machines[1].replicas[0]) == 101.0f);
+	}
+
+	TEST_CASE("wrong use of relevance throws")
+	{
+		EntityReplicatorOptions options;
+		CHECK_THROWS(options.SetVisibleDistance(0.0f));
+		CHECK_THROWS(options.SetVisibleDistance(std::numeric_limits<float>::quiet_NaN()));
+		CHECK_THROWS(options.SetLeaveMargin(-1.0f));
+		CHECK_THROWS(options.SetRelevanceInterval(0.0f));
+
+		Session session;
+		Machine& server = session.server;
+		Machine& client = session.client;
+		const ConnectionId connection = server.endpoint->GetConnections()[0];
+		const ConnectionId toServer = client.endpoint->GetConnections()[0];
+
+		const Entity own = client.app.CreateEntityAt("box", {});
+		CHECK_THROWS(client.replicator->SetViewer(toServer, own));
+		CHECK_THROWS(client.replicator->SetViewPosition(toServer, {}));
+		CHECK_THROWS(client.replicator->SetRelevance(own, NetworkRelevance::Always));
+		CHECK_THROWS(client.replicator->SetFilter({}));
+		CHECK_THROWS(client.replicator->IsShownTo(toServer, own));
+
+		const Entity entity = server.app.CreateEntityAt("box", {});
+		const Entity other = server.app.CreateEntityAt("other", {});
+		const Entity dead = server.app.CreateEntityAt("dead", {});
+		server.app.scene.DestroyEntity(dead);
+		server.replicator->Replicate(entity, "plain");
+
+		CHECK_THROWS(server.replicator->SetViewer(ConnectionId{ 999 }, entity));
+		CHECK_THROWS(server.replicator->SetViewer(connection, dead));
+		CHECK_THROWS(server.replicator->SetViewPosition(ConnectionId{ 999 }, {}));
+		CHECK_THROWS(server.replicator->SetViewPosition(connection, { std::numeric_limits<float>::infinity(), 0.0f, 0.0f }));
+		CHECK_THROWS(server.replicator->SetRelevance(other, NetworkRelevance::Always));
+		CHECK_THROWS(server.replicator->SetRelevance(dead, NetworkRelevance::Always));
+		CHECK_THROWS(server.replicator->IsShownTo(ConnectionId{ 999 }, entity));
+		CHECK_THROWS(server.replicator->IsShownTo(connection, other));
+
+		server.replicator->SetFilter([&](ConnectionId, Entity)
+			{
+				server.replicator->StopReplicating(entity);
+				return true;
+			});
+		CHECK_THROWS(Run({ &server, &client }, 0.5f));
+
+		server.replicator->SetFilter({});
+		CHECK(StepUntil({ &server, &client }, [&]() { return client.Has(0); }));
 	}
 }

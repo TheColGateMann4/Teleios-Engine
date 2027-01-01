@@ -181,6 +181,7 @@ The picture is a greyscale PNG or TIFF with 16 bits, or little endian 16 bit val
 | `-name <text>`, `-bot` | player name, player which moves by itself |
 | `-loss <0..1>`, `-duplication <0..1>`, `-latency <ms>`, `-jitter <ms>` | bad network, outgoing UDP |
 | `-duration <s>`, `-tile <0..3>` | ends by itself and prints a log, quarter of the screen |
+| `-visible <m>` | `-server` and `-dedicated`: a client only gets the entities this near to its player |
 
 For example, a server and a client side by side:
 

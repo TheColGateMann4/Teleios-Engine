@@ -136,7 +136,12 @@ bool NetworkSampleSession::StartNow(const NetworkSampleSessionOptions& options)
 
 		if (m_endpoint)
 		{
-			m_replicator = EntityReplicator::Create(m_scene, *m_endpoint);
+			EntityReplicatorOptions replication;
+
+			if (options.visibleDistance)
+				replication.SetVisibleDistance(*options.visibleDistance);
+
+			m_replicator = EntityReplicator::Create(m_scene, *m_endpoint, replication);
 			RegisterPrefabs();
 			SetHandlers();
 			SetRequestHandlers();
@@ -584,6 +589,10 @@ void NetworkSampleSession::HandleConnected(ConnectionId connection)
 
 	if (m_pServer != nullptr)
 	{
+		// until it has a player, so that it is never sent everything
+		if (m_options.visibleDistance)
+			m_replicator->SetViewPosition(connection, GetSpawnPoint(remote.machine));
+
 		for (const auto& [machine, score] : m_scores)
 			m_endpoint->Send(connection, ScoreUpdatePacket{ machine, score });
 	}

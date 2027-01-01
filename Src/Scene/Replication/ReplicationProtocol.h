@@ -117,23 +117,31 @@ namespace ReplicationProtocol
 		double time = 0.0; // of the sender
 		std::vector<State> states;
 
-		void Write(PacketWriter& writer) const
+		static void WriteHeader(PacketWriter& writer, MachineId machine, double time, std::size_t count)
 		{
 			writer.Write(machine.value);
 			writer.Write(time);
-			writer.Write(static_cast<std::uint16_t>(states.size()));
+			writer.Write(static_cast<std::uint16_t>(count));
+		}
+
+		static void WriteState(PacketWriter& writer, const State& state)
+		{
+			writer.Write(state.index);
+			writer.Write(state.sequence);
+			writer.Write(static_cast<std::uint8_t>((state.isResting ? 1 : 0) | (state.hasScale ? 2 : 0)));
+			ReplicationProtocol::Write(writer, state.transform.position);
+			ReplicationProtocol::Write(writer, state.transform.rotation);
+
+			if (state.hasScale)
+				ReplicationProtocol::Write(writer, state.transform.scale);
+		}
+
+		void Write(PacketWriter& writer) const
+		{
+			WriteHeader(writer, machine, time, states.size());
 
 			for (const State& state : states)
-			{
-				writer.Write(state.index);
-				writer.Write(state.sequence);
-				writer.Write(static_cast<std::uint8_t>((state.isResting ? 1 : 0) | (state.hasScale ? 2 : 0)));
-				ReplicationProtocol::Write(writer, state.transform.position);
-				ReplicationProtocol::Write(writer, state.transform.rotation);
-
-				if (state.hasScale)
-					ReplicationProtocol::Write(writer, state.transform.scale);
-			}
+				WriteState(writer, state);
 		}
 
 		void Read(PacketReader& reader)

@@ -79,6 +79,7 @@ NetworkSampleApplication::NetworkSampleApplication(const NetworkSampleOptions& o
 		m_settings.port = options.port;
 		m_settings.isTcp = options.isTcp;
 		m_settings.isBot = options.isBot;
+		m_settings.visibleDistance = options.visibleDistance;
 		m_settings.loss = options.simulation.loss;
 		m_settings.duplication = options.simulation.duplication;
 		m_settings.latency = options.simulation.latency * 1000.0f;
@@ -222,6 +223,7 @@ void NetworkSampleApplication::StartSession()
 	options.color = { m_settings.color[0], m_settings.color[1], m_settings.color[2] };
 	options.hasLocalPlayer = m_settings.hasLocalPlayer;
 	options.isBot = m_settings.isBot;
+	options.visibleDistance = m_settings.visibleDistance;
 
 	if (m_settings.name[0] != '\0')
 		options.name = m_settings.name.data();

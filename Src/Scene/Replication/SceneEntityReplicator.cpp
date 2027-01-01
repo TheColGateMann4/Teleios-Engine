@@ -10,6 +10,8 @@
 #include "Scene/Systems/PhysicsSystem.h"
 
 #include <cmath>
+#include <numeric>
+#include <tuple>
 
 namespace
 {
@@ -19,6 +21,18 @@ namespace
 	constexpr std::size_t maxBatchSize = 1200;
 	// of positions, scales and sender times, so calculations with them can't overflow
 	constexpr float maxValue = 1e9f;
+	constexpr std::uint32_t noSlot = 0xFFFFFFFF;
+
+	// true while it lives, also when an exception leaves the scope
+	struct FlagScope
+	{
+		explicit FlagScope(bool& flag_) : flag(flag_) { flag = true; }
+		FlagScope(const FlagScope&) = delete;
+		FlagScope& operator=(const FlagScope&) = delete;
+		~FlagScope() { flag = false; }
+
+		bool& flag;
+	};
 
 	// FNV-1a
 	std::uint32_t HashName(std::string_view name)
@@ -89,7 +103,8 @@ SceneEntityReplicator::SceneEntityReplicator(Scene& scene, NetworkEndpoint& endp
 	m_scene(scene),
 	m_endpoint(endpoint),
 	m_options(options),
-	m_sinceTick(options.GetSendInterval())
+	m_sinceTick(options.GetSendInterval()),
+	m_relevance(options.GetVisibleDistance(), options.GetLeaveMargin(), options.GetRelevanceInterval())
 {
 	THROW_OBJECT_STATE_ERROR_IF("Network endpoint already has an entity replicator", !NetworkEngineAccess::Claim(m_endpoint));
 
@@ -116,6 +131,7 @@ SceneEntityReplicator::~SceneEntityReplicator()
 
 void SceneEntityReplicator::RegisterPrefab(std::string_view name, PrefabFunction function)
 {
+	CheckChange();
 	THROW_INTERNAL_ERROR_IF("Prefab function is empty", !function);
 
 	const bool isAdded = m_prefabs.try_emplace(HashName(name), std::move(function)).second;
@@ -125,6 +141,7 @@ void SceneEntityReplicator::RegisterPrefab(std::string_view name, PrefabFunction
 
 NetworkEntityId SceneEntityReplicator::Replicate(Entity entity, std::string_view prefab, std::span<const std::byte> data)
 {
+	CheckChange();
 	THROW_OBJECT_STATE_ERROR_IF("Clients can't own replicated entities", m_endpoint.GetRole() == NetworkRole::Client);
 	THROW_OBJECT_STATE_ERROR_IF("Entities can only be replicated in a session", !m_endpoint.GetMachineId());
 	THROW_INTERNAL_ERROR_IF("Tried to replicate a destroyed entity", !m_scene.IsAlive(entity));
@@ -147,6 +164,19 @@ NetworkEntityId SceneEntityReplicator::Replicate(Entity entity, std::string_view
 	owned.sent = *transform;
 	owned.reliableScale = transform->scale;
 
+	if (m_freeSlots.empty())
+	{
+		owned.slot = static_cast<std::uint32_t>(m_slots.size());
+		m_slots.emplace_back();
+	}
+	else
+	{
+		owned.slot = m_freeSlots.back();
+		m_freeSlots.pop_back();
+	}
+
+	m_slots[owned.slot] = { transform->position, index, &owned };
+
 	const NetworkEntityId id{ m_endpoint.GetMachineId(), index };
 	m_ids[entity] = id;
 
@@ -155,6 +185,8 @@ NetworkEntityId SceneEntityReplicator::Replicate(Entity entity, std::string_view
 
 void SceneEntityReplicator::StopReplicating(Entity entity)
 {
+	CheckChange();
+
 	const auto id = m_ids.find(entity);
 
 	if (id == m_ids.end())
@@ -172,12 +204,16 @@ void SceneEntityReplicator::StopReplicating(Entity entity)
 
 void SceneEntityReplicator::Update(float deltaTime)
 {
+	CheckChange();
+
 	m_time += deltaTime;
 	m_sinceTick += deltaTime;
 
 	UpdateOwned();
+	UpdateViewers();
 	UpdateConnections();
 	SendNewSpawns();
+	UpdateRelevance(deltaTime);
 
 	const float interval = m_options.GetSendInterval();
 
@@ -280,39 +316,66 @@ void SceneEntityReplicator::UpdateConnections()
 			continue;
 
 		remote.knowsOwned = true;
-
-		for (const auto& [index, owned] : m_owned)
-			if (!owned.isNew)
-				SendSpawn(connection, index, owned);
+		remote.isDue = false;
+		Decide(connection, remote);
 	}
 }
 
 void SceneEntityReplicator::SendNewSpawns()
 {
+	m_new.clear();
+
 	for (auto& [index, owned] : m_owned)
 	{
 		if (!owned.isNew)
 			continue;
+
+		Slot& slot = m_slots[owned.slot];
 
 		// it may have been moved since Replicate
 		if (const auto transform = GetTransform(owned.entity))
 		{
 			owned.sent = *transform;
 			owned.reliableScale = transform->scale;
+			slot.position = transform->position;
 		}
 
 		owned.isNew = false;
+		slot.isAnnounced = true;
+		m_new.push_back(owned.slot);
+	}
 
-		for (const auto& [connection, remote] : m_remotes)
-			if (remote.knowsOwned)
-				SendSpawn(connection, index, owned);
+	if (m_new.empty())
+		return;
+
+	for (auto& [connection, remote] : m_remotes)
+	{
+		if (!remote.knowsOwned)
+			continue;
+
+		m_entering.clear();
+
+		{
+			const FlagScope scope(m_isDeciding);
+			const std::uint32_t viewerSlot = GetViewerSlot(remote);
+
+			for (const std::uint32_t slot : m_new)
+			{
+				float distanceSquared = 0.0f;
+
+				if (IsRelevant(connection, remote, slot, viewerSlot, distanceSquared))
+					m_entering.push_back({ distanceSquared, m_slots[slot].index, slot });
+			}
+		}
+
+		SendEntering(connection, remote);
 	}
 }
 
 void SceneEntityReplicator::SendStates()
 {
-	std::vector<ReplicationProtocol::State> moving;
-	std::vector<ReplicationProtocol::State> resting;
+	StateList moving;
+	StateList resting;
 
 	for (auto& [index, owned] : m_owned)
 	{
@@ -321,6 +384,8 @@ void SceneEntityReplicator::SendStates()
 		// not finite or too large values are not sent, others would not accept them
 		if (!transform)
 			continue;
+
+		m_slots[owned.slot].position = transform->position;
 
 		const bool isChanged = !IsSame(transform->position, owned.sent.position)
 			|| !IsSame(transform->rotation, owned.sent.rotation)
@@ -344,57 +409,112 @@ void SceneEntityReplicator::SendStates()
 		{
 			owned.reliableScale = transform->scale;
 			owned.isScaleDirty = false;
-			resting.push_back(state);
+			resting.states.push_back(state);
+			resting.slots.push_back(owned.slot);
 		}
 		else
-			moving.push_back(state);
+		{
+			moving.states.push_back(state);
+			moving.slots.push_back(owned.slot);
+		}
 	}
 
 	SendBatches(moving, NetworkDelivery::Unreliable);
 	SendBatches(resting, NetworkDelivery::Reliable);
 }
 
-void SceneEntityReplicator::SendBatches(const std::vector<ReplicationProtocol::State>& states, NetworkDelivery delivery)
+void SceneEntityReplicator::SendBatches(const StateList& list, NetworkDelivery delivery)
 {
-	if (states.empty())
+	const std::size_t count = list.states.size();
+
+	if (count == 0)
 		return;
 
 	const std::size_t size = (std::min)(m_endpoint.GetMaxUnreliableSize(), maxBatchSize);
 	const std::size_t space = size > ReplicationProtocol::States::headerSize ? size - ReplicationProtocol::States::headerSize : 0;
 	const std::size_t perBatch = (std::max)(space / ReplicationProtocol::States::maxStateSize, std::size_t{ 1 });
 
-	for (std::size_t first = 0; first < states.size(); first += perBatch)
+	// each state is written once, and put into as many batches as needed
+	PacketWriter written;
+	std::vector<std::size_t> offsets;
+	offsets.reserve(count + 1);
+
+	for (const ReplicationProtocol::State& state : list.states)
 	{
-		ReplicationProtocol::States packet;
-		packet.machine = m_endpoint.GetMachineId();
-		packet.time = m_time;
-		const std::size_t end = (std::min)(first + perBatch, states.size());
-		packet.states.assign(states.begin() + static_cast<std::ptrdiff_t>(first), states.begin() + static_cast<std::ptrdiff_t>(end));
-
-		PacketWriter writer;
-		packet.Write(writer);
-
-		for (const auto& [connection, remote] : m_remotes)
-		{
-			if (!remote.knowsOwned)
-				continue;
-
-			NetworkEngineAccess::Send(m_endpoint, connection, packet.packetId, writer.GetData(), delivery);
-			m_hasSent = true;
-		}
+		offsets.push_back(written.GetData().size());
+		ReplicationProtocol::States::WriteState(written, state);
 	}
+
+	offsets.push_back(written.GetData().size());
+
+	const std::span<const std::byte> bytes = written.GetData();
+
+	const auto send = [&](const std::vector<std::uint32_t>& numbers, std::span<const ConnectionId> connections)
+		{
+			for (std::size_t first = 0; first < numbers.size(); first += perBatch)
+			{
+				const std::size_t end = (std::min)(first + perBatch, numbers.size());
+
+				PacketWriter writer;
+				ReplicationProtocol::States::WriteHeader(writer, m_endpoint.GetMachineId(), m_time, end - first);
+
+				for (std::size_t i = first; i < end; i++)
+					writer.WriteBytes(bytes.subspan(offsets[numbers[i]], offsets[numbers[i] + 1] - offsets[numbers[i]]));
+
+				for (const ConnectionId connection : connections)
+				{
+					NetworkEngineAccess::Send(m_endpoint, connection, ReplicationProtocol::States::packetId, writer.GetData(), delivery);
+					m_hasSent = true;
+				}
+			}
+		};
+
+	// those which know all of them share the batches, the others get their own
+	std::vector<ConnectionId> knowingAll;
+	std::vector<std::uint32_t> numbers;
+	numbers.reserve(count);
+
+	for (const auto& [connection, remote] : m_remotes)
+	{
+		if (!remote.knowsOwned)
+			continue;
+
+		numbers.clear();
+
+		for (std::uint32_t i = 0; i < count; i++)
+			if (IsShown(remote, list.slots[i]))
+				numbers.push_back(i);
+
+		if (numbers.size() == count)
+			knowingAll.push_back(connection);
+		else
+			send(numbers, { &connection, 1 });
+	}
+
+	if (knowingAll.empty())
+		return;
+
+	numbers.resize(count);
+	std::iota(numbers.begin(), numbers.end(), 0u);
+	send(numbers, knowingAll);
 }
 
-void SceneEntityReplicator::SendSpawn(ConnectionId connection, std::uint32_t index, const Owned& owned)
+void SceneEntityReplicator::SendSpawn(ConnectionId connection, Owned& owned)
 {
 	ReplicationProtocol::Spawn packet;
 	packet.id = m_ids.at(owned.entity);
 	packet.prefab = owned.prefab;
 	packet.sequence = owned.sequence;
 	packet.time = m_time;
-	packet.isResting = owned.isResting;
 	packet.transform = GetTransform(owned.entity).value_or(owned.sent);
 	packet.data = owned.data;
+
+	// it may be moved back before the next tick, which would then see no change. So a resting state has to follow
+	if (!IsSame(packet.transform.position, owned.sent.position) || !IsSame(packet.transform.rotation, owned.sent.rotation)
+		|| !IsSame(packet.transform.scale, owned.sent.scale))
+		owned.isResting = false;
+
+	packet.isResting = owned.isResting;
 
 	PacketWriter writer;
 	packet.Write(writer);
@@ -402,34 +522,265 @@ void SceneEntityReplicator::SendSpawn(ConnectionId connection, std::uint32_t ind
 	m_hasSent = true;
 }
 
-void SceneEntityReplicator::SendDespawn(std::uint32_t index)
+void SceneEntityReplicator::SendDespawn(ConnectionId connection, std::uint32_t index)
 {
-	const Entity entity = m_owned.at(index).entity;
-
 	ReplicationProtocol::Despawn packet;
-	packet.id = m_ids.at(entity);
+	packet.id = m_ids.at(m_owned.at(index).entity);
 
 	PacketWriter writer;
 	packet.Write(writer);
-
-	for (const auto& [connection, remote] : m_remotes)
-	{
-		if (!remote.knowsOwned)
-			continue;
-
-		NetworkEngineAccess::Send(m_endpoint, connection, packet.packetId, writer.GetData(), NetworkDelivery::Reliable);
-		m_hasSent = true;
-	}
+	NetworkEngineAccess::Send(m_endpoint, connection, packet.packetId, writer.GetData(), NetworkDelivery::Reliable);
+	m_hasSent = true;
 }
 
 std::map<std::uint32_t, SceneEntityReplicator::Owned>::iterator SceneEntityReplicator::RemoveOwned(std::map<std::uint32_t, Owned>::iterator iterator)
 {
-	if (!iterator->second.isNew)
-		SendDespawn(iterator->first);
+	const std::uint32_t slot = iterator->second.slot;
 
+	for (auto& [connection, remote] : m_remotes)
+	{
+		if (!IsShown(remote, slot))
+			continue;
+
+		SendDespawn(connection, iterator->first);
+		SetShown(remote, slot, false);
+	}
+
+	m_slots[slot] = {};
+	m_freeSlots.push_back(slot);
 	m_ids.erase(iterator->second.entity);
 
 	return m_owned.erase(iterator);
+}
+
+void SceneEntityReplicator::SetViewer(ConnectionId connection, Entity entity)
+{
+	CheckChange();
+	CheckSendingSide(connection);
+	THROW_INTERNAL_ERROR_IF("Viewer of a connection is destroyed", !m_scene.IsAlive(entity));
+
+	const std::optional<DirectX::XMFLOAT3> position = GetViewPosition(entity);
+	THROW_INTERNAL_ERROR_IF("Position of a viewer has to be finite and at most 1e9", !position.has_value());
+
+	Remote& remote = GetViewingRemote(connection);
+	remote.viewer = entity;
+	remote.viewPosition = position;
+}
+
+void SceneEntityReplicator::SetViewPosition(ConnectionId connection, const DirectX::XMFLOAT3& position)
+{
+	CheckChange();
+	CheckSendingSide(connection);
+	THROW_INTERNAL_ERROR_IF("View position has to be finite and at most 1e9", !IsInRange(position));
+
+	const auto iterator = m_remotes.find(connection);
+	const bool isFirst = iterator == m_remotes.end() || !iterator->second.viewPosition.has_value() || !iterator->second.viewer.IsNull();
+
+	// spectators may be moved every frame, which leaves the decision to the interval
+	Remote& remote = isFirst ? GetViewingRemote(connection) : iterator->second;
+	remote.viewer = {};
+	remote.viewPosition = position;
+}
+
+void SceneEntityReplicator::SetRelevance(Entity entity, NetworkRelevance relevance)
+{
+	CheckChange();
+	THROW_OBJECT_STATE_ERROR_IF("Clients can't own replicated entities", m_endpoint.GetRole() == NetworkRole::Client);
+
+	m_slots[GetOwned(entity).slot].isAlwaysRelevant = relevance == NetworkRelevance::Always;
+}
+
+void SceneEntityReplicator::SetFilter(FilterFunction function)
+{
+	CheckChange();
+	THROW_OBJECT_STATE_ERROR_IF("Clients can't own replicated entities", m_endpoint.GetRole() == NetworkRole::Client);
+
+	m_filter = std::move(function);
+
+	for (auto& [connection, remote] : m_remotes)
+		remote.isDue = true;
+}
+
+bool SceneEntityReplicator::IsShownTo(ConnectionId connection, Entity entity) const
+{
+	CheckSendingSide(connection);
+
+	const Owned& owned = GetOwned(entity);
+	const auto iterator = m_remotes.find(connection);
+
+	return iterator != m_remotes.end() && IsShown(iterator->second, owned.slot);
+}
+
+void SceneEntityReplicator::UpdateViewers()
+{
+	for (auto& [connection, remote] : m_remotes)
+	{
+		if (remote.viewer.IsNull())
+			continue;
+
+		// the last position stays
+		if (!m_scene.IsAlive(remote.viewer))
+			remote.viewer = {};
+		else if (const auto position = GetViewPosition(remote.viewer))
+			remote.viewPosition = position;
+	}
+}
+
+void SceneEntityReplicator::UpdateRelevance(float deltaTime)
+{
+	const std::size_t count = m_remotes.size();
+	const EntityRelevance::Due due = m_relevance.Advance(deltaTime, count);
+	std::size_t number = 0;
+
+	for (auto& [connection, remote] : m_remotes)
+	{
+		const bool isScheduled = (number + count - due.first) % count < due.count;
+		number++;
+
+		// the others know everything, and new entities are sent to them at once
+		const bool isFiltered = m_filter || (m_relevance.IsLimited() && remote.viewPosition.has_value());
+
+		if (!remote.knowsOwned || !(remote.isDue || (isScheduled && isFiltered)))
+			continue;
+
+		remote.isDue = false;
+		Decide(connection, remote);
+	}
+}
+
+void SceneEntityReplicator::Decide(ConnectionId connection, Remote& remote)
+{
+	m_entering.clear();
+	m_leaving.clear();
+
+	{
+		const FlagScope scope(m_isDeciding);
+		const std::uint32_t viewerSlot = GetViewerSlot(remote);
+
+		for (std::uint32_t slot = 0; slot < m_slots.size(); slot++)
+		{
+			if (!m_slots[slot].isAnnounced)
+				continue;
+
+			float distanceSquared = 0.0f;
+			const bool isRelevant = IsRelevant(connection, remote, slot, viewerSlot, distanceSquared);
+
+			if (isRelevant == IsShown(remote, slot))
+				continue;
+
+			if (isRelevant)
+				m_entering.push_back({ distanceSquared, m_slots[slot].index, slot });
+			else
+				m_leaving.push_back(slot);
+		}
+	}
+
+	// removals go first, so that the other one does not exceed its limit in between
+	for (const std::uint32_t slot : m_leaving)
+	{
+		SendDespawn(connection, m_slots[slot].index);
+		SetShown(remote, slot, false);
+	}
+
+	SendEntering(connection, remote);
+}
+
+bool SceneEntityReplicator::IsRelevant(ConnectionId connection, const Remote& remote, std::uint32_t slot, std::uint32_t viewerSlot, float& distanceSquared) const
+{
+	const Slot& entity = m_slots[slot];
+
+	if (remote.viewPosition)
+	{
+		const float x = entity.position.x - remote.viewPosition->x;
+		const float y = entity.position.y - remote.viewPosition->y;
+		const float z = entity.position.z - remote.viewPosition->z;
+		distanceSquared = x * x + y * y + z * z;
+
+		if (slot == viewerSlot)
+		{
+			distanceSquared = 0.0f;
+			return true;
+		}
+
+		if (!entity.isAlwaysRelevant && !m_relevance.IsNear(distanceSquared, IsShown(remote, slot)))
+			return false;
+	}
+
+	return !m_filter || m_filter(connection, entity.pOwned->entity);
+}
+
+void SceneEntityReplicator::SendEntering(ConnectionId connection, Remote& remote)
+{
+	// nearest first, without a view position in the order of their creation
+	std::sort(m_entering.begin(), m_entering.end(), [](const Entering& left, const Entering& right)
+		{
+			return std::tie(left.distanceSquared, left.index) < std::tie(right.distanceSquared, right.index);
+		});
+
+	for (const Entering& entering : m_entering)
+	{
+		SendSpawn(connection, *m_slots[entering.slot].pOwned);
+		SetShown(remote, entering.slot, true);
+	}
+}
+
+std::uint32_t SceneEntityReplicator::GetViewerSlot(const Remote& remote) const
+{
+	return !remote.viewer.IsNull() && IsOwned(remote.viewer) ? GetOwned(remote.viewer).slot : noSlot;
+}
+
+std::optional<DirectX::XMFLOAT3> SceneEntityReplicator::GetViewPosition(Entity entity) const
+{
+	Registry& registry = m_scene.GetRegistry();
+	const TransformComponent& component = registry.Get<TransformComponent>(entity);
+
+	const DirectX::XMFLOAT3 position = registry.Get<HierarchyComponent>(entity).parent.IsNull()
+		? component.GetPosition() : component.GetWorldPosition();
+
+	return IsInRange(position) ? std::optional(position) : std::nullopt;
+}
+
+SceneEntityReplicator::Remote& SceneEntityReplicator::GetViewingRemote(ConnectionId connection)
+{
+	// also for one which Update has not seen yet, so that it is never sent everything
+	Remote& remote = m_remotes[connection];
+	remote.isDue = true;
+
+	return remote;
+}
+
+const SceneEntityReplicator::Owned& SceneEntityReplicator::GetOwned(Entity entity) const
+{
+	THROW_INTERNAL_ERROR_IF("Entity is destroyed", !m_scene.IsAlive(entity));
+	THROW_OBJECT_STATE_ERROR_IF("Entity is not owned by this replicator", !IsOwned(entity));
+
+	return m_owned.at(m_ids.at(entity).index);
+}
+
+void SceneEntityReplicator::CheckChange() const
+{
+	THROW_OBJECT_STATE_ERROR_IF("The filter must not change the entity replicator", m_isDeciding);
+}
+
+void SceneEntityReplicator::CheckSendingSide(ConnectionId connection) const
+{
+	THROW_OBJECT_STATE_ERROR_IF("Clients can't own replicated entities", m_endpoint.GetRole() == NetworkRole::Client);
+
+	const std::vector<ConnectionId>& connections = m_endpoint.GetConnections();
+	THROW_INTERNAL_ERROR_IF("Connection is not known", std::find(connections.begin(), connections.end(), connection) == connections.end());
+}
+
+bool SceneEntityReplicator::IsShown(const Remote& remote, std::uint32_t slot)
+{
+	return slot < remote.shown.size() && remote.shown[slot] != 0;
+}
+
+void SceneEntityReplicator::SetShown(Remote& remote, std::uint32_t slot, bool isShown) const
+{
+	if (slot >= remote.shown.size())
+		remote.shown.resize(m_slots.size(), 0);
+
+	remote.shown[slot] = isShown ? 1 : 0;
 }
 
 std::optional<ReplicationProtocol::Transform> SceneEntityReplicator::GetTransform(Entity entity) const

@@ -9,6 +9,7 @@ class NetworkSampleProcesses;
 struct NetworkSampleSettings
 {
 	NetworkSampleRole role = NetworkSampleRole::Server;
+	std::optional<float> visibleDistance; // of a server, only from the command line
 	std::array<char, 128> address = {};
 	int port = 27015;
 	bool isTcp = false;

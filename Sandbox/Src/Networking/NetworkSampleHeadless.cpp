@@ -132,6 +132,7 @@ void NetworkSampleHeadlessApplication::InitializeScene()
 	options.port = m_sampleOptions.port;
 	options.network = m_sampleOptions.MakeNetworkOptions();
 	options.hasLocalPlayer = false;
+	options.visibleDistance = m_sampleOptions.visibleDistance;
 
 	if (!m_sampleOptions.name.empty())
 		options.name = m_sampleOptions.name;

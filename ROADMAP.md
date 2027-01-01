@@ -50,7 +50,6 @@ Separate from ImGui, which stays for tools.
 **Done when:** a sample shows a menu, an overlay and a grid with drag and drop, at several resolutions.
 
 ### 7. Networking and voice
-- A filter which decides for each connection which entities it gets. Today everyone gets all of them
 - Replicated entities with a parent
 - A tick clock shared by server and clients, as a base for prediction and lag compensation in the game
 - Encryption with libsodium: key exchange, authenticated encryption, protection against replays, for TCP, UDP and peer to peer

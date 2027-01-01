@@ -30,6 +30,7 @@ struct NetworkSampleOptions
 
 	std::optional<float> duration; // in seconds
 	std::optional<int> tile; // quarter of the screen, 0 - 3
+	std::optional<float> visibleDistance; // servers send only what is near a player
 
 	std::string filter; // of the checks
 

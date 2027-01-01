@@ -146,6 +146,22 @@ namespace
 		check.Wait("positions converge", [&] { return IsConverged(server, client, 0.1f); });
 	}
 
+	void CheckVisibleDistance(NetworkSampleCheck& check)
+	{
+		NetworkSampleSessionOptions options;
+		options.visibleDistance = 10.0f;
+		NetworkSampleCheckMachine& server = check.AddServer(options);
+		NetworkSampleCheckMachine& client = check.AddClient(server);
+
+		SpawnOn(check, server, MakeProp({ 20.0f, 1.0f, 20.0f }));
+		SpawnOn(check, server, MakeProp({ 0.0f, 1.0f, 4.0f }));
+		check.Wait("the client sees the near prop", [&] { return client.GetSession().GetObjects(Kind::Prop).size() == 1; });
+		check.Run(0.5f);
+
+		const std::vector<Entity> props = client.GetSession().GetObjects(Kind::Prop);
+		check.Require(props.size() == 1 && std::abs(client.GetPosition(props[0]).x) < 5.0f, "the client got a far prop");
+	}
+
 	void CheckRemoval(NetworkSampleCheck& check)
 	{
 		NetworkSampleCheckMachine& server = check.AddServer();
@@ -821,6 +837,7 @@ void AddNetworkSampleSceneChecks(std::vector<NetworkSampleCheckCase>& checks)
 		{ "replication to a late joiner", &CheckLateJoiner },
 		{ "replication positions converge", &CheckConverge },
 		{ "replication of removal", &CheckRemoval },
+		{ "replication of near entities only", &CheckVisibleDistance },
 		{ "replication stops and destroyed entities", &CheckStopReplicating },
 		{ "replication of a teleport snaps", &CheckTeleport },
 		{ "replicas are removed when a session stops", &CheckSessionStops },
