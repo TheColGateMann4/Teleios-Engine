@@ -37,10 +37,24 @@ public:
 
 		auto [iterator, inserted] = map.try_emplace(key);
 
-		if (inserted)
-			iterator->second = std::make_shared<T>(std::forward<Params>(creationParams)...);
+		// stays valid also if the constructor adds other resources
+		std::shared_ptr<void>& resource = iterator->second;
 
-		return std::static_pointer_cast<T>(iterator->second);
+		if (inserted)
+		{
+			// an empty entry would be given out for a resource which could not be created
+			try
+			{
+				resource = std::make_shared<T>(std::forward<Params>(creationParams)...);
+			}
+			catch (...)
+			{
+				map.erase(key);
+				throw;
+			}
+		}
+
+		return std::static_pointer_cast<T>(resource);
 	}
 
 	template<class T>

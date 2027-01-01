@@ -39,6 +39,7 @@ struct DecalMaterialTable
 
 	static void Write(SceneTableWriter& context, const DecalMaterial& material);
 	static std::shared_ptr<DecalMaterial> Read(SceneTableReader& context);
+	static void Collect(ObjectReader& reader, PreparationNeeds& needs);
 };
 
 struct FoliageFieldTable
@@ -76,6 +77,7 @@ struct AudioClipTable
 
 	static void Write(SceneTableWriter& context, const AudioClip& clip);
 	static std::shared_ptr<AudioClip> Read(SceneTableReader& context);
+	static void Collect(ObjectReader& reader, PreparationNeeds& needs);
 };
 
 struct AudioMeshTable

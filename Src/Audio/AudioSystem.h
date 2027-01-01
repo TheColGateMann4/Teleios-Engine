@@ -6,6 +6,7 @@
 #include "Audio/AudioReverbVolume.h"
 #include "Audio/AudioSource.h"
 #include "Audio/AudioTypes.h"
+#include "Graphics/Core/PreparedResources.h"
 
 class AudioSystemOptions
 {
@@ -90,6 +91,11 @@ public: // clips
 	// path of the source, like "Assets/Audio/Melody.wav", which has to be imported (WAV, FLAC, MP3 or OGG Vorbis).
 	// Throws if it isn't. A streamed clip is read from the imported file while it plays
 	virtual std::shared_ptr<AudioClip> LoadClip(const std::string& path, AudioLoadMode mode = AudioLoadMode::Decode) = 0;
+
+	// reads and decodes a clip in a job, which the next LoadClip of the same path and mode takes. The handle owns it.
+	// Only from the main thread
+	virtual PreparedHandle PrepareClip(JobSystem& jobs, const std::string& path, AudioLoadMode mode = AudioLoadMode::Decode,
+		JobPriority priority = JobPriority::Background) = 0;
 
 	// samples are interleaved
 	virtual std::shared_ptr<AudioClip> CreateClip(std::span<const float> samples, unsigned int channelCount, unsigned int sampleRate) = 0;

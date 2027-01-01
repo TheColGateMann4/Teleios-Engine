@@ -10,6 +10,7 @@
 #include "ModelMesh.h"
 #include "Material.h"
 #include "Animation/AnimationSets.h"
+#include "AssetPreparation.h"
 #include "Assets/AssetLibrary.h"
 #include "Assets/ModelContent.h"
 #include "Components/AnimatorComponent.h"
@@ -56,7 +57,18 @@ std::vector<Entity> ModelImporter::AddModelsFromFile(Graphics* graphics, const c
 
 	// the id is the same for every spelling of the path
 	const AssetId asset = AssetLibrary::GetShared().Require(path, AssetType::Model);
-	const ModelData model = ModelContent::Load(path);
+
+	// materials, vertices and textures are prepared by jobs and waited for
+	AssetPreparation preparation;
+
+	if (JobSystem* jobs = scene.GetJobSystem(); jobs != nullptr && graphics != nullptr)
+	{
+		preparation = AssetPreparation::PrepareModel(*jobs, { graphics }, path, scale, {}, JobPriority::Normal);
+		preparation.Wait();
+	}
+
+	const std::shared_ptr<const ModelData> loaded = ModelContent::LoadShared(path);
+	const ModelData& model = *loaded;
 
 	const std::string modelName = GetModelName(path);
 

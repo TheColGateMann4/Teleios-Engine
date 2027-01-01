@@ -25,6 +25,7 @@ class SceneAssets;
 // An entry may refer to tables which were registered before its own, and to no others
 class SceneTableCollector;
 class SceneTableContents;
+struct PreparationNeeds;
 
 namespace SceneTables
 {
@@ -126,6 +127,9 @@ struct SceneTableType
 	std::string name; // written into files, so it has to stay
 	std::function<void(SceneTableWriter&, const void*)> write;
 	std::function<std::shared_ptr<void>(SceneTableReader&)> read;
+
+	// optional, for loading in the background: reads one entry like read, and adds what that will need. May run on a worker
+	std::function<void(ObjectReader&, PreparationNeeds&)> collect;
 };
 
 namespace SceneTables
@@ -135,6 +139,9 @@ namespace SceneTables
 
 	// in the order of reading
 	const std::vector<SceneTableType>& GetAll();
+
+	// what the entries of the tables need, with the reader standing where SceneTableContents::Read starts
+	void CollectNeeds(PacketReader reader, PreparationNeeds& needs);
 
 	template<class Table>
 	SceneTableType Create()
@@ -148,6 +155,10 @@ namespace SceneTables
 			};
 
 		type.read = [](SceneTableReader& context) -> std::shared_ptr<void> { return Table::Read(context); };
+
+		// a table may have a static Collect, see SceneTableType::collect
+		if constexpr (requires { &Table::Collect; })
+			type.collect = &Table::Collect;
 
 		return type;
 	}
@@ -204,6 +215,9 @@ struct SceneTableEntry
 class SceneTableContents
 {
 public:
+	// why the first refused entry can't be used, empty if there is none
+	std::string FindProblem() const;
+
 	// all of what is left in the reader. Throws for damaged data, tables which are not registered are skipped
 	static SceneTableContents Read(PacketReader& reader, const SceneLoadContext& load, SceneAssets& assets);
 

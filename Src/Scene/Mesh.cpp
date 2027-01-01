@@ -141,13 +141,7 @@ void Mesh::CreateDepthTechnique(Graphics& graphics, Pipeline& pipeline)
 				depthStep.SetRasterizerOptions(objectRasterizerStateOptions);
 			}
 
-			std::vector<ShaderMacro> vertexMacros;
-
-			if (hasOpacity)
-				vertexMacros.push_back({ L"INPUT_TEXCCORDS" });
-
-			if (m_depthInputLayout)
-				vertexMacros.push_back({ L"INPUT_SKINNING" });
+			const std::vector<ShaderMacro> vertexMacros = GetDepthMacros(hasOpacity, m_depthInputLayout != nullptr);
 
 			// if object has differing opacity then we need pixel shader to determine if we should clip individual pixels
 			if (hasOpacity)
@@ -204,13 +198,7 @@ void Mesh::CreateVelocityTechnique(Graphics& graphics, RenderJob::JobType type)
 			velocityStep.SetRasterizerOptions(geometryStepMaterial ? geometryStepMaterial->GetRasterizerOptions() : geometryStep.GetRasterizerOptions());
 		}
 
-		std::vector<ShaderMacro> vertexMacros = { { L"OUTPUT_VELOCITY" } };
-
-		if (m_depthInputLayout)
-			vertexMacros.push_back({ L"INPUT_SKINNING" });
-
-		if (isViewModel)
-			vertexMacros.push_back({ L"VIEW_MODEL_VELOCITY" });
+		const std::vector<ShaderMacro> vertexMacros = GetVelocityMacros(m_depthInputLayout != nullptr, isViewModel);
 
 		velocityStep.AddBindable(Shader::GetResource(graphics, L"PS_Velocity", ShaderType::PixelShader));
 		velocityStep.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader, vertexMacros));
@@ -219,6 +207,44 @@ void Mesh::CreateVelocityTechnique(Graphics& graphics, RenderJob::JobType type)
 	}
 
 	AddTechnique(std::move(velocityTechnique));
+}
+
+std::vector<MaterialResources::Shader> Mesh::GetImplicitShaders(bool isSkinned)
+{
+	return
+	{
+		{ L"VS", ShaderType::VertexShader, GetDepthMacros(false, isSkinned) },
+		{ L"VS", ShaderType::VertexShader, GetDepthMacros(true, isSkinned) },
+		{ L"PS_Depth", ShaderType::PixelShader, {} },
+		{ L"VS", ShaderType::VertexShader, GetVelocityMacros(isSkinned, false) },
+		{ L"PS_Velocity", ShaderType::PixelShader, {} }
+	};
+}
+
+std::vector<ShaderMacro> Mesh::GetDepthMacros(bool hasOpacity, bool isSkinned)
+{
+	std::vector<ShaderMacro> macros;
+
+	if (hasOpacity)
+		macros.push_back({ L"INPUT_TEXCCORDS" });
+
+	if (isSkinned)
+		macros.push_back({ L"INPUT_SKINNING" });
+
+	return macros;
+}
+
+std::vector<ShaderMacro> Mesh::GetVelocityMacros(bool isSkinned, bool isViewModel)
+{
+	std::vector<ShaderMacro> macros = { { L"OUTPUT_VELOCITY" } };
+
+	if (isSkinned)
+		macros.push_back({ L"INPUT_SKINNING" });
+
+	if (isViewModel)
+		macros.push_back({ L"VIEW_MODEL_VELOCITY" });
+
+	return macros;
 }
 
 bool Mesh::StepHasOpacity(const RenderGraphicsGeometryStep& geometryStep)

@@ -304,6 +304,16 @@ PostProcessSettings& Scene::GetPostProcess()
 	return m_postProcess;
 }
 
+void Scene::SetJobSystem(JobSystem* jobs)
+{
+	m_pJobs = jobs;
+}
+
+JobSystem* Scene::GetJobSystem() const
+{
+	return m_pJobs;
+}
+
 void Scene::AddMaterial(std::string name, std::shared_ptr<Material> material, bool isFromModel)
 {
 	const auto [found, isNew] = m_materials.try_emplace(std::move(name), std::move(material));

@@ -76,8 +76,8 @@ Each is one or more commits.
 8. [x] Saving and loading scenes (8a, 8b1, 8b2)
 9. [x] Colliders from models, also headless
 10. [x] Prefabs (10b) and definitions (10a)
-11. [ ] Loading in the background, measured. 11a, textures and shaders on workers and the shader cache, is done
-12. [ ] Sample
+11. [x] Loading in the background, measured. 11a: textures, shaders and the shader cache, 11b: models, prefabs and scenes, 11c: the sky
+12. [x] Sample, `-level`
 13. [ ] Docs, roadmap
 
 ## Streams
@@ -86,12 +86,12 @@ The user asked for streams again on 2027-01-01, at most two implementers at once
 
 | Stream | Parts | Where | Waits for |
 | --- | --- | --- | --- |
-| B | 12 | worktree `Teleios-models`, branch `stream/scenes` | nothing |
-| A | 11b | main tree | 8b1 and 10b on `master` |
+| B | part 1 of milestone 3 | worktree `Teleios-textures`, branch `stream/terrain` from `524c263` | nothing |
+| A | 13 | main tree | 12 and 11c on `master` |
 
-11, 12 and 13 follow when their parts are in. The worktree `Teleios-textures` is free.
+11, 12 and 13 follow when their parts are in. The worktree `Teleios-models` is free.
 
-State: 1 to 11a are on `master`. 12 is being written in the worktree on top of `2d51a26`, the version of 10b before it was brought to `master`, so its commit has to be rebased. Numbers of 11a: adding the chess set while running has a longest frame of 92 ms in Release (469 before), of which 40 ms are mesh buffers and the rest model and entities, which is 11b. The sky takes about 210 ms of a start in Release.
+State: 1 to 12 are written. 12 and 11c come from `stream/scenes` to `master` by cherry-pick after 11b, then the combined state is built and tested in both configurations, with `-level -check`. Then 13 and the report.
 
 Design of 6a, for its brief:
 
@@ -178,7 +178,16 @@ Design of 11a, what models and materials need is prepared on workers:
 - `Material` tells which textures and shaders it needs from its properties alone, and its constructor uses the same list, so both can't differ.
 - Pipeline states are looked at after measuring.
 
-11b, after 8b1: models, shapes and whole scenes are read on workers, and entities, materials and meshes are made on the main thread in steps with a budget for each frame.
+Result of 11b (Release, chess set added while running): longest CPU frame 372 -> 17 ms, of that about 5 ms entities, 3 ms meshes and 3 to 6 ms buffers which grow. Start 1185 -> 947 ms. The 5 ms over an idle frame which were the goal were not reached, what is left is the creation itself. Single frames of 20 to 34 ms without CPU work appear at random places, the cause was not found.
+
+Design of 11b, models, prefabs and scenes:
+
+- **Prepare, then create at once.** A handle prepares all which is costly: reading and parsing, models, cooked shapes, clips, tables, vertices, textures and shaders in jobs, then the GPU objects on the main thread in small functions within the budget of `UpdateMainThread`. Creating the entities afterwards is the normal load, which finds everything there.
+- So there is one way to load with the same ids and issues, and a level appears complete in one frame: with entities in steps, bodies would fall through a ground which isn't there yet. Dropping the handle cancels. Many entities at once are the matter of milestone 3, which loads a world in regions.
+- Decided against loading into a second scene and moving the entities: ids, bodies and sounds belong to their scene.
+- Normal loads use the same jobs and wait, if they are given a job system. This also makes the start shorter.
+- Goal: no frame above about 20 ms in Release while the chess set is loaded and added, and the level of 12 too.
+- 11c, the sky: BC6H needs 136 s with 14 threads in Release and hours in Debug, so it is `R9G9B9E5` (34 instead of 134 MB, 0.04 s, no different pixel).
 
 Notes for later parts:
 

@@ -1,6 +1,13 @@
 #include "PhysXFoundation.h"
 #include "Macros/ErrorMacros.h"
 
+#include <utility>
+
+namespace
+{
+	thread_local std::string* t_capture = nullptr;
+}
+
 void PhysXErrorCallback::reportError(physx::PxErrorCode::Enum code, const char* message, const char* file, int line)
 {
 	std::string text = std::string("[PhysX] ") + message + " [" + file + ":" + std::to_string(line) + "]\n";
@@ -11,8 +18,31 @@ void PhysXErrorCallback::reportError(physx::PxErrorCode::Enum code, const char* 
 	if (code == physx::PxErrorCode::eDEBUG_INFO || code == physx::PxErrorCode::eDEBUG_WARNING || code == physx::PxErrorCode::ePERF_WARNING)
 		return;
 
+	if (t_capture != nullptr)
+	{
+		*t_capture += text;
+		return;
+	}
+
 	std::lock_guard<std::mutex> lock(m_mutex);
 	m_errors += text;
+}
+
+PhysXErrorCapture::PhysXErrorCapture()
+	:
+	m_pPrevious(std::exchange(t_capture, &m_errors))
+{
+
+}
+
+PhysXErrorCapture::~PhysXErrorCapture()
+{
+	t_capture = m_pPrevious;
+}
+
+std::string PhysXErrorCapture::TakeErrors()
+{
+	return std::exchange(m_errors, {});
 }
 
 std::string PhysXErrorCallback::TakeErrors()

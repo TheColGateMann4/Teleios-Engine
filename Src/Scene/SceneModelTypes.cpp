@@ -4,6 +4,7 @@
 #include "Macros/ErrorMacros.h"
 
 #include "ComponentTypes.h"
+#include "PreparationNeeds.h"
 #include "SceneModelLoad.h"
 
 #include "Components/JointAttachmentComponent.h"
@@ -380,6 +381,12 @@ namespace
 		return type;
 	}
 
+	// a NaN would break the order of the sets
+	bool IsScale(float scale)
+	{
+		return scale > 0.0f && std::isfinite(scale);
+	}
+
 	// meshes made by hand have no sources which fit them, the save reports those
 	bool HasSources(const Registry& registry, Entity entity)
 	{
@@ -429,6 +436,18 @@ namespace
 				}
 
 				context.scene.GetRegistry().Add<MeshSourceComponent>(entity, std::move(component));
+			};
+
+		type.collect = [](ObjectReader& reader, PreparationNeeds& needs)
+			{
+				SavedMeshSources saved;
+
+				THROW_INTERNAL_ERROR_IF("Mesh sources are damaged", !reader.Read(saved));
+
+				for (SavedMeshSource& source : saved.meshes)
+					if (source.type == MeshSourceType::ModelMesh && IsScale(source.importScale))
+						needs.meshes.push_back({ needs.assets.Resolve(source.model, AssetType::Model), source.importScale, source.node,
+							std::move(source.nodeName), source.mesh });
 			};
 
 		return type;
@@ -490,6 +509,16 @@ namespace
 						for (const std::string& what : missing)
 							context.Report(entity, std::format("the {} of the AnimatorComponent", what), "the animations don't have it");
 					});
+			};
+
+		type.collect = [](ObjectReader& reader, PreparationNeeds& needs)
+			{
+				SavedAnimator saved;
+
+				THROW_INTERNAL_ERROR_IF("An animator is damaged", !reader.Read(saved));
+
+				if (IsScale(saved.importScale))
+					needs.animations.insert({ needs.assets.Resolve(saved.model, AssetType::Model), saved.importScale });
 			};
 
 		return type;

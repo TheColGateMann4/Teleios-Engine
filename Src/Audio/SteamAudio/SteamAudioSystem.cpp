@@ -79,6 +79,14 @@ SteamAudioSystem::Device::~Device()
 		ma_context_uninit(&context);
 }
 
+namespace
+{
+	std::string GetClipIdentifier(const std::string& path, AudioLoadMode mode)
+	{
+		return path + (mode == AudioLoadMode::Stream ? "#stream" : "#decode");
+	}
+}
+
 SteamAudioSystem::SteamAudioSystem(const AudioSystemOptions& options)
 	:
 	m_options(options),
@@ -480,7 +488,17 @@ AudioOutputMode SteamAudioSystem::GetOutputMode() const
 
 std::shared_ptr<AudioClip> SteamAudioSystem::LoadClip(const std::string& path, AudioLoadMode mode)
 {
+	if (std::optional<std::shared_ptr<SteamAudioClip>> clip = m_preparedClips.Take<AudioClip, std::shared_ptr<SteamAudioClip>>(GetClipIdentifier(path, mode)))
+		return std::move(*clip);
+
 	return SteamAudioClip::Load(path, mode, m_options.GetSampleRate());
+}
+
+PreparedHandle SteamAudioSystem::PrepareClip(JobSystem& jobs, const std::string& path, AudioLoadMode mode, JobPriority priority)
+{
+	// the job may not use this system, which can be gone when it runs
+	return m_preparedClips.Prepare<AudioClip, std::shared_ptr<SteamAudioClip>>(GetClipIdentifier(path, mode), jobs, priority,
+		[path, mode, sampleRate = m_options.GetSampleRate()]() { return SteamAudioClip::Load(path, mode, sampleRate); });
 }
 
 std::shared_ptr<AudioClip> SteamAudioSystem::CreateClip(std::span<const float> samples, unsigned int channelCount, unsigned int sampleRate)

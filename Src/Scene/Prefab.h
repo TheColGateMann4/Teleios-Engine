@@ -77,7 +77,17 @@ public:
 	PrefabInstance Instantiate(Scene& scene, const SceneLoadContext& context = {}, const PrefabPlacement& placement = {});
 
 private:
+	friend class AssetPreparation;
+
 	explicit Prefab(std::vector<std::byte> data);
+
+	// reads an imported prefab without sharing it, may run on a worker
+	static std::shared_ptr<Prefab> Read(AssetId id, const AssetLibrary& library);
+
+	// makes it the shared one of its asset, unless there is one, which is returned then
+	static std::shared_ptr<Prefab> Share(std::shared_ptr<Prefab> prefab, const AssetLibrary& library);
+
+	SceneContent& GetContent();
 
 	// takes the asset of the path, if the library knows it
 	void SetAssetPath(const std::filesystem::path& path, const AssetLibrary* library);

@@ -1,5 +1,6 @@
 #include "SceneTableTypes.h"
 
+#include "Scene/PreparationNeeds.h"
 #include "Scene/SceneAssets.h"
 #include "Audio/AudioSystem.h"
 #include "Error/ErrorHandler.h"
@@ -808,6 +809,36 @@ std::shared_ptr<SceneMaterialTexture> MaterialTextureTable::Read(SceneTableReade
 
 	// not refused, since the name of the material is needed to leave it out
 	return std::make_shared<SceneMaterialTexture>(SceneMaterialTexture{ std::move(saved.material), std::static_pointer_cast<RenderTexture>(entry.object), entry.problem });
+}
+
+void DecalMaterialTable::Collect(ObjectReader& reader, PreparationNeeds& needs)
+{
+	SavedDecalMaterial saved;
+
+	THROW_INTERNAL_ERROR_IF("A table of the scene is damaged", !reader.Read(saved));
+
+	const auto addTexture = [&needs](std::uint32_t image, const AssetPath& asset, const AssetSettings& settings, TextureType type)
+		{
+			// an image takes the place of the path
+			if (image != SceneTables::noIndex || asset.path.empty())
+				return;
+
+			if (const std::optional<std::string> path = needs.assets.Find(asset, AssetType::Texture, settings))
+				needs.textures.insert({ *path, type });
+		};
+
+	// as DecalPass loads them
+	addTexture(saved.albedo, saved.albedoPath, colorSettings, TextureType::texture_albedo);
+	addTexture(saved.normal, saved.normalPath, dataSettings, TextureType::texture_normal);
+}
+
+void AudioClipTable::Collect(ObjectReader& reader, PreparationNeeds& needs)
+{
+	SavedAudioClip saved;
+
+	THROW_INTERNAL_ERROR_IF("A table of the scene is damaged", !reader.Read(saved));
+
+	needs.clips.insert({ needs.assets.Resolve(saved.asset, AssetType::Audio), saved.isStreamed });
 }
 
 void AudioClipTable::Write(SceneTableWriter& context, const AudioClip& clip)

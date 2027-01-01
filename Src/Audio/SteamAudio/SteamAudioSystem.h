@@ -27,6 +27,7 @@ public:
 	virtual float GetReflectionsVolume() const override;
 
 	virtual std::shared_ptr<AudioClip> LoadClip(const std::string& path, AudioLoadMode mode) override;
+	virtual PreparedHandle PrepareClip(JobSystem& jobs, const std::string& path, AudioLoadMode mode, JobPriority priority) override;
 	virtual std::shared_ptr<AudioClip> CreateClip(std::span<const float> samples, unsigned int channelCount, unsigned int sampleRate) override;
 
 	virtual AudioBus& GetMasterBus() override;
@@ -108,6 +109,7 @@ private:
 
 private:
 	const AudioSystemOptions m_options;
+	PreparedResources m_preparedClips;
 	std::atomic<AudioOutputMode> m_outputMode;
 	float m_reflectionsVolume; // reaches the audio thread with the parameters of the voices
 

@@ -14,6 +14,7 @@ Application::Application(unsigned int width, unsigned int height, const char* na
 	scene()
 {
 	window.SetFunctionCallback(graphics.GetImguiManager()->HandleMessages);
+	scene.SetJobSystem(&jobs);
 };
 
 Application::~Application()

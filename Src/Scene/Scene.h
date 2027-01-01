@@ -46,6 +46,8 @@ class SkinMatrixBuffer;
 class SkinOffsetBuffer;
 class LightBuffer;
 
+class JobSystem;
+
 class Scene
 {
 	friend class SceneFile;
@@ -110,6 +112,12 @@ public: // cameras and lights
 
 	// of the picture of the active camera
 	PostProcessSettings& GetPostProcess();
+
+public:
+	// with one, loading models, prefabs and scenes runs what takes long in its jobs and waits for them. Applications set
+	// theirs. It has to outlive the loads
+	void SetJobSystem(JobSystem* jobs);
+	JobSystem* GetJobSystem() const;
 
 public: // assets
 	// materials of models are not saved with the scene, since the model brings them again
@@ -363,6 +371,7 @@ private:
 	std::vector<unsigned int> m_changedCasters; // of casters which moved, changed their pose, were added or removed
 
 	std::unordered_map<std::string, std::shared_ptr<Material>> m_materials;
+	JobSystem* m_pJobs = nullptr;
 	std::map<std::string, MaterialData> m_materialData; // see AddMaterial
 	size_t m_initializedMaterialCount = 0;
 

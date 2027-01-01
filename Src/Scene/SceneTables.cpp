@@ -102,30 +102,77 @@ void SceneTableCollector::Write(PacketWriter& writer)
 	}
 }
 
+namespace
+{
+	// the data of each table by its name
+	std::map<std::string, std::span<const std::byte>, std::less<>> ReadBlocks(PacketReader& reader)
+	{
+		std::map<std::string, std::span<const std::byte>, std::less<>> blocks;
+
+		if (reader.IsAtEnd())
+			return blocks;
+
+		const std::uint32_t tableCount = reader.ReadCount(sizeof(std::uint32_t) + sizeof(std::uint64_t));
+
+		for (std::uint32_t i = 0; i < tableCount; i++)
+		{
+			std::string name = reader.ReadString();
+			const std::uint64_t size = reader.Read<std::uint64_t>();
+
+			THROW_INTERNAL_ERROR_IF("A table of the scene is cut off", !reader.IsValid() || size > reader.GetRemaining());
+
+			const std::span<const std::byte> block = reader.ReadBytes(static_cast<size_t>(size));
+
+			THROW_INTERNAL_ERROR_IF("A table of the scene appears twice", !blocks.emplace(std::move(name), block).second);
+		}
+
+		THROW_INTERNAL_ERROR_IF("There is data after the end of the scene", tableCount == 0 || !reader.IsValid() || !reader.IsAtEnd());
+
+		return blocks;
+	}
+}
+
+void SceneTables::CollectNeeds(PacketReader reader, PreparationNeeds& needs)
+{
+	const auto blocks = ReadBlocks(reader);
+
+	for (const SceneTableType& type : GetTypes())
+	{
+		const auto found = blocks.find(type.name);
+
+		if (found == blocks.end() || !type.collect)
+			continue;
+
+		ObjectReader table(found->second);
+
+		THROW_INTERNAL_ERROR_IF("A table of the scene is damaged", !table.IsValid());
+
+		const std::uint32_t count = table.GetValues().ReadCount(sizeof(std::uint32_t));
+
+		for (std::uint32_t i = 0; i < count; i++)
+		{
+			THROW_INTERNAL_ERROR_IF("A table of the scene is damaged", !table.IsValid() || !table.GetValues().IsValid());
+
+			type.collect(table, needs);
+		}
+	}
+}
+
+std::string SceneTableContents::FindProblem() const
+{
+	for (const auto& [name, entries] : m_tables)
+		for (const SceneTableEntry& entry : entries)
+			if (!entry.problem.empty())
+				return entry.problem;
+
+	return {};
+}
+
 SceneTableContents SceneTableContents::Read(PacketReader& reader, const SceneLoadContext& load, SceneAssets& assets)
 {
 	SceneTableContents contents;
 
-	if (reader.IsAtEnd())
-		return contents;
-
-	std::map<std::string, std::span<const std::byte>, std::less<>> blocks;
-
-	const std::uint32_t tableCount = reader.ReadCount(sizeof(std::uint32_t) + sizeof(std::uint64_t));
-
-	for (std::uint32_t i = 0; i < tableCount; i++)
-	{
-		std::string name = reader.ReadString();
-		const std::uint64_t size = reader.Read<std::uint64_t>();
-
-		THROW_INTERNAL_ERROR_IF("A table of the scene is cut off", !reader.IsValid() || size > reader.GetRemaining());
-
-		const std::span<const std::byte> block = reader.ReadBytes(static_cast<size_t>(size));
-
-		THROW_INTERNAL_ERROR_IF("A table of the scene appears twice", !blocks.emplace(std::move(name), block).second);
-	}
-
-	THROW_INTERNAL_ERROR_IF("There is data after the end of the scene", tableCount == 0 || !reader.IsValid() || !reader.IsAtEnd());
+	const auto blocks = ReadBlocks(reader);
 
 	for (const SceneTableType& type : SceneTables::GetAll())
 	{

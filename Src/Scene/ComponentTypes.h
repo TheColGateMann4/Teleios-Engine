@@ -12,6 +12,7 @@ class AudioSystem;
 class Graphics;
 class PhysicsShape;
 class PhysicsWorld;
+struct PreparationNeeds;
 class SceneAssets;
 class SceneModelLoad;
 class SceneTableCollector;
@@ -109,6 +110,10 @@ struct ComponentType
 
 	// reads that object and adds the component. Throws for damaged data, and reports values which it refuses
 	std::function<void(ComponentLoadContext&, Entity)> read;
+
+	// optional, for loading in the background: reads the same object and adds what read will need. May run on a worker.
+	// Throws for damaged data
+	std::function<void(ObjectReader&, PreparationNeeds&)> collect;
 
 	bool needsPhysics = false; // can only be loaded with a physics world
 	bool needsAudio = false; // can only be loaded with an audio system

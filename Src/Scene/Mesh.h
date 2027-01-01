@@ -1,6 +1,7 @@
 #pragma once
 #include "Includes/CppIncludes.h"
 #include "RenderTechnique.h"
+#include "Material.h"
 
 class Renderer;
 class InputLayout;
@@ -32,6 +33,10 @@ public:
 	std::vector<RenderTechnique>& GetTechniques();
 
 public:
+	// the shaders which Initialize adds to a mesh for its depth and velocity techniques, for preparing them
+	static std::vector<MaterialResources::Shader> GetImplicitShaders(bool isSkinned);
+
+public:
 	void SubmitJobs(Renderer& renderer);
 
 private:
@@ -41,6 +46,10 @@ private:
 
 	// draws the positions of this and of the last frame, for motion vectors of upscaling
 	void CreateVelocityTechnique(Graphics& graphics, RenderJob::JobType type);
+
+	// of the vertex shaders of the implicit techniques
+	static std::vector<ShaderMacro> GetDepthMacros(bool hasOpacity, bool isSkinned);
+	static std::vector<ShaderMacro> GetVelocityMacros(bool isSkinned, bool isViewModel);
 
 	static bool StepHasOpacity(const RenderGraphicsGeometryStep& geometryStep);
 

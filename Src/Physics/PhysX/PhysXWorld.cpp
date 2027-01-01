@@ -183,7 +183,7 @@ PhysXWorld::PhysXWorld(const PhysicsWorldOptions& options)
 	std::fill(std::begin(m_layerMasks), std::end(m_layerMasks), 0xFFFFFFFF);
 
 	m_foundation = PhysXFoundation::GetShared();
-	m_geometry = std::make_unique<PhysXGeometry>(m_foundation);
+	m_geometry = std::make_shared<PhysXGeometry>(m_foundation);
 
 	m_dispatcher.reset(physx::PxDefaultCpuDispatcherCreate(options.GetWorkerThreadCount()));
 
@@ -619,4 +619,9 @@ std::vector<PhysicsBody*> PhysXWorld::Overlap(const std::vector<PhysXShapePart>&
 				result.push_back(pBody);
 
 	return result;
+}
+
+std::function<void(const PhysicsShape&)> PhysXWorld::GetShapeCooker() const
+{
+	return [geometry = std::shared_ptr<const PhysXGeometry>(m_geometry)](const PhysicsShape& shape) { static_cast<void>(geometry->GetParts(shape)); };
 }

@@ -1,6 +1,8 @@
 #pragma once
 #include "Includes/CppIncludes.h"
 
+#include <deque>
+
 class Graphics;
 
 // purpose of this class is to hang onto the resource as long as frames-in-flight could potentially use the resource
@@ -44,9 +46,13 @@ public:
 	void ReleaseAll();
 
 private:
+	// releasing many resources, such as the upload buffers of textures, takes long, so it is spread over frames
+	void ReleaseExpired();
+
 	static unsigned int GetFrameIndex(Graphics& graphics);
 	static unsigned int GetFenceValueForCurrentFrame(Graphics& graphics);
 
 private:
 	std::unordered_map<FrameIdentifier, ResourcesPerFrame, FrameIdentifierHash> m_resources;
+	std::deque<ResourceForDeletion> m_expired; // no frame uses them anymore
 };

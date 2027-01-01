@@ -19,6 +19,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Animation | `Src/Animation/` (data, sampling, sharing of sets), `Src/Scene/Systems/AnimationSystem.cpp` (playback on entities), `Src/Scene/SkinMatrixStorage.cpp` and `Src/Graphics/Bindables/SkinBuffers.cpp` (matrices for the GPU) |
 | Describing types, saving and loading objects | `Src/Serialization/` |
 | Prefabs: saving an entity with its children and adding copies | `Src/Scene/Prefab.cpp` |
+| Loading models, prefabs and scenes in the background | `Src/Scene/AssetPreparation.cpp` |
 | Saving and loading scenes, which components can be saved | `Src/Scene/SceneFile.cpp`, `Src/Scene/ComponentTypes.cpp`, `Src/Scene/ComponentDescriptions.cpp` |
 | Objects which components of scene files share, such as decal materials and audio clips | `Src/Scene/SceneTables.cpp`, `Src/Scene/SceneTableTypes.cpp` |
 | Asset ids, the asset list, imported files | `Src/Assets/` |
@@ -275,7 +276,7 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - **"Dynamic" constant buffers are not per-frame copies.** `frequentlyUpdated = true` reserves space for every frame in flight, but `GetBufferAddress` and `UpdateResource` always use the first copy. Uploads are recorded as copies on the graphics command list, and that ordering is what makes them safe. Do not write to this memory from the CPU directly.
 - **Several updates in one frame are fine**, but each creates a temporary upload buffer.
 - **Temp buffers throw.** `TempConstantBuffer` and `TempBufferIndex` end in "currently unsupported".
-- **Releasing.** Move retired GPU objects into `graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(x))`.
+- **Releasing.** Move retired GPU objects into `graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(x))`. They are released once no frame uses them, over several frames if that takes more than 2 ms.
 - **Descriptors.** Call `RequestMoreSpace()` in the constructor and `GetNextHandle()` at initialization, and create views through `DescriptorHeap::CreateShaderResourceView` / `CreateUnorderedAccessView` so both the CPU master heap and shader-visible heap stay in sync. Slot accounting, free-list reuse, and live-range coalescing live in `DescriptorAllocator`. The heap starts at 4096 entries and grows geometrically in `DescriptorHeap::Update` (retiring old master and visible heaps via `FrameResourceDeleter`). `ImguiManager` owns a separate 64-slot shader-visible SRV heap, bound only during `ImguiLayer::Draw`.
 - **Shadow bias.** `PS_Lightning.hlsl` samples the shadow cube at mip 0 with `SampleLevel`, queries its dimensions dynamically, applies a texel-scaled world-space normal offset, skips `NdotL <= 0`, and compares linearized depth in metres with a distance-aware bias. `RasterizerState` uses moderate shadow rasterizer bias (`DepthBias = 20`, `SlopeScaledDepthBias = 1.5`, `DepthBiasClamp = 0.002`).
 - **Window resize.** `Window` uses `WS_OVERLAPPEDWINDOW` and reports client resizes via `ConsumeResize` / `IsMinimized`. `Graphics::Resize` waits for all frames, clears deferred deletions, calls `IDXGISwapChain::ResizeBuffers`, recreates swapchain, back buffer, depth stencil, and G-buffer targets, refreshes `ShaderResourceViewMultiResource` descriptors in place, and notifies passes via `RenderPass::OnResize`. Window-matching `ViewPort`s (`dimensions == {0, 0}`) update dynamically when bound; the shadow cube map keeps its startup resolution.
@@ -402,10 +403,35 @@ const PrefabInstance crate = m_crate->Instantiate(scene, { &graphics, physics.ge
 - **Further instances are cheap**: the `Prefab` reads its content once and keeps models, physics shapes with their cooked meshes, table objects, animation sets and geometry buffers. In Release a new one of 5 entities takes about 0.01 ms headless, and one with two meshes about 0.15 ms with graphics. Materials are made once per scene.
 - **Shared between instances** is what is shared between components: shapes, decal materials, foliage fields, clips and **render textures**, so all instances of a camera with a render texture draw into the same one.
 
+### Loading in the background (`Src/Scene/AssetPreparation.cpp`)
+
+Everything which takes long is prepared first. Then the usual load runs at once and gives the same entities, ids, names and issues. There is no second way of making entities.
+
+```cpp
+// in the application, such as in OnUpdate. The handle is a member
+m_preparation = AssetPreparation::PrepareModel(jobs, { &graphics }, path, 10.0f);
+// also PreparePrefab(jobs, context, path or id) and PrepareScene
+
+if (m_preparation.IsDone()) // GetProgress for a bar, HasFailed and GetError for problems
+{
+	scene.AddModelFromFile(graphics, path.c_str(), 10.0f); // or Prefab::GetShared(...)->Instantiate, SceneFile::LoadAsset
+	m_preparation = {};
+}
+```
+
+- **The handle owns what was prepared**: keep it until the load is done. Dropping the last copy cancels what has not run and frees the rest. Load with the same path, scale and context, otherwise what differs is made by the load as usual.
+- In jobs: reading content and models, animation sets, shapes with their cooked meshes, audio clips, textures, shaders and vertex data. On the main thread, as one function each in `UpdateMainThread`: table objects, `ResourceList` entries, descriptors and buffers. Without `Graphics` in the context only what needs no GPU is prepared.
+- A failure is told by the handle, the load then throws or reports what it does without preparing. A handle whose job system is destroyed counts as done.
+- **Blocking loads use the jobs too** if the scene has a `JobSystem` (`Scene::SetJobSystem`, the applications set theirs): `AddModelFromFile` and `AddModelsFromFile`, `SceneFile` loads and the first `Instantiate` of a prefab prepare and wait.
+- `PrepareScene` is for `LoadAsset`, not for `LoadFromFile`. The prepared content is taken by the next load of the asset, further ones read the file again.
+- `ModelContent::LoadShared` reads a model once however many prepare or load it at the same time, from every thread.
+- A component type or table of a game takes part with `ComponentType::collect` or a static `Collect` of the table, which add to `PreparationNeeds`. Without one its load does the work.
+- What stays in the frame which creates, with the chess set (Release): about 5 ms for the entities, 3 ms to initialize the meshes and 3 ms for buffers which grow.
+
 ## Jobs (`Src/System/JobSystem.h`)
 
 - `Application` and `HeadlessApplication` have a `JobSystem` named `jobs`. `Run` starts a function on a worker and returns a `Job`, `ParallelFor` splits a loop, and the calling thread takes part.
-- **Jobs may not use the scene, the registry, `Graphics`, `ResourceList` or the profiler**: none of them has locks. Give the result to the main thread with a completion function or `RunOnMainThread`. The exception are the jobs of `Texture::Prepare` and `Shader::Prepare` (section 8, "Prepared resources"), which only create resources through the device.
+- **Jobs may not use the scene, the registry, `Graphics`, `ResourceList` or the profiler**: none of them has locks. Give the result to the main thread with a completion function or `RunOnMainThread`. The exception are the jobs of `Texture::Prepare` and `Shader::Prepare` (section 8, "Prepared resources"), which only create resources through the device. PhysX shapes may be cooked in jobs with `PhysicsWorld::GetShapeCooker`.
 - What a job captures has to live until it is done. Members of a derived application are destroyed before the job system.
 - `Background` jobs are for long work such as loading. `Normal` ones are taken first, and background jobs leave one worker free if there are several.
 - `UpdateMainThread` runs the queued functions every frame, before the `Normal` systems, with a budget of 2 ms. It runs at least one, so one long function still makes a long frame.
@@ -541,8 +567,9 @@ const PrefabInstance crate = m_crate->Instantiate(scene, { &graphics, physics.ge
 
 Everything a texture or shader needs which takes long and no command list can run in a job. The constructor on the main thread then only records the copies, makes the descriptor and the entry in `ResourceList`.
 
-- `Texture::Prepare(graphics, jobs, path, type, flags)` and `Shader::Prepare(graphics, jobs, name, type, macros)` start a job, at background priority by default, and return a `PreparedHandle`. Call them from the main thread. `Material::Prepare` does both for everything a material needs, as listed by `Material::GetResources`, which the constructor of `Material` uses too. The shaders which `Mesh` adds for depth and velocity are not part of it.
+- `Texture::Prepare(graphics, jobs, path, type, flags)` and `Shader::Prepare(graphics, jobs, name, type, macros)` start a job, at background priority by default, and return a `PreparedHandle`. Call them from the main thread. `Material::Prepare` does both for everything a material needs, as listed by `Material::GetResources`, which the constructor of `Material` uses too. The shaders which `Mesh` adds for depth and velocity are not part of it, `Mesh::GetImplicitShaders` lists them.
 - A texture job reads and checks the imported file, creates the GPU resource and fills one upload buffer for each mip. A shader job takes the shader from the cache or compiles it.
+- `ModelMesh::Prepare` puts the vertices and indices of a mesh together the same way, `ModelMesh::CreateBuffers` or `Build` takes them. `AudioSystem::PrepareClip` reads and decodes a clip, which `LoadClip` takes.
 - `Graphics::GetPreparedResources` finds them by the identifier of `ResourceList` and holds them weakly. **Keep the handle until the resource was created**: dropping the last one cancels the job or frees the result. Preparing something which `ResourceList` has returns an empty handle.
 - The constructor takes a finished result. One which is being prepared is waited for, one which has not started runs on the calling thread. A failed job is not used: the constructor does the work itself and throws then. `HasFailed` of the handle tells it earlier.
 - A result which was never taken is released at once, since the GPU never used it. Taken upload buffers go to `FrameResourceDeleter` once their copy is recorded.
@@ -575,6 +602,7 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | UDP server with several addresses | Windows picks the address of a reply. If it is not the one the client connected to, the client ignores it. | `UdpSocket` |
 | Meeting server and player on one machine | A player who joins through `localhost` can't be reached by players from the internet. Join through the LAN or public address. | `SocketPeer::HandleJoin` |
 | Host leaves a peer session | Connections stay, but nobody can join anymore. | `SocketPeer` |
+| Loading in the background | The sky picture and textures of particle effects are not prepared. Buffers which grow are made again in the frame which needs them, and one big texture or mesh is still one function on the main thread. | `AssetPreparation` |
 | Prefabs | A scene which has a material of the prefab already keeps it, also if it shows another render texture than the one the cameras of the instance draw into. Making a prefab from an entity loses no shared objects inside of it, but its render textures are new ones. Basic shapes build their vertex data on the CPU for each instance, though the buffers are shared. | `Prefab` |
 | Scene files | Sleep, joints, playback positions and effects of audio sources, timers, coroutines and systems are not saved. Loaded cameras keep their aspect ratio until the window is resized. Textures of particle effects and of the sky are saved as paths only, without ids. | `SceneFile` |
 

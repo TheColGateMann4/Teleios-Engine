@@ -263,6 +263,36 @@ namespace
 
 		return cache;
 	}
+
+	// throws for a model which isn't imported
+	Cache::Key GetKey(const ModelShapeDescription& description, const std::optional<XMFLOAT3>& rootScale)
+	{
+		// the id is the same for every spelling of the path
+		const AssetId asset = AssetLibrary::GetShared().Require(description.path, AssetType::Model);
+
+		Cache::Key key{ asset, description.importScale, description.type, std::nullopt };
+
+		if (rootScale)
+			std::get<3>(key) = { rootScale->x, rootScale->y, rootScale->z };
+
+		return key;
+	}
+
+	std::shared_ptr<const PhysicsShape> Find(const Cache::Key& key)
+	{
+		const auto found = GetCache().entries.find(key);
+
+		return found == GetCache().entries.end() ? nullptr : found->second.shape.lock();
+	}
+
+	// values which are not numbers would break the order of the cache
+	void CheckScales(const ModelShapeDescription& description)
+	{
+		const auto isFinite = [](const XMFLOAT3& value) { return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z); };
+
+		if (!std::isfinite(description.importScale) || (description.rootScale && !isFinite(*description.rootScale)))
+			Fail(description.path, "a scale is not finite");
+	}
 }
 
 XMFLOAT3 ModelShapes::GetFileRootScale(const ModelData& model)
@@ -345,42 +375,20 @@ std::shared_ptr<const PhysicsShape> ModelShapes::Build(const ModelData& model, c
 
 std::shared_ptr<const PhysicsShape> ModelShapes::GetShared(const ModelShapeDescription& description)
 {
-	return GetShared(description, [&description]() { return std::make_shared<const ModelData>(ModelContent::Load(description.path)); });
+	return GetShared(description, [&description]() { return ModelContent::LoadShared(description.path); });
 }
 
 std::shared_ptr<const PhysicsShape> ModelShapes::GetShared(const ModelShapeDescription& description,
 	const std::function<std::shared_ptr<const ModelData>()>& loadModel)
 {
-	// values which are not numbers would break the order of the cache
-	const auto isFinite = [](const XMFLOAT3& value) { return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z); };
+	CheckScales(description);
 
-	if (!std::isfinite(description.importScale) || (description.rootScale && !isFinite(*description.rootScale)))
-		Fail(description.path, "a scale is not finite");
-
-	// the id is the same for every spelling of the path
-	const AssetId asset = AssetLibrary::GetShared().Require(description.path, AssetType::Model);
-
-	const auto GetKey = [&](const std::optional<XMFLOAT3>& rootScale)
-		{
-			Cache::Key key{ asset, description.importScale, description.type, std::nullopt };
-
-			if (rootScale)
-				std::get<3>(key) = { rootScale->x, rootScale->y, rootScale->z };
-
-			return key;
-		};
+	const Cache::Key requested = GetKey(description, description.rootScale);
 
 	Cache& cache = GetCache();
 	std::erase_if(cache.entries, [](const auto& entry) { return entry.second.shape.expired(); });
 
-	const auto Find = [&](const Cache::Key& key) -> std::shared_ptr<const PhysicsShape>
-		{
-			const auto found = cache.entries.find(key);
-
-			return found == cache.entries.end() ? nullptr : found->second.shape.lock();
-		};
-
-	if (std::shared_ptr<const PhysicsShape> shape = Find(GetKey(description.rootScale)))
+	if (std::shared_ptr<const PhysicsShape> shape = Find(requested))
 		return shape;
 
 	const std::shared_ptr<const ModelData> loaded = loadModel();
@@ -392,16 +400,36 @@ std::shared_ptr<const PhysicsShape> ModelShapes::GetShared(const ModelShapeDescr
 		resolved.rootScale = GetFileRootScale(model);
 
 	// the scale of the file, given or not, leads to the same shape
-	std::shared_ptr<const PhysicsShape> shape = Find(GetKey(resolved.rootScale));
+	std::shared_ptr<const PhysicsShape> shape = Find(GetKey(resolved, resolved.rootScale));
 
 	if (!shape)
-	{
 		shape = Build(model, resolved);
-		cache.entries[GetKey(resolved.rootScale)] = { shape, resolved };
-	}
+
+	return Share(description, resolved, std::move(shape));
+}
+
+std::shared_ptr<const PhysicsShape> ModelShapes::FindShared(const ModelShapeDescription& description)
+{
+	CheckScales(description);
+
+	return Find(GetKey(description, description.rootScale));
+}
+
+std::shared_ptr<const PhysicsShape> ModelShapes::Share(const ModelShapeDescription& description, const ModelShapeDescription& resolved,
+	std::shared_ptr<const PhysicsShape> shape)
+{
+	CheckScales(resolved);
+
+	Cache& cache = GetCache();
+	const Cache::Key key = GetKey(resolved, resolved.rootScale);
+
+	if (std::shared_ptr<const PhysicsShape> shared = Find(key))
+		shape = std::move(shared);
+	else
+		cache.entries[key] = { shape, resolved };
 
 	if (!description.rootScale)
-		cache.entries[GetKey(std::nullopt)] = { shape, resolved };
+		cache.entries[GetKey(resolved, std::nullopt)] = { shape, resolved };
 
 	return shape;
 }

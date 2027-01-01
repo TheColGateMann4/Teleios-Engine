@@ -115,7 +115,7 @@ SceneModelLoad::Model& SceneModelLoad::GetModel(const std::string& path)
 	{
 		try
 		{
-			model.data = std::make_shared<const ModelData>(ModelContent::Load(path));
+			model.data = ModelContent::LoadShared(path);
 		}
 		catch (const ErrorHandler::InternalException& exception)
 		{

@@ -237,6 +237,7 @@
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\RenderPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\Steps\RenderStep.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderJob\RenderJob.cpp" />
+    <ClCompile Include="Src\Scene\AssetPreparation.cpp" />
     <ClCompile Include="Src\Scene\Material.cpp" />
     <ClCompile Include="Src\Scene\RenderTechnique.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsGeometryStep.cpp" />
@@ -503,6 +504,8 @@
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\RenderPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\Steps\RenderStep.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderJob\RenderJob.h" />
+    <ClInclude Include="Src\Scene\AssetPreparation.h" />
+    <ClInclude Include="Src\Scene\PreparationNeeds.h" />
     <ClInclude Include="Src\Scene\Material.h" />
     <ClInclude Include="Src\Scene\RenderTechnique.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsGeometryStep.h" />

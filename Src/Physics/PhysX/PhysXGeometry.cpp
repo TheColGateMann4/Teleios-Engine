@@ -206,9 +206,15 @@ physx::PxConvexMesh& PhysXGeometry::GetPyramid(const DirectX::XMFLOAT3& halfExte
 	physx::PxConvexMesh*& pMesh = m_pyramids[{ { halfExtents.x, halfExtents.y, halfExtents.z } }];
 
 	if (pMesh == nullptr)
+	{
+		PhysXErrorCapture capture;
 		pMesh = CookPyramid(m_foundation->GetPhysics(), halfExtents);
 
-	m_foundation->ThrowIfErrorsReported();
+		const std::string errors = capture.TakeErrors();
+
+		THROW_INTERNAL_ERROR_IF(errors.c_str(), !errors.empty());
+	}
+
 	THROW_INTERNAL_ERROR_IF("Failed to create pyramid collision mesh", pMesh == nullptr);
 
 	return *pMesh;
@@ -230,13 +236,12 @@ physx::PxConvexMesh& PhysXGeometry::GetConvexMesh(const PhysicsConvexShape& shap
 			description.points.data = points.data();
 			description.flags = physx::PxConvexFlag::eCOMPUTE_CONVEX | physx::PxConvexFlag::eSHIFT_VERTICES;
 
-			// errors of earlier calls must not be taken for errors of cooking
-			m_foundation->ThrowIfErrorsReported();
+			PhysXErrorCapture capture;
 
 			physx::PxConvexMeshCookingResult::Enum result = physx::PxConvexMeshCookingResult::eSUCCESS;
 			physx::PxConvexMesh* pMesh = PxCreateConvexMesh(physx::PxCookingParams(physics.getTolerancesScale()), description, physics.getPhysicsInsertionCallback(), &result);
 
-			const std::string errors = m_foundation->TakeErrors();
+			const std::string errors = capture.TakeErrors();
 
 			if (pMesh == nullptr)
 			{
@@ -278,11 +283,11 @@ physx::PxTriangleMesh& PhysXGeometry::GetTriangleMesh(const PhysicsMeshShape& sh
 			parameters.meshPreprocessParams |= physx::PxMeshPreprocessingFlag::eWELD_VERTICES;
 			parameters.meshWeldTolerance = 0.001f;
 
-			m_foundation->ThrowIfErrorsReported();
+			PhysXErrorCapture capture;
 
 			physx::PxTriangleMesh* pMesh = PxCreateTriangleMesh(parameters, description, physics.getPhysicsInsertionCallback());
 
-			const std::string errors = m_foundation->TakeErrors();
+			const std::string errors = capture.TakeErrors();
 
 			if (pMesh == nullptr)
 			{

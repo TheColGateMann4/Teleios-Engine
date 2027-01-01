@@ -51,6 +51,9 @@ public:
 	// something could not be prepared. Creating the resource then tries again and throws the reason
 	bool HasFailed() const;
 
+	// jobs which have not started run on the calling thread
+	void Wait() const;
+
 	// takes over the resources of the other handle
 	void Add(PreparedHandle&& other);
 

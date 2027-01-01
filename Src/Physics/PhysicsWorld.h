@@ -70,6 +70,10 @@ public: // events
 public: // bodies
 	virtual std::unique_ptr<PhysicsBody> CreateBody(const PhysicsBodyDescription& description) = 0;
 
+	// a function which cooks what bodies of a shape need, so that creating them later costs little. Every thread may call it,
+	// also after the world is gone. Throws for a shape which can't be cooked
+	virtual std::function<void(const PhysicsShape&)> GetShapeCooker() const = 0;
+
 public: // joints
 	// whoever holds the joint owns it
 	virtual std::unique_ptr<PhysicsFixedJoint> CreateFixedJoint(const PhysicsFixedJointDescription& description) = 0;

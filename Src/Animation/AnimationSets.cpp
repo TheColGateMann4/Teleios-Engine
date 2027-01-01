@@ -21,11 +21,11 @@ std::shared_ptr<const AnimationSet> AnimationSets::Load(const std::string& path,
 {
 	return Share(path, scale, [&path, scale]()
 		{
-			const ModelData model = ModelContent::Load(path);
+			const std::shared_ptr<const ModelData> model = ModelContent::LoadShared(path);
 
-			THROW_INTERNAL_ERROR_IF(("The model has no skeleton: " + path).c_str(), !model.animations);
+			THROW_INTERNAL_ERROR_IF(("The model has no skeleton: " + path).c_str(), !model->animations);
 
-			return ScaleAnimationSet(*model.animations, scale);
+			return ScaleAnimationSet(*model->animations, scale);
 		});
 }
 

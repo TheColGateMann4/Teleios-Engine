@@ -4,6 +4,7 @@
 #include "Assets/AssetLibrary.h"
 #include "Macros/ErrorMacros.h"
 
+#include "AssetPreparation.h"
 #include "Scene.h"
 #include "SceneContent.h"
 #include "SceneFile.h"
@@ -68,16 +69,36 @@ std::shared_ptr<Prefab> Prefab::GetShared(AssetId id, const AssetLibrary* librar
 	Cache& cache = GetCache();
 	std::erase_if(cache, [](const auto& entry) { return entry.second.expired(); });
 
-	std::weak_ptr<Prefab>& cached = cache[{ &used, id.GetValue() }];
+	if (const auto found = cache.find({ &used, id.GetValue() }); found != cache.end())
+		if (std::shared_ptr<Prefab> prefab = found->second.lock())
+			return prefab;
 
-	if (std::shared_ptr<Prefab> prefab = cached.lock())
-		return prefab;
+	return Share(Read(id, used), used);
+}
 
-	std::shared_ptr<Prefab> prefab = FromData(used.Load(id, AssetType::Prefab, SceneFile::version));
-	prefab->m_asset = { id.GetValue(), used.GetInfo(id)->path };
+std::shared_ptr<Prefab> Prefab::Read(AssetId id, const AssetLibrary& library)
+{
+	std::shared_ptr<Prefab> prefab = FromData(library.Load(id, AssetType::Prefab, SceneFile::version));
+	prefab->m_asset = { id.GetValue(), library.GetInfo(id)->path };
+
+	return prefab;
+}
+
+std::shared_ptr<Prefab> Prefab::Share(std::shared_ptr<Prefab> prefab, const AssetLibrary& library)
+{
+	std::weak_ptr<Prefab>& cached = GetCache()[{ &library, prefab->m_asset.id }];
+
+	if (std::shared_ptr<Prefab> existing = cached.lock())
+		return existing;
+
 	cached = prefab;
 
 	return prefab;
+}
+
+SceneContent& Prefab::GetContent()
+{
+	return *m_content;
 }
 
 std::shared_ptr<Prefab> Prefab::LoadFromFile(const std::filesystem::path& path, const AssetLibrary* library)
@@ -138,6 +159,15 @@ PrefabInstance Prefab::Instantiate(Scene& scene, const SceneLoadContext& context
 		// left exactly as it was given if it is normalized already
 		if (std::fabs(length - 1.0f) > 0.0001f)
 			DirectX::XMStoreFloat4(&*checked.rotation, DirectX::XMQuaternionNormalize(rotation));
+	}
+
+	// what the first instance takes long for is done by jobs and waited for
+	AssetPreparation preparation;
+
+	if (JobSystem* jobs = scene.GetJobSystem(); jobs != nullptr && !std::ranges::contains(m_heldFor, context.graphics))
+	{
+		preparation = AssetPreparation::PrepareContent(*jobs, context, *m_content);
+		preparation.Wait();
 	}
 
 	SceneLoadResult result;

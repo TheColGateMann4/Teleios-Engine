@@ -10,7 +10,7 @@ HeadlessApplication::HeadlessApplication(const AudioSystemOptions& audioOptions)
 	audio(AudioSystem::Create(audioOptions)),
 	scene()
 {
-
+	scene.SetJobSystem(&jobs);
 }
 
 AudioSystemOptions HeadlessApplication::GetOfflineAudioOptions()

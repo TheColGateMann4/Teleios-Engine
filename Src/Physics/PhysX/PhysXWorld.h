@@ -30,6 +30,7 @@ public: // events
 
 public: // bodies
 	virtual std::unique_ptr<PhysicsBody> CreateBody(const PhysicsBodyDescription& description) override;
+	virtual std::function<void(const PhysicsShape&)> GetShapeCooker() const override;
 
 public: // joints
 	virtual std::unique_ptr<PhysicsFixedJoint> CreateFixedJoint(const PhysicsFixedJointDescription& description) override;
@@ -90,7 +91,7 @@ private:
 	std::unique_ptr<physx::PxScene, Releaser> m_scene;
 
 	std::map<std::pair<float, float>, physx::PxMaterial*> m_materials; // key: friction, restitution
-	std::unique_ptr<PhysXGeometry> m_geometry;
+	std::shared_ptr<PhysXGeometry> m_geometry; // shared with the cookers
 
 	physx::PxU32 m_layerMasks[layerCount] = {};
 

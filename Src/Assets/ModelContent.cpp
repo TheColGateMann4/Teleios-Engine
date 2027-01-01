@@ -6,6 +6,8 @@
 
 #include <cstring>
 #include <format>
+#include <map>
+#include <mutex>
 
 namespace
 {
@@ -506,4 +508,41 @@ ModelData ModelContent::Load(std::string_view path)
 	const AssetLibrary& library = AssetLibrary::GetShared();
 
 	return Read(library.Load(library.Require(path, AssetType::Model), AssetType::Model, version));
+}
+
+std::shared_ptr<const ModelData> ModelContent::LoadShared(std::string_view path)
+{
+	struct Slot
+	{
+		std::mutex mutex; // held while reading, so that others wait for the one who reads
+		std::weak_ptr<const ModelData> model;
+	};
+
+	static std::mutex mutex;
+	static std::map<std::uint64_t, std::shared_ptr<Slot>> slots;
+
+	const AssetLibrary& library = AssetLibrary::GetShared();
+	const AssetId id = library.Require(path, AssetType::Model);
+
+	std::shared_ptr<Slot> slot;
+
+	{
+		const std::lock_guard lock(mutex);
+		std::shared_ptr<Slot>& found = slots[id.GetValue()];
+
+		if (!found)
+			found = std::make_shared<Slot>();
+
+		slot = found;
+	}
+
+	const std::lock_guard lock(slot->mutex);
+
+	if (std::shared_ptr<const ModelData> model = slot->model.lock())
+		return model;
+
+	std::shared_ptr<const ModelData> model = std::make_shared<const ModelData>(Read(library.Load(id, AssetType::Model, version)));
+	slot->model = model;
+
+	return model;
 }

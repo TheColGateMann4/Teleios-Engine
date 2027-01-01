@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -22,4 +23,8 @@ namespace ModelContent
 
 	// the imported model of a source path, from the shared library. Throws if it wasn't imported
 	ModelData Load(std::string_view path);
+
+	// the same, shared while someone holds it, so that a model is read once however many things prepare or load it.
+	// Every thread may call it
+	std::shared_ptr<const ModelData> LoadShared(std::string_view path);
 }

@@ -25,6 +25,24 @@ private:
 	std::string m_errors;
 };
 
+// collects the errors which PhysX reports on this thread while it exists, apart from those of other threads. For cooking,
+// which runs on workers too
+class PhysXErrorCapture
+{
+public:
+	PhysXErrorCapture();
+	PhysXErrorCapture(const PhysXErrorCapture&) = delete;
+	PhysXErrorCapture& operator=(const PhysXErrorCapture&) = delete;
+	~PhysXErrorCapture();
+
+public:
+	std::string TakeErrors();
+
+private:
+	std::string m_errors;
+	std::string* m_pPrevious = nullptr;
+};
+
 // PxFoundation can exist only once per process, so it is shared by every PhysicsWorld
 class PhysXFoundation
 {

@@ -2,6 +2,7 @@
 
 #include "Includes/BindablesInclude.h"
 
+#include "Graphics/Core/Graphics.h"
 #include "Graphics/Core/OcclusionPrimitives.h"
 #include "Graphics/Core/ResourceList.h"
 #include "Graphics/Data/DynamicVertex.h"
@@ -20,9 +21,68 @@ namespace
 		vertexBuffer.Back().GetPropety<DynamicVertex::ElementType::BlendWeight>() = { influences.weights[0], influences.weights[1], influences.weights[2], influences.weights[3] };
 	}
 
-	// without influences the mesh is not skinned. Returns the layout of the position buffer of skinned meshes
-	std::shared_ptr<InputLayout> HandleVertexData(Graphics& graphics, RenderGraphicsGeometryStep& step, const MeshData& mesh, float scale,
-		std::span<const VertexInfluences> influences, const std::string& geometryKey)
+	struct Layouts
+	{
+		DynamicVertex::DynamicVertexLayout vertex;
+		// position only buffer, which of skinned meshes also has the bones and the coordinates of the opacity test
+		DynamicVertex::DynamicVertexLayout position;
+	};
+
+	Layouts GetLayouts(const MeshData& mesh, bool isSkinned)
+	{
+		Layouts layouts;
+		const bool hasTextureCoords = !mesh.textureCoords.empty();
+
+		// initializing vertex layout
+		{
+			layouts.vertex.AddElement<DynamicVertex::ElementType::Position>();
+
+			if (hasTextureCoords)
+				layouts.vertex.AddElement<DynamicVertex::ElementType::TextureCoords>();
+
+			if (!mesh.normals.empty())
+				layouts.vertex.AddElement<DynamicVertex::ElementType::Normal>();
+
+			if (!mesh.tangents.empty() && !mesh.bitangents.empty())
+			{
+				layouts.vertex.AddElement<DynamicVertex::ElementType::Tangent>();
+				layouts.vertex.AddElement<DynamicVertex::ElementType::Bitangent>();
+			}
+
+			if (!mesh.colors.empty())
+				layouts.vertex.AddElement<DynamicVertex::ElementType::Color4>();
+
+			if (isSkinned)
+			{
+				layouts.vertex.AddElement<DynamicVertex::ElementType::BlendIndices>();
+				layouts.vertex.AddElement<DynamicVertex::ElementType::BlendWeight>();
+			}
+		}
+
+		layouts.position.AddElement<DynamicVertex::ElementType::Position>();
+
+		if (isSkinned)
+		{
+			if (hasTextureCoords)
+				layouts.position.AddElement<DynamicVertex::ElementType::TextureCoords>();
+
+			layouts.position.AddElement<DynamicVertex::ElementType::BlendIndices>();
+			layouts.position.AddElement<DynamicVertex::ElementType::BlendWeight>();
+		}
+
+		return layouts;
+	}
+
+	// the content of the buffers of one mesh, which needs no GPU
+	struct PackedMesh
+	{
+		// pointers since DynamicVertex owns memory and can't be moved
+		std::unique_ptr<DynamicVertex::DynamicVertex> attributes;
+		std::unique_ptr<DynamicVertex::DynamicVertex> positions;
+		std::vector<unsigned int> indices;
+	};
+
+	PackedMesh Pack(const MeshData& mesh, float scale, std::span<const VertexInfluences> influences)
 	{
 		const bool isSkinned = !influences.empty();
 
@@ -36,59 +96,16 @@ namespace
 		const bool hasVertexColors = !mesh.colors.empty();
 
 		THROW_INTERNAL_ERROR_IF("Model didn't have vertex positions", numVertices == 0);
+		THROW_INTERNAL_ERROR_IF("Mesh had no triangles", mesh.indices.empty());
 
-		DynamicVertex::DynamicVertexLayout vertexLayout;
+		const Layouts layouts = GetLayouts(mesh, isSkinned);
 
-		// initializing vertex layout
-		{
-			vertexLayout.AddElement<DynamicVertex::ElementType::Position>();
-
-			if (hasTextureCoords)
-				vertexLayout.AddElement<DynamicVertex::ElementType::TextureCoords>();
-
-			if (hasNormals)
-				vertexLayout.AddElement<DynamicVertex::ElementType::Normal>();
-
-			if (hasTangentsAndBitangent)
-			{
-				vertexLayout.AddElement<DynamicVertex::ElementType::Tangent>();
-				vertexLayout.AddElement<DynamicVertex::ElementType::Bitangent>();
-			}
-
-			if (hasVertexColors)
-				vertexLayout.AddElement<DynamicVertex::ElementType::Color4>();
-
-			if (isSkinned)
-			{
-				vertexLayout.AddElement<DynamicVertex::ElementType::BlendIndices>();
-				vertexLayout.AddElement<DynamicVertex::ElementType::BlendWeight>();
-			}
-		}
-
-		const std::string vbName = geometryKey + "#AttributeBuffer";
-		const std::string positionName = geometryKey + "#PositionBuffer";
-
-		// position only buffer, which of skinned meshes also has the bones and the coordinates of the opacity test
-		DynamicVertex::DynamicVertexLayout positionOnlyVertexLayout;
-		positionOnlyVertexLayout.AddElement<DynamicVertex::ElementType::Position>();
-
-		if (isSkinned)
-		{
-			if (hasTextureCoords)
-				positionOnlyVertexLayout.AddElement<DynamicVertex::ElementType::TextureCoords>();
-
-			positionOnlyVertexLayout.AddElement<DynamicVertex::ElementType::BlendIndices>();
-			positionOnlyVertexLayout.AddElement<DynamicVertex::ElementType::BlendWeight>();
-		}
-
-		// the buffers of a mesh which was made before are there, so the vertices don't have to be put together again
-		std::shared_ptr<VertexBufferEntry> attributeBuffer = ResourceList::FindResourceByID<VertexBufferEntry>(vbName);
-		std::shared_ptr<VertexBufferEntry> positionBuffer = ResourceList::FindResourceByID<VertexBufferEntry>(positionName);
+		PackedMesh packed;
 
 		// pushing all the data to vertex buffer
-		if (attributeBuffer == nullptr)
 		{
-			DynamicVertex::DynamicVertex vertexBuffer(vertexLayout, numVertices);
+			packed.attributes = std::make_unique<DynamicVertex::DynamicVertex>(layouts.vertex, numVertices);
+			DynamicVertex::DynamicVertex& vertexBuffer = *packed.attributes;
 
 			for (size_t vertexIndex = 0; vertexIndex < numVertices; vertexIndex++)
 			{
@@ -119,13 +136,11 @@ namespace
 				if (isSkinned)
 					SetInfluences(vertexBuffer, influences[vertexIndex]);
 			}
-
-			attributeBuffer = VertexBufferEntry::GetResource(graphics, vbName, vertexBuffer);
 		}
 
-		if (positionBuffer == nullptr)
 		{
-			DynamicVertex::DynamicVertex positionOnlyVertexBuffer(positionOnlyVertexLayout, numVertices);
+			packed.positions = std::make_unique<DynamicVertex::DynamicVertex>(layouts.position, numVertices);
+			DynamicVertex::DynamicVertex& positionOnlyVertexBuffer = *packed.positions;
 
 			for (size_t vertexIndex = 0; vertexIndex < numVertices; vertexIndex++)
 			{
@@ -143,12 +158,65 @@ namespace
 					SetInfluences(positionOnlyVertexBuffer, influences[vertexIndex]);
 				}
 			}
-
-			positionBuffer = VertexBufferEntry::GetResource(graphics, positionName, positionOnlyVertexBuffer);
 		}
 
-		step.SetAttributeBufferEntry(std::move(attributeBuffer));
-		step.SetPositionBufferEntry(std::move(positionBuffer));
+		packed.indices.assign(mesh.indices.begin(), mesh.indices.end());
+
+		return packed;
+	}
+
+	struct Buffers
+	{
+		std::shared_ptr<VertexBufferEntry> attributes;
+		std::shared_ptr<VertexBufferEntry> positions;
+		std::shared_ptr<IndexBufferEntry> indices;
+	};
+
+	Buffers FindBuffers(const std::string& geometryKey)
+	{
+		return { ResourceList::FindResourceByID<VertexBufferEntry>(geometryKey + "#AttributeBuffer"),
+			ResourceList::FindResourceByID<VertexBufferEntry>(geometryKey + "#PositionBuffer"),
+			ResourceList::FindResourceByID<IndexBufferEntry>(geometryKey + "#IndexBuffer") };
+	}
+
+	Buffers GetBuffers(Graphics& graphics, const MeshData& mesh, float scale, std::span<const VertexInfluences> influences, const std::string& geometryKey)
+	{
+		THROW_INTERNAL_ERROR_IF("Skin needs influences for each vertex", !influences.empty() && influences.size() != mesh.positions.size());
+
+		// the buffers of a mesh which was made before are there, so the vertices don't have to be put together again
+		Buffers buffers = FindBuffers(geometryKey);
+
+		if (buffers.attributes && buffers.positions && buffers.indices)
+			return buffers;
+
+		std::optional<PackedMesh> packed = graphics.GetPreparedResources().Take<PackedMesh, PackedMesh>(geometryKey);
+
+		if (!packed)
+			packed = Pack(mesh, scale, influences);
+
+		if (!buffers.attributes)
+			buffers.attributes = VertexBufferEntry::GetResource(graphics, geometryKey + "#AttributeBuffer", *packed->attributes);
+
+		if (!buffers.positions)
+			buffers.positions = VertexBufferEntry::GetResource(graphics, geometryKey + "#PositionBuffer", *packed->positions);
+
+		if (!buffers.indices)
+			buffers.indices = IndexBufferEntry::GetResource(graphics, geometryKey + "#IndexBuffer", std::move(packed->indices));
+
+		return buffers;
+	}
+
+	// without influences the mesh is not skinned. Returns the layout of the position buffer of skinned meshes
+	std::shared_ptr<InputLayout> HandleGeometry(Graphics& graphics, RenderGraphicsGeometryStep& step, const MeshData& mesh, float scale,
+		std::span<const VertexInfluences> influences, const std::string& geometryKey)
+	{
+		const bool isSkinned = !influences.empty();
+
+		Buffers buffers = GetBuffers(graphics, mesh, scale, influences, geometryKey);
+
+		step.SetAttributeBufferEntry(std::move(buffers.attributes));
+		step.SetPositionBufferEntry(std::move(buffers.positions));
+		step.SetIndexBufferEntry(std::move(buffers.indices));
 
 		// box of the bind pose, of skinned meshes replaced by the animation
 		BoundingBox boundingBox;
@@ -161,27 +229,15 @@ namespace
 
 		step.SetBoundingBox(boundingBox);
 
+		const Layouts layouts = GetLayouts(mesh, isSkinned);
 		std::shared_ptr<InputLayout> depthInputLayout;
 
 		if (isSkinned)
-			depthInputLayout = InputLayout::GetResource(graphics, positionOnlyVertexLayout);
+			depthInputLayout = InputLayout::GetResource(graphics, layouts.position);
 
-		step.AddBindable(InputLayout::GetResource(graphics, vertexLayout));
+		step.AddBindable(InputLayout::GetResource(graphics, layouts.vertex));
 
 		return depthInputLayout;
-	}
-
-	void HandleIndiceData(Graphics& graphics, RenderGraphicsGeometryStep& step, const MeshData& mesh, const std::string& geometryKey)
-	{
-		THROW_INTERNAL_ERROR_IF("Mesh had no triangles", mesh.indices.empty());
-
-		const std::string ibName = geometryKey + "#IndexBuffer";
-		std::shared_ptr<IndexBufferEntry> indexBuffer = ResourceList::FindResourceByID<IndexBufferEntry>(ibName);
-
-		if (indexBuffer == nullptr)
-			indexBuffer = IndexBufferEntry::GetResource(graphics, ibName, std::vector<unsigned int>(mesh.indices.begin(), mesh.indices.end()));
-
-		step.SetIndexBufferEntry(std::move(indexBuffer));
 	}
 }
 
@@ -195,12 +251,10 @@ namespace
 		RenderGraphicsGeometryStep step(entity);
 
 		{
-			std::shared_ptr<InputLayout> depthInputLayout = HandleVertexData(graphics, step, mesh, scale, influences, geometryKey);
+			std::shared_ptr<InputLayout> depthInputLayout = HandleGeometry(graphics, step, mesh, scale, influences, geometryKey);
 
 			if (depthInputLayout)
 				objectMesh.SetSkinned(std::move(depthInputLayout));
-
-			HandleIndiceData(graphics, step, mesh, geometryKey);
 
 			step.AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE));
 		}
@@ -222,4 +276,22 @@ Mesh ModelMesh::BuildSkinned(Graphics& graphics, Entity entity, const MeshData& 
 	THROW_INTERNAL_ERROR_IF("Skinned mesh had no vertex influences", influences.empty());
 
 	return BuildMesh(graphics, entity, mesh, scale, influences, geometryKey);
+}
+
+PreparedHandle ModelMesh::Prepare(Graphics& graphics, JobSystem& jobs, std::shared_ptr<const ModelData> model, const MeshData& mesh, float scale,
+	std::span<const VertexInfluences> influences, const std::string& geometryKey, JobPriority priority)
+{
+	if (const Buffers buffers = FindBuffers(geometryKey); buffers.attributes && buffers.positions && buffers.indices)
+		return {};
+
+	return graphics.GetPreparedResources().Prepare<PackedMesh, PackedMesh>(geometryKey, jobs, priority,
+		[model = std::move(model), &mesh, scale, influences]() { return Pack(mesh, scale, influences); });
+}
+
+std::vector<std::shared_ptr<const void>> ModelMesh::CreateBuffers(Graphics& graphics, const MeshData& mesh, float scale,
+	std::span<const VertexInfluences> influences, const std::string& geometryKey)
+{
+	Buffers buffers = GetBuffers(graphics, mesh, scale, influences, geometryKey);
+
+	return { std::move(buffers.attributes), std::move(buffers.positions), std::move(buffers.indices) };
 }

@@ -7,7 +7,9 @@
 #include "Macros/ErrorMacros.h"
 #include "Graphics/Core/Graphics.h"
 #include "Scene/Material.h"
+#include "Scene/AssetPreparation.h"
 #include "Scene/ModelShapes.h"
+#include "Scene/PreparationNeeds.h"
 #include "Scene/SceneModelLoad.h"
 #include "Scene/Scene.h"
 #include "Scene/Prefab.h"
@@ -227,6 +229,15 @@ namespace
 
 		return saved;
 	}
+
+	// bodies of these need something which takes long
+	bool NeedsCooking(PhysicsShapeType type)
+	{
+		return type == PhysicsShapeType::Convex || type == PhysicsShapeType::Mesh || type == PhysicsShapeType::Pyramid;
+	}
+
+	constexpr const char* missingPhysics = "Scene has physics bodies, which need a physics world";
+	constexpr const char* missingAudio = "Scene has sounds, audio geometry or reverb volumes, which need an audio system";
 
 	// PhysX asserts on inertia which is not finite, so sizes of damaged data are kept in a sane range
 	constexpr float smallestShapeSize = 0.0001f;
@@ -739,7 +750,7 @@ struct SceneContent::Data
 	SavedSettings settings;
 	std::uint64_t activeCameraId = 0;
 	std::vector<SavedMaterial> materials;
-	std::vector<SavedShape> savedShapes;
+	std::vector<std::shared_ptr<const SavedShape>> savedShapes; // shared with the jobs which make shapes
 	std::vector<std::string> damagedShapes; // why a saved shape can't be used, empty for the others
 	std::vector<SavedEntity> entities;
 	std::vector<std::string> typeNames;
@@ -754,6 +765,7 @@ struct SceneContent::Data
 	std::vector<std::shared_ptr<const PhysicsShape>> shapes;
 	std::vector<std::string> shapeIssues;
 
+	std::vector<std::shared_ptr<const PhysicsShape>> preparedShapes; // by index, null where none was made ahead
 	SceneModelLoad models;
 	std::vector<std::unique_ptr<Tables>> tables;
 
@@ -803,7 +815,7 @@ SceneContent::SceneContent(std::span<const std::byte> data)
 
 			// a shape with other values would be another one without anyone noticing
 			m_data->damagedShapes.emplace_back(reader.GetIssues().size() != issueCount ? "a physics shape is damaged" : "");
-			m_data->savedShapes.push_back(std::move(shape));
+			m_data->savedShapes.push_back(std::make_shared<const SavedShape>(std::move(shape)));
 		}
 	}
 
@@ -914,7 +926,7 @@ void SceneContent::Data::CreateShapes()
 
 	for (size_t i = 0; i < savedShapes.size(); i++)
 	{
-		const SavedShape& shape = savedShapes[i];
+		const SavedShape& shape = *savedShapes[i];
 		std::string reason = damagedShapes[i];
 
 		for (const SavedPart& part : shape.parts)
@@ -923,7 +935,10 @@ void SceneContent::Data::CreateShapes()
 
 		std::shared_ptr<const PhysicsShape> createdShape;
 
-		if (reason.empty())
+		if (reason.empty() && i < preparedShapes.size())
+			createdShape = preparedShapes[i];
+
+		if (reason.empty() && createdShape == nullptr)
 			createdShape = TryCreateShape(shape, shapes, models, reason);
 
 		shapes.push_back(std::move(createdShape));
@@ -990,8 +1005,8 @@ void SceneContent::Create(Scene& scene, const SceneLoadContext& load, const Pref
 	{
 		const ComponentType* type = types[index].second;
 
-		THROW_OBJECT_STATE_ERROR_IF("Scene has physics bodies, which need a physics world", type != nullptr && type->needsPhysics && load.physics == nullptr);
-		THROW_OBJECT_STATE_ERROR_IF("Scene has sounds, audio geometry or reverb volumes, which need an audio system", type != nullptr && type->needsAudio && load.audio == nullptr);
+		THROW_OBJECT_STATE_ERROR_IF(missingPhysics, type != nullptr && type->needsPhysics && load.physics == nullptr);
+		THROW_OBJECT_STATE_ERROR_IF(missingAudio, type != nullptr && type->needsAudio && load.audio == nullptr);
 	}
 
 	data.CreateShapes();
@@ -1133,12 +1148,37 @@ void SceneContent::Create(Scene& scene, const SceneLoadContext& load, const Pref
 
 SceneLoadResult SceneFile::LoadNamed(Scene& scene, std::span<const std::byte> data, const SceneLoadContext& context, const std::string& name)
 {
+	std::optional<SceneContent> content;
+
+	try
+	{
+		content.emplace(data);
+	}
+	catch (...)
+	{
+		THROW_INTERNAL_ERROR(std::format("{}: {}", name, SceneContent::GetExceptionReason()).c_str());
+	}
+
+	return LoadContent(scene, *content, context, name);
+}
+
+SceneLoadResult SceneFile::LoadContent(Scene& scene, SceneContent& content, const SceneLoadContext& context, const std::string& name)
+{
+	// what takes long is done by jobs and waited for
+	AssetPreparation preparation;
+
+	if (JobSystem* jobs = scene.GetJobSystem())
+	{
+		preparation = AssetPreparation::PrepareContent(*jobs, context, content);
+		preparation.Wait();
+	}
+
 	SceneLoadResult result;
 	std::string reason;
 
 	try
 	{
-		SceneContent(data).Create(scene, context, nullptr, result);
+		content.Create(scene, context, nullptr, result);
 
 		return result;
 	}
@@ -1183,7 +1223,175 @@ SceneLoadResult SceneFile::LoadAsset(Scene& scene, std::string_view path, const 
 SceneLoadResult SceneFile::LoadAsset(Scene& scene, AssetId id, const SceneLoadContext& context)
 {
 	const AssetLibrary& library = context.assets != nullptr ? *context.assets : AssetLibrary::GetShared();
+
+	if (const std::shared_ptr<SceneContentAsset> prepared = SceneContentAsset::Take(library, id))
+		return LoadContent(scene, prepared->content, context, library.GetInfo(id)->path);
+
 	const std::vector<std::byte> content = library.Load(id, AssetType::Scene, version);
 
 	return LoadNamed(scene, content, context, library.GetInfo(id)->path);
+}
+
+void SceneContent::CollectNeeds(PreparationNeeds& needs) const
+{
+	const Data& data = *m_data;
+
+	ObjectReader reader = data.components;
+
+	for (size_t i = 0; i < data.entities.size(); i++)
+	{
+		const std::uint32_t count = ReadCount(reader, 2 * sizeof(std::uint32_t));
+
+		for (std::uint32_t j = 0; j < count; j++)
+		{
+			const ComponentType* type = ComponentTypes::Find(data.typeNames[ReadValue<std::uint32_t>(reader)]);
+
+			if (type != nullptr && type->collect)
+				type->collect(reader, needs);
+			else
+				reader.Skip();
+
+			THROW_INTERNAL_ERROR_IF("The data is damaged or cut off", !reader.IsValid());
+		}
+	}
+
+	for (const std::shared_ptr<const SavedShape>& shape : data.savedShapes)
+		if (shape->model)
+			needs.modelShapes.push_back({ needs.assets.Resolve(shape->model->model, AssetType::Model), shape->model->importScale,
+				shape->model->type, shape->model->rootScale });
+
+	SceneTables::CollectNeeds(data.tableValues, needs);
+}
+
+std::string SceneContent::FindMissingSystem(const SceneLoadContext& context) const
+{
+	for (const std::uint32_t index : m_data->usedTypes)
+	{
+		const ComponentType* type = ComponentTypes::Find(m_data->typeNames[index]);
+
+		if (type != nullptr && type->needsPhysics && context.physics == nullptr)
+			return missingPhysics;
+
+		if (type != nullptr && type->needsAudio && context.audio == nullptr)
+			return missingAudio;
+	}
+
+	return {};
+}
+
+std::vector<std::pair<size_t, std::function<std::shared_ptr<const PhysicsShape>()>>> SceneContent::GetShapeJobs() const
+{
+	const Data& data = *m_data;
+	std::vector<std::pair<size_t, std::function<std::shared_ptr<const PhysicsShape>()>>> jobs;
+
+	// they are made already
+	if (data.hasShapes)
+		return jobs;
+
+	for (size_t i = 0; i < data.savedShapes.size(); i++)
+	{
+		const std::shared_ptr<const SavedShape>& shape = data.savedShapes[i];
+
+		// those of models are made with their model
+		if (shape->model || !data.damagedShapes[i].empty() || !NeedsCooking(shape->type)
+			|| (i < data.preparedShapes.size() && data.preparedShapes[i] != nullptr))
+			continue;
+
+		jobs.emplace_back(i, [shape]()
+			{
+				CheckShape(*shape);
+
+				return CreateShape(*shape, {});
+			});
+	}
+
+	return jobs;
+}
+
+void SceneContent::SetPreparedShape(size_t index, std::shared_ptr<const PhysicsShape> shape)
+{
+	m_data->preparedShapes.resize(m_data->savedShapes.size());
+	m_data->preparedShapes.at(index) = std::move(shape);
+}
+
+SceneContent::PreparedTables SceneContent::PrepareTables(const SceneLoadContext& context)
+{
+	Data& data = *m_data;
+	SceneAssets assets(context.assets);
+
+	const size_t count = data.tables.size();
+	const Data::Tables& tables = data.GetTables(context, assets);
+
+	PreparedTables result;
+	result.problem = !tables.materialIssues.empty() ? tables.materialIssues.front() : tables.contents.FindProblem();
+
+	for (const SavedMaterial& material : data.materials)
+	{
+		if (tables.leftOutMaterials.contains(material.name))
+			continue;
+
+		MaterialData& materialData = result.materials.emplace_back(MaterialData{ material.filePath, material.properties, material.isSkinned });
+
+		if (const auto found = tables.materialTextures.find(material.name); found != tables.materialTextures.end())
+			materialData.properties.renderTexture = found->second;
+
+		assets.ResolveTextures(material.textures, materialData);
+	}
+
+	// the load reads them again, so that it reports what is wrong at that time
+	if (!result.problem.empty() && data.tables.size() > count)
+		data.tables.pop_back();
+
+	return result;
+}
+
+namespace
+{
+	using SceneContentCache = std::map<std::pair<const AssetLibrary*, std::uint64_t>, std::weak_ptr<SceneContentAsset>>;
+
+	SceneContentCache& GetSceneContents()
+	{
+		static SceneContentCache cache;
+
+		return cache;
+	}
+}
+
+SceneContentAsset::SceneContentAsset(const AssetLibrary& library_, AssetId id_)
+	:
+	library(&library_),
+	id(id_),
+	data(library_.Load(id_, AssetType::Scene, SceneFile::version)),
+	content(data)
+{
+
+}
+
+std::shared_ptr<SceneContentAsset> SceneContentAsset::Share(std::shared_ptr<SceneContentAsset> asset)
+{
+	SceneContentCache& cache = GetSceneContents();
+	std::erase_if(cache, [](const auto& entry) { return entry.second.expired(); });
+
+	std::weak_ptr<SceneContentAsset>& cached = cache[{ asset->library, asset->id.GetValue() }];
+
+	if (std::shared_ptr<SceneContentAsset> existing = cached.lock())
+		return existing;
+
+	cached = asset;
+
+	return asset;
+}
+
+std::shared_ptr<SceneContentAsset> SceneContentAsset::Take(const AssetLibrary& library, AssetId id)
+{
+	SceneContentCache& cache = GetSceneContents();
+	const auto found = cache.find({ &library, id.GetValue() });
+
+	if (found == cache.end())
+		return nullptr;
+
+	std::shared_ptr<SceneContentAsset> asset = found->second.lock();
+	cache.erase(found);
+
+	return asset;
 }

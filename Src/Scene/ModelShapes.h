@@ -45,6 +45,14 @@ namespace ModelShapes
 	std::shared_ptr<const PhysicsShape> GetShared(const ModelShapeDescription& description,
 		const std::function<std::shared_ptr<const ModelData>()>& loadModel);
 
+	// the shared shape of the description if someone holds one. Main thread only
+	std::shared_ptr<const PhysicsShape> FindShared(const ModelShapeDescription& description);
+
+	// shares a shape which Build made elsewhere, such as in a job, from 'resolved', which has the root scale filled in.
+	// Returns the one which is shared already if there is one. Main thread only
+	std::shared_ptr<const PhysicsShape> Share(const ModelShapeDescription& description, const ModelShapeDescription& resolved,
+		std::shared_ptr<const PhysicsShape> shape);
+
 	// shared shape for the root entity of a model, throws if it has no ModelComponent
 	std::shared_ptr<const PhysicsShape> GetShared(const Registry& registry, Entity root, ModelShapeType type);
 
