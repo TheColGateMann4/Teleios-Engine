@@ -3,12 +3,14 @@
 #include "Graphics/Bindables/RenderTarget.h"
 #include "Graphics/Bindables/DepthStencilView.h"
 #include "Graphics/RenderGraph/RenderJob/RenderJob.h"
+#include "Graphics/RenderGraph/RenderStage.h"
 
 class Graphics;
 class RenderManager;
 class Scene;
 class CommandList;
 class RenderManager;
+class RenderPassResources;
 
 enum class ResourceDataOperation : uint8_t
 {
@@ -35,6 +37,9 @@ public:
 	};
 
 public: 
+	// applications derive their own, see Renderer::AddPass
+	virtual ~RenderPass() = default;
+
 	// resource initialization for passes with their own work
 	virtual void Initialize(Graphics& graphics, Scene& scene);
 	virtual void InitializePassResources(Graphics& graphics, Pipeline& pipeline, Scene& scene);
@@ -55,6 +60,16 @@ public:
 	// record jobs on command list
 	void Execute(Graphics& graphics, CommandList* commandList, Scene& scene);
 
+public: // Passes which an application adds with Renderer::AddPass
+	// of the stage the pass was added to, from its initialization on. Throws for other passes
+	RenderPassResources& GetStageResources() const;
+
+	// shown in the Performance window. The class name by default
+	virtual std::string GetName() const;
+
+	// throws if the pass can't work at the stage
+	virtual void ValidateStage(RenderStage stage) const;
+
 public: // RenderTargets and DepthStecilViews
 	void AddRenderTarget(std::shared_ptr<RenderTarget> renderTarget, ResourceDataOperation loadop = ResourceDataOperation::keep, ResourceDataOperation storeop = ResourceDataOperation::keep);
 	void SetDepthStencilView(std::shared_ptr<DepthStencilViewBase> depthStencil, ResourceDataOperation loadop = ResourceDataOperation::keep, ResourceDataOperation storeop = ResourceDataOperation::keep);
@@ -69,6 +84,10 @@ protected:
 	virtual void ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene) = 0;
 
 private:
+	friend class ApplicationPasses;
+
 	std::vector<RenderTargetData> m_renderTargets;
 	DepthStencilData m_depthStencil;
+	RenderPassResources* m_pStageResources = nullptr;
+	bool m_wasAdded = false;
 };

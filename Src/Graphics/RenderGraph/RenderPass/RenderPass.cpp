@@ -3,6 +3,7 @@
 #include "Graphics/RenderGraph/RenderJob/RenderJob.h"
 
 #include "Graphics/Core/Pix.h"
+#include "Macros/ErrorMacros.h"
 
 void RenderPass::Initialize(Graphics& graphics, Scene& scene)
 {
@@ -32,6 +33,25 @@ void RenderPass::OnResize(Graphics& graphics)
 bool RenderPass::IsActive(const Graphics& graphics) const
 {
 	return true;
+}
+
+RenderPassResources& RenderPass::GetStageResources() const
+{
+	THROW_OBJECT_STATE_ERROR_IF("The pass isn't added to a stage", m_pStageResources == nullptr);
+
+	return *m_pStageResources;
+}
+
+std::string RenderPass::GetName() const
+{
+	const std::string_view name = typeid(*this).name();
+
+	return std::string(name.substr(name.find(' ') + 1)); // after "class " or "struct "
+}
+
+void RenderPass::ValidateStage(RenderStage stage) const
+{
+
 }
 
 void RenderPass::AddRenderTarget(std::shared_ptr<RenderTarget> renderTarget, ResourceDataOperation loadop, ResourceDataOperation storeop)

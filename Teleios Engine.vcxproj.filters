@@ -132,6 +132,10 @@
     <ClCompile Include="Src\Graphics\Core\DeviceResources.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderGraph.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderTextureViews.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\ApplicationPasses.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPassResources.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderStages.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\FullscreenEffectPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\TransparentSorting.cpp" />
     <ClCompile Include="Src\System\ContentPaths.cpp" />
     <ClCompile Include="Src\System\Time.cpp" />
@@ -436,6 +440,11 @@
     <ClInclude Include="Src\Graphics\Core\DeviceResources.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderGraph.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderTextureViews.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderStage.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\ApplicationPasses.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPassResources.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderStages.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\FullscreenEffectPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\TransparentSorting.h" />
     <ClInclude Include="Src\System\ContentPaths.h" />
     <ClInclude Include="Src\System\Time.h" />
@@ -696,6 +705,7 @@
     <CopyFileToFolders Include="Src\Shaders\Terrain.hlsli" />
     <CopyFileToFolders Include="Src\Shaders\Velocity.hlsli" />
     <CopyFileToFolders Include="Src\Shaders\Water.hlsli" />
+    <CopyFileToFolders Include="Src\Shaders\Effect.hlsli" />
     <CopyFileToFolders Include="ThirdParty\agilitysdk\bin\x64\D3D12Core.dll" />
     <CopyFileToFolders Include="ThirdParty\agilitysdk\bin\x64\d3d12SDKLayers.dll" />
     <CopyFileToFolders Include="Src\Shaders\PS_PostProcess.hlsl" />

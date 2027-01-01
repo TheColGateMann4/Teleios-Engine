@@ -37,6 +37,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Hierarchy and inspector window | `Src/Scene/SceneInspector.cpp` |
 | Pass order, render targets, pass inputs | `Src/Graphics/RenderGraph/RenderGraph.cpp` (`Initialize`) |
 | A fullscreen effect | `Src/Graphics/RenderGraph/RenderPass/Fullscreen/` (`SkyboxPass` is the best template) |
+| A pass of an application, without a change in `Src/` | `Renderer::AddPass`, `RenderStage.h`, `RenderPassResources.h`, `RenderStages.cpp`, `RenderPass/Fullscreen/FullscreenEffectPass.cpp`, `Src/Shaders/Effect.hlsli` |
 | A pass that draws scene meshes | `Src/Graphics/RenderGraph/RenderPass/Geometry/` |
 | How one draw is recorded, PSO / root signature building | `Src/Graphics/RenderGraph/RenderJob/` |
 | Order of the scene update, runtime creation and destruction | `Src/Scene/Scene.cpp` |
@@ -155,7 +156,7 @@ The command list is open during `Scene::Update`, so recording copies there is va
 The "Performance" window shows CPU and GPU time per step, as averages and maximums of the last 0.5 s. Every render pass gets a row by itself.
 
 - CPU: put `CPUProfilerScope scope(graphics.GetProfiler().GetCPUProfiler(), "Name");` in a block. Scopes nest, and one entered several times in a frame is summed. Main thread only.
-- GPU: `GPUProfiler::BeginStep` and `EndStep`. They can't nest, and there are at most 32 in a frame. "Uploads and copies" is open from `Graphics::BeginFrame` until `Renderer::Draw`, so no other step can begin during the update.
+- GPU: `GPUProfiler::BeginStep` and `EndStep`. They can't nest, and there are at most 96 in a frame. "Uploads and copies" is open from `Graphics::BeginFrame` until `Renderer::Draw`, so no other step can begin during the update.
 - Names are not copied: use string literals.
 - `Graphics::RequestScreenshot(path)` saves the finished frame as PNG. Hide `ImguiLayer` for a picture without the interface.
 - "CPU work" is the whole frame without `Present` and the wait for the GPU.
@@ -202,6 +203,25 @@ Consequences:
 - A pass whose `RenderPass::IsActive` is false is left out of the frame.
 - `ShadowPass` draws a shadow view again only when it sees a change: its light, a mesh with a depth draw which moved, was added or removed, or the terrain in it (`TerrainPass::GetShadowStamp`). Terrain is drawn into the maps by `TerrainPass::DrawShadow`, which `ShadowPass` calls after its meshes.
 - `FogRenderPass` and `DepthOfFieldRenderPass` are **entirely commented out** and use an API that no longer exists. The README still lists them. Use `SkyboxPass` as a template, not these.
+
+### Stages for passes of an application
+
+`graphics.GetRenderer().AddPass(stage, pass)` puts a pass at one of these places, `RemovePass` takes it out (`RenderStage.h`). Passes of one stage run in the order they were added. Without any, the frame records exactly what it does without this.
+
+| `RenderStage` | Runs between | Color target | Depth to draw against | Size |
+| --- | --- | --- | --- | --- |
+| `AfterGBuffer` | 6 and 7 | G-buffer, `GetColorTarget` is rt0 | main | render |
+| `AfterOpaque` | 11 and 12 | scene | main | render |
+| `AfterScene` | 15 and 16 | scene | main, without view models | render, jittered |
+| `AfterUpscaling` | 20 and 21 | output, HDR | none | output |
+| `AfterPostProcess` | 24 and 25 | swap chain, finished colors | none | output |
+
+- A pass gets what it may use from `GetStageResources()`: targets, depth, and views of depth and G-buffer at a register of its choice (`GetView`), which stay valid through resizes. `SetReadable` sets the state for reading. After each pass the states of all of these are put back, so the passes of the engine don't notice it.
+- It is initialized in `Scene::FinishInitialization` or, when added later, in the next `Scene::Update`, and draws only after that. It gets `Update`, `OnResize`, `IsActive` and a row of its own in the Performance window, under `GetName`.
+- The targets of a pass of `AfterUpscaling` are replaced when the upscaler is turned on or off.
+- A removed pass is kept until no frame in flight uses it.
+- `AddPass` and `RemovePass` throw when they are called from `Initialize`, `Update`, `OnResize` or `ExecutePass` of any pass, and `AddPass` for a `GeometryPass`: meshes are sorted into passes by `JobType`, and an application has none of its own.
+- A pass which was initialized can't be added again. Turn it off with `IsActive` or make a new one.
 
 ### Instancing
 
@@ -281,6 +301,7 @@ Decals, terrain, foliage, water and particles draw without jobs. Their instance 
 | `AmbientOcclusionPass` | `t2` normals, `t3` depth, `b0` settings |
 | `CameraVelocityPass` | `t0` depth, `b4` velocity constants |
 | `PostProcessPass` | `t0` picture, `t1` bloom, `b0` settings |
+| `FullscreenEffectPass` (`Effect.hlsli`) | `t0` scene color, `t1` depth, `t2` normals, `t3` albedo, `t4` material, `b0` constants of the effect, `b1` camera, `s0` linear, `s1` point |
 
 `LightningPass` finds its inputs by **position**: the last five bindables added in `RenderGraph::Initialize` must be rt0, rt1, rt2, depth, shadow map.
 
@@ -739,6 +760,7 @@ Verified in the source. Do not build on the assumption that these work, and do n
 
 | Area | Current behaviour | Where |
 | --- | --- | --- |
+| Passes of an application | At most 48 (`ApplicationPasses::maxPasses`). No `GeometryPass`, no velocity (what they draw moving smears with an upscaler), not drawn into render textures. The depth at the stages after `ViewModelPass` holds view models only while upscaled. A pass with views of its own (`ShaderResourceView`) has to free their descriptors with `DescriptorHeap::MakeOwner`. | `RenderStages` |
 | Changing PSO or root signature state at runtime | Revision tracking exists, but nothing calls `RenderGraphicsGeometryJob::Update`, so jobs never rebuild. | `GeometryPass::Update` |
 | `RootSignatureConstants::SetUpdated(bool)` | Hides the base `SetUpdated()`. It re-uploads the constants but does not bump the revision. | `RootSignatureConstants.h` |
 | Constant buffer space | Only static `CachedConstantBuffer`s, such as those of materials, give theirs back. Use root constants for per-entity data, as the camera frustum lines do. | `ConstantBufferHeap` |
@@ -770,6 +792,31 @@ Verified in the source. Do not build on the assumption that these work, and do n
 5. `Update`: per-frame data. `PreDraw` / `PostDraw`: resource state transitions.
 6. Do **not** override `InitializePassResources`.
 7. Add the pass at the right place in `RenderGraph::Initialize`, and register the files (section 11).
+
+### Add a pass of the application
+
+For a pixel shader over the picture use `FullscreenEffectPass`, without a change in `Src/`:
+
+```cpp
+FullscreenEffectDescription description;
+description.shader = L"PS_Outline"; // includes "Effect.hlsli"
+description.readsDepth = true;
+description.blending = EffectBlending::Alpha;
+
+DynamicConstantBuffer::Layout layout;
+layout.Add<DynamicConstantBuffer::ElementType::Float3>("color"); // cbuffer at b0
+description.constants = std::move(layout);
+
+auto outline = std::make_shared<FullscreenEffectPass>(graphics, std::move(description));
+*outline->GetConstants().Get<DynamicConstantBuffer::ElementType::Float3>("color") = { 0.0f, 0.0f, 0.0f };
+graphics.GetRenderer().AddPass(RenderStage::AfterOpaque, outline);
+```
+
+- Changes of the constants up to `Scene::Update` are used by that frame. `SetEnabled` turns the effect off and on, `RemovePass` takes it out.
+- `Effect.hlsli` declares the inputs (scene color, depth, normals, albedo, material), two samplers and the camera at `b1`, with `GetViewPosition` and `GetWorldPosition` for effects which use the depth.
+- Scene color is a copy of what the target holds before the effect, made only when `readsSceneColor` is set. At `AfterGBuffer` that is the albedo. The alpha of the target is always kept.
+
+For other work derive from `RenderPass`: add targets from `GetStageResources()` in `Initialize` and implement `ExecutePass`. Set the states of what it reads itself, and write its constant buffers in `Update`: once draws of the frame have read the buffer heap, writing into it is an error.
 
 ### Add a geometry pass
 

@@ -13,7 +13,7 @@ class CommandList;
 class GPUProfiler
 {
 public:
-	static constexpr unsigned int maxSteps = 32;
+	static constexpr unsigned int maxSteps = 96; // the passes of the application are at most ApplicationPasses::maxPasses of them
 
 	struct Step
 	{

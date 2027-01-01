@@ -123,6 +123,7 @@ Got an RTX card? Add `-upscaler dlss -quality performance` to any of them but ne
 
 - **Deferred PBR** - Metalness-roughness and specular-glossiness materials, with a forward pass for everything transparent.
 - **Render graph** - Passes say what they read and write. Root signatures are built from what a draw binds, nobody writes them by hand.
+- **Your own passes** - A game adds fullscreen effects or whole passes at five places of the frame, without touching the engine.
 - **Bindless textures** - One descriptor heap, materials only pass indices.
 - **Automatic instancing** - Alike meshes become one draw. Objects that don't move cost almost nothing.
 - **Light and shadow** - Up to 64 point and 64 spot lights, a sun with 4 shadow cascades, and shadow maps that are only redrawn when something in them changed.

@@ -3,6 +3,7 @@
 #include "RenderPass/RenderPass.h"
 #include "RenderManager.h"
 #include "DrawStatistics.h"
+#include "RenderStage.h"
 
 class Graphics;
 class Pipeline;
@@ -24,6 +25,7 @@ class WaterPass;
 class ScaledRenderTarget;
 class ShaderResourceView;
 class GraphicsTexture;
+class RenderStages;
 
 class RenderGraph
 {
@@ -56,6 +58,10 @@ public:
 	// builds the instance lists of the frame. Records copies, so it has to be outside of render passes
 	void PrepareDraws(Graphics& graphics, CommandList* commandList, Scene& scene);
 
+	// passes of the application, see Renderer::AddPass
+	void AddPass(RenderStage stage, std::shared_ptr<RenderPass> renderPass);
+	void RemovePass(const RenderPass& renderPass);
+
 	// cameras can draw into it
 	void AddRenderTexture(std::shared_ptr<RenderTexture> renderTexture);
 
@@ -80,6 +86,7 @@ private:
 	std::shared_ptr<InstanceBuffer> m_instanceBuffer;
 	std::shared_ptr<ParticleRenderData> m_particleData;
 	std::unique_ptr<RenderTextureViews> m_renderTextureViews;
+	std::unique_ptr<RenderStages> m_stages;
 	const RenderPass* m_pShadowPass = nullptr; // render textures are drawn after it
 	FoliagePass* m_pFoliagePass = nullptr;
 	DecalPass* m_pDecalPass = nullptr;

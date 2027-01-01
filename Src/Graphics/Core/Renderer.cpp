@@ -15,6 +15,16 @@ void Renderer::AddRenderTexture(std::shared_ptr<RenderTexture> renderTexture)
 	m_renderGraph.AddRenderTexture(std::move(renderTexture));
 }
 
+void Renderer::AddPass(RenderStage stage, std::shared_ptr<RenderPass> renderPass)
+{
+	m_renderGraph.AddPass(stage, std::move(renderPass));
+}
+
+void Renderer::RemovePass(const RenderPass& renderPass)
+{
+	m_renderGraph.RemovePass(renderPass);
+}
+
 void Renderer::Initialize(Graphics& graphics)
 {
 	m_pipeline.Initialize(graphics);

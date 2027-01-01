@@ -260,6 +260,10 @@
     <ClCompile Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsGeometryStep.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderGraph.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderTextureViews.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\ApplicationPasses.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPassResources.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderStages.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\FullscreenEffectPass.cpp" />
     <ClCompile Include="Src\Graphics\Core\DeviceResources.cpp" />
     <ClCompile Include="Src\Application.cpp" />
     <ClCompile Include="Src\HeadlessApplication.cpp" />
@@ -559,6 +563,11 @@
     <ClInclude Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsGeometryStep.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderGraph.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderTextureViews.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderStage.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\ApplicationPasses.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPassResources.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderStages.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\FullscreenEffectPass.h" />
     <ClInclude Include="Src\Graphics\Core\DeviceResources.h" />
     <ClInclude Include="Src\Application.h" />
     <ClInclude Include="Src\HeadlessApplication.h" />
@@ -1209,6 +1218,18 @@
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="Src\Shaders\Water.hlsli">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\Effect.hlsli">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>

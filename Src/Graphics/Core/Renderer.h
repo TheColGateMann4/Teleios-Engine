@@ -25,6 +25,12 @@ public:
 	void RemoveRenderData(const std::vector<std::uint8_t>& removedIndices);
 	void AddRenderTexture(std::shared_ptr<RenderTexture> renderTexture);
 
+	// a pass of the application, which runs at the place of 'stage' after those added to it before. It is
+	// initialized before it draws for the first time. Both can be called at any time, except from inside of a pass.
+	// A GeometryPass can't be added
+	void AddPass(RenderStage stage, std::shared_ptr<RenderPass> renderPass);
+	void RemovePass(const RenderPass& renderPass);
+
 	void Draw(Graphics& graphics, Scene& scene);
 
 	void DrawImguiWindow(Graphics& graphics);

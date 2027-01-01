@@ -30,6 +30,7 @@
 #include "RenderPass/WaterPass.h"
 #include "ParticleRenderData.h"
 #include "RenderTextureViews.h"
+#include "RenderStages.h"
 #include "RenderPass/Geometry/OccludedDebugPass.h"
 #include "RenderPass/Geometry/VisibleDebugPass.h"
 
@@ -41,6 +42,9 @@ RenderGraph::~RenderGraph() = default;
 
 void RenderGraph::Initialize(Graphics& graphics)
 {
+	// passes of the application, which run between those below
+	m_stages = std::make_unique<RenderStages>();
+
 	{
 		std::shared_ptr<PreDepthPass> preDepthPass = std::make_shared<PreDepthPass>(graphics);
 		preDepthPass->SetDepthStencilView(graphics.GetDepthStencil(), ResourceDataOperation::clear);
@@ -111,6 +115,9 @@ void RenderGraph::Initialize(Graphics& graphics)
 		AddRenderPass(foliagePass);
 	}
 
+	m_stages->SetPosition(RenderStage::AfterGBuffer, m_renderPasses.size());
+	m_stages->Initialize(graphics, { rt0, rt1, rt2 }, m_resourceViews);
+
 	std::shared_ptr<ShaderResourceViewMultiResource> rt0srv = std::make_shared<ShaderResourceViewMultiResource>(graphics, rt0.get(), 0);
 	std::shared_ptr<ShaderResourceViewMultiResource> rt1srv = std::make_shared<ShaderResourceViewMultiResource>(graphics, rt1.get(), 1);
 	std::shared_ptr<ShaderResourceViewMultiResource> rt2srv = std::make_shared<ShaderResourceViewMultiResource>(graphics, rt2.get(), 2);
@@ -172,6 +179,8 @@ void RenderGraph::Initialize(Graphics& graphics)
 		AddRenderPass(particleMeshPass);
 	}
 
+	m_stages->SetPosition(RenderStage::AfterOpaque, m_renderPasses.size());
+
 	// over everything which is opaque, so that it can be refracted, and before what is blended
 	{
 		std::shared_ptr<WaterPass> waterPass = std::make_shared<WaterPass>(graphics, graphics.GetBackBuffer(), depthsrv);
@@ -217,6 +226,8 @@ void RenderGraph::Initialize(Graphics& graphics)
 		AddRenderPass(viewModelPass);
 	}
 
+	m_stages->SetPosition(RenderStage::AfterScene, m_renderPasses.size());
+
 	m_renderTextureViews = std::make_unique<RenderTextureViews>(graphics, cascadeShadowsSrv, spotShadowsSrv, pointShadowsSrv, forwardPointShadowsSrv);
 
 	// the debug passes are added further down, but the depth pass has to know whether they draw
@@ -254,6 +265,8 @@ void RenderGraph::Initialize(Graphics& graphics)
 
 	AddRenderPass(std::make_shared<UpscalePass>(graphics, m_velocityTarget));
 
+	m_stages->SetPosition(RenderStage::AfterUpscaling, m_renderPasses.size());
+
 	// before the debug passes, so that their lines don't glow
 	std::shared_ptr<BloomPass> bloomPass = std::make_shared<BloomPass>(graphics);
 	AddRenderPass(bloomPass);
@@ -277,6 +290,8 @@ void RenderGraph::Initialize(Graphics& graphics)
 		postProcessPass->AddRenderTarget(graphics.GetSwapChainBuffer(), ResourceDataOperation::discard);
 		AddRenderPass(postProcessPass);
 	}
+
+	m_stages->SetPosition(RenderStage::AfterPostProcess, m_renderPasses.size());
 
 	{
 		std::shared_ptr<UiPass> uiPass = std::make_shared<UiPass>();
@@ -314,12 +329,20 @@ void RenderGraph::InitializePasses(Graphics& graphics, Pipeline& pipeline, Scene
 	}
 
 	m_pTerrainPass->InitializeShadows(graphics, *m_pShadowPass);
+
+	m_stages->InitializePasses(graphics, pipeline, scene);
 }
 
 void RenderGraph::UpdatePasses(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 {
-	for (auto& renderPass : m_renderPasses)
-		renderPass->Update(graphics, pipeline, scene);
+	{
+		const ApplicationPasses::Lock lock = m_stages->Lock();
+
+		for (auto& renderPass : m_renderPasses)
+			renderPass->Update(graphics, pipeline, scene);
+	}
+
+	m_stages->Update(graphics, pipeline, scene);
 }
 
 void RenderGraph::PrepareParticles(Graphics& graphics, Pipeline& pipeline, Scene& scene)
@@ -340,6 +363,8 @@ void RenderGraph::OnResize(Graphics& graphics)
 
 	for (auto& renderPass : m_renderPasses)
 		renderPass->OnResize(graphics);
+
+	m_stages->OnResize(graphics);
 }
 
 void RenderGraph::SubmitPassesJobs()
@@ -361,9 +386,13 @@ void RenderGraph::Execute(Graphics& graphics, CommandList* commandList, Scene& s
 	CPUProfiler& cpuProfiler = graphics.GetProfiler().GetCPUProfiler();
 	GPUProfiler& gpuProfiler = graphics.GetProfiler().GetGPUProfiler();
 
-	for (auto& renderPass : m_renderPasses)
+	const ApplicationPasses::Lock lock = m_stages->Lock();
+
+	for (size_t i = 0; i < m_renderPasses.size(); i++)
 	{
-		RenderPass& pass = *renderPass;
+		m_stages->Execute(graphics, commandList, scene, i);
+
+		RenderPass& pass = *m_renderPasses[i];
 
 		if (!pass.IsActive(graphics))
 			continue;
@@ -418,6 +447,16 @@ void RenderGraph::PrepareDraws(Graphics& graphics, CommandList* commandList, Sce
 
 	m_instanceBuffer->End(graphics, commandList);
 	m_pTerrainPass->FinishPrepare(graphics, commandList);
+}
+
+void RenderGraph::AddPass(RenderStage stage, std::shared_ptr<RenderPass> renderPass)
+{
+	m_stages->Add(stage, std::move(renderPass));
+}
+
+void RenderGraph::RemovePass(const RenderPass& renderPass)
+{
+	m_stages->Remove(renderPass);
 }
 
 void RenderGraph::AddRenderTexture(std::shared_ptr<RenderTexture> renderTexture)
