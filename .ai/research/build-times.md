@@ -1,10 +1,35 @@
 # Build times
 
-Checked at: cbb44bd (2027-01-01)
+Checked at: cbb44bd (2027-01-01), "Measured" at the commit which made builds faster
 Covers: Teleios Engine.sln, Teleios Engine.vcxproj, Sandbox/Sandbox.vcxproj, Tests/Tests.vcxproj, Importer/Importer.vcxproj, AssetImporter/AssetImporter.vcxproj, Examples/MinimalApplication/MinimalApplication.vcxproj, TeleiosEngine.props, TeleiosEngine.Common.props, Src/Includes/CppIncludes.h, Src/Includes/WRLNoWarnings.h, Src/Includes/DirectXIncludes.h, Src/Includes/BindablesInclude.h, Src/Macros/ErrorMacros.h, Src/Error/ErrorHandler.h, Src/Graphics/Core/Graphics.h, Src/Scene/Scene.h, Src/Scene/Material.h, Src/Scene/Mesh.h, Src/Ecs/Registry.h, Src/Networking/Socket/Socket.cpp, Src/Audio/SteamAudio/MiniaudioImplementation.cpp
 Uncommitted at the time: none in these files
 
-Method: the direct counts are Grep counts of `#include "..."` lines matched by file name. "Reach" was added by the main agent with a script which follows the includes from all 446 .cpp files, and changes come from `git log --since=2026-12-25` (159 commits). No builds were run and no build times were measured.
+**Changed since, with build speed work on 2027-01-01:** there is a precompiled header now, `/Fd999` and the header units of the engine are gone, and the command line takes 64-bit tools. "Measured" below has the effect. The tables further down describe the state before.
+
+Method: the direct counts are Grep counts of `#include "..."` lines matched by file name. "Reach" was added by the main agent with a script which follows the includes from all 446 .cpp files, and changes come from `git log --since=2026-12-25` (159 commits). No builds were run and no build times were measured for these parts.
+
+## Measured
+
+Ryzen 9 7900X, 24 threads, 32 GB, nothing else building. One run each. "Before" is the command of BUILDING.md at `9241d2b`, "after" the same with `-m`. "Everything" starts without the folder of the configuration.
+
+| Build | Before | After |
+| --- | --- | --- |
+| Debug, everything | 156 s | 65 s (90 s without `-m`) |
+| Debug, nothing changed | 92 s | 2 s |
+| Debug, `Scene.cpp` changed | 90 s | 10 s |
+| Debug, `Scene.h` changed | 125 s | 35 s |
+| Release, everything | failed after 468 s | 134 s (188 s without `-m`) |
+| Release, `Scene.cpp` changed | failed after 380 s | 85 s |
+| Release without `/GL`, everything | not measured | 99 s |
+| Release without `/GL`, `Scene.cpp` changed | not measured | 13 s |
+
+- **Every Debug build compiled all 303 files of the engine again.** It stopped when `/Fd999` and the header units were removed, both at once, so which one it was is not known.
+- Headers listed as `ClCompile` become header units. MSBuild then gives `/Zc:preprocessor` to every file, which a precompiled header made without it refuses (C2855).
+- With `/ZI`, `__LINE__` is no constant and needs a cast inside of braces (C2398). Header units had hidden that.
+- `/Z7` instead of `/ZI` gained nothing (66 s), so Edit and Continue stays.
+- MSBuild of the command line took the 32-bit linker. In Release it ran out of memory, and `Tests.exe` failed with C1002.
+- **`-t:Rebuild` deleted installed packages.** vcpkg records the DLLs it copied by their path in `vcpkg_installed`, and Clean deletes what is recorded. On `master` the rebuild of `AssetImporter` alone took 7 of 30 debug DLLs. `KeepTeleiosPackages` in `TeleiosEngine.props` deletes the record before Clean reads it.
+- Release spends most of its time in the linker, which generates the code of the engine for each of the three programs.
 
 ## Answer
 

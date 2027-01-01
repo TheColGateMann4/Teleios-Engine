@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- how the projects of this repository are built, nothing about the programs. MSBuild imports it before everything else -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <!-- MSBuild of the command line is a 32-bit program and would take 32-bit tools, which run out of memory in Release -->
+    <PreferredToolArchitecture Condition="'$(PreferredToolArchitecture)'==''">x64</PreferredToolArchitecture>
+    <!-- starts each file as soon as a processor is free. CL_MPCount limits it -->
+    <UseMultiToolTask Condition="'$(UseMultiToolTask)'==''">true</UseMultiToolTask>
+    <!-- one limit for all projects which build at the same time (-m). A build with a limit of its own only keeps to that -->
+    <EnforceProcessCountAcrossBuilds Condition="'$(EnforceProcessCountAcrossBuilds)'=='' and '$(CL_MPCount)'==''">true</EnforceProcessCountAcrossBuilds>
+  </PropertyGroup>
+</Project>

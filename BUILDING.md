@@ -24,19 +24,19 @@ vcpkg installs the libraries listed in `vcpkg.json`. The first build after a cle
 Run this full command in **Command Prompt (cmd)**. It rebuilds everything from scratch in Debug:
 
 ```bat
-"%ProgramFiles%\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe" "C:\Projects\Teleios Engine\Teleios Engine.sln" /t:Rebuild /p:Configuration=Debug /p:Platform=x64
+"%ProgramFiles%\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe" "C:\Projects\Teleios Engine\Teleios Engine.sln" /t:Rebuild /m /p:Configuration=Debug /p:Platform=x64
 ```
 
 The same command in **PowerShell**:
 
 ```powershell
-& "$env:ProgramFiles\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe" "C:\Projects\Teleios Engine\Teleios Engine.sln" /t:Rebuild /p:Configuration=Debug /p:Platform=x64
+& "$env:ProgramFiles\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe" "C:\Projects\Teleios Engine\Teleios Engine.sln" /t:Rebuild /m /p:Configuration=Debug /p:Platform=x64
 ```
 
 And in **Git Bash**, where switches need `-` because `/t:` can be converted to a path:
 
 ```bash
-"/c/Program Files/Microsoft Visual Studio/2022/Community/MSBuild/Current/Bin/MSBuild.exe" "C:\Projects\Teleios Engine\Teleios Engine.sln" -t:Rebuild -p:Configuration=Debug -p:Platform=x64
+"/c/Program Files/Microsoft Visual Studio/2022/Community/MSBuild/Current/Bin/MSBuild.exe" "C:\Projects\Teleios Engine\Teleios Engine.sln" -t:Rebuild -m -p:Configuration=Debug -p:Platform=x64
 ```
 
 The code is built correctly when:
@@ -51,9 +51,14 @@ A successful build does **not** check the shaders. They compile when the program
 ## Other builds
 
 - **Faster everyday build:** replace `/t:Rebuild` with `/t:Build` to compile only what changed.
+- **Faster Release build for trying things:** add `/p:WholeProgramOptimization=false`. After a change of one file it links in seconds instead of more than a minute, but the program is optimized less, so don't measure or ship it. Switching between the two compiles everything again.
 - **Release:** use `/p:Configuration=Release`. This also copies the imported assets and the shaders beside the executable, those of the sample to `SandboxShaders/`. `Assets/` is not copied, a `Build\Release\Assets` folder of an older build can be deleted.
 
 Always build the solution, not a single `.vcxproj`, because include paths depend on the solution folder.
+
+`/m` builds projects side by side. `Directory.Build.props` limits the compilers of all of them together to the number of processors, and `/p:CL_MPCount=5` lowers that for each project.
+
+The projects of the solution use a precompiled header, `Src/Includes/PrecompiledHeader.h`. It is included into every file by `TeleiosEngine.Precompiled.props`, so a missing include may only show in an application without it. Add only library headers to it which many files use: each change of it compiles everything again.
 
 ## Run
 

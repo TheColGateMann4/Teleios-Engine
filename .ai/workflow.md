@@ -110,7 +110,8 @@ In `C:\Projects\worktrees\tools`, outside of the repository. They keep several s
 
 - Fix the interface between two parts first and commit it. After that, two implementers can work on both sides of it.
 - The second one gets a git worktree of its own. Bring its commits over with `git cherry-pick`, then build and test the combined state: what passed in two trees can still fail in one.
-- In a worktree under `%TEMP%`, incremental builds missed changed headers, and samples crashed at the start because of it. Delete the object folders there after changes of headers. `-t:Rebuild` was followed by missing vcpkg DLLs in that worktree. The causes were not confirmed.
+- In a worktree under `%TEMP%`, incremental builds missed changed headers, and samples crashed at the start because of it. Delete the object folders there after changes of headers. The cause was not confirmed.
+- If DLLs are missing beside the programs, count `vcpkg_installed/x64-windows/x64-windows/bin/*.dll`, there should be 30. Until `KeepTeleiosPackages` in `TeleiosEngine.props`, each `-t:Rebuild` deleted packages. Copy the folder from another tree then.
 - Two main agents at once need written rules for who owns which files, one status file for each, and a place for requests to the other one. Keep the exact next command in the status file: a window ends without a warning.
 - Look at what an agent hands back before you believe it. One sent only "x" and had its report in the transcript. In another tree "all passed" did not include the new tests, since they were not registered. Compare the count of tests with the one before plus the new ones.
 - `researcher` has no shell: questions which need git or a count over many files are yours, with a small script.
@@ -136,7 +137,7 @@ In `C:\Projects\worktrees\tools`, outside of the repository. They keep several s
 
 - Filter output (`tail`, `grep`, `--stat`, `-v:m`) and write long logs to a file in the scratch folder.
 - Run independent slow things at the same time, such as test suites or builds of different worktrees, and long ones in the background. Exception: GPU measurements run alone.
-- **Never build Debug and Release of one folder at the same time.** `/Fd999` in `Teleios Engine.vcxproj` gives both the same file for debug information, and the build fails with C1090 or C2471. Delete the generated `999.pdb` and `999.idb` then and build again. If builds of two worktrees fail with these codes or C1060, the shared `mspdbsrv` ran out of memory: set the environment variable `_MSPDBSRV_ENDPOINT_` to another name for each worktree, and pass `-nodeReuse:false -p:PreferredToolArchitecture=x64`.
+- **Never build Debug and Release of one folder at the same time.** They shared one file for debug information until `/Fd999` was removed, and nobody tried it since. `999.pdb` and `999.idb` in the root are left over from then. If builds of two worktrees fail with these codes or C1060, the shared `mspdbsrv` ran out of memory: set the environment variable `_MSPDBSRV_ENDPOINT_` to another name for each worktree, and pass `-nodeReuse:false`.
 - Use absolute paths, since `cd` carries over to later commands.
 - Save findings which will be needed again in `.ai/research/`, and progress in the task file, before moving on to the next part. A session can be cut off or summarized at any time.
 

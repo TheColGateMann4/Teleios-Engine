@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Precompiled header for the projects of the solution (x64 only). Applications don't need it. Import it after
+  TeleiosEngine.Common.props or TeleiosEngine.props, and compile one file which only includes the header with
+  PrecompiledHeader set to Create. Files which can't have windows.h before their own includes set it to NotUsing
+  and ForcedIncludeFiles to nothing.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <TeleiosPrecompiledHeader Condition="'$(TeleiosPrecompiledHeader)'==''">Includes/PrecompiledHeader.h</TeleiosPrecompiledHeader>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Platform)'=='x64'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>$(TeleiosPrecompiledHeader)</PrecompiledHeaderFile>
+      <ForcedIncludeFiles>$(TeleiosPrecompiledHeader)</ForcedIncludeFiles>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>

@@ -28,10 +28,16 @@
       <OptimizeReferences>true</OptimizeReferences>
       <!-- the incremental kind, which is the default, made programs which crashed when an exception was thrown -->
       <LinkTimeCodeGeneration>UseLinkTimeCodeGeneration</LinkTimeCodeGeneration>
+      <!-- the default is 4, 8 is the most the linker takes -->
+      <AdditionalOptions>/CGTHREADS:8 %(AdditionalOptions)</AdditionalOptions>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalDependencies>d3d12.lib;dxgi.lib;ws2_32.lib;iphlpapi.lib;bcrypt.lib;Xinput.lib;hid.lib;setupapi.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
+  <!-- vcpkg records the DLLs it copies by their path in the package folder, and Clean deletes what is recorded: without this a rebuild deletes the packages -->
+  <Target Name="KeepTeleiosPackages" BeforeTargets="CoreCppClean">
+    <Delete Files="$(TLogLocation)$(ProjectName).write.1u.tlog" />
+  </Target>
   <!-- files loaded at run time. The engine project already puts them beside executables in its own output folder -->
   <Target Name="CopyTeleiosEngineRuntime" AfterTargets="Build" Condition="'$([MSBuild]::NormalizeDirectory($(OutDir)))' != '$([MSBuild]::NormalizeDirectory($(TeleiosEngineDir), Build, $(Configuration)))'">
     <ItemGroup>

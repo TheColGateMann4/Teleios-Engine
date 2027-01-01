@@ -22,6 +22,6 @@ One line per report. Check here before starting new research, and use the freshn
 | [game-ui-options.md](game-ui-options.md) | Game UI for milestone 4: libraries and building blocks compared, licenses, what the engine already has, RmlUi 6.3 in detail from its source | `856cba0`, RmlUi part `87f443a` |
 | [terrain-and-large-worlds.md](terrain-and-large-worlds.md) | Terrain for milestone 3: PhysX heightfields, how it fits the passes and shadows, float precision, ways of level of detail | `856cba0` |
 | [scene-editor.md](scene-editor.md) | What a scene editor (milestone 8) has, lacks and is blocked by: inspector, picking, undo, play and stop, game components, assets, large worlds, gizmos | `dd8a6ac` |
-| [build-times.md](build-times.md) | What makes builds slow: project settings, which headers reach how many files and change how often, what a precompiled header has to watch out for | `cbb44bd` |
+| [build-times.md](build-times.md) | Measured build times before and after the precompiled header, what made builds slow: project settings, which headers reach how many files and change how often, what a precompiled header has to watch out for | `cbb44bd` |
 
 General engine knowledge is in `ARCHITECTURE.md`.

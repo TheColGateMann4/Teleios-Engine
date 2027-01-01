@@ -6,6 +6,7 @@
     <ClCompile Include="Src\PeerTests.cpp" />
     <ClCompile Include="Src\ReplicationTests.cpp" />
     <ClCompile Include="Src\Main.cpp" />
+    <ClCompile Include="Src\TestsPrecompiledHeader.cpp" />
     <ClCompile Include="Src\AudioTestTools.cpp" />
     <ClCompile Include="Src\AudioPlaybackTests.cpp" />
     <ClCompile Include="Src\AudioSpatialTests.cpp" />
@@ -87,6 +88,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\NetworkTestTools.h" />
+    <ClInclude Include="Src\TestsPrecompiledHeader.h" />
     <ClInclude Include="Src\AudioTestTools.h" />
     <ClInclude Include="Src\TestApplication.h" />
   </ItemGroup>

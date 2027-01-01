@@ -36,18 +36,16 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <Import Project="..\TeleiosEngine.props" />
+  <Import Project="..\TeleiosEngine.Precompiled.props" />
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
     <OutDir>$(TeleiosEngineDir)Build\$(Configuration)\</OutDir>
     <IntDir>$(TeleiosEngineDir)Build\$(Configuration)\ImporterBin\</IntDir>
   </PropertyGroup>
-  <!-- the engine's header units are not used here, and without them __LINE__ of the error macros needs this -->
-  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
-    <ClCompile>
-      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
-    </ClCompile>
-  </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="..\Src\Includes\PrecompiledHeader.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="AnimationImporter.cpp" />
     <ClCompile Include="AssetImport.cpp" />
     <ClCompile Include="AudioImport.cpp" />
@@ -63,6 +61,9 @@
     <ClCompile Include="TextureProcessor.cpp" />
     <ClCompile Include="TerrainImport.cpp" />
     <ClCompile Include="..\ThirdParty\ufbx\ufbx.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
       <!-- vendored library, its warnings are not ours -->
       <WarningLevel>TurnOffAllWarnings</WarningLevel>
       <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>

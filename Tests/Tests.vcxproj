@@ -36,6 +36,10 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <Import Project="..\TeleiosEngine.props" />
+  <PropertyGroup>
+    <TeleiosPrecompiledHeader>TestsPrecompiledHeader.h</TeleiosPrecompiledHeader>
+  </PropertyGroup>
+  <Import Project="..\TeleiosEngine.Precompiled.props" />
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
     <OutDir>$(SolutionDir)Build\$(Configuration)\</OutDir>
@@ -45,7 +49,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>$(TeleiosEngineDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Src;$(TeleiosEngineDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -56,7 +60,14 @@
     <ClCompile Include="Src\UdpTests.cpp" />
     <ClCompile Include="Src\PeerTests.cpp" />
     <ClCompile Include="Src\ReplicationTests.cpp" />
-    <ClCompile Include="Src\Main.cpp" />
+    <ClCompile Include="Src\Main.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="Src\TestsPrecompiledHeader.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Src\AudioTestTools.cpp" />
     <ClCompile Include="Src\AudioPlaybackTests.cpp" />
     <ClCompile Include="Src\AudioSpatialTests.cpp" />
@@ -138,6 +149,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\NetworkTestTools.h" />
+    <ClInclude Include="Src\TestsPrecompiledHeader.h" />
     <ClInclude Include="Src\AudioTestTools.h" />
     <ClInclude Include="Src\TestApplication.h" />
   </ItemGroup>

@@ -21,7 +21,7 @@ namespace
 	};
 
 	// like THROW_ERROR_NO_MSGS, but the exception names the file
-	#define THROW_FILE_ERROR(statement, path) if((hr = statement) != S_OK) { ThrowFileError(__LINE__, __FUNCTION__, hr, path); }
+	#define THROW_FILE_ERROR(statement, path) if((hr = statement) != S_OK) { ThrowFileError(static_cast<unsigned int>(__LINE__), __FUNCTION__, hr, path); }
 
 	[[noreturn]] void ThrowFileError(unsigned int line, const char* function, HRESULT hr, const std::string& path)
 	{

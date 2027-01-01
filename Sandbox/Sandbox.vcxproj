@@ -36,6 +36,7 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <Import Project="..\TeleiosEngine.props" />
+  <Import Project="..\TeleiosEngine.Precompiled.props" />
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
     <OutDir>$(SolutionDir)Build\$(Configuration)\</OutDir>
@@ -51,6 +52,9 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="..\Src\Includes\PrecompiledHeader.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Src\EntryPoint.cpp" />
     <ClCompile Include="Src\Launcher\LauncherWindow.cpp" />
     <ClCompile Include="Src\Launcher\LauncherView.cpp" />

@@ -232,7 +232,7 @@ namespace
 #ifdef _DEBUG
 		// warnings are errors
 		if (pMessages && pMessages->GetBufferSize() != 0)
-			throw ErrorHandler::BlobMsgException{ __LINE__, __FILE__, __FUNCTION__, pMessages.Get() };
+			throw ErrorHandler::BlobMsgException{ static_cast<unsigned int>(__LINE__), __FILE__, __FUNCTION__, pMessages.Get() };
 #endif
 
 		HRESULT status = S_OK;

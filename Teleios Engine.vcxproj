@@ -73,6 +73,7 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
     <Import Project="$(MSBuildThisFileDirectory)TeleiosEngine.Common.props" />
   </ImportGroup>
+  <Import Project="$(MSBuildThisFileDirectory)TeleiosEngine.Precompiled.props" Condition="'$(Platform)'=='x64'" />
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <IncludePath>$(ProjectDir)Src</IncludePath>
@@ -135,7 +136,6 @@
     <ClCompile>
       <AdditionalIncludeDirectories>
       </AdditionalIncludeDirectories>
-      <AdditionalOptions>/Fd999 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <PostBuildEvent>
       <Command>
@@ -190,7 +190,11 @@
     <ClCompile Include="Src\Networking\Socket\MessageFramer.cpp" />
     <ClCompile Include="Src\Networking\Socket\MessageLayer.cpp" />
     <ClCompile Include="Src\Networking\Socket\NetworkTransport.cpp" />
-    <ClCompile Include="Src\Networking\Socket\Socket.cpp" />
+    <ClCompile Include="Src\Networking\Socket\Socket.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
+    </ClCompile>
     <ClCompile Include="Src\Networking\Socket\SocketClient.cpp" />
     <ClCompile Include="Src\Networking\Socket\PeerProtocol.cpp" />
     <ClCompile Include="Src\Networking\Socket\SocketPeer.cpp" />
@@ -276,7 +280,11 @@
     <ClCompile Include="Src\Audio\AudioPathfinder.cpp" />
     <ClCompile Include="Src\Audio\AudioSystem.cpp" />
     <ClCompile Include="Src\Audio\AudioTypes.cpp" />
-    <ClCompile Include="Src\Audio\SteamAudio\MiniaudioImplementation.cpp" />
+    <ClCompile Include="Src\Audio\SteamAudio\MiniaudioImplementation.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles>
+      </ForcedIncludeFiles>
+    </ClCompile>
     <ClCompile Include="Src\Audio\SteamAudio\SteamAudioBus.cpp" />
     <ClCompile Include="Src\Audio\SteamAudio\SteamAudioClip.cpp" />
     <ClCompile Include="Src\Audio\SteamAudio\SteamAudioConversions.cpp" />
@@ -325,7 +333,9 @@
     <ClCompile Include="Src\Graphics\Core\Graphics.cpp" />
     <ClCompile Include="Src\Graphics\Imgui\ImguiLayer.cpp" />
     <ClCompile Include="Src\Graphics\Imgui\ImguiManager.cpp" />
-    <ClCompile Include="Src\Includes\DirectXIncludes.h" />
+    <ClCompile Include="Src\Includes\PrecompiledHeader.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Src\Graphics\Bindables\IndexBuffer.cpp" />
     <ClCompile Include="Src\Error\InfoQueue.cpp" />
     <ClCompile Include="Src\System\Input.cpp" />
@@ -335,8 +345,6 @@
     <ClCompile Include="Src\System\DualSense\DualSenseProtocol.cpp" />
     <ClCompile Include="Src\System\DualSense\DualSenseBackend.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\InputLayout.cpp" />
-    <ClCompile Include="Src\Macros\KeyMacros.h" />
-    <ClCompile Include="Src\Macros\ErrorMacros.h" />
     <ClCompile Include="Src\Scene\ModelImporter.cpp" />
     <ClCompile Include="Src\Graphics\Core\Pipeline.cpp" />
     <ClCompile Include="Src\Graphics\Core\PipelineState.cpp" />
@@ -658,6 +666,10 @@
     <ClInclude Include="Src\Graphics\Imgui\ImguiLayer.h" />
     <ClInclude Include="Src\Graphics\Imgui\ImguiManager.h" />
     <ClInclude Include="Src\Includes\CppIncludes.h" />
+    <ClInclude Include="Src\Includes\DirectXIncludes.h" />
+    <ClInclude Include="Src\Macros\ErrorMacros.h" />
+    <ClInclude Include="Src\Macros\KeyMacros.h" />
+    <ClInclude Include="Src\Includes\PrecompiledHeader.h" />
     <ClInclude Include="Src\Graphics\Bindables\IndexBuffer.h" />
     <ClInclude Include="Src\Error\InfoQueue.h" />
     <ClInclude Include="Src\System\Input.h" />
