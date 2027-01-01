@@ -114,6 +114,7 @@
     <ClCompile Include="Src\InputTests.cpp" />
     <ClCompile Include="Src\UiTests.cpp" />
     <ClCompile Include="Src\JobSystemTests.cpp" />
+    <ClCompile Include="Src\LogTests.cpp" />
     <ClCompile Include="Src\PreparedResourcesTests.cpp" />
     <ClCompile Include="Src\ShaderFolderTests.cpp" />
     <ClCompile Include="Src\SurfaceShaderTests.cpp" />

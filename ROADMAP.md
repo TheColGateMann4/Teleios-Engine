@@ -82,7 +82,6 @@ An application of its own, on the scene files of the engine.
 ## Small open items
 
 - [ ] Listening test of `Sandbox.exe -audio` with headphones
-- [ ] Log to a file, for the engine and the game. Messages of Steam Audio and warnings of PhysX only go to the debugger output today
 - [ ] Performance on slower machines
 - [ ] Try a hand-made `.dds`, and an FBX from a modelling program. Only FBX files which assimp wrote were tried
 - [ ] Draw nodes with a mirroring scale the right way out, see `RasterizerState`. Found by reading, not seen yet

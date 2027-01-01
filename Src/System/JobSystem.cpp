@@ -2,6 +2,7 @@
 
 #include "Includes/CppIncludes.h"
 #include "Macros/ErrorMacros.h"
+#include "System/Log.h"
 
 #include <algorithm>
 #include <chrono>
@@ -197,15 +198,11 @@ namespace JobDetail
 
 		try
 		{
-			std::string message = "Job failed and nobody looked: " + DescribeException(exception);
-			std::replace(message.begin(), message.end(), '\n', ' ');
-			message += '\n';
-
-			OutputDebugStringA(message.c_str());
+			Log::Write(LogLevel::Error, "jobs", "Job failed and nobody looked: " + DescribeException(exception));
 		}
 		catch (...)
 		{
-			OutputDebugStringA("Job failed and nobody looked\n");
+			Log::Write(LogLevel::Error, "jobs", "Job failed and nobody looked");
 		}
 	}
 

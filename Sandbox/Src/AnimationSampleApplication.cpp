@@ -14,6 +14,7 @@
 #include "Scene/Components/TransformComponent.h"
 #include "Error/ErrorHandler.h"
 #include "Macros/ErrorMacros.h"
+#include "System/Log.h"
 #include "Networking/NetworkSampleHeadless.h" // console output and command line words
 
 #include <imgui.h>
@@ -532,10 +533,12 @@ int RunScriptedAnimationSample(const char* commandLine)
 	// a scripted run has nobody who would close a box with an error
 	catch (ErrorHandler::Exception& exception)
 	{
+		Log::Write(LogLevel::Error, "sandbox", exception.what());
 		NetworkSampleConsole::Print("error: " + std::string(exception.what()));
 	}
 	catch (std::exception& exception)
 	{
+		Log::Write(LogLevel::Error, "sandbox", exception.what());
 		NetworkSampleConsole::Print(std::string("error: ") + exception.what());
 	}
 

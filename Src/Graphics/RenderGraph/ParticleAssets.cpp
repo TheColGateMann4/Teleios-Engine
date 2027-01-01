@@ -7,6 +7,7 @@
 #include "Particles/ParticleDescription.h"
 #include "Assets/AssetLibrary.h"
 #include "Assets/ModelContent.h"
+#include "System/Log.h"
 
 #include "Macros/ErrorMacros.h"
 
@@ -177,7 +178,7 @@ namespace
 		}
 		catch (const ErrorHandler::Exception& error)
 		{
-			OutputDebugStringA(error.what().c_str());
+			Log::Write(LogLevel::Warning, "particles", error.what());
 			return false;
 		}
 

@@ -6,6 +6,7 @@
 #include "Audio/SteamAudio/SteamAudioReverbVolume.h"
 #include "Audio/SteamAudio/SteamAudioVfs.h"
 #include "Macros/ErrorMacros.h"
+#include "System/Log.h"
 
 #include <algorithm>
 #include <chrono>
@@ -15,11 +16,12 @@ using SteamAudioConversions::CheckStatus;
 
 namespace
 {
+	// may be called by any thread of Steam Audio, so the message is only queued
 	void IPLCALL OnLog(IPLLogLevel level, const char* message)
 	{
-		OutputDebugStringA("[Steam Audio] ");
-		OutputDebugStringA(message);
-		OutputDebugStringA("\n");
+		const LogLevel logLevel = level == IPL_LOGLEVEL_ERROR ? LogLevel::Error : level == IPL_LOGLEVEL_WARNING ? LogLevel::Warning : LogLevel::Info;
+
+		Log::WriteRealtime(logLevel, "Steam Audio", message);
 	}
 
 	void CheckOptions(const AudioSystemOptions& options)
@@ -272,6 +274,9 @@ void SteamAudioSystem::OnDeviceData(ma_device* pDevice, void* pOutput, const voi
 void SteamAudioSystem::Update(float deltaTime)
 {
 	THROW_INTERNAL_ERROR_IF("Delta time has to be zero or positive", !(deltaTime >= 0.0f) || !std::isfinite(deltaTime));
+
+	// messages which Steam Audio queued
+	Log::Flush();
 
 	std::erase_if(m_oneShots, [](const std::unique_ptr<AudioSource>& source) { return static_cast<const SteamAudioSource&>(*source).IsFinished(); });
 

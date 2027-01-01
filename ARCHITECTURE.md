@@ -30,6 +30,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Definitions (values of a game in `.data` files), references to assets | `Src/Assets/DataTypes.cpp`, `Src/Assets/DataFile.cpp`, `Src/Assets/AssetReference.h`, `Importer/ObjectImport.cpp` |
 | Importing assets, the `AssetImporter` tool | `Importer/`, `AssetImporter/` |
 | Worker threads, work for the main thread | `Src/System/JobSystem.cpp` |
+| Log file, messages of the engine and the game | `Src/System/Log.cpp` |
 | Running without a window or GPU | `Src/HeadlessApplication.cpp` |
 | Automated tests | `Tests/Src/`, one file per topic |
 | Entities, components, update stages | `Src/Ecs/`, `Src/Scene/Components/`, `Src/Scene/Systems/` |
@@ -557,6 +558,14 @@ m_streaming->Release(car); // it was driven out of its region and stays
 - What a job captures has to live until it is done. Members of a derived application are destroyed before the job system.
 - `Background` jobs are for long work such as loading. `Normal` ones are taken first, and background jobs leave one worker free if there are several.
 - `UpdateMainThread` runs the queued functions every frame, before the `Normal` systems, with a budget of 2 ms. It runs at least one, so one long function still makes a long frame.
+
+## Log (`Src/System/Log.h`)
+
+- `Log::Write(LogLevel::Info, "game", "...")` writes a line with local time, level and category, for the engine and the game, from any thread. It always goes to the debugger output. Each message is written to the file at once, so a crash loses none.
+- **The engine never opens a file by itself**: the game calls `Log::Open(path)`. The file of the last run becomes `<name>.previous<ext>`. If another running program writes to the file, `<name>-2<ext>` up to `-9` is used. `Open` returns false if no file can be made, and the game runs without one. `Log::Close` ends it.
+- Threads which may not wait or allocate, such as audio threads, use `Log::WriteRealtime`. It only queues (256 entries, long texts are cut). The next `Write`, `Flush` or `Close` writes them, and one line tells how many the full queue lost. The audio system calls `Flush` in its `Update`.
+- A message which repeats right after itself is written once and then as `repeated n times`. The file stops at 64 MB (`Log::Options`).
+- Steam Audio, PhysX, RmlUi (category `ui`), failed jobs which nobody looked at and broken particle meshes are logged.
 
 ## Input and window (`Src/System/`)
 

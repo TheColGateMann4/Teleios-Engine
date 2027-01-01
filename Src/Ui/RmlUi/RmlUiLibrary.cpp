@@ -1,5 +1,6 @@
 #include "RmlUiInternal.h"
 #include "System/ContentPaths.h"
+#include "System/Log.h"
 #include "Macros/ErrorMacros.h"
 
 #include <RmlUi/Core/FileInterface.h>
@@ -85,7 +86,8 @@ scrollbarhorizontal sliderbar { height: 12dp; min-width: 30dp; background-color:
 
 	void AddMessage(UiMessageSeverity severity, const std::string& text)
 	{
-		OutputDebugStringA(("[ui] " + text + "\n").c_str());
+		const LogLevel level = severity == UiMessageSeverity::Error ? LogLevel::Error : severity == UiMessageSeverity::Warning ? LogLevel::Warning : LogLevel::Info;
+		Log::Write(level, "ui", text);
 
 		if (severity != UiMessageSeverity::Info)
 			std::printf("[ui] %s\n", text.c_str());

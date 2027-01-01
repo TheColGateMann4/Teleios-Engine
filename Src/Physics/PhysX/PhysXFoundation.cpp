@@ -1,5 +1,6 @@
 #include "PhysXFoundation.h"
 #include "Macros/ErrorMacros.h"
+#include "System/Log.h"
 
 #include <utility>
 
@@ -10,12 +11,16 @@ namespace
 
 void PhysXErrorCallback::reportError(physx::PxErrorCode::Enum code, const char* message, const char* file, int line)
 {
-	std::string text = std::string("[PhysX] ") + message + " [" + file + ":" + std::to_string(line) + "]\n";
+	const std::string description = std::string(message) + " [" + file + ":" + std::to_string(line) + "]";
+	const std::string text = "[PhysX] " + description + "\n";
 
-	OutputDebugStringA(text.c_str());
+	const bool isInfo = code == physx::PxErrorCode::eDEBUG_INFO;
+	const bool isWarning = code == physx::PxErrorCode::eDEBUG_WARNING || code == physx::PxErrorCode::ePERF_WARNING;
 
-	// information and warnings are only printed
-	if (code == physx::PxErrorCode::eDEBUG_INFO || code == physx::PxErrorCode::eDEBUG_WARNING || code == physx::PxErrorCode::ePERF_WARNING)
+	Log::Write(isInfo ? LogLevel::Info : isWarning ? LogLevel::Warning : LogLevel::Error, "PhysX", description);
+
+	// information and warnings are only logged
+	if (isInfo || isWarning)
 		return;
 
 	if (t_capture != nullptr)

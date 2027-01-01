@@ -70,6 +70,8 @@ This opens a window to pick a sample. It hides while the sample runs and comes b
 
 `Sandbox.exe -playground` starts the playground, with a walking character, a vehicle, joints and controls which can be rebound. With `-demo` it plays by itself and prints its checks, for example `-playground -demo -report 60 -exit`. `Sandbox.exe -models` starts the model scene, `Sandbox.exe -ecs` the entity component system sample, and `Sandbox.exe -audio` the audio sample, best heard with headphones. Their panels list the keys. `Sandbox.exe -animation` shows skinned characters, cross-fades and a crowd, and with `-duration <s>` it ends by itself and prints its checks. `Sandbox.exe -networking` is described below. In Visual Studio, set the argument under Sandbox > Properties > Debugging > Command Arguments.
 
+The samples write their messages and those of the engine to `Logs\Sandbox.log` beside the executable, for example `Build\Release\Logs\Sandbox.log`. The log of the run before is `Sandbox.previous.log`, and a second sample which runs at the same time writes `Sandbox-2.log`. The launcher and the networking samples write none.
+
 `Sandbox.exe -level` loads a level made of models and prefabs from `Assets/Scenes/Level.scene`: **F** spawns a crate in front of the camera, **L** saves the running level to a temporary file and loads it into its place. It prints a check of what was loaded, ids, names and colliders.
 
 | Argument | Meaning |

@@ -25,9 +25,30 @@
 #include "Launcher/LauncherWindow.h"
 #include "Error/ErrorHandler.h"
 #include "System/ContentPaths.h"
+#include "System/Log.h"
 
 namespace
 {
+	// "Logs/Sandbox.log" beside the executable, the working directory may be another one
+	void OpenLog()
+	{
+		std::wstring executable(32768, L'\0');
+		executable.resize(GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size())));
+
+		Log::Open(std::filesystem::path(executable).parent_path() / "Logs" / "Sandbox.log");
+
+#ifdef _DEBUG
+		constexpr const char* configuration = "Debug";
+#else
+		constexpr const char* configuration = "Release";
+#endif
+
+		// the command line as UTF-8
+		const std::u8string commandLine = std::filesystem::path(GetCommandLineW()).u8string();
+
+		Log::Write(LogLevel::Info, "sandbox", std::string(configuration) + " build, command line: " + std::string(commandLine.begin(), commandLine.end()));
+	}
+
 	void InitializeScriptOutput()
 	{
 		const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -67,10 +88,12 @@ namespace
 		}
 		catch (ErrorHandler::Exception& except)
 		{
+			Log::Write(LogLevel::Error, "sandbox", except.what());
 			NetworkSampleConsole::Print(std::string("error: ") + except.what());
 		}
 		catch (std::exception& except)
 		{
+			Log::Write(LogLevel::Error, "sandbox", except.what());
 			NetworkSampleConsole::Print(std::string("error: ") + except.what());
 		}
 
@@ -96,10 +119,12 @@ namespace
 		}
 		catch (ErrorHandler::Exception& except)
 		{
+			Log::Write(LogLevel::Error, "sandbox", except.what());
 			NetworkSampleConsole::Print(std::string("error: ") + except.what());
 		}
 		catch (std::exception& except)
 		{
+			Log::Write(LogLevel::Error, "sandbox", except.what());
 			NetworkSampleConsole::Print(std::string("error: ") + except.what());
 		}
 
@@ -107,41 +132,9 @@ namespace
 	}
 }
 
-int WINAPI WinMain
-(
-	_In_ HINSTANCE,
-	_In_opt_ HINSTANCE,
-	_In_ LPSTR commandLine,
-	_In_ int
-)
+// everything which is logged, so all samples but the networking ones
+static int RunSample(const char* commandLine)
 {
-#ifdef _DEBUG
-	// debug builds read shaders from the source tree, two folders above the working directory,
-	// and the imported files where the importer writes them
-	ContentPaths::SetShaderFolder("../../Src/Shaders/");
-	ContentPaths::SetContentFolder("../Content/");
-	ContentPaths::AddShaderFolder("../../Sandbox/Shaders/");
-#else
-	// copied there by the build, apart from those of the engine so that names can't clash
-	ContentPaths::AddShaderFolder("SandboxShaders/");
-#endif
-
-	// without arguments, one picks the sample in a window. It has no console and no graphics device of the engine
-	{
-		const std::string arguments = " " + std::string(commandLine) + " ";
-
-		// other arguments beside "-launcher" don't matter
-		if (arguments.find_first_not_of(' ') == std::string::npos || arguments.find(" -launcher ") != std::string::npos)
-			return RunLauncher();
-	}
-
-	// the samples size their windows from the screen before Window makes the thread aware of the DPI, which it has to be for real pixels
-	SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-
-	// "-networking" has its own arguments and console, so it is taken before all other samples
-	if (IsNetworkSampleCommandLine(commandLine))
-		return RunNetworkSample(commandLine);
-
 	// a scripted animation run prints to the standard output, which the debug console would take over
 	if (std::string_view(commandLine).find("-animation") != std::string_view::npos && std::string_view(commandLine).find("-duration") != std::string_view::npos)
 		return RunScriptedAnimationSample(commandLine);
@@ -175,6 +168,8 @@ int WINAPI WinMain
 
 	const auto showError = [isScripted](const char* title, const std::string& text)
 		{
+			Log::Write(LogLevel::Error, "sandbox", text);
+
 			if (isScripted)
 				NetworkSampleConsole::Print("error: " + text);
 			else
@@ -261,4 +256,49 @@ int WINAPI WinMain
 	}
 
 	return EXIT_FAILURE;
+}
+
+int WINAPI WinMain
+(
+	_In_ HINSTANCE,
+	_In_opt_ HINSTANCE,
+	_In_ LPSTR commandLine,
+	_In_ int
+)
+{
+#ifdef _DEBUG
+	// debug builds read shaders from the source tree, two folders above the working directory,
+	// and the imported files where the importer writes them
+	ContentPaths::SetShaderFolder("../../Src/Shaders/");
+	ContentPaths::SetContentFolder("../Content/");
+	ContentPaths::AddShaderFolder("../../Sandbox/Shaders/");
+#else
+	// copied there by the build, apart from those of the engine so that names can't clash
+	ContentPaths::AddShaderFolder("SandboxShaders/");
+#endif
+
+	// without arguments, one picks the sample in a window. It has no console and no graphics device of the engine
+	{
+		const std::string arguments = " " + std::string(commandLine) + " ";
+
+		// other arguments beside "-launcher" don't matter
+		if (arguments.find_first_not_of(' ') == std::string::npos || arguments.find(" -launcher ") != std::string::npos)
+			return RunLauncher();
+	}
+
+	// the samples size their windows from the screen before Window makes the thread aware of the DPI, which it has to be for real pixels
+	SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
+	// "-networking" has its own arguments and console, so it is taken before all other samples
+	if (IsNetworkSampleCommandLine(commandLine))
+		return RunNetworkSample(commandLine);
+
+	OpenLog();
+
+	const int exitCode = RunSample(commandLine);
+
+	Log::Write(LogLevel::Info, "sandbox", "ended with exit code " + std::to_string(exitCode));
+	Log::Close();
+
+	return exitCode;
 }
