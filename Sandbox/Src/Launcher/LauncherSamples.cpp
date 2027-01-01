@@ -8,6 +8,7 @@ namespace
 	{
 		{ L"Outdoor", L"A street by day and night: cascaded sun shadows, fog, lamps, glass", L"-outdoor", IDR_LAUNCHER_OUTDOOR, 0x4F8FD8 },
 		{ L"Grass, Water & Decals", L"Grass, trees with levels of detail, decals and a lake on uneven ground", L"-world-gfx", IDR_LAUNCHER_WORLD_GFX, 0x4FA86A },
+		{ L"Terrain", L"Hills and a path with levels of detail, a hole in the ground. F drops a ball", L"-terrain", IDR_LAUNCHER_TERRAIN, 0x7C9A5A },
 		{ L"Models", L"A detailed glTF chess set. Press P to add a damaged helmet", L"-models", IDR_LAUNCHER_MODELS, 0xA88BD8 },
 		{ L"Physics", L"Stacks, ramps, capsules and triggers on PhysX. Press F to shoot", L"-physics", IDR_LAUNCHER_PHYSICS, 0xD86A4F },
 		{ L"Playground", L"Walk, open a door, drive a car and swing a chain. Keys can be rebound", L"-playground", IDR_LAUNCHER_PLAYGROUND, 0x2E9C8A },

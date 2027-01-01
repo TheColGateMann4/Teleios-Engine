@@ -175,6 +175,7 @@
   <ItemGroup>
     <ClCompile Include="Src\Terrain\TerrainAssets.cpp" />
     <ClCompile Include="Src\Terrain\TerrainFile.cpp" />
+    <ClCompile Include="Src\Terrain\TerrainLod.cpp" />
     <ClCompile Include="Src\Terrain\TerrainQueries.cpp" />
     <ClCompile Include="Src\Terrain\TerrainTileData.cpp" />
     <ClCompile Include="Src\Networking\NetworkClient.cpp" />
@@ -399,6 +400,7 @@
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\ParticlePass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\ParticleMeshPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\FoliagePass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\TerrainPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\FoliageVelocityPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\DecalPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\WaterPass.cpp" />
@@ -438,6 +440,7 @@
   <ItemGroup>
     <ClInclude Include="Src\Terrain\TerrainAssets.h" />
     <ClInclude Include="Src\Terrain\TerrainFile.h" />
+    <ClInclude Include="Src\Terrain\TerrainLod.h" />
     <ClInclude Include="Src\Terrain\TerrainQueries.h" />
     <ClInclude Include="Src\Terrain\TerrainTileData.h" />
     <ClInclude Include="Src\Networking\NetworkClient.h" />
@@ -690,6 +693,7 @@
     <ClInclude Include="Src\Scene\Systems\ShadowViewCache.h" />
     <ClInclude Include="Src\Scene\Systems\LodSelection.h" />
     <ClInclude Include="Src\Scene\Foliage.h" />
+    <ClInclude Include="Src\Scene\TerrainSettings.h" />
     <ClInclude Include="Src\Scene\Decals.h" />
     <ClInclude Include="Src\Scene\Water.h" />
     <ClInclude Include="Src\Scene\WorldDescription.h" />
@@ -717,6 +721,7 @@
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\ParticlePass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\ParticleMeshPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\FoliagePass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\TerrainPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\FoliageVelocityPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\DecalPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\WaterPass.h" />
@@ -748,6 +753,7 @@
     <ClInclude Include="Src\Scene\Components\ViewModelComponent.h" />
     <ClInclude Include="Src\Scene\Components\LodComponent.h" />
     <ClInclude Include="Src\Scene\Components\FoliageComponent.h" />
+    <ClInclude Include="Src\Scene\Components\TerrainComponent.h" />
     <ClInclude Include="Src\Scene\Components\DecalComponent.h" />
     <ClInclude Include="Src\Scene\Components\WaterComponent.h" />
     <ClInclude Include="Src\Scene\Systems\AnimationSystem.h" />
@@ -884,6 +890,14 @@
       <FileType>Document</FileType>
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\VS_Terrain.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="Src\Shaders\VS_Decal.hlsl">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
@@ -909,6 +923,22 @@
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="Src\Shaders\PS_Foliage.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\PS_TerrainDepth.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\PS_Terrain.hlsl">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
@@ -1077,6 +1107,18 @@
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="Src\Shaders\Decal.hlsli">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\Terrain.hlsli">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>

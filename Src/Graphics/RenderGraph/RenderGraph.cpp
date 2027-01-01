@@ -24,6 +24,7 @@
 #include "RenderPass/ParticlePass.h"
 #include "RenderPass/DecalPass.h"
 #include "RenderPass/FoliagePass.h"
+#include "RenderPass/TerrainPass.h"
 #include "RenderPass/ParticleMeshPass.h"
 #include "RenderPass/WaterPass.h"
 #include "ParticleRenderData.h"
@@ -51,12 +52,11 @@ void RenderGraph::Initialize(Graphics& graphics)
 	std::shared_ptr<DepthStencilViewArray> cascadeShadows = std::make_shared<DepthStencilViewArray>(graphics, SceneLimits::cascadeResolution, SceneLimits::cascadeCount);
 	std::shared_ptr<DepthStencilViewArray> spotShadows = std::make_shared<DepthStencilViewArray>(graphics, SceneLimits::spotShadowResolution, SceneLimits::maxSpotShadows);
 
-	{
-		std::shared_ptr<ShadowPass> shadowPass = std::make_shared<ShadowPass>(graphics, pointShadows, cascadeShadows, spotShadows);
-		m_pShadowPass = shadowPass.get();
+	// kept, as the terrain pass is given to it further down
+	std::shared_ptr<ShadowPass> shadowPass = std::make_shared<ShadowPass>(graphics, pointShadows, cascadeShadows, spotShadows);
+	m_pShadowPass = shadowPass.get();
 
-		AddRenderPass(shadowPass);
-	}
+	AddRenderPass(shadowPass);
 
 	// material values, which don't need the range of the scene target
 	const DXGI_FORMAT gBufferFormat = graphics.GetSwapChainBuffer()->GetFormat();
@@ -75,7 +75,20 @@ void RenderGraph::Initialize(Graphics& graphics)
 
 	std::shared_ptr<ShaderResourceViewMultiResource> depthsrv = std::make_shared<ShaderResourceViewMultiResource>(graphics, graphics.GetDepthStencil().get(), 3);
 
-	// onto the meshes only, so before the foliage
+	// into the same targets, with a depth test of its own. Before the decals, which paint onto it
+	{
+		std::shared_ptr<TerrainPass> terrainPass = std::make_shared<TerrainPass>(graphics);
+		terrainPass->AddRenderTarget(rt0);
+		terrainPass->AddRenderTarget(rt1);
+		terrainPass->AddRenderTarget(rt2);
+		terrainPass->SetDepthStencilView(graphics.GetDepthStencil());
+		m_pTerrainPass = terrainPass.get();
+		shadowPass->SetTerrain(*terrainPass);
+
+		AddRenderPass(terrainPass);
+	}
+
+	// onto the meshes and the terrain, so before the foliage
 	{
 		std::shared_ptr<DecalPass> decalPass = std::make_shared<DecalPass>(graphics, depthsrv);
 		decalPass->AddRenderTarget(rt0);
@@ -292,6 +305,8 @@ void RenderGraph::InitializePasses(Graphics& graphics, Pipeline& pipeline, Scene
 		renderPass->Initialize(graphics, scene);
 		renderPass->InitializePassResources(graphics, pipeline, scene);
 	}
+
+	m_pTerrainPass->InitializeShadows(graphics, *m_pShadowPass);
 }
 
 void RenderGraph::UpdatePasses(Graphics& graphics, Pipeline& pipeline, Scene& scene)
@@ -379,6 +394,8 @@ void RenderGraph::PrepareDraws(Graphics& graphics, CommandList* commandList, Sce
 	m_pDecalPass->Prepare(graphics, commandList, scene);
 	m_pFoliagePass->Prepare(graphics, commandList, scene);
 	m_pWaterPass->Prepare(graphics, commandList, scene);
+	// before the shadow pass, which asks for its nodes below
+	m_pTerrainPass->Prepare(graphics, commandList, scene);
 
 	size_t maxInstances = m_renderTextureViews->GetMaxInstanceCount(scene);
 
@@ -393,6 +410,7 @@ void RenderGraph::PrepareDraws(Graphics& graphics, CommandList* commandList, Sce
 	m_renderTextureViews->PrepareDraws(*m_instanceBuffer, scene);
 
 	m_instanceBuffer->End(graphics, commandList);
+	m_pTerrainPass->FinishPrepare(graphics, commandList);
 }
 
 void RenderGraph::AddRenderTexture(std::shared_ptr<RenderTexture> renderTexture)
@@ -408,6 +426,11 @@ RenderManager& RenderGraph::GetRenderManager()
 GraphicsTexture* RenderGraph::GetVelocityTexture() const
 {
 	return m_velocityTarget->GetTexture();
+}
+
+const TerrainStatistics& RenderGraph::GetTerrainStatistics() const
+{
+	return m_pTerrainPass->GetStatistics();
 }
 
 DrawStatistics RenderGraph::GetDrawStatistics() const

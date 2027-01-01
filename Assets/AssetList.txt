@@ -66,6 +66,12 @@ Assets/Models/glTF/RecursiveSkeletons/glTF/RecursiveSkeletons.gltf	4ecddd99d58e3
 Assets/Models/glTF/RiggedFigure/glTF/RiggedFigure.gltf	e22a8a53be98674e	model
 Assets/Models/glTF/RiggedSimple/glTF/RiggedSimple.gltf	c5ba254288b5c5e9	model
 Assets/Models/glTF/SimpleSkin/glTF/SimpleSkin.gltf	c201886776f719cc	model
+Assets/Models/sponza/textures/spnza_bricks_a_ddn.png	bd4c7840bf91342f	texture	usage=data
+Assets/Models/sponza/textures/spnza_bricks_a_diff.png	c2ed11852e2ad114	texture
+Assets/Models/sponza/textures/sponza_ceiling_a_diff.png	92c5fcf8bebe37b1	texture
+Assets/Models/sponza/textures/sponza_ceiling_ddn.jpg	4c0fffd2c0a109f4	texture	usage=data
+Assets/Models/sponza/textures/sponza_floor_a_diff.png	6d0a94e215c14f90	texture
+Assets/Models/sponza/textures/sponza_floor_ddn.jpg	03c1c51c6ea2fbfc	texture	usage=data
 Assets/Prefabs/Crate.prefab	ebd8e017b038031f	prefab
 Assets/Prefabs/Lamp.prefab	377a962251fc1b28	prefab
 Assets/Scenes/Level.scene	23bc87c366af256e	scene

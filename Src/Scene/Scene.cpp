@@ -12,6 +12,7 @@
 #include "RenderTechnique.h"
 #include "RenderTextureView.h"
 
+#include "Components/TerrainComponent.h"
 #include "Components/AudioGeometryComponent.h"
 #include "Components/AudioReverbVolumeComponent.h"
 #include "Components/AudioSourceComponent.h"
@@ -230,6 +231,23 @@ void Scene::SetActiveCamera(Entity camera)
 
 	m_activeCamera = camera;
 	m_activeCameraSwitched = true;
+}
+
+TerrainComponent& Scene::AddTerrain(Entity entity, std::shared_ptr<const TerrainTileData> tile)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to add terrain without a tile", tile == nullptr);
+
+	tile->Validate();
+
+	TerrainComponent& terrain = m_registry.Add<TerrainComponent>(entity);
+	terrain.tile = std::move(tile);
+
+	return terrain;
+}
+
+TerrainSettings& Scene::GetTerrainSettings()
+{
+	return m_terrainSettings;
 }
 
 void Scene::UpdateFreeCamera(const Input& input, bool isCursorLocked, float deltaTime)

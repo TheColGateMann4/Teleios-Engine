@@ -13,7 +13,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Keyboard, mouse, gamepads, actions which can be rebound | `Src/System/Input.cpp`, `Src/System/InputActions.cpp`, `Src/System/Gamepad.cpp` |
 | Window, fullscreen, window messages | `Src/System/Window.cpp` |
 | Physics | `Src/Physics/` (interface), `Src/Physics/PhysX/` (implementation), `Src/Scene/Systems/PhysicsSystem.cpp` (link to entities) |
-| Terrain | `Src/Terrain/` (tiles, queries, `.terrain` files, colliders), `Importer/TerrainImport.cpp` (from heightmap pictures) |
+| Terrain | `Src/Terrain/` (tiles, queries, levels of detail, `.terrain` files, colliders), `RenderPass/TerrainPass.cpp` and `Terrain*.hlsl*` (drawing), `Importer/TerrainImport.cpp` (from heightmap pictures) |
 | Audio | `Src/Audio/` (interface), `Src/Audio/SteamAudio/` (implementation), `Src/Scene/Systems/AudioSceneSystem.cpp` (link to entities) |
 | Imported audio files | `Src/Assets/AudioFile.cpp`, `Importer/AudioImport.cpp`, `Src/Audio/SteamAudio/SteamAudioVfs.cpp` (streams) |
 | Networking | `Src/Networking/` (interface), `Src/Networking/Socket/` (implementation), `Src/Scene/Replication/` (entity sync) |
@@ -167,27 +167,28 @@ Sizes: "render" is what the scene is drawn at, "output" the window. They are equ
 | 1 | `PreDepthPass` | `Depth` | none | main, cleared |
 | 2 | `ShadowPass` | `Depth` | none | point cubes, sun cascades and spot maps, only views which changed |
 | 3 | `GBufferPass` | `GBuffer` | rt0, rt1, rt2 (cleared) | main, `Equal` test |
-| 4 | `DecalPass` | none | rt0, rt2 | none (samples depth) |
-| 5 | `FoliagePass` | none | rt0, rt1, rt2 | main, with writes of its own |
-| 6 | `AmbientOcclusionPass` | fullscreen | half size targets of its own | none (samples depth) |
-| 7 | `LightningPass` | fullscreen | scene | none (samples depth) |
-| 8 | `EmissivePass` | `Emissive` | scene | main |
-| 9 | `SkyboxPass` | fullscreen | scene | main, `Equal` at far plane |
-| 10 | `ParticleMeshPass` | none | scene | main |
-| 11 | `WaterPass` | none | scene | main |
-| 12 | `TransparentPass` | `Transparent` | scene | main |
-| 13 | `ParticlePass` | none | scene | none (samples depth) |
-| 14 | `ViewModelPass` | `ViewModel` | scene | its own |
-| 15 | `OutputDepthPass` | fullscreen, only while upscaled | none | output depth |
-| 16 | `CameraVelocityPass` | fullscreen, only while upscaled | velocity | none (samples depth) |
-| 17 | `VelocityPass`, `FoliageVelocityPass` | `Velocity`, none. Only while upscaled | velocity | main, `Equal` test |
-| 18 | `ViewModelVelocityPass` | `ViewModelVelocity`, only while upscaled | velocity | main, written |
-| 19 | `UpscalePass` | none, only while upscaled | output | none |
-| 20 | `BloomPass` | fullscreen | targets of its own | none |
-| 21 | `VisibleDebugPass` | `VisibleDebug` | output | output depth |
-| 22 | `OccludedDebugPass` | `OccludedDebug` | output | output depth, `Greater` test |
-| 23 | `PostProcessPass` | fullscreen | swap chain | none |
-| 24 | `GuiPass` | none | swap chain | none |
+| 4 | `TerrainPass` | none | rt0, rt1, rt2 | main, with writes of its own |
+| 5 | `DecalPass` | none | rt0, rt2 | none (samples depth) |
+| 6 | `FoliagePass` | none | rt0, rt1, rt2 | main, with writes of its own |
+| 7 | `AmbientOcclusionPass` | fullscreen | half size targets of its own | none (samples depth) |
+| 8 | `LightningPass` | fullscreen | scene | none (samples depth) |
+| 9 | `EmissivePass` | `Emissive` | scene | main |
+| 10 | `SkyboxPass` | fullscreen | scene | main, `Equal` at far plane |
+| 11 | `ParticleMeshPass` | none | scene | main |
+| 12 | `WaterPass` | none | scene | main |
+| 13 | `TransparentPass` | `Transparent` | scene | main |
+| 14 | `ParticlePass` | none | scene | none (samples depth) |
+| 15 | `ViewModelPass` | `ViewModel` | scene | its own |
+| 16 | `OutputDepthPass` | fullscreen, only while upscaled | none | output depth |
+| 17 | `CameraVelocityPass` | fullscreen, only while upscaled | velocity | none (samples depth) |
+| 18 | `VelocityPass`, `FoliageVelocityPass` | `Velocity`, none. Only while upscaled | velocity | main, `Equal` test |
+| 19 | `ViewModelVelocityPass` | `ViewModelVelocity`, only while upscaled | velocity | main, written |
+| 20 | `UpscalePass` | none, only while upscaled | output | none |
+| 21 | `BloomPass` | fullscreen | targets of its own | none |
+| 22 | `VisibleDebugPass` | `VisibleDebug` | output | output depth |
+| 23 | `OccludedDebugPass` | `OccludedDebug` | output | output depth, `Greater` test |
+| 24 | `PostProcessPass` | fullscreen | swap chain | none |
+| 25 | `GuiPass` | none | swap chain | none |
 
 "Scene" is `Graphics::GetBackBuffer()`, HDR (`R16G16B16A16_FLOAT`) at the render size. "Output" is `Graphics::GetOutputBuffer()`: a target of its own while upscaled, otherwise the scene itself.
 
@@ -196,7 +197,7 @@ Consequences:
 - The G-buffer tests depth with `Equal`, so **every G-buffer mesh needs a matching depth draw**. `Mesh::CreateDepthTechnique` creates it automatically. A change to vertex transforms in `VS.hlsl` must affect both.
 - New scene effects go before `OutputDepthPass` and use the render size, effects on the finished picture go after `UpscalePass` and use the output size. A pass which draws moving things into the scene also has to write their velocity.
 - A pass whose `RenderPass::IsActive` is false is left out of the frame.
-- `ShadowPass` draws a shadow view again only when it sees a change: its light, or a mesh with a depth draw which moved, was added or removed.
+- `ShadowPass` draws a shadow view again only when it sees a change: its light, a mesh with a depth draw which moved, was added or removed, or the terrain in it (`TerrainPass::GetShadowStamp`). Terrain is drawn into the maps by `TerrainPass::DrawShadow`, which `ShadowPass` calls after its meshes.
 - `FogRenderPass` and `DepthOfFieldRenderPass` are **entirely commented out** and use an API that no longer exists. The README still lists them. Use `SkyboxPass` as a template, not these.
 
 ### Instancing
@@ -256,7 +257,17 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 | PS | `t3`-`t5`, space 1 | shadow maps of sun, spot and point lights | `Lighting.hlsli` |
 | PS | `s1`, space 1 | shadow comparison sampler | `Lighting.hlsli` |
 
-Decals, foliage, water and particles draw without jobs. Their instance buffers are in space 2 and their bindless textures in space 3, see the `.hlsli` or `VS_` file of each.
+Decals, terrain, foliage, water and particles draw without jobs. Their instance buffers are in space 2 and their bindless textures in space 3, see the `.hlsli` or `VS_` file of each.
+
+**Terrain** (`Terrain.hlsli`)
+
+| Register | Content |
+| --- | --- |
+| VS `b1` | camera matrices array. Only the vertex shader sees it |
+| `b0` | root constants of the draw: camera index, first node, flags, eye of the levels of detail, mip bias |
+| `t0`, `t1`, space 2 | tiles, nodes |
+| `t0`, space 3 | bindless textures: heights, holes, weights, layers |
+| PS `s0`, `s1` | wrapping anisotropic sampler for layers, clamping one for the tile |
 
 **Fullscreen passes** (pixel shader)
 
@@ -341,14 +352,25 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 
 ## Terrain (`Src/Terrain/`)
 
-Data and collision of terrain, none of it needs `Graphics`. It is not drawn yet, and scenes can't refer to it.
+Tiles of terrain with collision, drawn by `TerrainPass`. Data, queries, colliders and the choice of levels of detail don't need `Graphics`. Scenes can't save terrain yet.
 
-- `TerrainTileData` is one square tile: size (default 1024 m), heights as 16 bit on a grid of 2^k + 1 samples per side (257), weights of up to 8 layers (256 texels per side, layer after layer, 8 bit), holes as one bit for each cell, and the layers with their textures by source path. The textures are not added to the asset list by themselves.
+- `TerrainTileData` is one square tile: size (default 1024 m), heights as 16 bit on a grid of 2^k + 1 samples per side (257), weights of up to 8 layers (256 texels per side, layer after layer, 8 bit), holes as one bit for each cell, and the layers with their textures by source path. The importer adds the textures of the layers of a `.terrain` file to the asset list (albedo as color, normal and ORM with `usage=data`).
 - A tile lies from its corner in +X and +Z. Neighbours share their edge samples and need the same values there: `TerrainEdges` copies and compares them. Weights are texel centres, not shared.
 - **Every cell is split from its low corner (x, z) to the high one.** `TerrainQueries`, the height field collider and a renderer have to use the same triangles.
 - `TerrainQueries` give height (also in holes), normal, hole and strongest layer at a local point, without allocations, and nothing outside of the tile.
 - `TerrainFile` reads and writes `.terrain` files, which are `AssetFile`s of type `Terrain`: description of the small values, then heights, weights and holes as blocks. Writing normalizes the weights to 255 per texel. **Raise `TerrainFile::version` when the layout changes.**
 - `TerrainAssets` shares imported tiles and their colliders while someone holds them (main thread only), `BuildShape` makes a collider on any thread.
+
+Drawing:
+
+- `Scene::AddTerrain` gives an entity a `TerrainComponent`. Its position is the corner of the tile, rotation and scale are ignored, also those of parents. A collider is not added with it.
+- **CDLOD** (`TerrainLod`): a quadtree per tile, every chosen node draws the same grid of up to 32x32 cells, split like the collider, all nodes of a view in one draw (two with holes). `VS_Terrain` moves the vertices with odd grid coordinates onto those of the coarser level, depending on the distance from the eye. The vertical part of that distance is the one from the height range of all terrain, not from the vertex, which keeps edges closed between nodes and between tiles without skirts. `TerrainSettings::levelDistance` is the range of the finest level in its nodes. `TerrainLod::GetVertexPosition` mirrors the shader for the tests: change both together.
+- **Neighbors need the same size and number of samples.** Others show cracks. Equal ones are found by their position, their heights are also used for the normals at the edge. Without a neighbor the slope at an edge is taken over one cell.
+- **Layers**: weights as one RGBA8 texture for four layers. Each pixel uses the four strongest, less what the fifth has. Textures repeat along the world, so they are continuous across tiles. There is no triplanar mapping (textures stretch on steep slopes), nothing against visible repetition, and the occlusion of ORM is not used, as with meshes. Weights of neighbor tiles are filtered each on their own.
+- **Holes** are `clip`ped by position in every pass, so levels of detail don't change them.
+- **Shadows**: sun cascades use one level everywhere, chosen by the size of their texels (at least 8 per cell, which is level 0 close up). Spot and point views choose levels from their own position, so a moving camera doesn't redraw them.
+- Textures of a `TerrainTileData` are made once, shared and released with the last component. `TerrainPass::Upload` fills them. Making them takes about 2 ms of the main thread for 257 samples and 256 weights, mostly in creating the GPU resources, and textures of layers which are not loaded yet are loaded then and there.
+- Terrain is not drawn into render textures.
 
 ## Serialization (`Src/Serialization/`)
 
@@ -650,6 +672,7 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | Host leaves a peer session | Connections stay, but nobody can join anymore. | `SocketPeer` |
 | Loading in the background | The sky picture and textures of particle effects are not prepared. Buffers which grow are made again in the frame which needs them, and one big texture or mesh is still one function on the main thread. | `AssetPreparation` |
 | World streaming | A region is created in one frame, so that frame takes longer. What `SceneLoadContext::isAdditive` does not cover stays a matter of the file: a file with more directional lights than the scene still supports fails or throws in `Scene::Update`. Physics bodies near a region which is not loaded yet have no ground: keep the load radius large enough for the speed. A moving body which left its region goes with it unless the game releases it. | `WorldStreaming` |
+| Terrain | Not saved in scene files and not in render textures. Neighboring tiles of other sizes or sample counts show cracks. A new tile costs about 2 ms of the main thread, more the first time its layer textures are loaded. | `TerrainPass` |
 | Height fields | Scene files can't save them: the body is left out and the issues say so. They have no thickness: a body which gets mostly below the surface, or a fast one without sweeping, falls through. | `SceneFile`, `PhysXGeometry` |
 | Prefabs | A scene which has a material of the prefab already keeps it, also if it shows another render texture than the one the cameras of the instance draw into. Making a prefab from an entity loses no shared objects inside of it, but its render textures are new ones. Basic shapes build their vertex data on the CPU for each instance, though the buffers are shared. | `Prefab` |
 | Scene files | Sleep, joints, playback positions and effects of audio sources, timers, coroutines and systems are not saved. Loaded cameras keep their aspect ratio until the window is resized. Textures of particle effects and of the sky are saved as paths only, without ids. | `SceneFile` |

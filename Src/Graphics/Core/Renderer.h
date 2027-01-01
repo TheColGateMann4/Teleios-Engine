@@ -7,6 +7,7 @@
 class Graphics;
 class Scene;
 class RenderTexture;
+struct TerrainStatistics;
 
 class Renderer
 {
@@ -33,6 +34,7 @@ public:
 	Pipeline& GetPipeline();
 	ImguiLayer& GetImguiLayer();
 	DrawStatistics GetDrawStatistics() const; // of the last drawn frame
+	const TerrainStatistics& GetTerrainStatistics() const; // same
 
 private:
 	Pipeline m_pipeline;

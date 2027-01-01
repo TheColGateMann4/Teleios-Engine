@@ -33,6 +33,11 @@ void ShadowPass::Initialize(Graphics& graphics, Scene& scene)
 	GeometryPass::Initialize(graphics, scene);
 }
 
+void ShadowPass::SetTerrain(TerrainPass& terrain)
+{
+	m_pTerrain = &terrain;
+}
+
 void ShadowPass::Update(Graphics& graphics, Pipeline& pipeline, Scene& scene)
 {
 
@@ -56,6 +61,7 @@ size_t ShadowPass::GetMaxInstanceCount(const Scene& scene) const
 void ShadowPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& scene)
 {
 	m_redrawnViews.clear();
+	m_terrainDraws.clear();
 
 	const std::vector<ShadowView>& views = scene.GetShadowViews();
 
@@ -66,17 +72,20 @@ void ShadowPass::PrepareDraws(InstanceBuffer& instanceBuffer, const Scene& scene
 
 		std::optional<DrawnView>& drawn = m_drawnViews.at(views[i].cameraIndex - SceneLimits::maxCameras);
 
-		// the revision covers the casters
-		if (drawn && drawn->revision == views[i].revision && std::memcmp(&drawn->viewProjection, &viewProjection, sizeof(viewProjection)) == 0)
+		const std::uint64_t terrainStamp = m_pTerrain->GetShadowStamp(views[i]);
+
+		// the revision covers the casters, the stamp the terrain
+		if (drawn && drawn->revision == views[i].revision && drawn->terrainStamp == terrainStamp && std::memcmp(&drawn->viewProjection, &viewProjection, sizeof(viewProjection)) == 0)
 			continue;
 
-		drawn = DrawnView{ viewProjection, views[i].revision };
+		drawn = DrawnView{ viewProjection, views[i].revision, terrainStamp };
 
 		if (m_viewDraws.size() <= m_redrawnViews.size())
 			m_viewDraws.emplace_back();
 
 		AddDraws(instanceBuffer, scene, views[i].cameraIndex, m_viewDraws[m_redrawnViews.size()]);
 		m_redrawnViews.push_back(i);
+		m_terrainDraws.push_back(m_pTerrain->AddShadowView(views[i]));
 	}
 }
 
@@ -117,6 +126,10 @@ void ShadowPass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene
 		SetCameraTransformIndex(view.cameraIndex);
 		m_targets[static_cast<size_t>(view.type)].viewPort->BindToCommandList(graphics, commandList);
 		ExecuteDraws(graphics, commandList, m_viewDraws[i]);
+
+		// the map was cleared by the meshes
+		SetDepthStencilView(m_targets[static_cast<size_t>(view.type)].depthStencil, ResourceDataOperation::keep);
+		m_pTerrain->DrawShadow(graphics, commandList, *this, m_terrainDraws[i], view.cameraIndex);
 
 		END_CPU_EVENT();
 		END_COMMAND_LIST_EVENT(commandList);

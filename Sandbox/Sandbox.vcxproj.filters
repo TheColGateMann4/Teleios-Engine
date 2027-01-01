@@ -22,6 +22,7 @@
     <ClCompile Include="Src\AnimationLayerSampleApplication.cpp" />
     <ClCompile Include="Src\OutdoorSampleApplication.cpp" />
     <ClCompile Include="Src\WorldGraphicsSampleApplication.cpp" />
+    <ClCompile Include="Src\TerrainSampleApplication.cpp" />
     <ClCompile Include="Src\SampleReport.cpp" />
     <ClCompile Include="Src\UpscalingArguments.cpp" />
     <ClCompile Include="Src\UpscalerTestApplication.cpp" />
@@ -64,6 +65,7 @@
     <ClInclude Include="Src\AnimationLayerSampleApplication.h" />
     <ClInclude Include="Src\OutdoorSampleApplication.h" />
     <ClInclude Include="Src\WorldGraphicsSampleApplication.h" />
+    <ClInclude Include="Src\TerrainSampleApplication.h" />
     <ClInclude Include="Src\SampleReport.h" />
     <ClInclude Include="Src\UpscalingArguments.h" />
     <ClInclude Include="Src\UpscalerTestApplication.h" />
@@ -90,6 +92,7 @@
     <Image Include="Launcher\physics.jpg" />
     <Image Include="Launcher\playground.jpg" />
     <Image Include="Launcher\level.jpg" />
+    <Image Include="Launcher\terrain.jpg" />
     <Image Include="Launcher\particles.jpg" />
     <Image Include="Launcher\animation.jpg" />
     <Image Include="Launcher\anim-layers.jpg" />

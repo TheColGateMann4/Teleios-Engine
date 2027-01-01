@@ -7,6 +7,7 @@
 #include "Scene/SceneFile.h"
 #include "Terrain/TerrainFile.h"
 
+#include <algorithm>
 #include <format>
 
 namespace
@@ -18,6 +19,9 @@ namespace
 	{
 		return {};
 	}
+
+	// of .terrain files, which have the textures of their layers added to the list
+	constexpr std::uint32_t terrainImporterVersion = 2;
 
 	// check throws if the content can't be read to its end, without knowing the types of a game
 	template<AssetType type, std::uint32_t version, void (*check)(std::span<const std::byte>)>
@@ -54,9 +58,33 @@ namespace
 		THROW_INTERNAL_ERROR_IF("The file holds a scene, not a prefab", SceneFile::CheckContent(content));
 	}
 
-	void CheckTerrain(std::span<const std::byte> content)
+	// reads the tile completely and tells which textures it uses. The usage follows TerrainPass: color for albedo,
+	// data for the others
+	ImportOutput ImportTerrain(const std::filesystem::path& root, const AssetListEntry& entry)
 	{
-		(void)TerrainFile::Read(content);
+		THROW_INTERNAL_ERROR_IF(std::format("Files of type {} have no settings: {}", GetAssetTypeName(AssetType::Terrain), entry.path).c_str(), !entry.settings.empty());
+
+		ImportOutput output;
+		output.content = AssetFile::Read(root / entry.path, AssetType::Terrain, TerrainFile::version);
+
+		const TerrainTileData tile = TerrainFile::Read(output.content);
+
+		const auto add = [&output](const std::string& path, bool isData)
+			{
+				const auto isSame = [&](const ModelTexture& texture) { return texture.path == path && texture.isData == isData; };
+
+				if (!path.empty() && std::ranges::none_of(output.textures, isSame))
+					output.textures.push_back({ path, isData });
+			};
+
+		for (const TerrainLayer& layer : tile.layers)
+		{
+			add(layer.albedoTexture, false);
+			add(layer.normalTexture, true);
+			add(layer.ormTexture, true);
+		}
+
+		return output;
 	}
 
 	constexpr ObjectSource sources[] =
@@ -64,7 +92,7 @@ namespace
 		MakeSource<AssetType::Data, DataFile::version, CheckData>(".data"),
 		MakeSource<AssetType::Scene, SceneFile::version, CheckScene>(".scene"),
 		MakeSource<AssetType::Prefab, SceneFile::version, CheckPrefab>(".prefab"),
-		MakeSource<AssetType::Terrain, TerrainFile::version, CheckTerrain>(".terrain")
+		{ ".terrain", { AssetType::Terrain, terrainImporterVersion, TerrainFile::version, FindDependencies, ImportTerrain } }
 	};
 }
 

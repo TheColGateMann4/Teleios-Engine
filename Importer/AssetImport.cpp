@@ -22,7 +22,7 @@ namespace
 {
 	constexpr const char* listHeader =
 		"# Assets of the engine, one on each line: path, id, type and settings, separated by tabs.\n"
-		"# To add one run \"AssetImporter add <file> [name=value ...]\", textures of models are added by themselves.\n";
+		"# To add one run \"AssetImporter add <file> [name=value ...]\", textures of models and terrain are added by themselves.\n";
 
 	struct Outcome
 	{
@@ -353,7 +353,7 @@ AssetImport::Result AssetImport::Import(const Options& options)
 
 	JobSystem jobs;
 
-	// models come first, since they add textures to the list
+	// models and terrain come first, since they add textures to the list
 	const auto importAll = [&](const std::vector<AssetListEntry>& entries)
 		{
 			std::vector<Job<Outcome>> running;
@@ -401,24 +401,24 @@ AssetImport::Result AssetImport::Import(const Options& options)
 			return textures;
 		};
 
-	const auto getEntries = [&list](bool models)
+	const auto getEntries = [&list](bool withTextures)
 		{
 			std::vector<AssetListEntry> entries;
 
 			for (const AssetListEntry& entry : list.GetEntries())
-				if ((entry.type == AssetType::Model) == models)
+				if ((entry.type == AssetType::Model || entry.type == AssetType::Terrain) == withTextures)
 					entries.push_back(entry);
 
 			return entries;
 		};
 
-	const std::vector<AssetListEntry> models = getEntries(true);
-	const std::vector<std::vector<ImportState::Texture>> modelTextures = importAll(models);
+	const std::vector<AssetListEntry> users = getEntries(true);
+	const std::vector<std::vector<ImportState::Texture>> usedTextures = importAll(users);
 
-	for (size_t i = 0; i < models.size(); i++)
-		for (const ImportState::Texture& texture : modelTextures[i])
+	for (size_t i = 0; i < users.size(); i++)
+		for (const ImportState::Texture& texture : usedTextures[i])
 		{
-			const std::string subject = models[i].path + ": texture " + texture.path;
+			const std::string subject = users[i].path + ": texture " + texture.path;
 			std::error_code error;
 
 			if (texture.path.starts_with('*'))

@@ -24,6 +24,7 @@
 #include "CoroutineScheduler.h"
 #include "PostProcessSettings.h"
 #include "LightData.h"
+#include "TerrainSettings.h"
 #include "RenderTextureView.h"
 #include "Systems/LightSystem.h"
 #include "Systems/LodSelection.h"
@@ -43,6 +44,8 @@ struct PhysicsComponent;
 struct AudioSourceComponent;
 struct AudioGeometryComponent;
 struct AudioReverbVolumeComponent;
+struct TerrainComponent;
+struct TerrainTileData;
 class TransformBuffer;
 class SkinMatrixBuffer;
 class SkinOffsetBuffer;
@@ -165,6 +168,13 @@ public: // physics
 
 	// writes poses of bodies into transforms of their entities, alpha interpolates between the last two steps
 	void ApplyPhysicsPoses(float alpha);
+
+public: // terrain
+	// one tile per entity, whose position is the corner of the tile, see TerrainComponent. Throws if the tile is not valid
+	TerrainComponent& AddTerrain(Entity entity, std::shared_ptr<const TerrainTileData> tile);
+
+	// how all tiles are drawn
+	TerrainSettings& GetTerrainSettings();
 
 public: // particles
 	// one effect per entity, which it follows. Simulated by Update, never by UpdateHeadless
@@ -354,6 +364,7 @@ private:
 	std::uint64_t m_viewModelRevision = 0;
 
 	SceneEnvironment m_environment;
+	TerrainSettings m_terrainSettings;
 	PostProcessSettings m_postProcess;
 	LightingData m_lighting; // kept to reuse the memory
 	std::shared_ptr<LightBuffer> m_sceneLightingBuffer;

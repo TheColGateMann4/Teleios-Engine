@@ -18,6 +18,8 @@ class RenderTextureViews;
 class ShadowPass;
 class FoliagePass;
 class DecalPass;
+class TerrainPass;
+struct TerrainStatistics;
 class WaterPass;
 class ScaledRenderTarget;
 class ShaderResourceView;
@@ -66,6 +68,7 @@ public:
 
 	// of the geometry passes, as of the last PrepareDraws
 	DrawStatistics GetDrawStatistics() const;
+	const TerrainStatistics& GetTerrainStatistics() const;
 	
 private:
 	void AddRenderPass(std::shared_ptr<RenderPass> renderPass);
@@ -80,6 +83,7 @@ private:
 	const RenderPass* m_pShadowPass = nullptr; // render textures are drawn after it
 	FoliagePass* m_pFoliagePass = nullptr;
 	DecalPass* m_pDecalPass = nullptr;
+	TerrainPass* m_pTerrainPass = nullptr;
 	WaterPass* m_pWaterPass = nullptr;
 
 	// of the render size

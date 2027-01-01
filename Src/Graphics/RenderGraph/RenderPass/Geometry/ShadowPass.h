@@ -2,6 +2,7 @@
 #include "GeometryPass.h"
 #include "Scene/SceneLimits.h"
 #include "Scene/Systems/LightSystem.h"
+#include "Graphics/RenderGraph/RenderPass/TerrainPass.h"
 
 class ViewPort;
 
@@ -12,6 +13,9 @@ public:
 	ShadowPass(Graphics& graphics, std::shared_ptr<DepthStencilViewArray> pointShadows, std::shared_ptr<DepthStencilViewArray> cascadeShadows, std::shared_ptr<DepthStencilViewArray> spotShadows);
 
 	virtual void Initialize(Graphics& graphics, Scene& scene) override;
+
+	// whose tiles are drawn into the maps too, after the meshes
+	void SetTerrain(TerrainPass& terrain);
 
 	virtual void Update(Graphics& graphics, Pipeline& pipeline, Scene& scene) override;
 
@@ -46,6 +50,7 @@ private:
 	{
 		DirectX::XMFLOAT4X4 viewProjection = {};
 		std::uint64_t revision = 0;
+		std::uint64_t terrainStamp = 0;
 	};
 
 	// what each slice shows, by shadow camera slot
@@ -53,5 +58,7 @@ private:
 
 	std::vector<size_t> m_redrawnViews; // indices into the shadow views of the scene
 	std::vector<std::vector<Draw>> m_viewDraws; // parallel to m_redrawnViews
+	std::vector<TerrainPass::ViewDraws> m_terrainDraws; // same
+	TerrainPass* m_pTerrain = nullptr;
 	bool m_isCleared = false; // maps which were never drawn to have to be cleared once too
 };

@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-// a texture which a model uses
+// a texture which a model or a tile of terrain uses
 struct ModelTexture
 {
 	std::string path; // relative to the root, may lead out of it or name an embedded texture
@@ -19,7 +19,7 @@ struct ModelTexture
 struct ImportOutput
 {
 	std::vector<std::byte> content; // of the imported file
-	std::vector<ModelTexture> textures; // only of models
+	std::vector<ModelTexture> textures; // only of models and terrain
 };
 
 // how one type of asset is imported. Called from several jobs at once

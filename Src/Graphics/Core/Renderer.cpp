@@ -133,6 +133,11 @@ ImguiLayer& Renderer::GetImguiLayer()
 	return m_imguiLayer;
 }
 
+const TerrainStatistics& Renderer::GetTerrainStatistics() const
+{
+	return m_renderGraph.GetTerrainStatistics();
+}
+
 DrawStatistics Renderer::GetDrawStatistics() const
 {
 	return m_renderGraph.GetDrawStatistics();
