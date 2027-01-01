@@ -181,6 +181,11 @@ DepthStencilClearValue GraphicsTexture::GetDepthStencilClearValue() const
 
 void GraphicsTexture::UpdateUsingTempResource(Graphics& graphics, Pipeline& pipeline, const void* data, unsigned int rowSize, unsigned int rows, unsigned int rowPitch, unsigned int targetMip)
 {
+	CopyUploadBuffer(graphics, pipeline, CreateUploadBuffer(graphics, data, rowSize, rows, rowPitch, targetMip), targetMip);
+}
+
+std::shared_ptr<GraphicsBuffer> GraphicsTexture::CreateUploadBuffer(Graphics& graphics, const void* data, unsigned int rowSize, unsigned int rows, unsigned int rowPitch, unsigned int targetMip)
+{
     ResourceFootprint footprint = GetResourceFootprint(graphics, targetMip);
 
     THROW_INTERNAL_ERROR_IF("Upload data didn't match gpu resource", rowSize != footprint.rowSizeInBytes || rows != footprint.numRows);
@@ -190,9 +195,14 @@ void GraphicsTexture::UpdateUsingTempResource(Graphics& graphics, Pipeline& pipe
 
 	uploadResource->Update(graphics, data, footprint.rowSizeInBytes, footprint.numRows, rowPitch, footprint.layout.Footprint.RowPitch);
 
-	uploadResource->CopyResourcesToTexture(graphics, pipeline.GetGraphicCommandList(), this, targetMip);
+	return uploadResource;
+}
 
-	graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(uploadResource));
+void GraphicsTexture::CopyUploadBuffer(Graphics& graphics, Pipeline& pipeline, std::shared_ptr<GraphicsBuffer> uploadBuffer, unsigned int targetMip)
+{
+	uploadBuffer->CopyResourcesToTexture(graphics, pipeline.GetGraphicCommandList(), this, targetMip);
+
+	graphics.GetFrameResourceDeleter()->DeleteResource(graphics, std::move(uploadBuffer));
 }
 
 void GraphicsTexture::UpdateLocalResource(Graphics& graphics, const void* data, unsigned int width, unsigned int height, DXGI_FORMAT format)

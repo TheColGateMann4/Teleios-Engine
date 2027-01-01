@@ -4,13 +4,9 @@
 #include "Includes/WRLNoWarnings.h"
 #include "Shaders/TargetShaders.h"
 #include "Bindable.h"
+#include "Graphics/Core/PreparedResources.h"
 #include <directx-dxc/d3d12shader.h>
 #include <directx-dxc/dxcapi.h>
-
-static constexpr const wchar_t* GetDefaultEntryPointName(ShaderType type);
-
-static std::wstring GetShaderVersion(ShaderType type);
-
 
 class Graphics;
 class GraphicsPipelineState;
@@ -31,6 +27,10 @@ public:
 	static std::shared_ptr<Shader> GetResource(Graphics& graphics, const wchar_t* name, ShaderType type, std::vector<ShaderMacro> shaderMacros = {});
 
 	static std::string GetIdentifier(const wchar_t* name, ShaderType type, std::vector<ShaderMacro> shaderMacros = {});
+
+	// compiles the shader in a job, for a constructor which is called later. The handle owns the result.
+	// Only from the main thread
+	static PreparedHandle Prepare(Graphics& graphics, JobSystem& jobs, const wchar_t* name, ShaderType type, std::vector<ShaderMacro> shaderMacros = {}, JobPriority priority = JobPriority::Background);
 
 public:
 	void Reload(Graphics& graphics);
@@ -53,24 +53,26 @@ public:
 	const std::string& GetUniqueName() const;
 
 private:
-	void GetReflection(IDxcUtils* dxUtils, Microsoft::WRL::ComPtr<ID3DBlob>&& pReflectionBlob);
+	// what a job can make without the shader object
+	struct Content
+	{
+		std::vector<std::byte> byteCode;
+		Microsoft::WRL::ComPtr<ID3D12ShaderReflection> pReflectionData;
+	};
 
-	Microsoft::WRL::ComPtr<IDxcResult> CompileBlob(Graphics& graphics, IDxcCompiler3* pDXCompiler, IDxcUtils* dxUtils, DxcBuffer* mainSourceBuffer, std::vector<const wchar_t*>& pArgs);
+	static Content Load(const std::wstring& fileName, ShaderType type, const std::vector<DxcDefine>& shaderMacros, const std::string& uniqueName);
 
-	Microsoft::WRL::ComPtr<ID3DBlob> GetResult(Graphics& graphics, IDxcResult* pResult, DXC_OUT_KIND resultKind);
+	void SetContent(Content&& content);
 
-	void ThrowErrorMessagesResult(Graphics& graphics, IDxcResult* pResult);
-
-	void DebugBlobToFile(const char* extension, ID3DBlob* blob);
+	static void DebugDataToFile(const std::string& fileName, const std::vector<std::byte>& data);
 
 private:
 	Microsoft::WRL::ComPtr<ID3D12ShaderReflection> pReflectionData;
-	Microsoft::WRL::ComPtr<ID3DBlob> pShaderCode;
+	std::vector<std::byte> m_shaderCode;
 
 	ShaderType m_type;
 	std::wstring m_name;
 	std::wstring m_path;
-	std::wstring m_entryPoint;
 
 	std::vector<DxcDefine> m_shaderMacros;
 

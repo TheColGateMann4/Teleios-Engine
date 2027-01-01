@@ -34,6 +34,12 @@ public:
 		return std::static_pointer_cast<T>(iterator->second);
 	}
 
+	template<class T>
+	static bool Contains(const std::string& identifier)
+	{
+		return GetMap().contains(ResourceKey{typeid(T), identifier});
+	}
+
 	static void ClearUnusedResources(Graphics& graphics)
 	{
 		auto& map = GetMap();

@@ -16,6 +16,9 @@ InfoQueue::InfoQueue(Graphics& graphics)
 
 size_t InfoQueue::GetNumMessages() const
 {
+	if (std::this_thread::get_id() != m_thread)
+		return 0;
+
 	return static_cast<size_t>(pInfoQueue->GetNumMessagesAllowedByStorageFilter());
 }
 

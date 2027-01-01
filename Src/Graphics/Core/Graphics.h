@@ -17,6 +17,7 @@
 #include "Graphics/Profiler/Profiler.h"
 #include "Graphics/Core/GraphicsBufferAllocatorManager.h"
 #include "Graphics/Core/UploadRing.h"
+#include "Graphics/Core/PreparedResources.h"
 #include "Graphics/TargetSize.h"
 #include "Graphics/Upscaling/TemporalState.h"
 #include "Graphics/Upscaling/UpscalingSystem.h"
@@ -87,6 +88,7 @@ public:
 	FrameResourceDeleter* GetFrameResourceDeleter();
 	ImguiManager* GetImguiManager();
 	UploadRing& GetUploadRing();
+	PreparedResources& GetPreparedResources(); // can be used by every thread
 	std::shared_ptr<SwapChainRenderTarget> GetSwapChainBuffer();
 	std::shared_ptr<BackBufferRenderTarget> GetBackBuffer();
 	std::shared_ptr<DepthStencilViewMultiResource> GetDepthStencil();
@@ -126,6 +128,7 @@ private:
 	Profiler profiler;
 	GraphicsBufferAllocatorManager graphicsBufferAllocatorManager;
 	UploadRing uploadRing;
+	PreparedResources preparedResources;
 	TemporalState temporalState;
 	UpscalingSystem upscaling;
 

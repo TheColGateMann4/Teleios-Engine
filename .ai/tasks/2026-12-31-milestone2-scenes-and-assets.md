@@ -73,10 +73,10 @@ Each is one or more commits.
 5. [x] Processing of textures apart from their upload
 6. [x] Importer library and tool, model and texture files, engine without assimp
 7. [x] Audio assets, OGG (never tried with a real `.ogg`)
-8. [ ] Saving and loading scenes. 8a, all without a GPU, and 8b2, decals, foliage, render textures, audio and `.scene` files, are done
+8. [x] Saving and loading scenes (8a, 8b1, 8b2)
 9. [x] Colliders from models, also headless
-10. [ ] Prefabs (10b), still open. Definitions (10a) are done
-11. [ ] Loading in the background, measured
+10. [x] Prefabs (10b) and definitions (10a)
+11. [ ] Loading in the background, measured. 11a, textures and shaders on workers and the shader cache, is done
 12. [ ] Sample
 13. [ ] Docs, roadmap
 
@@ -86,12 +86,12 @@ The user asked for streams again on 2027-01-01, at most two implementers at once
 
 | Stream | Parts | Where | Waits for |
 | --- | --- | --- | --- |
-| B | 8b1, then 10b | worktree `Teleios-models`, branch `stream/scenes` | nothing |
-| A | 11 | main tree | 8b1, which changes how models are loaded |
+| B | 12 | worktree `Teleios-models`, branch `stream/scenes` | nothing |
+| A | 11b | main tree | 8b1 and 10b on `master` |
 
 11, 12 and 13 follow when their parts are in. The worktree `Teleios-textures` is free.
 
-State: 1 to 7, 8a, 8b2, 9 and 10a are on `master`. 8b1 is being written.
+State: 1 to 11a are on `master`. 12 is being written in the worktree on top of `2d51a26`, the version of 10b before it was brought to `master`, so its commit has to be rebased. Numbers of 11a: adding the chess set while running has a longest frame of 92 ms in Release (469 before), of which 40 ms are mesh buffers and the rest model and entities, which is 11b. The sky takes about 210 ms of a start in Release.
 
 Design of 6a, for its brief:
 
@@ -138,6 +138,21 @@ Design of 8b2: decal materials and foliage fields in tables like shapes, since t
 
 8b adds what needs Graphics or audio: meshes of primitives, lights and cameras, models by node, levels of detail, animators, skins, attachments, decals, foliage, render textures, audio sources and geometry, and `.scene` files in the importer.
 
+Design of 10b, prefabs, for its brief:
+
+- A prefab is an entity with everything below it, in the format of scene files, as `AssetType::Prefab`. It takes only the materials, shapes and tables which its entities use, and no settings. References to entities outside become null and are reported.
+- `Prefab` is loaded once and shared. It keeps its models, shapes and tables, so that another instance reads no file and makes no shape or clip again. Games spawn instances while they run.
+- An instance is a copy with new ids. Bodies and sources are created at the place of the instance, never at the origin and moved then. It never changes settings or the active camera of the scene.
+- The root of an instance has a component with the `AssetPath` of its prefab. It is saved with scenes, which save instances completely, so that a scene doesn't change when its prefab does. Overrides wait for the editor.
+- `.prefab` files go through the importer like `.scene` files.
+- The prefabs of `Src/Scene/Replication` are functions of the game and stay as they are.
+
+Design of 12, the sample, for its brief:
+
+- `Sandbox.exe -level` loads `Assets/Scenes/Level.scene`, a level made of models, prefabs, lights, bodies, sounds and decals. Everything in it comes from the file, the code only adds controls and the panel. `-level -build` makes level and prefabs from code and writes them to `Assets/`, as the editor will later.
+- `-level -headless` is the server: it loads the same file without window, GPU and sound, steps the physics and prints a check of its colliders. The client prints the same check. Both must be equal, which is "Done when" of the milestone. No networking.
+- Sounds are left out with an issue when the load has no audio system, since a server needs none. Bodies without a physics world still throw, they are part of the game.
+
 Design of 9, for its brief:
 
 - `ModelShapes` makes one physics shape of a whole model from its imported file, without a GPU, so a client and a server get the same one. One shape and not one for each node, since only entities without a parent can have a body.
@@ -154,6 +169,16 @@ Design of 10a, definitions of the game, for its brief:
 - `.data` files are sources in `Assets/` and in the list. They are in the container of imported files already, so the importer checks and passes them on. `.scene` and `.prefab` will go the same way.
 - Loaded definitions are shared and constant.
 - References to other assets are stored by id with the type of the asset, so that moving a file doesn't break them.
+
+Design of 11a, what models and materials need is prepared on workers:
+
+- Measured first, step by step, and again at the end. Times of the CPU, not frame rates.
+- Shaders are cached on disk beside the executable. An entry names all files it was compiled from with their hashes, so a changed include is noticed. A folder which can't be written only means no cache.
+- **Prepared resources:** a job does everything which needs no command list: compiling a shader, or reading a texture, creating its GPU resource and filling its upload buffer. The result is found by the same identifier as in `ResourceList`, and the constructor of `Texture` or `Shader` takes it instead of doing the work. Nothing changes for code which prepares nothing. Who asked for the load owns the results, `Graphics` only knows them weakly, so a cancelled load frees them.
+- `Material` tells which textures and shaders it needs from its properties alone, and its constructor uses the same list, so both can't differ.
+- Pipeline states are looked at after measuring.
+
+11b, after 8b1: models, shapes and whole scenes are read on workers, and entities, materials and meshes are made on the main thread in steps with a budget for each frame.
 
 Notes for later parts:
 

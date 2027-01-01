@@ -7,6 +7,7 @@
 
 class Graphics;
 class Pipeline;
+class GraphicsBuffer;
 
 using RenderTargetClearValue = DirectX::XMFLOAT4;
 
@@ -67,6 +68,13 @@ public:
 public:
 	void Update(Graphics& graphics, const void* data, unsigned int width, unsigned int height, unsigned int rowPitch, unsigned int targetMip, DXGI_FORMAT format);
 	void Update(Graphics& graphics, Pipeline& pipeline, const void* data, unsigned int rowSize, unsigned int numRows, unsigned int rowPitch, unsigned int targetMip, DXGI_FORMAT format);
+
+public:
+	// of one mip, for a texture without CPU access. Creating it may be done by every thread, copying it records into the command list
+	std::shared_ptr<GraphicsBuffer> CreateUploadBuffer(Graphics& graphics, const void* data, unsigned int rowSize, unsigned int rows, unsigned int rowPitch, unsigned int targetMip);
+
+	// the buffer is released when the GPU is done with it
+	void CopyUploadBuffer(Graphics& graphics, Pipeline& pipeline, std::shared_ptr<GraphicsBuffer> uploadBuffer, unsigned int targetMip);
 
 public:
 	GraphicsTextureDimensions GetDimensions() const;

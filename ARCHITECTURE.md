@@ -39,6 +39,8 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Texture mips and compression | `Importer/TextureProcessor.cpp` (source to pixels), `Importer/TextureImport.cpp` |
 | Texture loading and upload | `Src/Graphics/Bindables/Texture.cpp`, `Src/Assets/TextureFile.cpp` |
 | Shader compilation | `Src/Graphics/Bindables/Shader.cpp` |
+| Compiling with DXC and the cache of compiled shaders | `Src/Graphics/Core/ShaderCompiler.cpp`, `Src/Graphics/Core/ShaderCache.cpp` |
+| Preparing textures and shaders in jobs | `Src/Graphics/Core/PreparedResources.h`, `Texture::Prepare`, `Shader::Prepare`, `Material::Prepare` |
 | GPU memory, descriptors, frame sync | `Src/Graphics/Core/`, `Src/Graphics/Resources/` |
 | Lighting math | `Src/Shaders/Lighting.hlsli`, `Src/Shaders/PS_Lightning.hlsl` |
 | Upscalers and their settings | `Src/Graphics/Upscaling/` (interface, settings, system), `Src/Graphics/Upscaling/DLSS/` |
@@ -276,7 +278,7 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - **Descriptors.** Call `RequestMoreSpace()` in the constructor and `GetNextHandle()` at initialization, and create views through `DescriptorHeap::CreateShaderResourceView` / `CreateUnorderedAccessView` so both the CPU master heap and shader-visible heap stay in sync. Slot accounting, free-list reuse, and live-range coalescing live in `DescriptorAllocator`. The heap starts at 4096 entries and grows geometrically in `DescriptorHeap::Update` (retiring old master and visible heaps via `FrameResourceDeleter`). `ImguiManager` owns a separate 64-slot shader-visible SRV heap, bound only during `ImguiLayer::Draw`.
 - **Shadow bias.** `PS_Lightning.hlsl` samples the shadow cube at mip 0 with `SampleLevel`, queries its dimensions dynamically, applies a texel-scaled world-space normal offset, skips `NdotL <= 0`, and compares linearized depth in metres with a distance-aware bias. `RasterizerState` uses moderate shadow rasterizer bias (`DepthBias = 20`, `SlopeScaledDepthBias = 1.5`, `DepthBiasClamp = 0.002`).
 - **Window resize.** `Window` uses `WS_OVERLAPPEDWINDOW` and reports client resizes via `ConsumeResize` / `IsMinimized`. `Graphics::Resize` waits for all frames, clears deferred deletions, calls `IDXGISwapChain::ResizeBuffers`, recreates swapchain, back buffer, depth stencil, and G-buffer targets, refreshes `ShaderResourceViewMultiResource` descriptors in place, and notifies passes via `RenderPass::OnResize`. Window-matching `ViewPort`s (`dimensions == {0, 0}`) update dynamically when bound; the shadow cube map keeps its startup resolution.
-- **Textures.** `Texture` finds its imported file by the path of the source and the settings which follow from type and flags: color (sRGB) for albedo, `usage=data` for all others, `mips=no` and `compression=no` for the flags. So the asset list needs an entry with exactly these settings. The file is read once, holds a DDS with all mips, and is kept in memory only until it is uploaded. There is no cache besides the imported files. `Textures/` folders in `Build/` are left from before and can be deleted.
+- **Textures.** `Texture` finds its imported file by the path of the source and the settings which follow from type and flags: color (sRGB) for albedo, `usage=data` for all others, `mips=no` and `compression=no` for the flags. So the asset list needs an entry with exactly these settings. The file is read once, holds a DDS with all mips, and is kept in memory only until it is uploaded. Textures have no cache besides the imported files, compiled shaders have one (section 8). `Textures/` folders in `Build/` are left from before and can be deleted.
 
 ## Entities (`Src/Ecs/`, `Src/Scene/`)
 
@@ -378,7 +380,7 @@ void Describe(TypeBuilder<DoorComponent>& type)
 ## Jobs (`Src/System/JobSystem.h`)
 
 - `Application` and `HeadlessApplication` have a `JobSystem` named `jobs`. `Run` starts a function on a worker and returns a `Job`, `ParallelFor` splits a loop, and the calling thread takes part.
-- **Jobs may not use the scene, the registry, `Graphics`, `ResourceList` or the profiler**: none of them has locks. Give the result to the main thread with a completion function or `RunOnMainThread`.
+- **Jobs may not use the scene, the registry, `Graphics`, `ResourceList` or the profiler**: none of them has locks. Give the result to the main thread with a completion function or `RunOnMainThread`. The exception are the jobs of `Texture::Prepare` and `Shader::Prepare` (section 8, "Prepared resources"), which only create resources through the device.
 - What a job captures has to live until it is done. Members of a derived application are destroyed before the job system.
 - `Background` jobs are for long work such as loading. `Normal` ones are taken first, and background jobs leave one worker free if there are several.
 - `UpdateMainThread` runs the queued functions every frame, before the `Normal` systems, with a budget of 2 ms. It runs at least one, so one long function still makes a long frame.
@@ -508,6 +510,25 @@ void Describe(TypeBuilder<DoorComponent>& type)
 - `GetResource` returns the existing object if the **identifier** matches, and ignores the other arguments. Every option that affects the result must be in `GetIdentifier`.
 - Vertex and index entries are keyed by a caller-supplied name. Models use `<path>#<scale>#<mesh index>`, and `<path>#<scale>#<node>#<mesh index>` for skinned meshes, so copies and repeated loads share geometry.
 - Unused entries are dropped at the end of each frame. Keep a `shared_ptr` to anything you need.
+
+### Prepared resources
+
+Everything a texture or shader needs which takes long and no command list can run in a job. The constructor on the main thread then only records the copies, makes the descriptor and the entry in `ResourceList`.
+
+- `Texture::Prepare(graphics, jobs, path, type, flags)` and `Shader::Prepare(graphics, jobs, name, type, macros)` start a job, at background priority by default, and return a `PreparedHandle`. Call them from the main thread. `Material::Prepare` does both for everything a material needs, as listed by `Material::GetResources`, which the constructor of `Material` uses too. The shaders which `Mesh` adds for depth and velocity are not part of it.
+- A texture job reads and checks the imported file, creates the GPU resource and fills one upload buffer for each mip. A shader job takes the shader from the cache or compiles it.
+- `Graphics::GetPreparedResources` finds them by the identifier of `ResourceList` and holds them weakly. **Keep the handle until the resource was created**: dropping the last one cancels the job or frees the result. Preparing something which `ResourceList` has returns an empty handle.
+- The constructor takes a finished result. One which is being prepared is waited for, one which has not started runs on the calling thread. A failed job is not used: the constructor does the work itself and throws then. `HasFailed` of the handle tells it earlier.
+- A result which was never taken is released at once, since the GPU never used it. Taken upload buffers go to `FrameResourceDeleter` once their copy is recorded.
+- `Graphics` outlives the jobs, since `Application` declares it before `jobs`. In Debug, `InfoQueue` reports no messages on workers, so the next check of the main thread throws them.
+- Creating resources on the device is allowed on every thread, recording commands isn't.
+
+### Shader cache
+
+- `ShaderCompiler::Compile` keeps bytecode, reflection and in Debug the PDB in `ContentPaths::GetShaderCacheFolder()`, "ShaderCache/" beside the executable by default. Every thread may call it, and needs no `Graphics`.
+- The key has the name, type, entry point, macros, arguments, shader model, path, version of DXC, configuration and `ShaderCache::version`. An entry also has the hash of every file it was compiled from, which the include handler notes, and is used only while all of them match. So `Shader::Reload` sees changed files and includes.
+- An entry is written to a temporary file and renamed. A damaged entry or a folder which can't be written only means compiling.
+- Old entries are never deleted: remove the folder to start again. A new include file which is found before the one used so far is not noticed.
 
 ## 9. Known limits and traps
 

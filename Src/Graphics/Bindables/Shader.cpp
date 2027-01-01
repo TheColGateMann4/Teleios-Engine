@@ -3,53 +3,9 @@
 #include "Graphics/Core/PipelineState.h"
 #include "Graphics/Core/Graphics.h"
 #include "System/ContentPaths.h"
+#include "Graphics/Core/ShaderCompiler.h"
 
 #include "Graphics/Core/ResourceList.h"
-
-constexpr const wchar_t* GetDefaultEntryPointName(ShaderType type)
-{
-	switch (type)
-	{
-		case ShaderType::PixelShader:
-			return L"PSMain";
-		case ShaderType::VertexShader:
-			return L"VSMain";
-		case ShaderType::ComputeShader:
-			return L"CSMain";
-		case ShaderType::HullShader:
-			return L"HSMain";
-		case ShaderType::DomainShader:
-			return L"DSMain";
-		case ShaderType::GeometryShader:
-			return L"GSMain";
-	}
-}
-
-std::wstring GetShaderVersion(ShaderType type)
-{
-	std::wstring result;
-
-	switch (type)
-	{
-		case ShaderType::PixelShader:
-			result = L"ps"; break;
-		case ShaderType::VertexShader:
-			result = L"vs"; break;
-		case ShaderType::ComputeShader:
-			result = L"cs"; break;
-		case ShaderType::HullShader:
-			result = L"hs"; break;
-		case ShaderType::DomainShader:
-			result = L"ds"; break;
-		case ShaderType::GeometryShader:
-			result = L"gs"; break;
-	}
-
-	result += '_';
-	result += USED_SHADER_MODEL;
-
-	return result;
-}
 
 /*
 			Shader Contructor
@@ -60,7 +16,6 @@ Shader::Shader(Graphics& graphics, const wchar_t* name, ShaderType type, std::ve
 	m_type(type),
 	m_name(std::wstring(name) + L".hlsl"),
 	m_path(ContentPaths::ResolveShader(m_name)),
-	m_entryPoint(GetDefaultEntryPointName(m_type)),
 	m_uniqueName(GetIdentifier(name, type, shaderMacros))
 {
 
@@ -68,7 +23,10 @@ Shader::Shader(Graphics& graphics, const wchar_t* name, ShaderType type, std::ve
 		m_shaderMacros.push_back(DxcDefine{ shaderMacro.macro, shaderMacro.val });
 
 
-	Reload(graphics);
+	if (std::optional<Content> content = graphics.GetPreparedResources().Take<Shader, Content>(m_uniqueName))
+		SetContent(std::move(*content));
+	else
+		Reload(graphics);
 }
 
 std::shared_ptr<Shader> Shader::GetResource(Graphics& graphics, const wchar_t* name, ShaderType type, std::vector<ShaderMacro> shaderMacros)
@@ -80,7 +38,7 @@ std::string Shader::GetIdentifier(const wchar_t* name, ShaderType type, std::vec
 {
 	std::string resultString = "Shader#";
 
-	const std::wstring wName = std::wstring(name) + L'#' + GetDefaultEntryPointName(type);
+	const std::wstring wName = std::wstring(name) + L'#' + ShaderCompiler::GetEntryPointName(type);
 
 	resultString += std::string(wName.begin(), wName.end());
 	resultString += '#';
@@ -112,99 +70,79 @@ std::string Shader::GetIdentifier(const wchar_t* name, ShaderType type, std::vec
 	return resultString;
 }
 
-struct DxilShaderDebugName {
-	uint16_t Flags;      // Reserved, must be set to zero.
-	uint16_t NameLength; // Length of the debug name, without null terminator.
-	// Followed by NameLength bytes of the UTF-8-encoded name.
-	// Followed by a null terminator.
-	// Followed by [0-3] zero bytes to align to a 4-byte boundary.
-};
+PreparedHandle Shader::Prepare(Graphics& graphics, JobSystem& jobs, const wchar_t* name, ShaderType type, std::vector<ShaderMacro> shaderMacros, JobPriority priority)
+{
+	const std::string identifier = GetIdentifier(name, type, shaderMacros);
+
+	if (ResourceList::Contains<Shader>(identifier))
+		return {};
+
+	// the job needs strings of its own, the caller's may be gone when it runs
+	std::vector<std::pair<std::wstring, std::optional<std::wstring>>> macros;
+
+	for (const ShaderMacro& macro : shaderMacros)
+		macros.emplace_back(macro.macro, macro.val != nullptr ? std::optional<std::wstring>(macro.val) : std::nullopt);
+
+	return graphics.GetPreparedResources().Prepare<Shader, Content>(identifier, jobs, priority,
+		[fileName = std::wstring(name) + L".hlsl", type, macros = std::move(macros), identifier]()
+		{
+			std::vector<DxcDefine> defines;
+
+			for (const auto& [macro, value] : macros)
+				defines.push_back(DxcDefine{ macro.c_str(), value ? value->c_str() : nullptr });
+
+			return Load(fileName, type, defines, identifier);
+		});
+}
 
 void Shader::Reload(Graphics& graphics)
 {
-	HRESULT hr;
+	SetContent(Load(m_name, m_type, m_shaderMacros, m_uniqueName));
+}
 
-	Microsoft::WRL::ComPtr<IDxcUtils> dxUtils; // dxUtils for Loading file data and building args
-	Microsoft::WRL::ComPtr<IDxcCompiler3> pDXCompiler;
+Shader::Content Shader::Load(const std::wstring& fileName, ShaderType type, const std::vector<DxcDefine>& shaderMacros, const std::string& uniqueName)
+{
+	CompiledShader compiled = ShaderCompiler::Compile(fileName, type, shaderMacros);
 
-	// creating dxUtils instance
-	THROW_ERROR(DxcCreateInstance(
-		CLSID_DxcUtils,
-		IID_PPV_ARGS(&dxUtils))
-	);
-
-	Microsoft::WRL::ComPtr<IDxcBlobEncoding> pEncodedFileBlob;
-
-	// loading main file
-	THROW_ERROR(dxUtils->LoadFile(
-		m_path.c_str(),
-		nullptr,
-		&pEncodedFileBlob)
-	);
-
-
-	// creating compiler instace
-	THROW_ERROR(DxcCreateInstance(
-		CLSID_DxcCompiler,
-		IID_PPV_ARGS(&pDXCompiler))
-	);
-
-	Microsoft::WRL::ComPtr<IDxcResult> pCompilerResult;
-
-#ifdef _DEBUG
-
-	std::vector<const wchar_t*> pBinaryArgs = { DXC_ARG_DEBUG, DXC_ARG_SKIP_OPTIMIZATIONS, DXC_ARG_IEEE_STRICTNESS, DXC_ARG_ENABLE_STRICTNESS, DXC_ARG_WARNINGS_ARE_ERRORS, DXC_ARG_ALL_RESOURCES_BOUND, DXC_ARG_DEBUG_NAME_FOR_BINARY };
-	std::vector<const wchar_t*> pSourceArgs = { L"-P" };
-
-	Microsoft::WRL::ComPtr<ID3DBlob> pSourceWithoutMacros;
-
-	// getting main source without macros
-	{
-		DxcBuffer mainFileBuffer{ pEncodedFileBlob->GetBufferPointer(), pEncodedFileBlob->GetBufferSize(), 0 };
-
-		pCompilerResult = CompileBlob(graphics, pDXCompiler.Get(), dxUtils.Get(), &mainFileBuffer, pSourceArgs);
-
-		pSourceWithoutMacros = GetResult(graphics, pCompilerResult.Get(), DXC_OUT_HLSL);
-	}
-
-	DxcBuffer bufferWithoutMacros{ pSourceWithoutMacros->GetBufferPointer(), pSourceWithoutMacros->GetBufferSize(), 0 };
-
-#else
-	std::vector<const wchar_t*> pBinaryArgs = { DXC_ARG_OPTIMIZATION_LEVEL3 };
-
-	// just using blob from read .hlsl file
-	DxcBuffer bufferWithoutMacros{ pEncodedFileBlob->GetBufferPointer(), pEncodedFileBlob->GetBufferSize(), 0 };
-#endif
-
-
-	pCompilerResult = CompileBlob(graphics, pDXCompiler.Get(), dxUtils.Get(), &bufferWithoutMacros, pBinaryArgs);
-
-	ThrowErrorMessagesResult(graphics, pCompilerResult.Get());
-
-	pShaderCode = GetResult(graphics, pCompilerResult.Get(), DXC_OUT_OBJECT);
+	Content content;
 
 	// getting shader reflection data
 	{
-		GetReflection(dxUtils.Get(), GetResult(graphics, pCompilerResult.Get(), DXC_OUT_REFLECTION));
-	}
+		HRESULT hr;
 
-#ifdef _DEBUG
+		Microsoft::WRL::ComPtr<IDxcUtils> dxUtils;
+		THROW_ERROR_NO_MSGS(DxcCreateInstance(CLSID_DxcUtils, IID_PPV_ARGS(&dxUtils)));
+
+		const DxcBuffer reflectionBuffer =
+		{
+			.Ptr = compiled.reflection.data(),
+			.Size = compiled.reflection.size(),
+			.Encoding = 0
+		};
+
+		THROW_ERROR_NO_MSGS(dxUtils->CreateReflection(&reflectionBuffer, IID_PPV_ARGS(&content.pReflectionData)));
+	}
 
 	// saving .pdb files for graphic debugger
-	{
-		Microsoft::WRL::ComPtr<ID3DBlob> pPDB = GetResult(graphics, pCompilerResult.Get(), DXC_OUT_PDB);
+	if (!compiled.debugData.empty())
+		DebugDataToFile(uniqueName + ".pdb", compiled.debugData);
 
-		DebugBlobToFile(".pdb", pPDB.Get());
-	}
+	content.byteCode = std::move(compiled.bytecode);
 
-#endif
+	return content;
+}
+
+void Shader::SetContent(Content&& content)
+{
+	m_shaderCode = std::move(content.byteCode);
+	pReflectionData = std::move(content.pReflectionData);
 }
 
 D3D12_SHADER_BYTECODE Shader::GetShaderByteCode() const
 {
 	D3D12_SHADER_BYTECODE shaderBytecode = {};
-	shaderBytecode.pShaderBytecode = pShaderCode->GetBufferPointer();
-	shaderBytecode.BytecodeLength = pShaderCode->GetBufferSize();
+	shaderBytecode.pShaderBytecode = m_shaderCode.data();
+	shaderBytecode.BytecodeLength = m_shaderCode.size();
 
 	return shaderBytecode;
 }
@@ -250,91 +188,7 @@ const std::string& Shader::GetUniqueName() const
 	return m_uniqueName;
 }
 
-void Shader::GetReflection(IDxcUtils* dxUtils, Microsoft::WRL::ComPtr<ID3DBlob>&& pReflectionBlob)
-{
-	DxcBuffer reflectionIDxcBlob =
-	{
-		.Ptr = pReflectionBlob->GetBufferPointer(),
-		.Size = pReflectionBlob->GetBufferSize(),
-		.Encoding = 0
-	};
-
-	dxUtils->CreateReflection(&reflectionIDxcBlob, IID_PPV_ARGS(&pReflectionData));
-}
-
-Microsoft::WRL::ComPtr<IDxcResult> Shader::CompileBlob(Graphics& graphics, IDxcCompiler3* pDXCompiler, IDxcUtils* dxUtils, DxcBuffer* mainSourceBuffer, std::vector<const wchar_t*>& pArgs)
-{
-	HRESULT hr;
-	Microsoft::WRL::ComPtr<IDxcCompilerArgs> pCompilerArgs;
-	Microsoft::WRL::ComPtr<IDxcIncludeHandler> pIncludeHandler;
-
-	THROW_ERROR(dxUtils->CreateDefaultIncludeHandler(&pIncludeHandler));
-
-	// includes are searched in the shader folder
-	const std::wstring shaderFolder = ContentPaths::ResolveShader(L"");
-
-	std::vector<const wchar_t*> args = pArgs;
-	args.push_back(L"-I");
-	args.push_back(shaderFolder.c_str());
-
-	THROW_ERROR(dxUtils->BuildArguments(
-		m_name.c_str(),
-		m_entryPoint.c_str(),
-		GetShaderVersion(m_type).c_str(),
-		args.data(),
-		args.size(),
-		m_shaderMacros.data(),
-		m_shaderMacros.size(),
-		&pCompilerArgs)
-	);
-
-
-	Microsoft::WRL::ComPtr<IDxcResult> pCompilerResult;
-
-	THROW_ERROR(pDXCompiler->Compile(
-		mainSourceBuffer,
-		pCompilerArgs->GetArguments(),
-		pCompilerArgs->GetCount(),
-		pIncludeHandler.Get(),
-		IID_PPV_ARGS(&pCompilerResult))
-	);
-
-	return pCompilerResult;
-}
-
-Microsoft::WRL::ComPtr<ID3DBlob> Shader::GetResult(Graphics& graphics, IDxcResult* pResult, DXC_OUT_KIND resultKind)
-{
-	HRESULT hr;
-	Microsoft::WRL::ComPtr<ID3DBlob> pBlob = {};
-
-	if (pResult->HasOutput(resultKind) == TRUE)
-	{
-		THROW_ERROR(pResult->GetOutput(
-			resultKind,
-			IID_PPV_ARGS(&pBlob),
-			nullptr)
-		);
-	}
-
-	return pBlob;
-}
-
-void Shader::ThrowErrorMessagesResult(Graphics& graphics, IDxcResult* pResult)
-{
-	HRESULT hr;
-	Microsoft::WRL::ComPtr<ID3DBlob> pShaderCode;
-
-	if (pResult->HasOutput(DXC_OUT_ERRORS) == TRUE)
-	{
-		THROW_SHADER_BYTECODE_BLOB_ERROR(pResult->GetOutput(
-			DXC_OUT_ERRORS,
-			IID_PPV_ARGS(&pShaderCode),
-			nullptr)
-		);
-	}
-}
-
-void Shader::DebugBlobToFile(const char* extension, ID3DBlob* blob)
+void Shader::DebugDataToFile(const std::string& fileName, const std::vector<std::byte>& data)
 {
 	const char* targetFolder = "Shaders/";
 
@@ -346,7 +200,7 @@ void Shader::DebugBlobToFile(const char* extension, ID3DBlob* blob)
 	}
 
 
-	std::string filePath = targetFolder + m_uniqueName + extension;
+	std::string filePath = targetFolder + fileName;
 
 	HANDLE hFile = CreateFileA(
 		filePath.c_str(),
@@ -372,8 +226,8 @@ void Shader::DebugBlobToFile(const char* extension, ID3DBlob* blob)
 
 	if (WriteFile(
 		hFile,
-		blob->GetBufferPointer(),
-		blob->GetBufferSize(),
+		data.data(),
+		static_cast<DWORD>(data.size()),
 		nullptr,
 		nullptr
 	) != TRUE)

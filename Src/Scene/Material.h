@@ -4,6 +4,8 @@
 #include "Graphics/Core/BindableContainer.h"
 #include "Graphics/Bindables/RasterizerState.h"
 #include "Scene/MaterialProperties.h"
+#include "Graphics/Bindables/TextureSettings.h"
+#include "Graphics/Core/PreparedResources.h"
 
 class Bindable;
 class MaterialBindings;
@@ -16,12 +18,39 @@ struct MaterialData
 	bool isSkinned = false;
 };
 
+// the textures and shaders a material is created from, in the order of its bindables
+struct MaterialResources
+{
+	struct Texture
+	{
+		std::string path;
+		TextureType type;
+	};
+
+	struct Shader
+	{
+		const wchar_t* name;
+		ShaderType type;
+		std::vector<ShaderMacro> macros;
+	};
+
+	std::vector<Texture> textures;
+	std::vector<Shader> shaders;
+};
+
 class Material
 {
 public:
 	// a skinned material only fits meshes whose vertices have bones, since the vertex shader belongs to the material
 	// a view model material is lit in one pass, see GetViewModelVariant
 	Material(Graphics& graphics, std::string filePath, MaterialProperties::MaterialProperties properties, bool isSkinned = false, bool isViewModel = false);
+
+	// what the constructor creates for these values, needs no Graphics. A render texture isn't part of it
+	static MaterialResources GetResources(const std::string& filePath, const MaterialProperties::MaterialProperties& properties, bool isSkinned = false, bool isViewModel = false);
+
+	// prepares textures and shaders of a material in jobs, so that creating it later costs little.
+	// The handle owns them until the material takes them. Only from the main thread
+	static PreparedHandle Prepare(Graphics& graphics, JobSystem& jobs, const std::string& filePath, const MaterialProperties::MaterialProperties& properties, bool isSkinned = false, bool isViewModel = false, JobPriority priority = JobPriority::Background);
 
 	// metalness roughness materials for objects made in code. Register them with Scene::AddMaterial
 	static std::shared_ptr<Material> CreateColored(Graphics& graphics, DirectX::XMFLOAT3 albedo, float roughness, float metalness, float opacity = 1.0f); // transparent below an opacity of 1

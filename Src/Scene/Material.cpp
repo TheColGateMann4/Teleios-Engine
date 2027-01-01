@@ -6,19 +6,150 @@
 #include "Graphics/Bindables/RenderTexture.h"
 #include "Macros/ErrorMacros.h"
 
+MaterialResources Material::GetResources(const std::string& filePath, const MaterialProperties::MaterialProperties& properties, bool isSkinned, bool isViewModel)
+{
+	MaterialResources resources;
+	std::vector<ShaderMacro> shaderMacros;
+
+	// the constant buffer layout depends on the workflow, so shaders need it even without any map
+	if (properties.materialWorkflow == MaterialProperties::MaterialWorkflow::metalnessRoughness)
+		shaderMacros.push_back({ L"METALNESS_PIPELINE" });
+	else if (properties.materialWorkflow == MaterialProperties::MaterialWorkflow::specularGlossiness)
+		shaderMacros.push_back({ L"SPECULAR_PIPELINE" });
+
+	// textures
+	if (properties.hasAnyMap)
+	{
+		if (properties.ignoreDiffseAlpha)
+			shaderMacros.push_back({ L"IGNORE_DIFFUSE_ALPHA" });
+
+		shaderMacros.push_back({ L"TEXTURE_ANY" });
+		shaderMacros.push_back({ L"INPUT_TEXCCORDS" }); // since we are handling textures, we will need texcoords argument provided to our shaders
+
+
+		if (properties.renderTexture)
+			shaderMacros.push_back({ L"TEXTURE_DIFFUSE" });
+		else if (properties.hasAlbedoMap)
+		{
+			resources.textures.push_back({ filePath + properties.albedoMapPath, TextureType::texture_albedo });
+			shaderMacros.push_back({ L"TEXTURE_DIFFUSE" });
+		}
+
+		if (properties.hasNormalMap)
+		{
+			resources.textures.push_back({ filePath + properties.normalMapPath, TextureType::texture_normal });
+			shaderMacros.push_back({ L"TEXTURE_NORMAL" });
+
+			shaderMacros.push_back({ L"INPUT_TANGENT" });
+			shaderMacros.push_back({ L"INPUT_BITANGENT" });
+		}
+
+		switch(properties.materialWorkflow)
+		{
+			case MaterialProperties::MaterialWorkflow::metalnessRoughness:
+			{
+				if (properties.roughnessMetalnessInOneTexture)
+				{
+					shaderMacros.push_back({ L"METALNESS_ROUGHNESS_ONE_TEXTURE" });
+					resources.textures.push_back({ filePath + properties.specularMetalnessMapPath, TextureType::texture_metalness_roughness });
+				}
+				else
+				{
+					if (properties.hasMetalnessMap)
+					{
+						resources.textures.push_back({ filePath + properties.specularMetalnessMapPath, TextureType::texture_metalness });
+						shaderMacros.push_back({ L"TEXTURE_METALNESS" });
+					}
+
+					if (properties.hasRoughnessMap)
+					{
+						resources.textures.push_back({ filePath + properties.glosinessRoughnessMapPath, TextureType::texture_roughness });
+						shaderMacros.push_back({ L"TEXTURE_ROUGHNESS" });
+					}
+				}
+
+				// reflectivity 5
+				break;
+			}
+			case MaterialProperties::MaterialWorkflow::specularGlossiness:
+			{
+				if (properties.hasSpecularMap)
+				{
+					resources.textures.push_back({ filePath + properties.specularMetalnessMapPath, TextureType::texture_specular });
+					shaderMacros.push_back({ L"TEXTURE_SPECULAR" });
+				}
+
+				if (properties.hasGlosinessMap)
+				{
+					resources.textures.push_back({ filePath + properties.glosinessRoughnessMapPath, TextureType::texture_glosiness });
+					shaderMacros.push_back({ L"TEXTURE_GLOSINESS" });
+				}
+
+				break;
+			}
+		}
+
+		if (properties.hasAmbientMap)
+		{
+			resources.textures.push_back({ filePath + properties.ambientMapPath, TextureType::texture_ambient });
+			shaderMacros.push_back({ L"TEXTURE_AMBIENT" });
+		}
+
+		// opacity 7
+	}
+
+	shaderMacros.push_back({ L"INPUT_NORMAL" }); // model objects will always have normals since we will generate them with assimp if they do not
+
+	const bool isForwardLit = properties.isTransparent || isViewModel;
+
+	// transparent surfaces and view models are shaded at once, by the lights of the pass
+	{
+		std::vector<ShaderMacro> pixelMacros = shaderMacros;
+
+		if (isForwardLit)
+			pixelMacros.push_back({ L"FORWARD_LIT" });
+
+		if (properties.isUnlit)
+			pixelMacros.push_back({ L"UNLIT" });
+
+		if (properties.isTextureMirrored)
+			pixelMacros.push_back({ L"FLIP_TEXTURE_U" });
+
+		resources.shaders.push_back({ L"PS_GBuffer", ShaderType::PixelShader, std::move(pixelMacros) });
+	}
+
+	if (isForwardLit)
+		shaderMacros.push_back({ L"OUTPUT_CAMAERAPOS" });
+
+	if (isSkinned)
+		shaderMacros.push_back({ L"INPUT_SKINNING" });
+
+	resources.shaders.push_back({ L"VS", ShaderType::VertexShader, std::move(shaderMacros) });
+
+	return resources;
+}
+
+PreparedHandle Material::Prepare(Graphics& graphics, JobSystem& jobs, const std::string& filePath, const MaterialProperties::MaterialProperties& properties, bool isSkinned, bool isViewModel, JobPriority priority)
+{
+	MaterialResources resources = GetResources(filePath, properties, isSkinned, isViewModel);
+	PreparedHandle handle;
+
+	for (const MaterialResources::Texture& texture : resources.textures)
+		handle.Add(Texture::Prepare(graphics, jobs, texture.path.c_str(), texture.type, TextureFlags::None, priority));
+
+	for (MaterialResources::Shader& shader : resources.shaders)
+		handle.Add(Shader::Prepare(graphics, jobs, shader.name, shader.type, std::move(shader.macros), priority));
+
+	return handle;
+}
+
 Material::Material(Graphics& graphics, std::string filePath, MaterialProperties::MaterialProperties properties, bool isSkinned, bool isViewModel)
 	:
 	m_properties(properties),
 	m_filePath(filePath),
 	m_isSkinned(isSkinned)
 {
-	std::vector<ShaderMacro> shaderMacros;
-
-	// the constant buffer layout depends on the workflow, so shaders need it even without any map
-	if (m_properties.materialWorkflow == MaterialProperties::MaterialWorkflow::metalnessRoughness)
-		shaderMacros.push_back({ L"METALNESS_PIPELINE" });
-	else if (m_properties.materialWorkflow == MaterialProperties::MaterialWorkflow::specularGlossiness)
-		shaderMacros.push_back({ L"SPECULAR_PIPELINE" });
+	MaterialResources resources = GetResources(filePath, m_properties, isSkinned, isViewModel);
 
 	{
 		// textures
@@ -27,106 +158,22 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 			// render textures have no mips and are seen at any size, so they are filtered
 			m_bindableContainer.AddBindable(StaticSampler::GetResource(graphics, m_properties.renderTexture ? D3D12_FILTER_MIN_MAG_MIP_LINEAR : D3D12_FILTER_MIN_MAG_MIP_POINT));
 
-			if (m_properties.ignoreDiffseAlpha)
-				shaderMacros.push_back({ L"IGNORE_DIFFUSE_ALPHA" });
-
-			shaderMacros.push_back({ L"TEXTURE_ANY" });
-			shaderMacros.push_back({ L"INPUT_TEXCCORDS" }); // since we are handling textures, we will need texcoords argument provided to our shaders
-
-
+			// it takes the place of the albedo map, which comes first
 			if (m_properties.renderTexture)
-			{
 				m_bindableContainer.AddBindable(m_properties.renderTexture);
-				shaderMacros.push_back({ L"TEXTURE_DIFFUSE" });
-			}
-			else if (m_properties.hasAlbedoMap)
+
+			for (const MaterialResources::Texture& resource : resources.textures)
 			{
-				std::shared_ptr<Texture> albedoTexture = Texture::GetResource(graphics, (filePath + m_properties.albedoMapPath).c_str(), TextureType::texture_albedo);
+				std::shared_ptr<Texture> texture = Texture::GetResource(graphics, resource.path.c_str(), resource.type);
 
-				m_properties.twoSided |= !albedoTexture->IsAlphaOpaque();
+				if (resource.type == TextureType::texture_albedo)
+					m_properties.twoSided |= !texture->IsAlphaOpaque();
 
-				m_bindableContainer.AddBindable(std::move(albedoTexture));
-				shaderMacros.push_back({ L"TEXTURE_DIFFUSE" });
+				if (resource.type == TextureType::texture_specular)
+					m_properties.specularOneChannelOnly = texture->GetOriginalFormat() == DXGI_FORMAT_R8_UNORM;
+
+				m_bindableContainer.AddBindable(std::move(texture));
 			}
-
-			if (m_properties.hasNormalMap)
-			{
-				m_bindableContainer.AddBindable(Texture::GetResource(graphics, (filePath + m_properties.normalMapPath).c_str(), TextureType::texture_normal));
-				shaderMacros.push_back({ L"TEXTURE_NORMAL" });
-
-				shaderMacros.push_back({ L"INPUT_TANGENT" });
-				shaderMacros.push_back({ L"INPUT_BITANGENT" });
-			}
-
-			switch(m_properties.materialWorkflow)
-			{
-				case MaterialProperties::MaterialWorkflow::metalnessRoughness:
-				{
-					if (m_properties.roughnessMetalnessInOneTexture)
-						shaderMacros.push_back({ L"METALNESS_ROUGHNESS_ONE_TEXTURE" });
-
-					if (m_properties.roughnessMetalnessInOneTexture)
-					{
-						std::shared_ptr<Texture> metalnessRoughnessTexture = Texture::GetResource(graphics, (filePath + m_properties.specularMetalnessMapPath).c_str(), TextureType::texture_metalness_roughness);
-
-						m_bindableContainer.AddBindable(std::move(metalnessRoughnessTexture));
-					}
-					else
-					{
-						if (m_properties.hasMetalnessMap)
-						{
-							std::shared_ptr<Texture> metalnessTexture = Texture::GetResource(graphics, (filePath + m_properties.specularMetalnessMapPath).c_str(), TextureType::texture_metalness);
-
-							m_bindableContainer.AddBindable(std::move(metalnessTexture));
-							shaderMacros.push_back({ L"TEXTURE_METALNESS" });
-						}
-
-						if (m_properties.hasRoughnessMap)
-						{
-							std::shared_ptr<Texture> roughnessTexture = Texture::GetResource(graphics, (filePath + m_properties.glosinessRoughnessMapPath).c_str(), TextureType::texture_roughness);
-
-							m_bindableContainer.AddBindable(std::move(roughnessTexture));
-							shaderMacros.push_back({ L"TEXTURE_ROUGHNESS" });
-						}
-					}
-
-					// reflectivity 5
-					break;
-				}
-				case MaterialProperties::MaterialWorkflow::specularGlossiness:
-				{
-					if (m_properties.hasSpecularMap)
-					{
-						std::shared_ptr<Texture> specularTexture = Texture::GetResource(graphics, (filePath + m_properties.specularMetalnessMapPath).c_str(), TextureType::texture_specular);
-
-						m_properties.specularOneChannelOnly = specularTexture->GetOriginalFormat() == DXGI_FORMAT_R8_UNORM;
-
-						m_bindableContainer.AddBindable(std::move(specularTexture));
-						shaderMacros.push_back({ L"TEXTURE_SPECULAR" });
-					}
-
-					if (m_properties.hasGlosinessMap)
-					{
-						std::shared_ptr<Texture> glosinessTexture = Texture::GetResource(graphics, (filePath + m_properties.glosinessRoughnessMapPath).c_str(), TextureType::texture_glosiness);
-
-						m_bindableContainer.AddBindable(std::move(glosinessTexture));
-						shaderMacros.push_back({ L"TEXTURE_GLOSINESS" });
-					}
-
-					break;
-				}
-			}
-
-			if (m_properties.hasAmbientMap)
-			{
-				std::shared_ptr<Texture> specularTexture = Texture::GetResource(graphics, (filePath + m_properties.ambientMapPath).c_str(), TextureType::texture_ambient);
-
-				m_bindableContainer.AddBindable(std::move(specularTexture));
-				shaderMacros.push_back({ L"TEXTURE_AMBIENT" });
-			}
-
-			// opacity 7
-
 		}
 
 		//Constant buffer describing model material propeties
@@ -189,33 +236,8 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 		m_rasterizerOptions.SetCulling(m_properties.twoSided ? CullingMode::cull_none : CullingMode::cull_back);
 	}
 
-	shaderMacros.push_back({ L"INPUT_NORMAL" }); // model objects will always have normals since we will generate them with assimp if they do not
-
-	const bool isForwardLit = m_properties.isTransparent || isViewModel;
-
-	// transparent surfaces and view models are shaded at once, by the lights of the pass
-	{
-		std::vector<ShaderMacro> pixelMacros = shaderMacros;
-
-		if (isForwardLit)
-			pixelMacros.push_back({ L"FORWARD_LIT" });
-
-		if (m_properties.isUnlit)
-			pixelMacros.push_back({ L"UNLIT" });
-
-		if (m_properties.isTextureMirrored)
-			pixelMacros.push_back({ L"FLIP_TEXTURE_U" });
-
-		m_bindableContainer.AddBindable(Shader::GetResource(graphics, L"PS_GBuffer", ShaderType::PixelShader, pixelMacros));
-	}
-
-	if (isForwardLit)
-		shaderMacros.push_back({ L"OUTPUT_CAMAERAPOS" });
-
-	if (isSkinned)
-		shaderMacros.push_back({ L"INPUT_SKINNING" });
-
-	m_bindableContainer.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader, shaderMacros));
+	for (MaterialResources::Shader& shader : resources.shaders)
+		m_bindableContainer.AddBindable(Shader::GetResource(graphics, shader.name, shader.type, std::move(shader.macros)));
 }
 
 std::shared_ptr<Material> Material::CreateColored(Graphics& graphics, DirectX::XMFLOAT3 albedo, float roughness, float metalness, float opacity)

@@ -1,4 +1,5 @@
 #include "ContentPaths.h"
+#include "Includes/CppIncludes.h"
 
 #include <filesystem>
 #include <utility>
@@ -21,6 +22,23 @@ namespace
 	std::string& ContentFolder()
 	{
 		static std::string folder = "Content/";
+		return folder;
+	}
+
+	std::string& ShaderCacheFolder()
+	{
+		static std::string folder = []()
+			{
+				char executable[MAX_PATH] = {};
+				const DWORD length = GetModuleFileNameA(nullptr, executable, MAX_PATH);
+
+				// a path which is too long leaves the folder relative to the working directory
+				if (length == 0 || length == MAX_PATH)
+					return std::string("ShaderCache/");
+
+				return (std::filesystem::path(executable).parent_path() / "ShaderCache").string() + '/';
+			}();
+
 		return folder;
 	}
 
@@ -48,6 +66,11 @@ void ContentPaths::SetContentFolder(std::string folder)
 	ContentFolder() = WithTrailingSlash(std::move(folder));
 }
 
+void ContentPaths::SetShaderCacheFolder(std::string folder)
+{
+	ShaderCacheFolder() = WithTrailingSlash(std::move(folder));
+}
+
 const std::string& ContentPaths::GetAssetRoot()
 {
 	return AssetRoot();
@@ -61,6 +84,11 @@ const std::string& ContentPaths::GetShaderFolder()
 const std::string& ContentPaths::GetContentFolder()
 {
 	return ContentFolder();
+}
+
+const std::string& ContentPaths::GetShaderCacheFolder()
+{
+	return ShaderCacheFolder();
 }
 
 std::string ContentPaths::ResolveAsset(const std::string& path)

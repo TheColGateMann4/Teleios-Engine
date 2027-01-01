@@ -99,7 +99,7 @@ Only when the user asks for it in that task: every stream costs a whole agent se
 
 - Filter output (`tail`, `grep`, `--stat`, `-v:m`) and write long logs to a file in the scratch folder.
 - Run independent slow things at the same time, such as test suites or builds of different worktrees, and long ones in the background. Exception: GPU measurements run alone.
-- **Never build Debug and Release of one folder at the same time.** `/Fd999` in `Teleios Engine.vcxproj` gives both the same file for debug information, and the build fails with C1090 or C2471. Delete the generated `999.pdb` and `999.idb` then and build again.
+- **Never build Debug and Release of one folder at the same time.** `/Fd999` in `Teleios Engine.vcxproj` gives both the same file for debug information, and the build fails with C1090 or C2471. Delete the generated `999.pdb` and `999.idb` then and build again. If builds of two worktrees fail with these codes or C1060, the shared `mspdbsrv` ran out of memory: set the environment variable `_MSPDBSRV_ENDPOINT_` to another name for each worktree, and pass `-nodeReuse:false -p:PreferredToolArchitecture=x64`.
 - Use absolute paths, since `cd` carries over to later commands.
 - Save findings which will be needed again in `.ai/research/`, and progress in the task file, before moving on to the next part. A session can be cut off or summarized at any time.
 

@@ -417,6 +417,11 @@ DescriptorHeap& Graphics::GetDescriptorHeap()
 	return descriptorHeap;
 }
 
+PreparedResources& Graphics::GetPreparedResources()
+{
+	return preparedResources;
+}
+
 FrameResourceDeleter* Graphics::GetFrameResourceDeleter()
 {
 	return &resourceDeleter;
