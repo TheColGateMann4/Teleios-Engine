@@ -2,6 +2,13 @@
 #include "Includes/CppIncludes.h"
 #include "Audio/AudioTypes.h"
 
+// triangles which geometry was made of, constant, so that any number of entities can share them
+struct AudioGeometryMesh
+{
+	std::vector<DirectX::XMFLOAT3> vertices;
+	std::vector<unsigned int> indices; // clockwise front faces
+};
+
 struct AudioMeshDescription
 {
 	std::vector<DirectX::XMFLOAT3> vertices;

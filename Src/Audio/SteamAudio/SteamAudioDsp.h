@@ -51,6 +51,7 @@ public:
 public: // game thread
 	void Add(std::shared_ptr<AudioEffect> effect);
 	void Remove(const AudioEffect& effect);
+	size_t GetCount() const;
 
 public: // audio thread
 	void Process(float* samples, unsigned int frameCount) noexcept;

@@ -214,6 +214,13 @@ void SteamAudioSource::SetReflectionsVolume(float volume)
 	m_description.reflectionsVolume = CheckVolume(volume);
 }
 
+float SteamAudioSource::GetReflectionsVolume() const
+{
+	CheckAttached();
+
+	return m_description.reflectionsVolume;
+}
+
 float SteamAudioSource::GetOcclusion() const
 {
 	CheckAttached();
@@ -233,6 +240,21 @@ void SteamAudioSource::RemoveEffect(const AudioEffect& effect)
 	CheckAttached();
 
 	m_voice->GetEffects().Remove(effect);
+}
+
+size_t SteamAudioSource::GetEffectCount() const
+{
+	CheckAttached();
+
+	return m_voice->GetEffects().GetCount();
+}
+
+const AudioBus* SteamAudioSource::GetOutputBus() const
+{
+	CheckAttached();
+
+	// only the master bus has no parent
+	return m_pBus->GetParent() == nullptr ? nullptr : m_pBus;
 }
 
 bool SteamAudioSource::IsFinished() const

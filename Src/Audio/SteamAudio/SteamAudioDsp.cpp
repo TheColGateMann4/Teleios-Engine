@@ -469,6 +469,11 @@ void SteamAudioEffectChain::Remove(const AudioEffect& effect)
 	entry->effect->Detach();
 }
 
+size_t SteamAudioEffectChain::GetCount() const
+{
+	return m_entries.size();
+}
+
 void SteamAudioEffectChain::Publish()
 {
 	std::unique_ptr<List> list = std::make_unique<List>();

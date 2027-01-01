@@ -6,15 +6,25 @@
 #include "Serialization/ObjectReader.h"
 #include "Serialization/ObjectWriter.h"
 
+class AssetLibrary;
+class AudioBus;
 class AudioSystem;
+class Graphics;
 class PhysicsShape;
 class PhysicsWorld;
+class SceneTableCollector;
+class SceneTableContents;
 
 // what loading needs besides the scene
 struct SceneLoadContext
 {
+	Graphics* graphics = nullptr; // for render textures
 	PhysicsWorld* physics = nullptr; // for bodies
-	AudioSystem* audio = nullptr; // for reverb volumes
+	AudioSystem* audio = nullptr; // for sources, geometry and reverb volumes
+
+	const AssetLibrary* assets = nullptr; // in which assets are looked up, nullptr: the shared one
+	// the buses belong to the application, nullptr for an unknown name
+	std::function<AudioBus*(std::string_view name)> findBus;
 };
 
 struct ComponentSaveContext
@@ -33,6 +43,9 @@ struct ComponentSaveContext
 	const Scene& scene;
 	ObjectWriter& writer;
 	const std::unordered_map<const PhysicsShape*, std::uint32_t>& shapeIndices; // into the table of the file
+
+	SceneTableCollector* tables = nullptr; // for other objects which are shared, see SceneTables.h
+	std::vector<std::string>* issues = nullptr; // what is left out
 };
 
 struct ComponentLoadContext
@@ -56,6 +69,9 @@ struct ComponentLoadContext
 
 	// for what needs the other components of all entities
 	std::vector<std::function<void()>> afterComponents;
+
+	const SceneTableContents* tables = nullptr; // see SceneTables.h
+	std::vector<std::string>* issues = nullptr; // what is left out or changed
 };
 
 // a type of component which can be saved in a scene file
@@ -64,6 +80,9 @@ struct ComponentType
 	std::string name; // written into files, so it has to stay
 
 	std::function<bool(const Registry&, Entity)> has;
+
+	// optional, called before write: false leaves the component out, it adds the reason to the issues itself
+	std::function<bool(ComponentSaveContext&, Entity)> canWrite;
 
 	// writes exactly one object, so that a reader which doesn't know the type can skip it
 	std::function<void(ComponentSaveContext&, Entity)> write;

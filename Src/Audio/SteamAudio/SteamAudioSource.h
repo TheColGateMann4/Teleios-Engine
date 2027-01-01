@@ -48,6 +48,7 @@ public: // space
 	virtual void Teleport(const AudioPose& pose) override;
 
 	virtual void SetReflectionsVolume(float volume) override;
+	virtual float GetReflectionsVolume() const override;
 	virtual float GetOcclusion() const override;
 	virtual float GetPathLevel() const override;
 	virtual bool IsUsingCheapSpatial() const override;
@@ -55,6 +56,10 @@ public: // space
 public: // effects
 	virtual void AddEffect(std::shared_ptr<AudioEffect> effect) override;
 	virtual void RemoveEffect(const AudioEffect& effect) override;
+	virtual size_t GetEffectCount() const override;
+
+public: // mixing
+	virtual const AudioBus* GetOutputBus() const override;
 
 public: // used by the system
 	bool IsFinished() const;

@@ -134,6 +134,11 @@ std::shared_ptr<SteamAudioClip> SteamAudioClip::Create(std::span<const float> sa
 	return clip;
 }
 
+AudioLoadMode SteamAudioClip::GetLoadMode() const
+{
+	return m_isStreamed ? AudioLoadMode::Stream : AudioLoadMode::Decode;
+}
+
 unsigned int SteamAudioClip::GetChannelCount() const
 {
 	return m_channelCount;

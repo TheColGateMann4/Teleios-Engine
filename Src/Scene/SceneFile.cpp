@@ -1,18 +1,15 @@
 #include "SceneFile.h"
 #include "Assets/AssetFile.h"
+#include "Assets/AssetLibrary.h"
 #include "Audio/AudioSystem.h"
 #include "Physics/PhysicsShape.h"
 #include "Physics/PhysicsWorld.h"
 #include "Macros/ErrorMacros.h"
 #include "Scene/Scene.h"
+#include "Scene/SceneTableTypes.h"
 
 #include "Components/AnimatorComponent.h"
-#include "Components/AudioGeometryComponent.h"
-#include "Components/AudioSourceComponent.h"
-#include "Components/CameraRenderTargetComponent.h"
-#include "Components/DecalComponent.h"
 #include "Components/DestroyedComponent.h"
-#include "Components/FoliageComponent.h"
 #include "Components/HierarchyComponent.h"
 #include "Components/IdComponent.h"
 #include "Components/JointAttachmentComponent.h"
@@ -90,12 +87,7 @@ namespace
 	{
 		{ "AnimatorComponent", &Has<AnimatorComponent> },
 		{ "SkinComponent", &Has<SkinComponent> },
-		{ "JointAttachmentComponent", &Has<JointAttachmentComponent> },
-		{ "DecalComponent", &Has<DecalComponent> },
-		{ "FoliageComponent", &Has<FoliageComponent> },
-		{ "CameraRenderTargetComponent", &Has<CameraRenderTargetComponent> },
-		{ "AudioSourceComponent", &Has<AudioSourceComponent> },
-		{ "AudioGeometryComponent", &Has<AudioGeometryComponent> }
+		{ "JointAttachmentComponent", &Has<JointAttachmentComponent> }
 	};
 
 	void Describe(TypeBuilder<SavedSettings>& type)
@@ -361,7 +353,7 @@ namespace
 	}
 }
 
-SceneSaveResult SceneFile::Save(const Scene& scene)
+SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* assets)
 {
 	const Registry& registry = scene.GetRegistry();
 
@@ -393,6 +385,8 @@ SceneSaveResult SceneFile::Save(const Scene& scene)
 	ObjectWriter writer(toId);
 	PacketWriter& values = writer.GetValues();
 
+	SceneTableCollector tables(assets);
+
 	// settings
 	writer.Write(SavedSettings{ scene.m_environment, scene.m_postProcess, scene.m_timeScale });
 	values.Write(toId(scene.m_activeCamera));
@@ -403,10 +397,11 @@ SceneSaveResult SceneFile::Save(const Scene& scene)
 
 		for (const auto& [name, data] : scene.GetMaterialData())
 		{
+			materials.push_back({ name, data.filePath, data.isSkinned, data.properties });
+
+			// which texture it shows is kept in a table, the description of the properties leaves it out
 			if (data.properties.renderTexture != nullptr)
-				result.issues.push_back(std::format("Material {}: render textures can't be saved yet", name));
-			else
-				materials.push_back({ name, data.filePath, data.isSkinned, data.properties });
+				tables.Add<MaterialTextureTable>(std::make_shared<const SceneMaterialTexture>(SceneMaterialTexture{ name, data.properties.renderTexture, {} }));
 		}
 
 		values.Write(static_cast<std::uint32_t>(materials.size()));
@@ -453,9 +448,13 @@ SceneSaveResult SceneFile::Save(const Scene& scene)
 		std::vector<std::vector<std::uint32_t>> used(entities.size()); // indices into the table
 		std::vector<std::uint32_t> nameIndices(table.size(), UINT32_MAX);
 
+		ComponentSaveContext context(scene, writer, shapes.indices);
+		context.tables = &tables;
+		context.issues = &result.issues;
+
 		for (size_t i = 0; i < entities.size(); i++)
 			for (std::uint32_t type = 0; type < table.size(); type++)
-				if (table[type].has(registry, entities[i].second))
+				if (table[type].has(registry, entities[i].second) && (!table[type].canWrite || table[type].canWrite(context, entities[i].second)))
 				{
 					used[i].push_back(type);
 					nameIndices[type] = 0;
@@ -475,8 +474,6 @@ SceneSaveResult SceneFile::Save(const Scene& scene)
 		for (const std::string* name : names)
 			values.WriteString(*name);
 
-		ComponentSaveContext context(scene, writer, shapes.indices);
-
 		for (size_t i = 0; i < entities.size(); i++)
 		{
 			const Entity entity = entities[i].second;
@@ -494,6 +491,9 @@ SceneSaveResult SceneFile::Save(const Scene& scene)
 					result.issues.push_back(std::format("Entity {}: {} can't be saved yet", scene.GetDisplayName(entity), type.name));
 		}
 	}
+
+	// last, as the components fill them
+	tables.Write(values);
 
 	result.data = writer.Finish();
 
@@ -575,7 +575,10 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 		type = ComponentTypes::Find(name);
 	}
 
-	// a copy walks over the components, to check what they need
+	SceneTableContents tables;
+	size_t tableSize = 0;
+
+	// a copy walks over the components, to check what they need and to get to the tables behind them
 	{
 		ObjectReader scan = reader;
 
@@ -596,11 +599,34 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 				const ComponentType* type = types[index].second;
 
 				THROW_OBJECT_STATE_ERROR_IF("Scene has physics bodies, which need a physics world", type != nullptr && type->needsPhysics && load.physics == nullptr);
-				THROW_OBJECT_STATE_ERROR_IF("Scene has reverb volumes, which need an audio system", type != nullptr && type->needsAudio && load.audio == nullptr);
+				THROW_OBJECT_STATE_ERROR_IF("Scene has sounds, audio geometry or reverb volumes, which need an audio system", type != nullptr && type->needsAudio && load.audio == nullptr);
 			}
 		}
 
-		THROW_INTERNAL_ERROR_IF("There is data after the end of the scene", !scan.GetValues().IsAtEnd());
+		// before anything is created, since damaged tables throw
+		tableSize = scan.GetValues().GetRemaining();
+		tables = SceneTableContents::Read(scan.GetValues(), load);
+	}
+
+	std::vector<std::string> materialIssues;
+
+	// materials which show a render texture get it now, so that it is there when they are created
+	for (const SceneTableEntry& entry : tables.GetEntries<MaterialTextureTable>())
+	{
+		THROW_INTERNAL_ERROR_IF("A table of the scene is damaged", entry.object == nullptr);
+
+		const SceneMaterialTexture& link = *std::static_pointer_cast<SceneMaterialTexture>(entry.object);
+		const auto found = std::ranges::find(materials, link.material, &SavedMaterial::name);
+
+		THROW_INTERNAL_ERROR_IF("A material which shows a render texture doesn't exist", found == materials.end());
+
+		if (link.texture != nullptr)
+			found->properties.renderTexture = link.texture;
+		else
+		{
+			materialIssues.push_back(std::format("Material {} was left out: {}", link.material, link.problem));
+			materials.erase(found);
+		}
 	}
 
 	const bool isEmpty = scene.GetRegistry().GetEntityCount() == 0;
@@ -624,10 +650,13 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 
 	// components
 	ComponentLoadContext context(scene, reader, load, shapes);
+	context.tables = &tables;
+	context.issues = &result.issues;
 	size_t issueCount = reader.GetIssues().size();
 
 	// issues of the settings and materials
 	result.issues = reader.GetIssues();
+	result.issues.insert(result.issues.end(), materialIssues.begin(), materialIssues.end());
 
 	for (const Entity entity : result.entities)
 	{
@@ -652,7 +681,8 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 		}
 	}
 
-	THROW_INTERNAL_ERROR_IF("There is data after the end of the scene", !reader.GetValues().IsAtEnd());
+	// what is left are the tables
+	THROW_INTERNAL_ERROR_IF("There is data after the end of the scene", reader.GetValues().GetRemaining() != tableSize);
 
 	for (const std::function<void()>& function : context.afterComponents)
 		function();
@@ -713,9 +743,9 @@ SceneLoadResult SceneFile::Load(Scene& scene, std::span<const std::byte> data, c
 	return LoadNamed(scene, data, context, "Scene content");
 }
 
-SceneSaveResult SceneFile::SaveToFile(const Scene& scene, const std::filesystem::path& path)
+SceneSaveResult SceneFile::SaveToFile(const Scene& scene, const std::filesystem::path& path, const AssetLibrary* assets)
 {
-	SceneSaveResult result = Save(scene);
+	SceneSaveResult result = Save(scene, assets);
 
 	AssetFile::Write(path, AssetType::Scene, version, result.data);
 
@@ -725,4 +755,19 @@ SceneSaveResult SceneFile::SaveToFile(const Scene& scene, const std::filesystem:
 SceneLoadResult SceneFile::LoadFromFile(Scene& scene, const std::filesystem::path& path, const SceneLoadContext& context)
 {
 	return LoadNamed(scene, AssetFile::Read(path, AssetType::Scene, version), context, path.string());
+}
+
+SceneLoadResult SceneFile::LoadAsset(Scene& scene, std::string_view path, const SceneLoadContext& context)
+{
+	const AssetLibrary& library = context.assets != nullptr ? *context.assets : AssetLibrary::GetShared();
+
+	return LoadAsset(scene, library.Require(path, AssetType::Scene), context);
+}
+
+SceneLoadResult SceneFile::LoadAsset(Scene& scene, AssetId id, const SceneLoadContext& context)
+{
+	const AssetLibrary& library = context.assets != nullptr ? *context.assets : AssetLibrary::GetShared();
+	const std::vector<std::byte> content = library.Load(id, AssetType::Scene, version);
+
+	return LoadNamed(scene, content, context, library.GetInfo(id)->path);
 }

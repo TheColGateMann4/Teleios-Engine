@@ -94,6 +94,9 @@
     <ClCompile Include="Src\Graphics\Bindables\Sampler.cpp" />
     <ClCompile Include="Src\Scene\Scene.cpp" />
     <ClCompile Include="Src\Scene\SceneFile.cpp" />
+    <ClCompile Include="Src\Scene\SceneFileContent.cpp" />
+    <ClCompile Include="Src\Scene\SceneTables.cpp" />
+    <ClCompile Include="Src\Scene\SceneTableTypes.cpp" />
     <ClCompile Include="Src\Scene\ComponentTypes.cpp" />
     <ClCompile Include="Src\Scene\ComponentDescriptions.cpp" />
     <ClCompile Include="Src\Scene\Replication\EntityReplicator.cpp" />
@@ -128,6 +131,7 @@
     <ClCompile Include="Src\Assets\AudioFile.cpp" />
     <ClCompile Include="Src\Assets\DataTypes.cpp" />
     <ClCompile Include="Src\Assets\DataFile.cpp" />
+    <ClCompile Include="Src\Assets\AssetPath.cpp" />
     <ClCompile Include="Src\Scene\RenderTechnique.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsStep.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\Steps\RenderStep.cpp" />
@@ -348,6 +352,8 @@
     <ClInclude Include="Src\Graphics\Bindables\Sampler.h" />
     <ClInclude Include="Src\Scene\Scene.h" />
     <ClInclude Include="Src\Scene\SceneFile.h" />
+    <ClInclude Include="Src\Scene\SceneTables.h" />
+    <ClInclude Include="Src\Scene\SceneTableTypes.h" />
     <ClInclude Include="Src\Scene\ComponentTypes.h" />
     <ClInclude Include="Src\Scene\ComponentDescriptions.h" />
     <ClInclude Include="Src\Scene\MaterialDescription.h" />
@@ -390,6 +396,7 @@
     <ClInclude Include="Src\Assets\AudioFile.h" />
     <ClInclude Include="Src\Assets\DataTypes.h" />
     <ClInclude Include="Src\Assets\DataFile.h" />
+    <ClInclude Include="Src\Assets\AssetPath.h" />
     <ClInclude Include="Src\Assets\AssetReference.h" />
     <ClInclude Include="Src\Scene\RenderTechnique.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsStep.h" />

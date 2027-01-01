@@ -108,6 +108,7 @@
     <ClCompile Include="Src\JobSystemTests.cpp" />
     <ClCompile Include="Src\SerializationTests.cpp" />
     <ClCompile Include="Src\SceneFileTests.cpp" />
+    <ClCompile Include="Src\SceneTableTests.cpp" />
     <ClCompile Include="Src\AssetTests.cpp" />
     <ClCompile Include="Src\DataFileTests.cpp" />
     <ClCompile Include="Src\ImporterTests.cpp" />

@@ -4,6 +4,7 @@
 #include "Assets/AssetFile.h"
 #include "Assets/DataFile.h"
 #include "Macros/ErrorMacros.h"
+#include "Scene/SceneFile.h"
 
 #include <format>
 
@@ -44,7 +45,8 @@ namespace
 
 	constexpr ObjectSource sources[] =
 	{
-		MakeSource<AssetType::Data, DataFile::version, CheckData>(".data")
+		MakeSource<AssetType::Data, DataFile::version, CheckData>(".data"),
+		MakeSource<AssetType::Scene, SceneFile::version, SceneFile::CheckContent>(".scene")
 	};
 }
 

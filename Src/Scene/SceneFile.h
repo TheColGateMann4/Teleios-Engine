@@ -1,5 +1,6 @@
 #pragma once
 #include "Includes/CppIncludes.h"
+#include "Assets/AssetId.h"
 #include "Ecs/Entity.h"
 #include "Scene/ComponentTypes.h"
 
@@ -7,6 +8,7 @@
 #include <filesystem>
 #include <span>
 
+class AssetLibrary;
 class Scene;
 
 struct SceneSaveResult
@@ -31,14 +33,22 @@ public:
 	static constexpr std::uint32_t version = 1;
 
 public:
-	static SceneSaveResult Save(const Scene& scene);
+	// 'assets' gives the ids of the assets which are referred to, nullptr: the shared library
+	static SceneSaveResult Save(const Scene& scene, const AssetLibrary* assets = nullptr);
 
 	// throws for damaged data, the scene then has none of the loaded entities after its next update
 	static SceneLoadResult Load(Scene& scene, std::span<const std::byte> data, const SceneLoadContext& context = {});
 
 public: // files of AssetType::Scene
-	static SceneSaveResult SaveToFile(const Scene& scene, const std::filesystem::path& path);
+	static SceneSaveResult SaveToFile(const Scene& scene, const std::filesystem::path& path, const AssetLibrary* assets = nullptr);
 	static SceneLoadResult LoadFromFile(Scene& scene, const std::filesystem::path& path, const SceneLoadContext& context = {});
+
+public: // imported scenes, from the library of the context or the shared one
+	static SceneLoadResult LoadAsset(Scene& scene, std::string_view path, const SceneLoadContext& context = {}); // path of the source
+	static SceneLoadResult LoadAsset(Scene& scene, AssetId id, const SceneLoadContext& context = {});
+
+	// throws unless the content can be read to its end, which needs no component types. For the importer
+	static void CheckContent(std::span<const std::byte> data);
 
 private:
 	static void Read(Scene& scene, std::span<const std::byte> data, const SceneLoadContext& context, SceneLoadResult& result);

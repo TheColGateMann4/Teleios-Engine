@@ -504,8 +504,25 @@ AudioSourceComponent& Scene::AddAudioSource(Entity entity, AudioSystem& audio, s
 
 AudioGeometryComponent& Scene::AddAudioGeometry(Entity entity, AudioSystem& audio, AudioMeshDescription description)
 {
+	auto mesh = std::make_shared<AudioGeometryMesh>();
+	mesh->vertices = std::move(description.vertices);
+	mesh->indices = std::move(description.indices);
+
+	return AddAudioGeometry(entity, audio, std::move(mesh), description.material, description.isMovable);
+}
+
+AudioGeometryComponent& Scene::AddAudioGeometry(Entity entity, AudioSystem& audio, std::shared_ptr<const AudioGeometryMesh> mesh, const AudioMaterial& material, bool isMovable)
+{
 	THROW_INTERNAL_ERROR_IF("Tried to add audio geometry to a destroyed entity", !IsAlive(entity));
 	THROW_OBJECT_STATE_ERROR_IF("Entity already has audio geometry", m_registry.Has<AudioGeometryComponent>(entity));
+	THROW_INTERNAL_ERROR_IF("Tried to add audio geometry without a mesh", mesh == nullptr);
+
+	// a copy, since placing it changes the vertices
+	AudioMeshDescription description;
+	description.vertices = mesh->vertices;
+	description.indices = mesh->indices;
+	description.material = material;
+	description.isMovable = isMovable;
 
 	AudioSceneSystem::PlaceMesh(description, TransformSystem::CalculateWorldMatrix(m_registry, entity));
 
@@ -513,6 +530,7 @@ AudioGeometryComponent& Scene::AddAudioGeometry(Entity entity, AudioSystem& audi
 	component.material = description.material;
 	component.isMovable = description.isMovable;
 	component.geometry = audio.CreateGeometry(description);
+	component.mesh = std::move(mesh);
 	component.appliedPose = description.pose;
 
 	return m_registry.Add<AudioGeometryComponent>(entity, std::move(component));

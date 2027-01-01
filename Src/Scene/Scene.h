@@ -164,6 +164,8 @@ public: // audio
 
 	// vertices are in the space of the entity. The pose is taken from the entity, later changes of scale don't affect the geometry
 	AudioGeometryComponent& AddAudioGeometry(Entity entity, AudioSystem& audio, AudioMeshDescription description);
+	// the same with triangles which several entities share
+	AudioGeometryComponent& AddAudioGeometry(Entity entity, AudioSystem& audio, std::shared_ptr<const AudioGeometryMesh> mesh, const AudioMaterial& material, bool isMovable);
 
 	// pose is taken from the entity, scale is ignored
 	AudioReverbVolumeComponent& AddAudioReverbVolume(Entity entity, AudioSystem& audio, AudioReverbVolumeDescription description = {});

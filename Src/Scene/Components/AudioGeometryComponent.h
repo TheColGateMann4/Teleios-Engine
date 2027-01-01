@@ -14,6 +14,7 @@ struct AudioGeometryComponent
 	// saved data
 	AudioMaterial material;
 	bool isMovable = false;
+	std::shared_ptr<const AudioGeometryMesh> mesh; // in the space of the entity, without its scale
 
 	// runtime data
 	std::unique_ptr<AudioGeometry> geometry;

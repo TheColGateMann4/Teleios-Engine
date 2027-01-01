@@ -23,6 +23,9 @@ Overnight session, said on 2027-01-01, the user is away for about 10 hours:
 - **Nothing related to networking**: nobody is there to answer the firewall dialog. No `Network` and `Replication` suites, no `-networking`, and no new work on networking. Parts of milestones which need it are left open and listed.
 - When this milestone is done, go on with the next ones of the roadmap, each with its own task file. The context is compacted between them, so everything needed has to be in the files.
 - Streams go on, at most two implementers at once. Pushing was not allowed.
+- **Whatever draws runs with VSync, at 60 fps, never with an uncapped frame rate.** No `-no-vsync`. Check the frame rate in the report of each run, and stop if it is clearly above 60. Measure GPU times, not frame rates. Every brief has to say this.
+- A script in the scratch folder, `keep-awake.ps1`, keeps the PC from going to sleep for up to 10 hours. The screen turns off after 5 minutes.
+- The Release test "Sixteen sounds joining their reflections at once stay within the block time" fails when something else builds. Run it alone then.
 
 ## Decisions made without asking
 
@@ -70,7 +73,7 @@ Each is one or more commits.
 5. [x] Processing of textures apart from their upload
 6. [x] Importer library and tool, model and texture files, engine without assimp
 7. [x] Audio assets, OGG (never tried with a real `.ogg`)
-8. [ ] Saving and loading scenes. 8a, all without a GPU, is done
+8. [ ] Saving and loading scenes. 8a, all without a GPU, and 8b2, decals, foliage, render textures, audio and `.scene` files, are done
 9. [x] Colliders from models, also headless
 10. [ ] Prefabs (10b), still open. Definitions (10a) are done
 11. [ ] Loading in the background, measured
@@ -84,11 +87,11 @@ The user asked for streams again on 2027-01-01, at most two implementers at once
 | Stream | Parts | Where | Waits for |
 | --- | --- | --- | --- |
 | B | 8b1, then 10b | worktree `Teleios-models`, branch `stream/scenes` | nothing |
-| A | 8b2 | main tree | nothing |
+| A | 11 | main tree | 8b1, which changes how models are loaded |
 
 11, 12 and 13 follow when their parts are in. The worktree `Teleios-textures` is free.
 
-State: 1 to 7, 8a, 9 and 10a are on `master`. 8b1 and 8b2 are next.
+State: 1 to 7, 8a, 8b2, 9 and 10a are on `master`. 8b1 is being written.
 
 Design of 6a, for its brief:
 
@@ -154,6 +157,9 @@ Design of 10a, definitions of the game, for its brief:
 
 Notes for later parts:
 
+- **Merging 8b1:** it has its own helper for id and path, keep `Src/Assets/AssetPath.h`. Create `Material` objects after `renderTexture` of their properties is set. `SceneFile::CheckContent` has to follow every change of the format. Draw a loaded scene with a render texture, which was not seen yet.
+- **12:** a scene with audio components throws without an `AudioSystem`, which a headless server doesn't have. It has to leave them out instead, without an issue for each.
+- Older than this milestone, not fixed, tell the user: "A short one-shot lives until its reflections are over with the real worker" fails about every second run, also without 8b2 (11 of 20 runs in the worktree, 12 of 20 on `master`). A sound shorter than one block sometimes ends before the worker saw it, and loses its reflections.
 - Found in 9: nodes with a mirroring scale are drawn inside out, since the winding is never turned. Older than this milestone, not fixed. Tell the user.
 - Cooking the triangles of ABeautifulGame (1.5 million) takes 263 ms in Release, building the shape 63 ms, loading the model 31 ms. Both can run on a worker. Look at it in part 11.
 - 8b: save references to assets with their id besides the path, since a moved file would break saved scenes otherwise. Save shapes of `ModelShapes` by their description.

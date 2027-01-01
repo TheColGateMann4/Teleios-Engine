@@ -713,8 +713,8 @@ TEST_SUITE("Importer")
 		CHECK_THROWS(AssetImport::Add(project.options, "Assets/image.png", { { "usage", "other" } }));
 		CHECK_THROWS(AssetImport::Add(project.options, "Assets/missing.png"));
 
-		WriteBytes(project.root / "Assets" / "level.scene", {});
-		CHECK_THROWS(AssetImport::Add(project.options, "Assets/level.scene"));
+		WriteBytes(project.root / "Assets" / "level.prefab", {});
+		CHECK_THROWS(AssetImport::Add(project.options, "Assets/level.prefab"));
 
 		REQUIRE(AssetImport::Import(project.options).errors.empty());
 
@@ -725,11 +725,11 @@ TEST_SUITE("Importer")
 		CHECK_FALSE(DirectX::IsSRGB(TextureFile::Read(AssetFile::Read(linear, AssetType::Texture, TextureFile::version)).format));
 
 		AssetList list = project.GetList();
-		list.Add("Assets/level.scene", AssetType::Scene);
+		list.Add("Assets/level.prefab", AssetType::Prefab);
 		list.Save(project.root / AssetImport::listPath);
 
 		const AssetImport::Result result = AssetImport::Import(project.options);
-		CHECK(project.HasError("level.scene", "can't be imported yet", result));
+		CHECK(project.HasError("level.prefab", "can't be imported yet", result));
 	}
 
 	TEST_CASE("A definition is imported, shared while it is held and released")

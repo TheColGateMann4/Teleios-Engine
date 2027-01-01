@@ -1,5 +1,6 @@
 #pragma once
 #include "Includes/CppIncludes.h"
+#include "Audio/AudioTypes.h"
 
 // sound data which any number of sources can play, keeps working after its system is destroyed
 class AudioClip
@@ -17,4 +18,8 @@ public:
 	virtual unsigned int GetSampleRate() const = 0;
 
 	virtual float GetDuration() const = 0; // in seconds
+
+	// of the source file, empty for clips made from samples
+	virtual const std::string& GetPath() const = 0;
+	virtual AudioLoadMode GetLoadMode() const = 0;
 };

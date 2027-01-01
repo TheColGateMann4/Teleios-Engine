@@ -20,10 +20,11 @@ public:
 	virtual unsigned int GetChannelCount() const override;
 	virtual unsigned int GetSampleRate() const override;
 	virtual float GetDuration() const override;
+	virtual const std::string& GetPath() const override;
+	virtual AudioLoadMode GetLoadMode() const override;
 
 public: // used by sources
 	bool IsStreamed() const;
-	const std::string& GetPath() const; // of the source
 
 	// under which the resource manager opens the imported file, only for streamed clips
 	const std::string& GetStreamName() const;

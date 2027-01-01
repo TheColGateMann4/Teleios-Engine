@@ -7,6 +7,7 @@
 #include "Components/PhysicsComponent.h"
 #include "Components/TransformComponent.h"
 
+#include "SceneTableTypes.h"
 #include "Systems/LodSelection.h"
 
 #include <algorithm>
@@ -352,6 +353,10 @@ namespace
 		Insert(table, ComponentTypes::Create<LodComponent>(CheckLevelsOfDetail));
 		Insert(table, ComponentTypes::Create<MaterialComponent>());
 		Insert(table, ComponentTypes::Create<ModelComponent>());
+
+		// those which refer to tables of the file
+		for (ComponentType& type : CreateTableComponentTypes())
+			Insert(table, std::move(type));
 
 		return table;
 	}

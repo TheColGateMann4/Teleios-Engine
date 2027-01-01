@@ -64,6 +64,7 @@ public: // space
 	virtual void Teleport(const AudioPose& pose) = 0; // moves without Doppler
 
 	virtual void SetReflectionsVolume(float volume) = 0;
+	virtual float GetReflectionsVolume() const = 0;
 
 	// 0 is fully blocked, 1 is free, for debug display
 	virtual float GetOcclusion() const = 0;
@@ -74,4 +75,8 @@ public: // space
 public: // effects
 	virtual void AddEffect(std::shared_ptr<AudioEffect> effect) = 0;
 	virtual void RemoveEffect(const AudioEffect& effect) = 0;
+	virtual size_t GetEffectCount() const = 0;
+
+public: // mixing
+	virtual const AudioBus* GetOutputBus() const = 0; // nullptr: master
 };

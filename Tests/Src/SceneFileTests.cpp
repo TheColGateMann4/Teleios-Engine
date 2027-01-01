@@ -85,7 +85,7 @@ namespace
 
 		SceneLoadContext GetContext() const
 		{
-			return { physics.get(), audio.get() };
+			return { nullptr, physics.get(), audio.get() };
 		}
 
 		Registry& GetRegistry()
@@ -776,17 +776,15 @@ TEST_SUITE("SceneFile")
 		registry.Add<AnimatorComponent>(entity);
 		registry.Add<SkinComponent>(entity);
 		registry.Add<JointAttachmentComponent>(entity);
-		registry.Add<DecalComponent>(entity);
-		registry.Add<FoliageComponent>(entity);
-		registry.Add<CameraRenderTargetComponent>(entity);
+		// without what they would be made of
 		registry.Add<AudioSourceComponent>(entity);
 		registry.Add<AudioGeometryComponent>(entity);
 
 		const SceneSaveResult saved = SceneFile::Save(original.scene);
 
-		REQUIRE(saved.issues.size() == 8);
+		REQUIRE(saved.issues.size() == 5);
 
-		for (const char* name : { "Animator", "Skin", "JointAttachment", "Decal", "Foliage", "CameraRenderTarget", "AudioSource", "AudioGeometry" })
+		for (const char* name : { "Animator", "Skin", "JointAttachment", "AudioSource", "AudioGeometry" })
 		{
 			CAPTURE(name);
 			CHECK(std::ranges::any_of(saved.issues, [name](const std::string& issue)
@@ -811,9 +809,12 @@ TEST_SUITE("SceneFile")
 		wood.properties.roughness = 0.9f;
 		wood.properties.opacity = 0.5f;
 
-		// only its address is looked at
+		// only its size is asked for, every number in it is 64
+		std::array<std::uint32_t, 64> texture;
+		texture.fill(64);
+
 		MaterialData monitor;
-		monitor.properties.renderTexture = std::shared_ptr<RenderTexture>(std::shared_ptr<void>(), reinterpret_cast<RenderTexture*>(&monitor));
+		monitor.properties.renderTexture = std::shared_ptr<RenderTexture>(std::shared_ptr<void>(), reinterpret_cast<RenderTexture*>(texture.data()));
 
 		World original;
 		original.scene.AddMaterialData("wood", wood);
@@ -822,13 +823,13 @@ TEST_SUITE("SceneFile")
 
 		const SceneSaveResult saved = SceneFile::Save(original.scene);
 
-		REQUIRE(saved.issues.size() == 1);
-		CHECK(saved.issues[0].find("monitor") != std::string::npos);
+		CHECK(saved.issues.empty());
 
+		// without Graphics the material which shows a render texture is left out
 		World loaded;
 		const SceneLoadResult first = SceneFile::Load(loaded.scene, saved.data);
-		CHECK(first.issues.empty());
-		CHECK((SceneFile::Save(loaded.scene).data == saved.data));
+		REQUIRE(first.issues.size() == 1);
+		CHECK(first.issues[0].find("monitor") != std::string::npos);
 
 		REQUIRE(loaded.scene.GetMaterialData().size() == 2);
 		const MaterialData& result = loaded.scene.GetMaterialData().at("wood");
@@ -855,8 +856,8 @@ TEST_SUITE("SceneFile")
 		const std::vector<std::byte> volumes = SceneFile::Save(loud.scene).data;
 
 		World loaded;
-		CHECK_THROWS_AS(SceneFile::Load(loaded.scene, bodies, { nullptr, loaded.audio.get() }), ErrorHandler::Exception);
-		CHECK_THROWS_AS(SceneFile::Load(loaded.scene, volumes, { loaded.physics.get(), nullptr }), ErrorHandler::Exception);
+		CHECK_THROWS_AS(SceneFile::Load(loaded.scene, bodies, { nullptr, nullptr, loaded.audio.get() }), ErrorHandler::Exception);
+		CHECK_THROWS_AS(SceneFile::Load(loaded.scene, volumes, { nullptr, loaded.physics.get(), nullptr }), ErrorHandler::Exception);
 
 		// nothing was created, so nothing has to be removed
 		CHECK(loaded.GetRegistry().GetEntityCount() == 0);
