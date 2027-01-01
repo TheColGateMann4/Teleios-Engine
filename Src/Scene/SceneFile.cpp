@@ -153,6 +153,20 @@ namespace
 		type.Field("model", &SavedShape::model);
 	}
 
+	// height fields can't be saved yet, also not as parts of a compound
+	bool CanSaveShape(const PhysicsShape& shape)
+	{
+		if (shape.GetType() == PhysicsShapeType::HeightField)
+			return false;
+
+		if (shape.GetType() == PhysicsShapeType::Compound)
+			for (const PhysicsCompoundPart& part : static_cast<const PhysicsCompoundShape&>(shape).GetParts())
+				if (part.shape->GetType() == PhysicsShapeType::HeightField)
+					return false;
+
+		return true;
+	}
+
 	// each shape once, the parts of a compound before it
 	struct ShapeTable
 	{
@@ -223,6 +237,7 @@ namespace
 					saved.parts.push_back({ table.indices.at(part.shape.get()), part.position, part.rotation, part.friction, part.restitution });
 				break;
 
+			case PhysicsShapeType::HeightField: // CanSaveShape keeps them out
 			default:
 				THROW_INTERNAL_ERROR("Unknown physics shape type");
 		}
@@ -313,6 +328,7 @@ namespace
 				return std::make_shared<PhysicsCompoundShape>(std::move(parts));
 			}
 
+			case PhysicsShapeType::HeightField: // CanSaveShape keeps them out
 			default:
 				THROW_INTERNAL_ERROR("Unknown physics shape type");
 		}
@@ -406,6 +422,9 @@ namespace
 				issues.push_back(std::format("Entity {}: MeshComponent can't be saved, its meshes have no MeshSourceComponent which fits them",
 					scene.GetDisplayName(entity)));
 		}
+
+		if (const PhysicsComponent* physics = registry.TryGet<PhysicsComponent>(entity); physics != nullptr && !CanSaveShape(*physics->description.shape))
+			issues.push_back(std::format("Entity {}: PhysicsBody can't be saved, its shape is a height field", scene.GetDisplayName(entity)));
 
 		if (registry.Has<AnimatorComponent>(entity))
 			report("AnimatorComponent", "its animations don't come from a model");
@@ -630,7 +649,7 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 	ShapeTable shapes;
 
 	for (const auto& [id, entity] : entities)
-		if (const PhysicsComponent* physics = registry.TryGet<PhysicsComponent>(entity))
+		if (const PhysicsComponent* physics = registry.TryGet<PhysicsComponent>(entity); physics != nullptr && CanSaveShape(*physics->description.shape))
 			shapes.Add(*physics->description.shape);
 
 	values.Write(static_cast<std::uint32_t>(shapes.shapes.size()));

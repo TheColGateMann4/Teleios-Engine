@@ -342,6 +342,7 @@ void Describe(EnumBuilder<PhysicsShapeType>& type)
 	type.Value("Convex", PhysicsShapeType::Convex);
 	type.Value("Mesh", PhysicsShapeType::Mesh);
 	type.Value("Compound", PhysicsShapeType::Compound);
+	type.Value("HeightField", PhysicsShapeType::HeightField);
 }
 
 void Describe(EnumBuilder<PhysicsMotionType>& type)

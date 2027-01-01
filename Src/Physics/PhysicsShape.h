@@ -11,7 +11,8 @@ enum class PhysicsShapeType
 	Pyramid, // rectangular base, apex at +Y, origin in the middle of the bounds
 	Convex, // convex hull of points
 	Mesh, // triangle mesh
-	Compound // several shapes
+	Compound, // several shapes
+	HeightField // surface of a grid of heights
 };
 
 // data which the backend cooks from a shape, such as a collision mesh
@@ -138,6 +139,36 @@ private:
 	std::vector<std::uint32_t> m_indices;
 };
 
+// surface of a square grid of heights, such as a tile of terrain. Only for static and kinematic bodies which are not triggers.
+// It goes from the origin of the shape in +X and +Z. heights are samplesPerSide * samplesPerSide values, row after row
+// along X, 0 is lowestHeight and 65535 is lowestHeight + heightRange. holes has one bit for each cell,
+// bit (z * cells + x) % 8 of byte (z * cells + x) / 8, or is empty. Each cell is two triangles, split from its corner
+// with the lowest x and z to the one with the highest. The surface has one side, from below it is not found
+class PhysicsHeightFieldShape : public PhysicsShape
+{
+public:
+	PhysicsHeightFieldShape(std::uint32_t samplesPerSide, float size, float lowestHeight, float heightRange,
+		std::span<const std::uint16_t> heights, std::span<const std::uint8_t> holes = {});
+
+public:
+	virtual PhysicsShapeType GetType() const override;
+
+	std::uint32_t GetSamplesPerSide() const;
+	float GetSize() const; // along X and Z
+	float GetLowestHeight() const;
+	float GetHeightRange() const;
+	const std::vector<std::uint16_t>& GetHeights() const;
+	bool IsHole(std::uint32_t cellX, std::uint32_t cellZ) const;
+
+private:
+	std::uint32_t m_samplesPerSide;
+	float m_size;
+	float m_lowestHeight;
+	float m_heightRange;
+	std::vector<std::uint16_t> m_heights;
+	std::vector<std::uint8_t> m_holes;
+};
+
 struct PhysicsCompoundPart
 {
 	std::shared_ptr<const PhysicsShape> shape; // required, can't be a compound
@@ -151,7 +182,7 @@ struct PhysicsCompoundPart
 	std::optional<float> restitution;
 };
 
-// several shapes in one body, with a mesh part it has the limits of a mesh
+// several shapes in one body, with a mesh or height field part it has the limits of those
 class PhysicsCompoundShape : public PhysicsShape
 {
 public:

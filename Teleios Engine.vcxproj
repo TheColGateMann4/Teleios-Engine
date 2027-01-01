@@ -173,6 +173,10 @@
     </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Src\Terrain\TerrainAssets.cpp" />
+    <ClCompile Include="Src\Terrain\TerrainFile.cpp" />
+    <ClCompile Include="Src\Terrain\TerrainQueries.cpp" />
+    <ClCompile Include="Src\Terrain\TerrainTileData.cpp" />
     <ClCompile Include="Src\Networking\NetworkClient.cpp" />
     <ClCompile Include="Src\Networking\NetworkPeer.cpp" />
     <ClCompile Include="Src\Networking\NetworkEndpoint.cpp" />
@@ -268,6 +272,7 @@
     <ClCompile Include="Src\Physics\PhysX\PhysXConversions.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXEvents.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXFoundation.cpp" />
+    <ClCompile Include="Src\Physics\PhysX\PhysXHeightFieldContacts.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXGeometry.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXJoint.cpp" />
     <ClCompile Include="Src\Physics\PhysX\PhysXWorld.cpp" />
@@ -431,6 +436,10 @@
     <ClCompile Include="Src\Scene\CoroutineScheduler.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Src\Terrain\TerrainAssets.h" />
+    <ClInclude Include="Src\Terrain\TerrainFile.h" />
+    <ClInclude Include="Src\Terrain\TerrainQueries.h" />
+    <ClInclude Include="Src\Terrain\TerrainTileData.h" />
     <ClInclude Include="Src\Networking\NetworkClient.h" />
     <ClInclude Include="Src\Networking\NetworkPeer.h" />
     <ClInclude Include="Src\Networking\NetworkEndpoint.h" />
@@ -545,6 +554,7 @@
     <ClInclude Include="Src\Physics\PhysX\PhysXConversions.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXEvents.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXFoundation.h" />
+    <ClInclude Include="Src\Physics\PhysX\PhysXHeightFieldContacts.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXGeometry.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXJoint.h" />
     <ClInclude Include="Src\Physics\PhysX\PhysXWorld.h" />

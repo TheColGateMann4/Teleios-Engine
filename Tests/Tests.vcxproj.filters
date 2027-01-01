@@ -67,6 +67,7 @@
     <ClCompile Include="Src\AssetTests.cpp" />
     <ClCompile Include="Src\DataFileTests.cpp" />
     <ClCompile Include="Src\ImporterTests.cpp" />
+    <ClCompile Include="Src\TerrainTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\NetworkTestTools.h" />

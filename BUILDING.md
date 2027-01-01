@@ -108,7 +108,24 @@ AssetImporter.exe add Assets/Images/brickwall.jpg usage=data
 AssetImporter.exe list
 ```
 
-`add` puts a model (`.gltf`, `.obj`, `.fbx`), a texture (`.png`, `.jpg`, `.bmp`, `.gif`, `.tif`, `.tga`, `.hdr`), a sound (`.wav`, `.flac`, `.mp3`, `.ogg` with Vorbis), a definition (`.data`, saved by `DataFile::Save`), a scene (`.scene`, saved by `SceneFile::SaveToFile`) or a prefab (`.prefab`, saved by `Prefab::SaveToFile`) into the list, relative to the root of the repository or the working directory. Only textures have settings. `--force` imports everything again, `--root <folder>` and `--content <folder>` use other folders. The exit code is 1 if an asset failed.
+`add` puts a model (`.gltf`, `.obj`, `.fbx`), a texture (`.png`, `.jpg`, `.bmp`, `.gif`, `.tif`, `.tga`, `.hdr`), a sound (`.wav`, `.flac`, `.mp3`, `.ogg` with Vorbis), a definition (`.data`, saved by `DataFile::Save`), a scene (`.scene`, saved by `SceneFile::SaveToFile`), a tile of terrain (`.terrain`) or a prefab (`.prefab`, saved by `Prefab::SaveToFile`) into the list, relative to the root of the repository or the working directory. Only textures have settings. `--force` imports everything again, `--root <folder>` and `--content <folder>` use other folders. The exit code is 1 if an asset failed.
+
+`terrain` makes tiles of terrain from a heightmap, writes them as `<picture>_<x>_<z>.terrain` into a folder inside of the root, adds them to the list and prints where the corner of each one goes:
+
+```bat
+AssetImporter.exe terrain C:/maps/island.png Assets/Terrain/Island tilesx=2 tilesz=2 range=300
+```
+
+The picture is a greyscale PNG or TIFF with 16 bits, or little endian 16 bit values without a header (`.raw`, `.r16`). Its top row is at the highest z, so it looks as the terrain does from above. 0 is the lowest height and 65535 the top of the range. A picture with `tiles * (samples - 1) + 1` pixels per side is taken as it is, another one is resampled. Running the command again replaces the tiles, with what was changed in them.
+
+| Setting | Meaning | Default |
+| --- | --- | --- |
+| `size` | Metres of one tile | 1024 |
+| `samples` | Height samples per side of a tile, 2^k + 1 | 257 |
+| `lowest`, `range` | Height of the value 0, and from there to 65535, in metres | 0, 100 |
+| `tilesx`, `tilesz` | Number of tiles | 1, 1 |
+| `weights` | Texels per side of the weights of the layers | 256 |
+| `width`, `height` | Pixels of a RAW file | square |
 
 ## Networking playground
 

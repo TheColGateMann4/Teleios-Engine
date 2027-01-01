@@ -81,6 +81,10 @@ namespace
 				hash.Add(static_cast<const PhysicsMeshShape&>(shape).GetIndices());
 				break;
 
+			case PhysicsShapeType::HeightField:
+				hash.Add(static_cast<const PhysicsHeightFieldShape&>(shape).GetHeights());
+				break;
+
 			case PhysicsShapeType::Compound:
 				for (const PhysicsCompoundPart& part : static_cast<const PhysicsCompoundShape&>(shape).GetParts())
 				{

@@ -13,6 +13,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Keyboard, mouse, gamepads, actions which can be rebound | `Src/System/Input.cpp`, `Src/System/InputActions.cpp`, `Src/System/Gamepad.cpp` |
 | Window, fullscreen, window messages | `Src/System/Window.cpp` |
 | Physics | `Src/Physics/` (interface), `Src/Physics/PhysX/` (implementation), `Src/Scene/Systems/PhysicsSystem.cpp` (link to entities) |
+| Terrain | `Src/Terrain/` (tiles, queries, `.terrain` files, colliders), `Importer/TerrainImport.cpp` (from heightmap pictures) |
 | Audio | `Src/Audio/` (interface), `Src/Audio/SteamAudio/` (implementation), `Src/Scene/Systems/AudioSceneSystem.cpp` (link to entities) |
 | Imported audio files | `Src/Assets/AudioFile.cpp`, `Importer/AudioImport.cpp`, `Src/Audio/SteamAudio/SteamAudioVfs.cpp` (streams) |
 | Networking | `Src/Networking/` (interface), `Src/Networking/Socket/` (implementation), `Src/Scene/Replication/` (entity sync) |
@@ -328,14 +329,26 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - It holds everything which reads sources: `ModelReader`, `AnimationImporter` (assimp), `FbxImporter` (ufbx), the glTF readers (rapidjson) and `TextureProcessor` (WIC). Nothing in `Src/` may include these libraries.
 - Audio (`AudioImport.cpp`) is decoded completely with miniaudio of the engine, which checks it and counts the frames at the rate of the file. A file which starts like OGG has to be Vorbis. Audio has no settings, and more than 8 channels or no samples are errors.
 - Models come first, since the textures of their materials are added to the list: albedo as a color image, all others with `usage=data`. The choice follows `Material.cpp`: change both together. Then all other assets, one job each.
-- Settings of textures are `usage=data`, `mips=no` and `compression=no`, without any it is a color image. `.hdr` images are always stored as `R9G9B9E5`, which has the precision of the file, and never as BC. Models, audio, data, scenes and prefabs have none.
-- `.data`, `.scene` and `.prefab` files are already in the form of imported files (`ObjectImport.cpp`): the importer doesn't know the types of a game, so it checks the container with its hash and that the content can be read to its end, and passes the content on. Values which don't fit the type are only found when the game loads it. Another format of this kind needs one entry in the table of `ObjectImport.cpp`.
+- Settings of textures are `usage=data`, `mips=no` and `compression=no`, without any it is a color image. `.hdr` images are always stored as `R9G9B9E5`, which has the precision of the file, and never as BC. Models, audio, data, scenes, prefabs and terrain have none.
+- `.data`, `.scene`, `.prefab` and `.terrain` files are already in the form of imported files (`ObjectImport.cpp`): the importer doesn't know the types of a game, so it checks the container with its hash and that the content can be read to its end, and passes the content on. Values which don't fit the type are only found when the game loads it. A tile of terrain needs no types of a game and is read completely. Another format of this kind needs one entry in the table of `ObjectImport.cpp`.
 - An asset is imported again if its entry, one of the versions, its imported file or a file it depends on changed (buffers of glTF, `.mtl` of OBJ, a `.dds` beside an image). The same size and write time count as unchanged, another time with the same hash too. Textures of FBX models are not watched.
 - **Raise the version of a `TypeImporter` when the same source gives another content**, also after changes of `ModelReader` or `TextureProcessor`, and `ModelContent::version` or `TextureFile::version` when the layout changes. Otherwise nothing is imported again.
 - An entry whose source is gone is removed from the list. If none of the listed files exist, the import throws and leaves the list alone. Only files which are named like imported ones are ever deleted from the content folder.
 - A failed asset is listed at the end and makes the exit code 1. Its older imported file stays in the index if the engine could still read it.
 - A lock on the content folder lets one process import at a time. It goes away with the process.
 - Paths of sources are in the code page of Windows: textures with other than ASCII characters in their full path can't be read.
+- `TerrainImport` makes tiles from a 16 bit heightmap, the `terrain` command of `AssetImporter` writes them and adds them to the list.
+
+## Terrain (`Src/Terrain/`)
+
+Data and collision of terrain, none of it needs `Graphics`. It is not drawn yet, and scenes can't refer to it.
+
+- `TerrainTileData` is one square tile: size (default 1024 m), heights as 16 bit on a grid of 2^k + 1 samples per side (257), weights of up to 8 layers (256 texels per side, layer after layer, 8 bit), holes as one bit for each cell, and the layers with their textures by source path. The textures are not added to the asset list by themselves.
+- A tile lies from its corner in +X and +Z. Neighbours share their edge samples and need the same values there: `TerrainEdges` copies and compares them. Weights are texel centres, not shared.
+- **Every cell is split from its low corner (x, z) to the high one.** `TerrainQueries`, the height field collider and a renderer have to use the same triangles.
+- `TerrainQueries` give height (also in holes), normal, hole and strongest layer at a local point, without allocations, and nothing outside of the tile.
+- `TerrainFile` reads and writes `.terrain` files, which are `AssetFile`s of type `Terrain`: description of the small values, then heights, weights and holes as blocks. Writing normalizes the weights to 255 per texel. **Raise `TerrainFile::version` when the layout changes.**
+- `TerrainAssets` shares imported tiles and their colliders while someone holds them (main thread only), `BuildShape` makes a collider on any thread.
 
 ## Serialization (`Src/Serialization/`)
 
@@ -500,14 +513,15 @@ m_streaming->Release(car); // it was driven out of its region and stays
 ## Physics (`Src/Physics/`)
 
 - `PhysicsWorld`, `PhysicsBody`, `PhysicsJoint` and `PhysicsShape` are abstract, and are all that engine and game code use. The implementation is NVIDIA PhysX 5.5 on the CPU, in `Src/Physics/PhysX/`. Only `PhysicsWorld.cpp`, which holds the factory `PhysicsWorld::Create`, may include from that folder.
-- To add a feature: put a pure virtual method on the interface with engine types only, then implement it in `PhysXWorld`, `PhysXBody` or `PhysXJoint`. For a new shape, add a `PhysicsShape` class, a `PhysicsShapeType` value and a case in `PhysXWorld::CreateBody`.
+- To add a feature: put a pure virtual method on the interface with engine types only, then implement it in `PhysXWorld`, `PhysXBody` or `PhysXJoint`. For a new shape, add a `PhysicsShape` class, a `PhysicsShapeType` value (also in `ComponentDescriptions.cpp`), a case in `PhysXGeometry::GetSimplePart`, its limits in `PhysXWorld` and a case in `SceneFile.cpp`.
 - Units are metres, seconds and kilograms. `Update` runs fixed steps of 0.02 s, at most 16 per call, and drops the rest. Use `GetInterpolationAlpha` for smooth drawing.
 - `CreateBody` returns `std::unique_ptr<PhysicsBody>`: whoever holds it owns the body, and destroying it removes the body from the world. Queries return plain `PhysicsBody*`, valid only while the owner keeps the body.
 - Destroy bodies before their world. If the world goes first, its bodies are detached: their methods throw, but destroying them is safe.
-- Shapes are box, sphere, capsule, pyramid, `PhysicsConvexShape` (hull of points), `PhysicsMeshShape` (triangles) and `PhysicsCompoundShape` (several of the others, each with a pose and friction of its own). A shape can be shared by any number of bodies and worlds, which saves cooking the mesh again.
+- Shapes are box, sphere, capsule, pyramid, `PhysicsConvexShape` (hull of points), `PhysicsMeshShape` (triangles), `PhysicsHeightFieldShape` (grid of heights) and `PhysicsCompoundShape` (several of the others, each with a pose and friction of its own). A shape can be shared by any number of bodies and worlds, which saves cooking the mesh again.
 - **Triangle meshes are only for static and kinematic bodies**, never for triggers. They are surfaces with one side, the same as the drawn one: what is behind them is not found.
+- **Height fields have the same limits as meshes**: static and kinematic only, no triggers, not as the shape of a query, one side. Their cells are split like those of terrain. PhysX doesn't know that one height field continues another, so `PhysXHeightFieldContacts` gives contacts within 5 cm of the border of one the normal of its surface: without it spheres, capsules and boxes get caught between two tiles. `eNO_BOUNDARY_EDGES` is not set, it does nothing for spheres and would take the support of edges away. The collider is immutable, a changed tile needs a new shape and body.
 - Each body has a layer from 0 to 31. `SetLayerCollision` controls which layers collide; queries take their own layer mask and skip triggers by default.
-- Queries: `Raycast`, `ShapeCast` and `OverlapShape` with any shape but meshes, `GetPenetrations` for the way out of what a shape overlaps. Each body comes once, `partIndex` tells the part of a compound. Set `PhysicsQueryFilter::ignoredBody` to leave out the body which asks.
+- Queries: `Raycast`, `ShapeCast` and `OverlapShape` with any shape but meshes and height fields, `GetPenetrations` for the way out of what a shape overlaps. Each body comes once, `partIndex` tells the part of a compound. Set `PhysicsQueryFilter::ignoredBody` to leave out the body which asks.
 - Events: `SetTriggerHandler` and `SetContactHandler`, one of each for a world. They are called between the steps, so handlers may create and destroy bodies. Contacts are only reported if one of the two bodies has `reportsContacts`. When a body is destroyed while touching, the other one gets its event with a null pointer and the user data of the destroyed one.
 - PhysX forgets touches without a report when pairs are filtered again, and reports only a part of the first impact. `PhysXEvents` corrects both: read its comments before changing it.
 - **Joints** (`PhysicsJoint.h`): fixed, hinge, slider, ball and distance, made with `CreateHingeJoint` and so on. Whoever holds the `unique_ptr` owns the joint. Anchor and axis are in world space, for the poses at creation, where angle and position are 0. They measure body A relative to body B, or to the world when B is null.
@@ -527,7 +541,7 @@ m_streaming->Release(car); // it was driven out of its region and stays
 - `Entity::FromUserData(body->GetUserData())` turns a query hit back into its entity.
 - `PhysX_64.dll` delay-loads `PhysXCommon_64.dll`, so vcpkg does not copy that DLL by itself. A call in the `PhysXFoundation` constructor makes the application import it: do not remove it.
 - `PxFoundation` is one per process and is shared by all worlds through `PhysXFoundation::GetShared`.
-- Not there yet: heightfield shapes. Character controllers and vehicles belong to the game: `PlayerCharacter` and `Vehicle` of the playground sample show how to build them from queries and forces. See [ROADMAP.md](ROADMAP.md).
+- Character controllers and vehicles belong to the game: `PlayerCharacter` and `Vehicle` of the playground sample show how to build them from queries and forces. See [ROADMAP.md](ROADMAP.md).
 
 ## Audio (`Src/Audio/`)
 
@@ -636,6 +650,7 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | Host leaves a peer session | Connections stay, but nobody can join anymore. | `SocketPeer` |
 | Loading in the background | The sky picture and textures of particle effects are not prepared. Buffers which grow are made again in the frame which needs them, and one big texture or mesh is still one function on the main thread. | `AssetPreparation` |
 | World streaming | A region is created in one frame, so that frame takes longer. What `SceneLoadContext::isAdditive` does not cover stays a matter of the file: a file with more directional lights than the scene still supports fails or throws in `Scene::Update`. Physics bodies near a region which is not loaded yet have no ground: keep the load radius large enough for the speed. A moving body which left its region goes with it unless the game releases it. | `WorldStreaming` |
+| Height fields | Scene files can't save them: the body is left out and the issues say so. They have no thickness: a body which gets mostly below the surface, or a fast one without sweeping, falls through. | `SceneFile`, `PhysXGeometry` |
 | Prefabs | A scene which has a material of the prefab already keeps it, also if it shows another render texture than the one the cameras of the instance draw into. Making a prefab from an entity loses no shared objects inside of it, but its render textures are new ones. Basic shapes build their vertex data on the CPU for each instance, though the buffers are shared. | `Prefab` |
 | Scene files | Sleep, joints, playback positions and effects of audio sources, timers, coroutines and systems are not saved. Loaded cameras keep their aspect ratio until the window is resized. Textures of particle effects and of the sky are saved as paths only, without ids. | `SceneFile` |
 

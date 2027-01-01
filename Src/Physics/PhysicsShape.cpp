@@ -230,3 +230,63 @@ const std::vector<PhysicsCompoundPart>& PhysicsCompoundShape::GetParts() const
 {
 	return m_parts;
 }
+
+PhysicsHeightFieldShape::PhysicsHeightFieldShape(std::uint32_t samplesPerSide, float size, float lowestHeight, float heightRange,
+	std::span<const std::uint16_t> heights, std::span<const std::uint8_t> holes)
+	:
+	m_samplesPerSide(samplesPerSide),
+	m_size(size),
+	m_lowestHeight(lowestHeight),
+	m_heightRange(heightRange),
+	m_heights(heights.begin(), heights.end()),
+	m_holes(holes.begin(), holes.end())
+{
+	CheckSize(m_size);
+	CheckSize(m_heightRange);
+	THROW_INTERNAL_ERROR_IF("Lowest height of height field physics shape has to be finite", !std::isfinite(m_lowestHeight));
+	THROW_INTERNAL_ERROR_IF("Height field physics shape needs from 2 to 32769 samples per side", m_samplesPerSide < 2 || m_samplesPerSide > 32769);
+	THROW_INTERNAL_ERROR_IF("Number of heights of height field physics shape doesn't fit its samples", m_heights.size() != size_t{ m_samplesPerSide } * m_samplesPerSide);
+
+	const size_t cells = m_samplesPerSide - 1;
+	THROW_INTERNAL_ERROR_IF("Number of holes of height field physics shape doesn't fit its samples", !m_holes.empty() && m_holes.size() != (cells * cells + 7) / 8);
+}
+
+PhysicsShapeType PhysicsHeightFieldShape::GetType() const
+{
+	return PhysicsShapeType::HeightField;
+}
+
+std::uint32_t PhysicsHeightFieldShape::GetSamplesPerSide() const
+{
+	return m_samplesPerSide;
+}
+
+float PhysicsHeightFieldShape::GetSize() const
+{
+	return m_size;
+}
+
+float PhysicsHeightFieldShape::GetLowestHeight() const
+{
+	return m_lowestHeight;
+}
+
+float PhysicsHeightFieldShape::GetHeightRange() const
+{
+	return m_heightRange;
+}
+
+const std::vector<std::uint16_t>& PhysicsHeightFieldShape::GetHeights() const
+{
+	return m_heights;
+}
+
+bool PhysicsHeightFieldShape::IsHole(std::uint32_t cellX, std::uint32_t cellZ) const
+{
+	if (m_holes.empty())
+		return false;
+
+	const size_t bit = size_t{ cellZ } * (m_samplesPerSide - 1) + cellX;
+
+	return (m_holes[bit / 8] >> (bit % 8) & 1) != 0;
+}

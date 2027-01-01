@@ -5,6 +5,7 @@
 #include "Physics/PhysX/PhysXEvents.h"
 #include "Physics/PhysX/PhysXFoundation.h"
 #include "Physics/PhysX/PhysXGeometry.h"
+#include "Physics/PhysX/PhysXHeightFieldContacts.h"
 #include "Physics/PhysX/PhysXJoint.h"
 
 #include <algorithm>
@@ -21,7 +22,7 @@ using PhysXConversions::ToPx;
 namespace
 {
 	// constantBlock holds one mask of colliding layers for every layer
-	// layer index of shape is in word0, word1 is set for bodies which report contacts
+	// layer index of shape is in word0, word1 is set for bodies which report contacts, word3 for height fields
 	physx::PxFilterFlags FilterShader(
 		physx::PxFilterObjectAttributes attributes0, physx::PxFilterData filterData0,
 		physx::PxFilterObjectAttributes attributes1, physx::PxFilterData filterData1,
@@ -46,6 +47,9 @@ namespace
 		}
 
 		pairFlags = physx::PxPairFlag::eCONTACT_DEFAULT;
+
+		if (filterData0.word3 != 0 || filterData1.word3 != 0)
+			pairFlags |= physx::PxPairFlag::eMODIFY_CONTACTS;
 
 		if (filterData0.word1 != 0 || filterData1.word1 != 0)
 			pairFlags |= physx::PxPairFlag::eNOTIFY_TOUCH_FOUND | physx::PxPairFlag::eNOTIFY_TOUCH_LOST | physx::PxPairFlag::eNOTIFY_CONTACT_POINTS;
@@ -191,6 +195,7 @@ PhysXWorld::PhysXWorld(const PhysicsWorldOptions& options)
 	THROW_INTERNAL_ERROR_IF("Failed to create physics dispatcher", m_dispatcher == nullptr);
 
 	m_events = std::make_unique<PhysXEvents>();
+	m_heightFieldContacts = std::make_unique<PhysXHeightFieldContacts>();
 
 	physx::PxSceneDesc sceneDescription(m_foundation->GetPhysics().getTolerancesScale());
 	sceneDescription.gravity = ToPx(options.GetGravity());
@@ -199,6 +204,7 @@ PhysXWorld::PhysXWorld(const PhysicsWorldOptions& options)
 	sceneDescription.filterShaderData = m_layerMasks;
 	sceneDescription.filterShaderDataSize = sizeof(m_layerMasks);
 	sceneDescription.simulationEventCallback = m_events.get();
+	sceneDescription.contactModifyCallback = m_heightFieldContacts.get();
 	sceneDescription.solverType = options.GetSolver() == PhysicsSolver::TemporalGaussSeidel ? physx::PxSolverType::eTGS : physx::PxSolverType::ePGS;
 
 	m_scene.reset(m_foundation->GetPhysics().createScene(sceneDescription));
@@ -341,10 +347,19 @@ std::unique_ptr<PhysicsBody> PhysXWorld::CreateBody(const PhysicsBodyDescription
 
 	const std::vector<PhysXShapePart> parts = m_geometry->GetParts(shape);
 
-	const bool hasTriangleMesh = std::any_of(parts.begin(), parts.end(), [](const PhysXShapePart& part) { return part.geometry.getType() == physx::PxGeometryType::eTRIANGLEMESH; });
+	const auto hasPart = [&parts](physx::PxGeometryType::Enum type)
+		{
+			return std::any_of(parts.begin(), parts.end(), [type](const PhysXShapePart& part) { return part.geometry.getType() == type; });
+		};
 
-	THROW_INTERNAL_ERROR_IF("Dynamic physics body can't have a triangle mesh, only static and kinematic ones", hasTriangleMesh && description.motionType == PhysicsMotionType::Dynamic);
+	const bool hasTriangleMesh = hasPart(physx::PxGeometryType::eTRIANGLEMESH);
+	const bool hasHeightField = hasPart(physx::PxGeometryType::eHEIGHTFIELD);
+	const bool isDynamic = description.motionType == PhysicsMotionType::Dynamic;
+
+	THROW_INTERNAL_ERROR_IF("Dynamic physics body can't have a triangle mesh, only static and kinematic ones", hasTriangleMesh && isDynamic);
+	THROW_INTERNAL_ERROR_IF("Dynamic physics body can't have a height field, only static and kinematic ones", hasHeightField && isDynamic);
 	THROW_INTERNAL_ERROR_IF("Trigger can't have a triangle mesh", hasTriangleMesh && description.isTrigger);
+	THROW_INTERNAL_ERROR_IF("Trigger can't have a height field", hasHeightField && description.isTrigger);
 
 	if (!isStatic)
 	{
@@ -370,7 +385,7 @@ std::unique_ptr<PhysicsBody> PhysXWorld::CreateBody(const PhysicsBodyDescription
 
 	physx::PxRigidDynamic* pRigidDynamic = pActor->is<physx::PxRigidDynamic>();
 
-	// has to be set before shapes, PhysX takes triangle meshes only on kinematic bodies
+	// has to be set before shapes, PhysX takes triangle meshes and height fields only on kinematic bodies
 	if (description.motionType == PhysicsMotionType::Kinematic)
 		pRigidDynamic->setRigidBodyFlag(physx::PxRigidBodyFlag::eKINEMATIC, true);
 
@@ -393,7 +408,8 @@ std::unique_ptr<PhysicsBody> PhysXWorld::CreateBody(const PhysicsBodyDescription
 			}
 
 			pShape->setLocalPose(part.pose);
-			pShape->setSimulationFilterData(physx::PxFilterData(description.layer, description.reportsContacts ? 1u : 0u, partIndex, 0));
+			const bool isHeightField = part.geometry.getType() == physx::PxGeometryType::eHEIGHTFIELD;
+			pShape->setSimulationFilterData(physx::PxFilterData(description.layer, description.reportsContacts ? 1u : 0u, partIndex, isHeightField ? 1u : 0u));
 			pShape->setQueryFilterData(physx::PxFilterData(description.layer, description.isTrigger ? 1u : 0u, partIndex, 0));
 		}
 	}
@@ -562,6 +578,7 @@ std::vector<PhysXShapePart> PhysXWorld::GetQueryParts(const PhysicsShape& shape,
 	for (PhysXShapePart& part : parts)
 	{
 		THROW_INTERNAL_ERROR_IF("Triangle mesh can't be the shape of a physics query, also not as a part of a compound", part.geometry.getType() == physx::PxGeometryType::eTRIANGLEMESH);
+		THROW_INTERNAL_ERROR_IF("Height field can't be the shape of a physics query, also not as a part of a compound", part.geometry.getType() == physx::PxGeometryType::eHEIGHTFIELD);
 
 		part.pose = pose * part.pose;
 	}

@@ -93,7 +93,7 @@ public: // queries
 	// point equals origin when the sphere starts inside of a shape
 	virtual std::optional<PhysicsRaycastHit> SphereCast(const DirectX::XMFLOAT3& origin, float radius, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter = {}) const = 0;
 
-	// casts and overlaps with any shape work with all shapes but meshes and compounds with a mesh part, those throw
+	// casts and overlaps with any shape work with all shapes but meshes, height fields and compounds with such a part, those throw
 	// a cast which starts inside of a shape hits it at distance 0, point is the position and normal is against the direction
 	// GetPenetrations tells how to get out
 	virtual std::optional<PhysicsRaycastHit> ShapeCast(const PhysicsShape& shape, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter = {}) const = 0;

@@ -5,6 +5,7 @@
 #include "Assets/DataFile.h"
 #include "Macros/ErrorMacros.h"
 #include "Scene/SceneFile.h"
+#include "Terrain/TerrainFile.h"
 
 #include <format>
 
@@ -53,11 +54,17 @@ namespace
 		THROW_INTERNAL_ERROR_IF("The file holds a scene, not a prefab", SceneFile::CheckContent(content));
 	}
 
+	void CheckTerrain(std::span<const std::byte> content)
+	{
+		(void)TerrainFile::Read(content);
+	}
+
 	constexpr ObjectSource sources[] =
 	{
 		MakeSource<AssetType::Data, DataFile::version, CheckData>(".data"),
 		MakeSource<AssetType::Scene, SceneFile::version, CheckScene>(".scene"),
-		MakeSource<AssetType::Prefab, SceneFile::version, CheckPrefab>(".prefab")
+		MakeSource<AssetType::Prefab, SceneFile::version, CheckPrefab>(".prefab"),
+		MakeSource<AssetType::Terrain, TerrainFile::version, CheckTerrain>(".terrain")
 	};
 }
 

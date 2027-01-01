@@ -17,7 +17,8 @@ enum class AssetType : std::uint32_t
 	Audio = 3,
 	Scene = 4,
 	Prefab = 5,
-	Data = 6
+	Data = 6,
+	Terrain = 7
 };
 
 // how a source is imported, by name. The same file with other settings is another asset
@@ -34,6 +35,7 @@ constexpr std::string_view GetAssetTypeName(AssetType type)
 		case AssetType::Scene: return "scene";
 		case AssetType::Prefab: return "prefab";
 		case AssetType::Data: return "data";
+		case AssetType::Terrain: return "terrain";
 	}
 
 	return {};
@@ -41,7 +43,7 @@ constexpr std::string_view GetAssetTypeName(AssetType type)
 
 constexpr std::optional<AssetType> FindAssetType(std::string_view name)
 {
-	for (const AssetType type : { AssetType::Model, AssetType::Texture, AssetType::Audio, AssetType::Scene, AssetType::Prefab, AssetType::Data })
+	for (const AssetType type : { AssetType::Model, AssetType::Texture, AssetType::Audio, AssetType::Scene, AssetType::Prefab, AssetType::Data, AssetType::Terrain })
 		if (GetAssetTypeName(type) == name)
 			return type;
 

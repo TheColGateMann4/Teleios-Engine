@@ -6,6 +6,7 @@
 
 class PhysXFoundation;
 class PhysXEvents;
+class PhysXHeightFieldContacts;
 class PhysXGeometry;
 struct PhysXShapePart;
 
@@ -86,6 +87,7 @@ private:
 	std::shared_ptr<PhysXFoundation> m_foundation;
 	std::unique_ptr<physx::PxDefaultCpuDispatcher, Releaser> m_dispatcher;
 	std::unique_ptr<PhysXEvents> m_events; // the scene calls it
+	std::unique_ptr<PhysXHeightFieldContacts> m_heightFieldContacts; // same
 	std::uint64_t m_nextBodyId = 0;
 	std::uint64_t m_nextJointId = 0;
 	std::unique_ptr<physx::PxScene, Releaser> m_scene;

@@ -213,6 +213,12 @@ namespace
 
 		type.has = [](const Registry& registry, Entity entity) { return registry.Has<PhysicsComponent>(entity); };
 
+		// a body whose shape is not in the table of the file is left out, SceneFile reports it
+		type.canWrite = [](ComponentSaveContext& context, Entity entity)
+			{
+				return context.shapeIndices.contains(context.scene.GetRegistry().Get<PhysicsComponent>(entity).description.shape.get());
+			};
+
 		type.write = [](ComponentSaveContext& context, Entity entity)
 			{
 				const PhysicsComponent& physics = context.scene.GetRegistry().Get<PhysicsComponent>(entity);

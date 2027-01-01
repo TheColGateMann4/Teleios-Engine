@@ -34,6 +34,9 @@ public:
 	// geometry refers to meshes which live as long as the shape or this object
 	std::vector<PhysXShapePart> GetParts(const PhysicsShape& shape) const;
 
+	// triangle meshes and height fields, which have no volume: only for static and kinematic bodies, no triggers or queries
+	static bool IsSurface(physx::PxGeometryType::Enum type);
+
 	// mass, inertia and center of mass from the shapes of the actor, the center of mass can be given
 	static void UpdateMass(physx::PxRigidDynamic& body, float mass, const std::optional<DirectX::XMFLOAT3>& centerOfMass);
 
@@ -43,6 +46,7 @@ private:
 	physx::PxConvexMesh& GetPyramid(const DirectX::XMFLOAT3& halfExtents) const;
 	physx::PxConvexMesh& GetConvexMesh(const PhysicsConvexShape& shape) const;
 	physx::PxTriangleMesh& GetTriangleMesh(const PhysicsMeshShape& shape) const;
+	physx::PxHeightField& GetHeightField(const PhysicsHeightFieldShape& shape) const;
 
 private:
 	std::shared_ptr<PhysXFoundation> m_foundation;

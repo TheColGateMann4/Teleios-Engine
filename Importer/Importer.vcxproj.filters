@@ -14,6 +14,7 @@
     <ClCompile Include="ModelReader.cpp" />
     <ClCompile Include="TextureImport.cpp" />
     <ClCompile Include="TextureProcessor.cpp" />
+    <ClCompile Include="TerrainImport.cpp" />
     <ClCompile Include="..\ThirdParty\ufbx\ufbx.c" />
   </ItemGroup>
   <ItemGroup>
@@ -26,6 +27,7 @@
     <ClInclude Include="ImportState.h" />
     <ClInclude Include="ModelReader.h" />
     <ClInclude Include="TextureProcessor.h" />
+    <ClInclude Include="TerrainImport.h" />
     <ClInclude Include="TypeImporter.h" />
     <ClInclude Include="..\ThirdParty\ufbx\ufbx.h" />
   </ItemGroup>

@@ -99,14 +99,19 @@ std::vector<PhysXShapePart> PhysXGeometry::GetParts(const PhysicsShape& shape) c
 	return result;
 }
 
+bool PhysXGeometry::IsSurface(physx::PxGeometryType::Enum type)
+{
+	return type == physx::PxGeometryType::eTRIANGLEMESH || type == physx::PxGeometryType::eHEIGHTFIELD;
+}
+
 void PhysXGeometry::UpdateMass(physx::PxRigidDynamic& body, float mass, const std::optional<DirectX::XMFLOAT3>& centerOfMass)
 {
 	std::vector<physx::PxShape*> shapes(body.getNbShapes());
 	body.getShapes(shapes.data(), static_cast<physx::PxU32>(shapes.size()));
 
-	const bool hasTriangleMesh = std::any_of(shapes.begin(), shapes.end(), [](const physx::PxShape* pShape)
+	const bool hasSurface = std::any_of(shapes.begin(), shapes.end(), [](const physx::PxShape* pShape)
 		{
-			return pShape->getGeometry().getType() == physx::PxGeometryType::eTRIANGLEMESH;
+			return IsSurface(pShape->getGeometry().getType());
 		});
 
 	physx::PxVec3 center(0.0f);
@@ -114,7 +119,7 @@ void PhysXGeometry::UpdateMass(physx::PxRigidDynamic& body, float mass, const st
 	if (centerOfMass)
 		center = ToPx(*centerOfMass);
 
-	if (!hasTriangleMesh)
+	if (!hasSurface)
 	{
 		// trigger shapes have to be included, otherwise trigger body would have no mass
 		const bool updated = physx::PxRigidBodyExt::setMassAndUpdateInertia(body, mass, centerOfMass ? &center : nullptr, true);
@@ -124,7 +129,7 @@ void PhysXGeometry::UpdateMass(physx::PxRigidDynamic& body, float mass, const st
 		return;
 	}
 
-	// PhysX can't calculate inertia of triangle meshes. Only kinematic bodies have them, which the simulation
+	// PhysX can't calculate inertia of triangle meshes and height fields. Only kinematic bodies have them, which the simulation
 	// moves as if their mass was infinite, so inertia of the box around the shapes is enough
 	physx::PxBounds3 bounds = physx::PxBounds3::empty();
 
@@ -190,6 +195,20 @@ PhysXShapePart PhysXGeometry::GetSimplePart(const PhysicsShape& shape) const
 		case PhysicsShapeType::Mesh:
 			part.geometry.storeAny(physx::PxTriangleMeshGeometry(&GetTriangleMesh(static_cast<const PhysicsMeshShape&>(shape))));
 			break;
+
+		case PhysicsShapeType::HeightField:
+		{
+			const PhysicsHeightFieldShape& field = static_cast<const PhysicsHeightFieldShape&>(shape);
+
+			// PhysX heights are signed, so its origin is in the middle of the range
+			const float heightScale = field.GetHeightRange() / 65535.0f;
+			const float cellSize = field.GetSize() / static_cast<float>(field.GetSamplesPerSide() - 1);
+
+			part.geometry.storeAny(physx::PxHeightFieldGeometry(&GetHeightField(field), physx::PxMeshGeometryFlags(), heightScale, cellSize, cellSize));
+			part.pose.p.y = field.GetLowestHeight() + 32768.0f * heightScale;
+
+			break;
+		}
 
 		case PhysicsShapeType::Compound: // handled by GetParts
 		default:
@@ -303,4 +322,62 @@ physx::PxTriangleMesh& PhysXGeometry::GetTriangleMesh(const PhysicsMeshShape& sh
 		});
 
 	return static_cast<const CookedMesh<physx::PxTriangleMesh>&>(*cooked).GetMesh();
+}
+
+physx::PxHeightField& PhysXGeometry::GetHeightField(const PhysicsHeightFieldShape& shape) const
+{
+	const std::shared_ptr<const PhysicsCookedShape> cooked = shape.GetCookedShape([&]() -> std::shared_ptr<const PhysicsCookedShape>
+		{
+			const std::uint32_t count = shape.GetSamplesPerSide();
+			const std::vector<std::uint16_t>& heights = shape.GetHeights();
+
+			// rows of PhysX go along X and columns along Z, ours the other way
+			std::vector<physx::PxHeightFieldSample> samples(size_t{ count } * count);
+
+			// in blocks, as one of the two arrays is always read or written across its rows
+			constexpr std::uint32_t block = 64;
+
+			for (std::uint32_t blockX = 0; blockX < count; blockX += block)
+				for (std::uint32_t blockZ = 0; blockZ < count; blockZ += block)
+					for (std::uint32_t x = blockX; x < std::min(blockX + block, count); x++)
+						for (std::uint32_t z = blockZ; z < std::min(blockZ + block, count); z++)
+						{
+							// the last row and column have no cell
+							const bool isHole = x + 1 < count && z + 1 < count && shape.IsHole(x, z);
+							const physx::PxU8 material = isHole ? static_cast<physx::PxU8>(physx::PxHeightFieldMaterial::eHOLE) : physx::PxU8{ 0 };
+
+							physx::PxHeightFieldSample& sample = samples[size_t{ x } * count + z];
+							sample.height = static_cast<physx::PxI16>(heights[size_t{ z } * count + x] - 32768);
+
+							// the bit of the first material splits every cell from its corner at this sample to the opposite one
+							sample.materialIndex0 = physx::PxBitAndByte(material, true);
+							sample.materialIndex1 = physx::PxBitAndByte(material, false);
+						}
+
+			physx::PxHeightFieldDesc description;
+			description.nbRows = count;
+			description.nbColumns = count;
+			description.samples.stride = sizeof(physx::PxHeightFieldSample);
+			description.samples.data = samples.data();
+
+			PhysXErrorCapture capture;
+
+			physx::PxHeightField* pHeightField = PxCreateHeightField(description, m_foundation->GetPhysics().getPhysicsInsertionCallback());
+
+			const std::string errors = capture.TakeErrors();
+
+			if (pHeightField == nullptr)
+			{
+				const std::string message = "Failed to create height field\n" + errors;
+				THROW_INTERNAL_ERROR(message.c_str());
+			}
+
+			auto field = std::make_shared<CookedMesh<physx::PxHeightField>>(m_foundation, pHeightField);
+
+			THROW_INTERNAL_ERROR_IF(errors.c_str(), !errors.empty());
+
+			return field;
+		});
+
+	return static_cast<const CookedMesh<physx::PxHeightField>&>(*cooked).GetMesh();
 }
