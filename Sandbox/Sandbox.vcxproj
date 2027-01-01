@@ -193,6 +193,11 @@
       <FileType>Document</FileType>
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\SandboxShaders</DestinationFolders>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="Shaders\Surface_Paint.hlsli">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\SandboxShaders</DestinationFolders>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="Shaders\PS_RendererSnow.hlsl">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <FileType>Document</FileType>

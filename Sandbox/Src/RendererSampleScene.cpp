@@ -1,18 +1,16 @@
 #include "RendererSampleApplication.h"
 
-#include "Graphics/Data/DynamicVertex.h"
-#include "Graphics/Core/OcclusionPrimitives.h"
-#include "Graphics/RenderGraph/Steps/RenderGraphicsGeometryStep.h"
-#include "Includes/BindablesInclude.h"
 #include "Scene/EntityFactory.h"
 #include "Scene/Material.h"
-#include "Scene/RenderTechnique.h"
+#include "Scene/MeshGeometry.h"
 #include "Scene/SurfaceShader.h"
 #include "Scene/Components/AnimatorComponent.h"
 #include "Scene/Components/HierarchyComponent.h"
+#include "Scene/Components/InstancePropertiesComponent.h"
 #include "Scene/Components/MaterialComponent.h"
-#include "Scene/Components/MeshComponent.h"
 #include "Scene/Components/TransformComponent.h"
+
+#include <cmath>
 
 // the scene of the renderer sample, the rest is in RendererSampleApplication.cpp
 
@@ -22,70 +20,92 @@ namespace
 
 	// a flat grid in XZ which faces +Y, so that a surface shader has vertices to move. The basic shapes of the engine
 	// have no such plane with more than four
-	Mesh BuildSheet(Graphics& graphics, Entity entity, const std::string& name, DirectX::XMFLOAT2 size, unsigned int columns, unsigned int rows)
+	std::shared_ptr<const MeshGeometry> BuildSheet(DirectX::XMFLOAT2 size, unsigned int columns, unsigned int rows)
 	{
-		DynamicVertex::DynamicVertexLayout layout;
-		layout.AddElement<DynamicVertex::ElementType::Position>();
-		layout.AddElement<DynamicVertex::ElementType::TextureCoords>();
-		layout.AddElement<DynamicVertex::ElementType::Normal>();
-		layout.AddElement<DynamicVertex::ElementType::Tangent>();
-		layout.AddElement<DynamicVertex::ElementType::Bitangent>();
-
-		DynamicVertex::DynamicVertexLayout positionLayout;
-		positionLayout.AddElement<DynamicVertex::ElementType::Position>();
-
-		const unsigned int count = (columns + 1) * (rows + 1);
-		DynamicVertex::DynamicVertex vertices(layout, count);
-		DynamicVertex::DynamicVertex positions(positionLayout, count);
-		BoundingBox boundingBox;
+		MeshGeometryDescription description;
 
 		for (unsigned int row = 0; row <= rows; row++)
 			for (unsigned int column = 0; column <= columns; column++)
 			{
 				const float u = static_cast<float>(column) / static_cast<float>(columns);
 				const float w = static_cast<float>(row) / static_cast<float>(rows);
-				const DirectX::XMFLOAT3 position = { (u - 0.5f) * size.x, 0.0f, (w - 0.5f) * size.y };
 
-				vertices.EmplaceBack();
-				vertices.Back().GetPropety<DynamicVertex::ElementType::Position>() = position;
-				vertices.Back().GetPropety<DynamicVertex::ElementType::TextureCoords>() = { u, 1.0f - w };
-				vertices.Back().GetPropety<DynamicVertex::ElementType::Normal>() = { 0.0f, 1.0f, 0.0f };
-				vertices.Back().GetPropety<DynamicVertex::ElementType::Tangent>() = { 1.0f, 0.0f, 0.0f };
-				vertices.Back().GetPropety<DynamicVertex::ElementType::Bitangent>() = { 0.0f, 0.0f, -1.0f };
-
-				positions.EmplaceBack();
-				positions.Back().GetPropety<DynamicVertex::ElementType::Position>() = position;
-
-				boundingBox.Add(BoundingBox(position, position));
+				MeshVertex vertex;
+				vertex.position = { (u - 0.5f) * size.x, 0.0f, (w - 0.5f) * size.y };
+				vertex.textureCoords = { u, 1.0f - w };
+				vertex.normal = { 0.0f, 1.0f, 0.0f };
+				vertex.tangent = { 1.0f, 0.0f, 0.0f };
+				vertex.bitangent = { 0.0f, 0.0f, -1.0f };
+				description.vertices.push_back(vertex);
 			}
-
-		std::vector<unsigned int> indices;
 
 		// clockwise seen from above
 		for (unsigned int row = 0; row < rows; row++)
 			for (unsigned int column = 0; column < columns; column++)
 			{
-				const unsigned int first = row * (columns + 1) + column;
-				const unsigned int next = first + columns + 1;
+				const std::uint32_t first = row * (columns + 1) + column;
+				const std::uint32_t next = first + columns + 1;
 
-				indices.insert(indices.end(), { first, next, next + 1, first, next + 1, first + 1 });
+				description.indices.insert(description.indices.end(), { first, next, next + 1, first, next + 1, first + 1 });
 			}
 
-		RenderGraphicsGeometryStep step(entity);
-		step.SetAttributeBufferEntry(VertexBufferEntry::GetResource(graphics, name + "#AttributeBuffer", vertices));
-		step.AddBindable(InputLayout::GetResource(graphics, layout));
-		step.SetPositionBufferEntry(VertexBufferEntry::GetResource(graphics, name + "#PositionBuffer", positions));
-		step.SetIndexBufferEntry(IndexBufferEntry::GetResource(graphics, name + "#IndexBuffer", std::move(indices)));
-		step.SetBoundingBox(boundingBox);
-		step.AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE));
+		return MeshGeometry::Create(std::move(description));
+	}
 
-		RenderTechnique technique(RenderJob::JobType::GBuffer);
-		technique.AddStep(std::move(step));
+	// a color of the rainbow, t from 0 to 1 goes once around
+	DirectX::XMFLOAT4 Rainbow(float t)
+	{
+		const auto channel = [t](float offset) { return 0.5f + 0.45f * std::cos(DirectX::XM_2PI * (t + offset)); };
 
-		Mesh mesh;
-		mesh.AddTechnique(std::move(technique));
+		return { channel(0.0f), channel(0.67f), channel(0.33f), 1.0f };
+	}
 
-		return mesh;
+	// a tube around a closed curve. curve(angle) is a point of it, radius(u, v) its thickness there, both angles
+	template <class Curve, class Radius>
+	std::shared_ptr<const MeshGeometry> BuildTube(const Curve& curve, const Radius& radius)
+	{
+		using namespace DirectX;
+
+		constexpr unsigned int along = 160;
+		constexpr unsigned int around = 28;
+
+		MeshGeometryDescription description;
+
+		for (unsigned int i = 0; i < along; i++)
+		{
+			const float u = XM_2PI * static_cast<float>(i) / along;
+			const XMVECTOR center = curve(u);
+			const XMVECTOR ahead = curve(u + 0.01f);
+			const XMVECTOR tangent = XMVector3Normalize(ahead - center);
+			const XMVECTOR side = XMVector3Normalize(XMVector3Cross(tangent, ahead + center));
+			const XMVECTOR out = XMVector3Cross(side, tangent);
+			const XMVECTOR other = XMVector3Cross(tangent, out);
+
+			for (unsigned int j = 0; j < around; j++)
+			{
+				const float v = XM_2PI * static_cast<float>(j) / around;
+
+				MeshVertex vertex; // normals and tangents are computed
+				XMStoreFloat3(&vertex.position, center + (out * std::cos(v) + other * std::sin(v)) * radius(u, v));
+				vertex.textureCoords = { u / XM_2PI, v / XM_2PI };
+				description.vertices.push_back(vertex);
+				description.colors.push_back(Rainbow(u / XM_2PI));
+			}
+		}
+
+		// both directions are closed, clockwise seen from outside
+		for (unsigned int i = 0; i < along; i++)
+			for (unsigned int j = 0; j < around; j++)
+			{
+				const std::uint32_t first = i * around + j;
+				const std::uint32_t across = i * around + (j + 1) % around;
+				const std::uint32_t next = (i + 1) % along * around + j;
+				const std::uint32_t nextAcross = (i + 1) % along * around + (j + 1) % around;
+
+				description.indices.insert(description.indices.end(), { first, across, nextAcross, first, nextAcross, next });
+			}
+
+		return MeshGeometry::Create(std::move(description));
 	}
 }
 
@@ -176,6 +196,15 @@ void RendererSampleApplication::RegisterSurfaceShaders()
 
 		SurfaceShaders::Register(std::move(description));
 	}
+
+	{
+		SurfaceShaderDescription description;
+		description.name = "Paint";
+		description.usesVertexColor = true;
+		description.usesTime = false;
+
+		SurfaceShaders::Register(std::move(description));
+	}
 }
 
 std::shared_ptr<Material> RendererSampleApplication::AddSurfaceMaterial(const std::string& name, const std::string& shader, DirectX::XMFLOAT3 color, float opacity)
@@ -206,6 +235,15 @@ void RendererSampleApplication::CreateMaterials()
 	m_flag = AddSurfaceMaterial("rendererFlag", "Flag");
 	m_dissolve = AddSurfaceMaterial("rendererDissolve", "Dissolve", { 0.15f, 0.35f, 0.75f });
 	m_core = AddSurfaceMaterial("rendererCore", "Core");
+	AddSurfaceMaterial("rendererPaint", "Paint");
+
+	// of the instances. Their own amount comes on top, see AnimateInstances
+	{
+		const std::shared_ptr<Material> bead = AddSurfaceMaterial("rendererBead", "Dissolve", { 0.85f, 0.85f, 0.85f });
+		bead->SetParameter("amount", 0.3f);
+		bead->SetParameter("scale", 16.0f);
+	}
+
 	AddSurfaceMaterial("rendererShield", "Shield", { 0.1f, 0.3f, 0.6f }, 0.35f);
 
 	// the same shader, as small as the view model is
@@ -267,18 +305,10 @@ void RendererSampleApplication::CreateFlagStation(float x)
 	EntityFactory::CreateCube(graphics, scene, "rendererSteel", { 0.09f, poleHeight, 0.09f }, { pole, poleHeight * 0.5f, 0.0f }, EntityFactory::noRotation, "Pole");
 	EntityFactory::CreateSphere(graphics, scene, "rendererBrass", 0.18f, { pole, poleHeight + 0.06f, 0.0f }, EntityFactory::noRotation, "Pole top");
 
-	const Entity flag = scene.CreateEntity("Flag");
-	Registry& registry = scene.GetRegistry();
+	const Entity flag = EntityFactory::CreateMesh(graphics, scene, "rendererFlag", BuildSheet(size, 48, 24),
+		{ pole + size.x * 0.5f, poleHeight - size.y * 0.5f - 0.05f, 0.0f }, EntityFactory::noRotation, "Flag");
 
-	TransformComponent& transform = registry.Get<TransformComponent>(flag);
-	transform.SetPosition({ pole + size.x * 0.5f, poleHeight - size.y * 0.5f - 0.05f, 0.0f });
-	transform.SetEulerRotation({ -DirectX::XM_PIDIV2, 0.0f, 0.0f }); // stands up and faces -z
-
-	registry.Add<MaterialComponent>(flag).materials = { "rendererFlag" };
-
-	MeshComponent mesh;
-	mesh.meshes.push_back(BuildSheet(graphics, flag, "RendererSampleFlag", size, 48, 24));
-	registry.Add<MeshComponent>(flag, std::move(mesh));
+	scene.GetRegistry().Get<TransformComponent>(flag).SetEulerRotation({ -DirectX::XM_PIDIV2, 0.0f, 0.0f }); // stands up and faces -z
 }
 
 void RendererSampleApplication::CreateDissolveStation(float x)
@@ -347,5 +377,89 @@ void RendererSampleApplication::CreateCharacterStation(float x)
 			if (!scene.HasMaterial(name))
 				scene.AddMaterial(name, std::make_shared<Material>(graphics, original->GetFilePath(), properties, original->IsSkinned()), true);
 		}
+	}
+}
+
+void RendererSampleApplication::CreateMeshStation()
+{
+	using namespace DirectX;
+
+	constexpr float ring = 0.6f;
+	const auto circle = [](float u) { return XMVectorSet(ring * std::cos(u), 0.0f, ring * std::sin(u), 0.0f); };
+
+	// a torus knot
+	m_shapes.push_back(BuildTube([](float u)
+		{
+			const float distance = 0.55f + 0.22f * std::cos(3.0f * u);
+
+			return XMVectorSet(distance * std::cos(2.0f * u), 0.22f * std::sin(3.0f * u), distance * std::sin(2.0f * u), 0.0f);
+		}, [](float, float) { return 0.13f; }));
+
+	// a twisted star
+	m_shapes.push_back(BuildTube(circle, [](float u, float v) { return 0.22f * (1.0f + 0.4f * std::cos(5.0f * v + 5.0f * u)); }));
+
+	// beads
+	m_shapes.push_back(BuildTube(circle, [](float u, float) { return 0.07f + 0.18f * std::abs(std::sin(4.0f * u)); }));
+
+	EntityFactory::CreateCube(graphics, scene, "rendererPlinth", { 0.8f, 1.7f, 0.8f }, { -5.5f, 0.85f, 4.0f }, EntityFactory::noRotation, "Column");
+
+	m_shape = EntityFactory::CreateMesh(graphics, scene, "rendererPaint", m_shapes.front(), { -5.5f, 2.65f, 4.0f }, EntityFactory::noRotation, "Made mesh");
+}
+
+void RendererSampleApplication::AnimateMeshStation(float deltaTime)
+{
+	m_shapeTime += deltaTime;
+
+	// swings in front of the viewer, who looks at the ring from the front
+	scene.GetRegistry().Get<TransformComponent>(m_shape).SetEulerRotation(
+		{ -DirectX::XM_PIDIV2 + 0.25f * std::sin(m_time * 0.9f), 0.6f * std::sin(m_time * 0.5f), 0.0f });
+
+	if (m_shapeTime < 4.0f)
+		return;
+
+	m_shapeTime = 0.0f;
+	m_shapeIndex = (m_shapeIndex + 1) % m_shapes.size();
+
+	EntityFactory::SetMesh(graphics, scene, m_shape, m_shapes[m_shapeIndex]);
+}
+
+// one material and one shape, so they are drawn as instances of one draw
+void RendererSampleApplication::CreateInstanceStation()
+{
+	constexpr unsigned int columns = 10;
+	constexpr unsigned int rows = 3;
+	constexpr float distance = 0.56f;
+	constexpr float width = distance * (columns - 1);
+
+	for (const float side : { -0.5f, 0.5f })
+		EntityFactory::CreateCube(graphics, scene, "rendererDark", { 0.1f, 3.4f, 0.1f }, { side * (width + 0.6f), 1.7f, 4.0f }, EntityFactory::noRotation, "Rack post");
+
+	for (unsigned int row = 0; row < rows; row++)
+	{
+		const float height = 2.25f + 0.55f * static_cast<float>(row);
+
+		EntityFactory::CreateCube(graphics, scene, "rendererDark", { width + 0.6f, 0.05f, 0.1f }, { 0.0f, height - 0.23f, 4.0f }, EntityFactory::noRotation, "Rack shelf");
+
+		for (unsigned int column = 0; column < columns; column++)
+		{
+			const Entity bead = EntityFactory::CreateSphere(graphics, scene, "rendererBead", 0.38f,
+				{ static_cast<float>(column) * distance - width * 0.5f, height, 4.0f }, EntityFactory::noRotation, "Bead");
+
+			scene.GetRegistry().Add<InstancePropertiesComponent>(bead);
+			m_instances.push_back(bead);
+		}
+	}
+}
+
+void RendererSampleApplication::AnimateInstances()
+{
+	for (size_t i = 0; i < m_instances.size(); i++)
+	{
+		InstancePropertiesComponent& properties = scene.GetRegistry().Get<InstancePropertiesComponent>(m_instances[i]);
+		const float place = static_cast<float>(i) / static_cast<float>(m_instances.size());
+
+		properties.tint = Rainbow(place * 3.0f - m_time * 0.08f);
+		// on the amount of the material: from whole to half gone, as a wave over the rack
+		properties.data.x = (std::max)(-0.3f, 0.5f * std::sin(m_time * 1.1f - place * 14.0f) - 0.1f);
 	}
 }

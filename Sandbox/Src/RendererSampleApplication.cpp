@@ -1,5 +1,6 @@
 #include "RendererSampleApplication.h"
 
+#include "Scene/DebugDraw.h"
 #include "Scene/EntityFactory.h"
 #include "Scene/Material.h"
 #include "Scene/Components/CameraComponent.h"
@@ -18,7 +19,7 @@
 
 namespace
 {
-	// stations beside each other along x. Behind them, at z = 4, is room for more
+	// stations beside each other along x, and a row behind them
 	constexpr float stationDistance = 3.8f;
 	constexpr float stationPositions[] = { -2.0f * stationDistance, -stationDistance, 0.0f, stationDistance, 2.0f * stationDistance };
 
@@ -50,7 +51,9 @@ namespace
 		{ "dissolve", { -stationDistance, 2.5f, -3.2f }, 0.34f },
 		{ "core", { 0.0f, 2.5f, -3.2f }, 0.3f },
 		{ "shield", { stationDistance, 2.5f, -3.4f }, 0.33f },
-		{ "character", { 2.0f * stationDistance, 2.1f, -2.8f }, 0.34f }
+		{ "character", { 2.0f * stationDistance, 2.1f, -2.8f }, 0.34f },
+		{ "mesh made in code", { -5.4f, 3.6f, -0.2f }, 0.22f },
+		{ "instances", { 0.0f, 4.2f, -1.6f }, 0.23f }
 	};
 
 	struct DemoStep
@@ -58,6 +61,7 @@ namespace
 		unsigned int view;
 		unsigned int effects; // bits of RendererEffect
 		bool showsViewModel;
+		bool showsLines;
 	};
 
 	constexpr unsigned int Bit(RendererEffect effect)
@@ -67,21 +71,24 @@ namespace
 
 	constexpr DemoStep demoSteps[] =
 	{
-		{ 0, 0, false },
-		{ 1, 0, false },
-		{ 2, 0, false },
-		{ 3, 0, false },
-		{ 4, 0, false },
-		{ 5, 0, false },
-		{ 0, 0, true },
-		{ 0, Bit(RendererEffect::Snow), false },
-		{ 0, Bit(RendererEffect::Outline), false },
-		{ 0, Bit(RendererEffect::Sonar), false },
-		{ 0, Bit(RendererEffect::Shockwave), false },
-		{ 3, Bit(RendererEffect::Echo), false },
-		{ 0, Bit(RendererEffect::Streaks), false },
-		{ 0, Bit(RendererEffect::Scan), false },
-		{ 0, (1u << RendererSampleEffects::count) - 1u, true }
+		{ 0, 0, false, false },
+		{ 1, 0, false, false },
+		{ 2, 0, false, false },
+		{ 3, 0, false, false },
+		{ 4, 0, false, false },
+		{ 5, 0, false, false },
+		{ 6, 0, false, false },
+		{ 7, 0, false, false },
+		{ 0, 0, false, true },
+		{ 0, 0, true, false },
+		{ 0, Bit(RendererEffect::Snow), false, false },
+		{ 0, Bit(RendererEffect::Outline), false, false },
+		{ 0, Bit(RendererEffect::Sonar), false, false },
+		{ 0, Bit(RendererEffect::Shockwave), false, false },
+		{ 3, Bit(RendererEffect::Echo), false, false },
+		{ 0, Bit(RendererEffect::Streaks), false, false },
+		{ 0, Bit(RendererEffect::Scan), false, false },
+		{ 0, (1u << RendererSampleEffects::count) - 1u, true, false },
 	};
 
 	constexpr float demoStepTime = 3.0f;
@@ -119,7 +126,7 @@ RendererSampleApplication::RendererSampleApplication(unsigned int width, unsigne
 	{
 		const std::from_chars_result result = std::from_chars(view.data(), view.data() + view.size(), m_startView);
 
-		THROW_INTERNAL_ERROR_IF("\"-view\" needs a number from 0 to 5", result.ec != std::errc{} || m_startView >= std::size(views));
+		THROW_INTERNAL_ERROR_IF("\"-view\" needs a number from 0 to 7", result.ec != std::errc{} || m_startView >= std::size(views));
 	}
 
 	for (size_t i = 0; i < RendererSampleEffects::count; i++)
@@ -128,6 +135,7 @@ RendererSampleApplication::RendererSampleApplication(unsigned int width, unsigne
 	m_input.AddAction("allOff", { InputBinding::Key('0') });
 	m_input.AddAction("weaker", { InputBinding::Key(VK_OEM_MINUS) });
 	m_input.AddAction("stronger", { InputBinding::Key(VK_OEM_PLUS) });
+	m_input.AddAction("lines", { InputBinding::Key('8') });
 	m_input.AddAction("viewModel", { InputBinding::Key('V') });
 	m_input.AddAction("nextView", { InputBinding::Key('C') });
 }
@@ -139,6 +147,9 @@ std::string RendererSampleApplication::GetReportDetails()
 	for (size_t i = 0; i < RendererSampleEffects::count; i++)
 		if (m_effects.IsOn(static_cast<RendererEffect>(i)))
 			text += std::string(" ") + RendererSampleEffects::GetInfo(static_cast<RendererEffect>(i)).name;
+
+	if (m_areLinesShown)
+		text += " lines";
 
 	return text + (m_isViewModelShown ? ", view model on" : ", view model off");
 }
@@ -154,6 +165,8 @@ void RendererSampleApplication::InitializeScene()
 	CreateCoreStation(stationPositions[2]);
 	CreateShieldStation(stationPositions[3]);
 	CreateCharacterStation(stationPositions[4]);
+	CreateMeshStation();
+	CreateInstanceStation();
 
 	{
 		CameraSettings settings;
@@ -182,12 +195,15 @@ void RendererSampleApplication::InitializeScene()
 			{
 				SetAllEffects(true);
 				SetViewModel(true);
+				m_areLinesShown = true;
 			}
+			else if (name == "lines")
+				m_areLinesShown = true;
 			else if (name == "viewmodel")
 				SetViewModel(true);
 			else
 			{
-				THROW_INTERNAL_ERROR_IF("\"-effects\" needs all or names like snow,outline,viewmodel", effect == RendererEffect::Count);
+				THROW_INTERNAL_ERROR_IF("\"-effects\" needs all or names like snow,outline,lines,viewmodel", effect == RendererEffect::Count);
 
 				m_effects.Set(graphics, effect, true);
 			}
@@ -214,8 +230,7 @@ void RendererSampleApplication::SetView(unsigned int view)
 	scene.ResetTemporalHistory();
 }
 
-// made when it is first shown, and put behind the camera afterwards. Not destroyed: with an upscaler the engine
-// throws in some frames when entities which moved are removed (TransformHistory keeps their scene indices)
+// destroyed while it is hidden
 void RendererSampleApplication::SetViewModel(bool isShown)
 {
 	if (isShown == m_isViewModelShown)
@@ -223,13 +238,10 @@ void RendererSampleApplication::SetViewModel(bool isShown)
 
 	m_isViewModelShown = isShown;
 
-	if (!scene.IsAlive(m_viewModel))
+	if (isShown)
 		CreateViewModel();
-
-	const DirectX::XMFLOAT3 inHand = { 0.23f, -0.17f, 0.43f };
-	const DirectX::XMFLOAT3 away = { 0.0f, 0.0f, -3.0f };
-
-	scene.GetRegistry().Get<TransformComponent>(m_viewModel).SetPosition(isShown ? inHand : away);
+	else
+		scene.DestroyEntity(m_viewModel);
 }
 
 void RendererSampleApplication::CreateViewModel()
@@ -241,6 +253,7 @@ void RendererSampleApplication::CreateViewModel()
 	scene.SetParent(m_viewModel, m_camera);
 
 	TransformComponent& transform = registry.Get<TransformComponent>(m_viewModel);
+	transform.SetPosition({ 0.23f, -0.17f, 0.43f });
 	transform.SetEulerRotation({ -0.12f, -0.25f, 0.0f });
 
 	const auto add = [&](Entity part) { scene.SetParent(part, m_viewModel); };
@@ -270,6 +283,9 @@ void RendererSampleApplication::AnimateStations(float deltaTime)
 
 	TransformComponent& cube = scene.GetRegistry().Get<TransformComponent>(m_shieldCube);
 	cube.SetEulerRotation({ 0.5f, m_time * 0.6f, 0.3f });
+
+	AnimateMeshStation(deltaTime);
+	AnimateInstances();
 }
 
 void RendererSampleApplication::HandleKeys()
@@ -299,6 +315,9 @@ void RendererSampleApplication::HandleKeys()
 	if (m_input.IsPressed(window.input, "allOff"))
 		SetAllEffects(false);
 
+	if (m_input.IsPressed(window.input, "lines"))
+		m_areLinesShown = !m_areLinesShown;
+
 	if (m_input.IsPressed(window.input, "viewModel"))
 		SetViewModel(!m_isViewModelShown);
 
@@ -326,6 +345,7 @@ void RendererSampleApplication::RunDemo(float deltaTime)
 		m_effects.Set(graphics, static_cast<RendererEffect>(i), (current.effects & (1u << i)) != 0);
 
 	SetViewModel(current.showsViewModel);
+	m_areLinesShown = current.showsLines;
 }
 
 void RendererSampleApplication::OnUpdate(float deltaTime)
@@ -336,6 +356,7 @@ void RendererSampleApplication::OnUpdate(float deltaTime)
 		RunDemo(deltaTime);
 
 	AnimateStations(deltaTime);
+	DrawDebugLines();
 	DrawPanel();
 	DrawLabels();
 
@@ -405,6 +426,8 @@ void RendererSampleApplication::DrawPanel()
 				m_core->SetParameter("glowStrength", glow);
 		}
 
+		ImGui::Checkbox("debug lines (8)", &m_areLinesShown);
+
 		bool hasViewModel = m_isViewModelShown;
 
 		if (ImGui::Checkbox("view model (V)", &hasViewModel))
@@ -429,18 +452,52 @@ void RendererSampleApplication::DrawLabels()
 	const CameraComponent& camera = scene.GetActiveCameraComponent();
 	const DirectX::XMMATRIX viewProjection = DirectX::XMMatrixMultiply(camera.view, camera.projection);
 
+	const auto label = [&](DirectX::XMFLOAT3 position, const char* text)
+		{
+			DirectX::XMFLOAT4 clip;
+			DirectX::XMStoreFloat4(&clip, DirectX::XMVector3Transform(DirectX::XMLoadFloat3(&position), viewProjection));
+
+			if (clip.w <= 0.1f)
+				return;
+
+			const float x = (0.5f + 0.5f * clip.x / clip.w) * static_cast<float>(graphics.GetWidth());
+			const float y = (0.5f - 0.5f * clip.y / clip.w) * static_cast<float>(graphics.GetHeight());
+			const ImVec2 size = ImGui::CalcTextSize(text);
+
+			ImGui::GetBackgroundDrawList()->AddText(ImVec2(x - size.x * 0.5f, y), IM_COL32(255, 255, 255, 220), text);
+		};
+
 	for (size_t i = 0; i < std::size(stations); i++)
-	{
-		DirectX::XMFLOAT4 clip;
-		DirectX::XMStoreFloat4(&clip, DirectX::XMVector3Transform(DirectX::XMVectorSet(stationPositions[i], 0.0f, -1.2f, 0.0f), viewProjection));
+		label({ stationPositions[i], 0.0f, -1.2f }, stations[i].label);
 
-		if (clip.w <= 0.1f)
-			continue;
+	label({ -5.5f, 1.55f, 3.5f }, "mesh made in code, vertex colors");
+	label({ 0.0f, 1.85f, 4.0f }, "instances with own tint and data");
+}
 
-		const float x = (0.5f + 0.5f * clip.x / clip.w) * static_cast<float>(graphics.GetWidth());
-		const float y = (0.5f - 0.5f * clip.y / clip.w) * static_cast<float>(graphics.GetHeight());
-		const ImVec2 size = ImGui::CalcTextSize(stations[i].label);
+void RendererSampleApplication::DrawDebugLines()
+{
+	if (!m_areLinesShown)
+		return;
 
-		ImGui::GetBackgroundDrawList()->AddText(ImVec2(x - size.x * 0.5f, y), IM_COL32(255, 255, 255, 220), stations[i].label);
-	}
+	DebugDraw& debug = scene.GetDebugDraw();
+
+	debug.Grid({ 0.0f, 0.01f, 0.0f }, 1.0f, 20, { .color = { 0.75f, 0.8f, 0.9f } });
+
+	for (const float x : stationPositions)
+		debug.BoundingBox(::BoundingBox({ x - 0.95f, 0.0f, -0.95f }, { x + 0.95f, 2.4f, 0.95f }), { .color = { 1.0f, 0.85f, 0.2f } });
+
+	debug.Sphere({ -5.5f, 2.6f, 4.0f }, 1.0f, { .color = { 0.3f, 1.0f, 0.6f } });
+
+	// at the character
+	debug.Axes(DirectX::XMMatrixTranslation(stationPositions[4], 0.27f, 0.0f), 1.0f, { .depth = DebugDepth::AlwaysVisible });
+
+	// where the light of the sun goes
+	DirectX::XMFLOAT3 direction;
+	DirectX::XMStoreFloat3(&direction, DirectX::XMVector3Rotate(DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f),
+		DirectX::XMQuaternionRotationRollPitchYaw(0.85f, 0.55f, 0.0f)));
+
+	const DirectX::XMFLOAT3 from = { -2.6f, 4.1f, 0.0f };
+	const DirectX::XMFLOAT3 to = { from.x + direction.x * 2.0f, from.y + direction.y * 2.0f, from.z + direction.z * 2.0f };
+
+	debug.Arrow(from, to, { .color = { 1.0f, 0.6f, 0.1f }, .depth = DebugDepth::AlwaysVisible });
 }

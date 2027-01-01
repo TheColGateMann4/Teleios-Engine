@@ -119,6 +119,7 @@
     <CopyFileToFolders Include="Shaders\Surface_Core.hlsli" />
     <CopyFileToFolders Include="Shaders\Surface_Shield.hlsli" />
     <CopyFileToFolders Include="Shaders\Surface_Scan.hlsli" />
+    <CopyFileToFolders Include="Shaders\Surface_Paint.hlsli" />
     <CopyFileToFolders Include="Shaders\PS_RendererSnow.hlsl" />
     <CopyFileToFolders Include="Shaders\PS_RendererOutline.hlsl" />
     <CopyFileToFolders Include="Shaders\PS_RendererSonar.hlsl" />
