@@ -104,6 +104,10 @@ namespace
 		return supportsTransparency;
 	}
 
+	// like the .hdr file three colors with one exponent, but with a bit more for each color, so nothing is lost.
+	// BC6H would take a quarter of it, but DirectXTex needs minutes for one sky, and hours in Debug
+	constexpr DXGI_FORMAT hdrFormat = DXGI_FORMAT_R9G9B9E5_SHAREDEXP;
+
 	ProcessingStage LoadDDSImage(const std::string& path, const TextureInfo& info, DirectX::ScratchImage& targetImage)
 	{
 		HRESULT hr;
@@ -278,6 +282,10 @@ namespace TextureProcessor
 		}
 
 		info.format = settings.compression ? TextureFormat::GetCompressedFormat(format, info.compressWithAlpha) : format;
+
+		if (sourceType == TextureSourceType::HDR && !info.handMadeImagePath)
+			info.format = hdrFormat;
+
 		info.width = metaData.width;
 		info.height = metaData.height;
 		info.isAlphaOpaque = metaData.GetAlphaMode() == DirectX::TEX_ALPHA_MODE_OPAQUE;
@@ -316,6 +324,24 @@ namespace TextureProcessor
 			), path);
 
 			image = std::move(mipmappedImage);
+		}
+
+		// whatever the settings say, since the other compressed formats end at 1
+		if (!info.handMadeImagePath && GetSourceType(path) == TextureSourceType::HDR)
+		{
+			DirectX::ScratchImage packedImage;
+
+			THROW_FILE_ERROR(DirectX::Convert(
+				image.GetImages(),
+				image.GetImageCount(),
+				image.GetMetadata(),
+				hdrFormat,
+				DirectX::TEX_FILTER_DEFAULT,
+				DirectX::TEX_THRESHOLD_DEFAULT,
+				packedImage
+			), path);
+
+			return packedImage;
 		}
 
 		// compressing image to BC format

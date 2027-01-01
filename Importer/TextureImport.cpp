@@ -8,7 +8,7 @@
 namespace
 {
 	// also raise it when TextureProcessor makes other pixels or formats from the same image
-	constexpr std::uint32_t importerVersion = 1;
+	constexpr std::uint32_t importerVersion = 2;
 
 	std::vector<std::string> FindDependencies(const std::filesystem::path&, const AssetListEntry& entry)
 	{

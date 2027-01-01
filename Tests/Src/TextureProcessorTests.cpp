@@ -196,8 +196,46 @@ TEST_SUITE("TextureProcessor")
 		CHECK(hdrInfo.width == 32);
 		CHECK(hdrInfo.height == 16);
 		CHECK(hdrInfo.mipLevels == 1);
-		CHECK(hdrInfo.format == DXGI_FORMAT_R32G32B32A32_FLOAT);
+		CHECK(hdrInfo.format == DXGI_FORMAT_R9G9B9E5_SHAREDEXP);
 		ProcessAndCheck(folder.File("sky.hdr"), settings, hdrInfo);
+	}
+
+	TEST_CASE("hdr images keep their colors, also above 1")
+	{
+		const ImageFolder folder;
+		WriteHDR(folder.File("sky.hdr"));
+
+		// compression and mips don't make another format of it
+		const TextureSettings settings = TextureFormat::MakeSettings(TextureType::texture_none);
+		const TextureInfo info = TextureProcessor::ReadInfo(folder.File("sky.hdr"), settings);
+
+		CHECK(info.format == DXGI_FORMAT_R9G9B9E5_SHAREDEXP);
+
+		const DirectX::ScratchImage packed = ProcessAndCheck(folder.File("sky.hdr"), settings, info);
+
+		DirectX::ScratchImage source;
+		DirectX::ScratchImage unpacked;
+
+		REQUIRE(SUCCEEDED(DirectX::LoadFromHDRFile(std::filesystem::path(folder.File("sky.hdr")).c_str(), nullptr, source)));
+		REQUIRE(SUCCEEDED(DirectX::Convert(*packed.GetImage(0, 0, 0), DXGI_FORMAT_R32G32B32A32_FLOAT, DirectX::TEX_FILTER_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT, unpacked)));
+
+		const float* expected = reinterpret_cast<const float*>(source.GetPixels());
+		const float* actual = reinterpret_cast<const float*>(unpacked.GetPixels());
+
+		float largest = 0.0f;
+		float largestError = 0.0f;
+
+		for (size_t i = 0; i < 32 * 16 * 4; i++)
+		{
+			if (i % 4 == 3)
+				continue;
+
+			largest = std::max(largest, expected[i]);
+			largestError = std::max(largestError, std::abs(expected[i] - actual[i]));
+		}
+
+		CHECK(largest > 1.0f);
+		CHECK(largestError <= largest / 256.0f);
 	}
 
 	TEST_CASE("errors name the file")
