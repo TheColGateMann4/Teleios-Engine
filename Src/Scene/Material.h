@@ -8,6 +8,14 @@
 class Bindable;
 class MaterialBindings;
 
+// what a material is created from, without anything of the GPU
+struct MaterialData
+{
+	std::string filePath; // folder of the maps
+	MaterialProperties::MaterialProperties properties;
+	bool isSkinned = false;
+};
+
 class Material
 {
 public:
@@ -24,6 +32,8 @@ public:
 
 public:	
 	const MaterialProperties::MaterialProperties& GetProperties() const;
+	const std::string& GetFilePath() const;
+	bool IsSkinned() const;
 	const MeshBindableContainer& GetBindableContainer() const;
 
 	// blended with what is behind it, by TransparentPass

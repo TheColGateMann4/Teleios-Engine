@@ -7,6 +7,9 @@
 constexpr std::uint32_t particleCurveMaxKeys = 8;
 constexpr std::uint32_t particleCurveSampleCount = 64;
 
+template<class T>
+class TypeBuilder;
+
 // values over the life of a particle, time goes from 0 to 1
 class ParticleCurve
 {
@@ -31,6 +34,8 @@ public:
 	const Key& GetKey(std::uint32_t index) const;
 
 private:
+	friend void Describe(TypeBuilder<ParticleCurve>& type); // for saving, see ComponentDescriptions.h
+
 	std::array<Key, particleCurveMaxKeys> m_keys = {};
 	std::uint32_t m_count = 0;
 };
@@ -58,6 +63,8 @@ public:
 	const Key& GetKey(std::uint32_t index) const;
 
 private:
+	friend void Describe(TypeBuilder<ParticleGradient>& type);
+
 	std::array<Key, particleCurveMaxKeys> m_keys = {};
 	std::uint32_t m_count = 0;
 };

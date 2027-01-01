@@ -140,7 +140,7 @@ void ModelImporter::AddAnimatedModels(Graphics& graphics, Scene& scene, const Mo
 				if (!scene.HasMaterial(materialName))
 				{
 					const MaterialProperties::MaterialProperties& properties = model.materials[model.meshes[mesh].material].properties;
-					scene.AddMaterial(materialName, std::make_shared<Material>(graphics, filePath, properties, true));
+					scene.AddMaterial(materialName, std::make_shared<Material>(graphics, filePath, properties, true), true);
 				}
 			}
 
@@ -241,7 +241,7 @@ void ModelImporter::ProcessMaterials(Graphics& graphics, Scene& scene, const Mod
 
 		// there already if the model was added before, so another one would only take constant buffer space
 		if (!scene.HasMaterial(materialName))
-			scene.AddMaterial(materialName, std::make_shared<Material>(graphics, filePath, material.properties));
+			scene.AddMaterial(materialName, std::make_shared<Material>(graphics, filePath, material.properties), true);
 	}
 }
 

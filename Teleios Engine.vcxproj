@@ -317,6 +317,9 @@
     <ClCompile Include="Src\Graphics\Core\RootSignature.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\Sampler.cpp" />
     <ClCompile Include="Src\Scene\Scene.cpp" />
+    <ClCompile Include="Src\Scene\SceneFile.cpp" />
+    <ClCompile Include="Src\Scene\ComponentTypes.cpp" />
+    <ClCompile Include="Src\Scene\ComponentDescriptions.cpp" />
     <ClCompile Include="Src\Scene\Replication\EntityReplicator.cpp" />
     <ClCompile Include="Src\Scene\Replication\SceneEntityReplicator.cpp" />
     <ClCompile Include="Src\Scene\SceneIndexAllocator.cpp" />
@@ -577,6 +580,10 @@
     <ClInclude Include="Src\Graphics\Core\RootSignature.h" />
     <ClInclude Include="Src\Graphics\Bindables\Sampler.h" />
     <ClInclude Include="Src\Scene\Scene.h" />
+    <ClInclude Include="Src\Scene\SceneFile.h" />
+    <ClInclude Include="Src\Scene\ComponentTypes.h" />
+    <ClInclude Include="Src\Scene\ComponentDescriptions.h" />
+    <ClInclude Include="Src\Scene\MaterialDescription.h" />
     <ClInclude Include="Src\Networking\NetworkEngineAccess.h" />
     <ClInclude Include="Src\Scene\Replication\EntityReplicator.h" />
     <ClInclude Include="Src\Scene\Replication\NetworkEntityId.h" />

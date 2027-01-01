@@ -267,6 +267,16 @@ const MaterialProperties::MaterialProperties& Material::GetProperties() const
 	return m_properties;
 }
 
+const std::string& Material::GetFilePath() const
+{
+	return m_filePath;
+}
+
+bool Material::IsSkinned() const
+{
+	return m_isSkinned;
+}
+
 const MeshBindableContainer& Material::GetBindableContainer() const
 {
 	return m_bindableContainer;

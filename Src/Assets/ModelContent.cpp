@@ -1,6 +1,7 @@
 #include "ModelContent.h"
 #include "Assets/AssetLibrary.h"
 #include "Macros/ErrorMacros.h"
+#include "Scene/MaterialDescription.h"
 #include "Serialization/ObjectReader.h"
 
 #include <cstring>
@@ -67,45 +68,10 @@ namespace
 
 	void Describe(TypeBuilder<SavedMaterial>& type)
 	{
-		using Properties = MaterialProperties::MaterialProperties;
-
 		type.SetName("ModelMaterial");
 		type.Field("name", &SavedMaterial::name);
 		type.Field("workflow", &SavedMaterial::workflow);
-
-		type.Field("hasAnyMap", &Properties::hasAnyMap);
-		type.Field("hasAlbedoMap", &Properties::hasAlbedoMap);
-		type.Field("hasNormalMap", &Properties::hasNormalMap);
-		type.Field("hasSpecularMap", &Properties::hasSpecularMap);
-		type.Field("hasGlosinessMap", &Properties::hasGlosinessMap);
-		type.Field("hasMetalnessMap", &Properties::hasMetalnessMap);
-		type.Field("hasRoughnessMap", &Properties::hasRoughnessMap);
-		type.Field("hasAmbientMap", &Properties::hasAmbientMap);
-
-		type.Field("albedoMapPath", &Properties::albedoMapPath);
-		type.Field("normalMapPath", &Properties::normalMapPath);
-		type.Field("specularMetalnessMapPath", &Properties::specularMetalnessMapPath);
-		type.Field("glosinessRoughnessMapPath", &Properties::glosinessRoughnessMapPath);
-		type.Field("ambientMapPath", &Properties::ambientMapPath);
-
-		type.Field("albedo", &Properties::albedo);
-		type.Field("ambient", &Properties::ambient);
-		type.Field("specularColor", &Properties::specularColor);
-		type.Field("reflective", &Properties::reflective);
-
-		type.Field("specularOneChannelOnly", &Properties::specularOneChannelOnly);
-		type.Field("ignoreDiffseAlpha", &Properties::ignoreDiffseAlpha);
-		type.Field("twoSided", &Properties::twoSided);
-		type.Field("isTransparent", &Properties::isTransparent);
-		type.Field("roughnessMetalnessInOneTexture", &Properties::roughnessMetalnessInOneTexture);
-		type.Field("isUnlit", &Properties::isUnlit);
-		type.Field("isTextureMirrored", &Properties::isTextureMirrored);
-
-		type.Field("specular", &Properties::specular);
-		type.Field("glosiness", &Properties::glosiness);
-		type.Field("metalness", &Properties::metalness);
-		type.Field("roughness", &Properties::roughness);
-		type.Field("opacity", &Properties::opacity);
+		MaterialProperties::DescribeFields(type);
 	}
 
 	void Describe(TypeBuilder<SavedMesh>& type)

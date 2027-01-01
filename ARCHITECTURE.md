@@ -18,6 +18,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Networking | `Src/Networking/` (interface), `Src/Networking/Socket/` (implementation), `Src/Scene/Replication/` (entity sync) |
 | Animation | `Src/Animation/` (data, sampling, sharing of sets), `Src/Scene/Systems/AnimationSystem.cpp` (playback on entities), `Src/Scene/SkinMatrixStorage.cpp` and `Src/Graphics/Bindables/SkinBuffers.cpp` (matrices for the GPU) |
 | Describing types, saving and loading objects | `Src/Serialization/` |
+| Saving and loading scenes, which components can be saved | `Src/Scene/SceneFile.cpp`, `Src/Scene/ComponentTypes.cpp`, `Src/Scene/ComponentDescriptions.cpp` |
 | Asset ids, the asset list, imported files | `Src/Assets/` |
 | Definitions (values of a game in `.data` files), references to assets | `Src/Assets/DataTypes.cpp`, `Src/Assets/DataFile.cpp`, `Src/Assets/AssetReference.h`, `Importer/ObjectImport.cpp` |
 | Importing assets, the `AssetImporter` tool | `Importer/`, `AssetImporter/` |
@@ -353,6 +354,20 @@ void Describe(TypeBuilder<DoorComponent>& type)
 - Elements of a `std::vector` are read into new ones, elements of a `std::array` keep the fields which are missing.
 - Entities are saved as ids. The writer and the reader get a function which translates them.
 
+## Scene files (`Src/Scene/SceneFile.cpp`)
+
+- `SceneFile` saves a scene to bytes or a file of `AssetType::Scene` and loads it again, without `Graphics`. Saving a loaded scene gives the same bytes. Loading through `AssetLibrary` and everything which needs a GPU don't exist yet.
+- Saved: settings (environment, post process, time scale, active camera), materials made in code, physics shapes (each once, sharing stays), entities with id, name and hierarchy, and their components in `ComponentTypes`: transform, lights, camera, free camera, water, particle effect, primitive, light sphere, view model tag, levels of detail, material names, model component, reverb volume and physics body.
+- `SceneSaveResult::issues` names components which can't be saved yet: animator, skin, joint attachment, decal, foliage, render target of a camera, audio source and audio geometry, and materials with a render texture. `MeshComponent` is derived from others and never saved. **Components of a game which are not registered are left out without an issue**, the registry can't list them.
+- **A loaded scene has no meshes** and no GPU data of light spheres, and models are not read: only `ModelComponent` comes back.
+- Into a scene without entities the ids, name indices and settings are those of the file. Into one with entities everything gets new ids, references are translated, and the settings of the scene stay. A material which is there already is kept.
+- A load which throws leaves the settings and materials alone, and the entities it created are destroyed at the next update. Everything which can be checked is checked before the first one is created. A scene with bodies needs a `PhysicsWorld`, one with reverb volumes an `AudioSystem` (`SceneLoadContext`).
+- Unknown components are skipped and reported. Unknown fields and values outside of their limits are handled as by `ObjectReader`, but a shape with any issue is refused.
+- **Materials**: the scene keeps plain `MaterialData` beside every `Material` which was added with `AddMaterial`, except those of models (`isFromModel`), which the model brings again. `AddMaterialData` adds only the data, for a server without a GPU. After loading, `HasMaterial` is false for these.
+- Loading also refuses what would break the math or PhysX: shape sizes outside of 0.0001 to 1e6 metres, masses of moving bodies outside of 1e-6 to 1e12 kg, moving bodies further out than 1e9, cameras with near and far plane at the same place and levels of detail which don't fall. Saving does not check this.
+- **Physics**: velocities, mass, center of mass, damping, locks and gravity are read from the body, friction, restitution and `reportsContacts` from the description. Moving bodies are saved at their pose, not at the interpolated transform. The center of mass is only set if the shapes give another one, so that the inertia is the same. A pose which the body gives back with rounding errors only is saved as it was, so the bytes don't change.
+- **Not saved**: sleeping (a loaded body is awake), targets of kinematic bodies which are pending, contacts and impulses of earlier steps (a resting stack settles again), joints, `userData`, layer collisions and world options, timers, coroutines and systems.
+
 ## Jobs (`Src/System/JobSystem.h`)
 
 - `Application` and `HeadlessApplication` have a `JobSystem` named `jobs`. `Run` starts a function on a worker and returns a `Job`, `ParallelFor` splits a loop, and the calling thread takes part.
@@ -506,6 +521,7 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | UDP server with several addresses | Windows picks the address of a reply. If it is not the one the client connected to, the client ignores it. | `UdpSocket` |
 | Meeting server and player on one machine | A player who joins through `localhost` can't be reached by players from the internet. Join through the LAN or public address. | `SocketPeer::HandleJoin` |
 | Host leaves a peer session | Connections stay, but nobody can join anymore. | `SocketPeer` |
+| Loaded scenes | No meshes and no GPU data yet. Sleep, joints, timers, coroutines and systems are not saved. | `SceneFile` |
 
 ## 10. Recipes
 
@@ -561,6 +577,27 @@ scene.AddSystem(UpdateStage::Normal, "Spin", [](Scene& scene, float deltaTime)
 ```
 
 Engine components go in `Src/Scene/Components/`, one per file. `EcsSampleApplication` has more examples.
+
+### Make a component of the game saveable
+
+Describe its saved fields (see "Serialization") and register it once at startup, before the first scene is saved or loaded:
+
+```cpp
+struct DoorComponent { float openAngle = 0.0f; Entity handle; };
+
+void Describe(TypeBuilder<DoorComponent>& type)
+{
+	type.SetName("Door"); // written into files, and unique among the components
+	type.Field("openAngle", &DoorComponent::openAngle).SetLimits(0.0, 3.14);
+	type.Field("handle", &DoorComponent::handle);
+}
+
+ComponentTypes::Register<DoorComponent>(); // throws if the name is taken
+```
+
+- References to entities are translated. Structs of the engine can be fields, their descriptions are in `Src/Scene/ComponentDescriptions.h`.
+- `Register` takes a function which checks what limits of single fields can't, and throws for it.
+- A component which needs more registers a `ComponentType` with functions of its own. `write` writes exactly one object, `read` reads it and adds the component, and can leave work for after all other components in `afterComponents`.
 
 ### Add a new kind of drawn entity
 

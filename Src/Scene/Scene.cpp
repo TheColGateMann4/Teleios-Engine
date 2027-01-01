@@ -58,12 +58,23 @@ const Registry& Scene::GetRegistry() const
 
 Entity Scene::CreateEntity(std::string name)
 {
+	const unsigned int nameIndex = m_nameCounters[name];
+
+	return AddEntity(std::move(name), m_nextId, nameIndex);
+}
+
+Entity Scene::AddEntity(std::string name, std::uint64_t id, unsigned int nameIndex)
+{
 	const Entity entity = m_registry.Create();
 
-	m_registry.Add<IdComponent>(entity).id = m_nextId++;
+	m_registry.Add<IdComponent>(entity).id = id;
+	m_nextId = (std::max)(m_nextId, id + 1);
+
+	unsigned int& nameCounter = m_nameCounters[name];
+	nameCounter = (std::max)(nameCounter, nameIndex + 1);
 
 	NameComponent& nameComponent = m_registry.Add<NameComponent>(entity);
-	nameComponent.index = m_nameCounters[name]++;
+	nameComponent.index = nameIndex;
 	nameComponent.name = std::move(name);
 
 	m_registry.Add<TransformComponent>(entity);
@@ -293,9 +304,24 @@ PostProcessSettings& Scene::GetPostProcess()
 	return m_postProcess;
 }
 
-void Scene::AddMaterial(std::string name, std::shared_ptr<Material> material)
+void Scene::AddMaterial(std::string name, std::shared_ptr<Material> material, bool isFromModel)
 {
-	m_materials.try_emplace(std::move(name), std::move(material));
+	const auto [found, isNew] = m_materials.try_emplace(std::move(name), std::move(material));
+
+	if (isNew && !isFromModel && found->second != nullptr)
+		m_materialData.try_emplace(found->first, MaterialData{ found->second->GetFilePath(), found->second->GetProperties(), found->second->IsSkinned() });
+}
+
+void Scene::AddMaterialData(std::string name, MaterialData data)
+{
+	// a material which is there already is kept, also one of a model which isn't saved
+	if (!m_materials.contains(name))
+		m_materialData.try_emplace(std::move(name), std::move(data));
+}
+
+const std::map<std::string, MaterialData>& Scene::GetMaterialData() const
+{
+	return m_materialData;
 }
 
 std::shared_ptr<Material> Scene::GetMaterial(const std::string& name)

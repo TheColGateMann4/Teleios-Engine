@@ -48,6 +48,8 @@ class LightBuffer;
 
 class Scene
 {
+	friend class SceneFile;
+
 public: // entities
 	Registry& GetRegistry();
 	const Registry& GetRegistry() const;
@@ -109,7 +111,13 @@ public: // cameras and lights
 	PostProcessSettings& GetPostProcess();
 
 public: // assets
-	void AddMaterial(std::string name, std::shared_ptr<Material> material);
+	// materials of models are not saved with the scene, since the model brings them again
+	void AddMaterial(std::string name, std::shared_ptr<Material> material, bool isFromModel = false);
+	// only what is saved of a material, for scenes which are loaded and saved without a GPU
+	void AddMaterialData(std::string name, MaterialData data);
+	// of the materials which are saved, sorted by name
+	const std::map<std::string, MaterialData>& GetMaterialData() const;
+
 	std::shared_ptr<Material> GetMaterial(const std::string& name);
 	bool HasMaterial(const std::string& name) const;
 
@@ -278,6 +286,9 @@ private: // update
 	void UpdateView(View& view, unsigned int cameraIndex, const Frustum& frustum);
 
 private: // helpers
+	// ids have to grow, the counters move past them
+	Entity AddEntity(std::string name, std::uint64_t id, unsigned int nameIndex);
+
 	// without graphics no camera is created, so there may be none afterwards
 	void SetValidActiveCamera(Graphics* graphics);
 
@@ -345,6 +356,7 @@ private:
 	std::vector<unsigned int> m_changedCasters; // of casters which moved, changed their pose, were added or removed
 
 	std::unordered_map<std::string, std::shared_ptr<Material>> m_materials;
+	std::map<std::string, MaterialData> m_materialData; // see AddMaterial
 	size_t m_initializedMaterialCount = 0;
 
 	float m_timeScale = 1.0f;
