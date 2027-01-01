@@ -21,7 +21,6 @@ namespace
 	constexpr std::size_t maxBatchSize = 1200;
 	// of positions, scales and sender times, so calculations with them can't overflow
 	constexpr float maxValue = 1e9f;
-	constexpr std::uint32_t noSlot = 0xFFFFFFFF;
 
 	// true while it lives, also when an exception leaves the scope
 	struct FlagScope
@@ -111,6 +110,7 @@ SceneEntityReplicator::SceneEntityReplicator(Scene& scene, NetworkEndpoint& endp
 	SetHandler(&SceneEntityReplicator::HandleSpawn);
 	SetHandler(&SceneEntityReplicator::HandleDespawn);
 	SetHandler(&SceneEntityReplicator::HandleStates);
+	SetHandler(&SceneEntityReplicator::HandleParent);
 }
 
 SceneEntityReplicator::~SceneEntityReplicator()
@@ -118,6 +118,7 @@ SceneEntityReplicator::~SceneEntityReplicator()
 	NetworkEngineAccess::SetHandler(m_endpoint, ReplicationProtocol::Spawn::packetId, {});
 	NetworkEngineAccess::SetHandler(m_endpoint, ReplicationProtocol::Despawn::packetId, {});
 	NetworkEngineAccess::SetHandler(m_endpoint, ReplicationProtocol::States::packetId, {});
+	NetworkEngineAccess::SetHandler(m_endpoint, ReplicationProtocol::Parent::packetId, {});
 
 	for (auto iterator = m_owned.begin(); iterator != m_owned.end();)
 		iterator = RemoveOwned(iterator);
@@ -145,7 +146,9 @@ NetworkEntityId SceneEntityReplicator::Replicate(Entity entity, std::string_view
 	THROW_OBJECT_STATE_ERROR_IF("Clients can't own replicated entities", m_endpoint.GetRole() == NetworkRole::Client);
 	THROW_OBJECT_STATE_ERROR_IF("Entities can only be replicated in a session", !m_endpoint.GetMachineId());
 	THROW_INTERNAL_ERROR_IF("Tried to replicate a destroyed entity", !m_scene.IsAlive(entity));
-	THROW_OBJECT_STATE_ERROR_IF("Child entities can't be replicated", !m_scene.GetRegistry().Get<HierarchyComponent>(entity).parent.IsNull());
+	std::uint32_t depth = 0;
+	THROW_OBJECT_STATE_ERROR_IF("A child entity can only be replicated if its parents are replicated by this machine, at most 16 deep",
+		!FindDepth(entity, {}, depth));
 	THROW_OBJECT_STATE_ERROR_IF("Entity is replicated already", m_ids.contains(entity));
 	THROW_INTERNAL_ERROR_IF("Spawn data is too large", data.size() > m_options.GetMaxSpawnDataSize());
 
@@ -177,6 +180,9 @@ NetworkEntityId SceneEntityReplicator::Replicate(Entity entity, std::string_view
 
 	m_slots[owned.slot] = { transform->position, index, &owned };
 
+	if (depth > 0)
+		SetOwnedParent(owned, m_ids.at(m_scene.GetRegistry().Get<HierarchyComponent>(entity).parent).index, depth);
+
 	const NetworkEntityId id{ m_endpoint.GetMachineId(), index };
 	m_ids[entity] = id;
 
@@ -195,11 +201,18 @@ void SceneEntityReplicator::StopReplicating(Entity entity)
 	const auto iterator = m_owned.find(id->second.index);
 
 	// a replica may have the same index as an owned one
-	if (iterator != m_owned.end() && iterator->second.entity == entity)
-	{
+	if (iterator == m_owned.end() || iterator->second.entity != entity)
+		return;
+
+	const HierarchyComponent* hierarchy = m_scene.GetRegistry().TryGet<HierarchyComponent>(entity);
+
+	// its children go with it, and one which just left it has to be told first
+	if (m_childCount > 0 || (hierarchy != nullptr && !hierarchy->children.empty()))
+		UpdateOwned(entity);
+	else
 		RemoveOwned(iterator);
-		m_endpoint.Flush();
-	}
+
+	m_endpoint.Flush();
 }
 
 void SceneEntityReplicator::Update(float deltaTime)
@@ -209,10 +222,10 @@ void SceneEntityReplicator::Update(float deltaTime)
 	m_time += deltaTime;
 	m_sinceTick += deltaTime;
 
-	UpdateOwned();
+	RemoveDisconnected();
 	UpdateViewers();
+	UpdateOwned();
 	UpdateConnections();
-	SendNewSpawns();
 	UpdateRelevance(deltaTime);
 
 	const float interval = m_options.GetSendInterval();
@@ -274,24 +287,7 @@ bool SceneEntityReplicator::IsOwned(Entity entity) const
 	return !id.IsNull() && iterator != m_owned.end() && iterator->second.entity == entity;
 }
 
-void SceneEntityReplicator::UpdateOwned()
-{
-	const MachineId machine = m_endpoint.GetMachineId();
-
-	for (auto iterator = m_owned.begin(); iterator != m_owned.end();)
-	{
-		const Entity entity = iterator->second.entity;
-
-		// ids belong to a session, and a child has no transform in the world
-		if (!m_scene.IsAlive(entity) || m_ids.at(entity).machine != machine
-			|| !m_scene.GetRegistry().Get<HierarchyComponent>(entity).parent.IsNull())
-			iterator = RemoveOwned(iterator);
-		else
-			++iterator;
-	}
-}
-
-void SceneEntityReplicator::UpdateConnections()
+void SceneEntityReplicator::RemoveDisconnected()
 {
 	const std::vector<ConnectionId>& connections = m_endpoint.GetConnections();
 
@@ -306,8 +302,11 @@ void SceneEntityReplicator::UpdateConnections()
 		DestroyReplicas(iterator->second);
 		iterator = m_remotes.erase(iterator);
 	}
+}
 
-	for (const ConnectionId connection : connections)
+void SceneEntityReplicator::UpdateConnections()
+{
+	for (const ConnectionId connection : m_endpoint.GetConnections())
 	{
 		// one which sent something already is known, but was told nothing yet
 		Remote& remote = m_remotes[connection];
@@ -358,13 +357,14 @@ void SceneEntityReplicator::SendNewSpawns()
 		{
 			const FlagScope scope(m_isDeciding);
 			const std::uint32_t viewerSlot = GetViewerSlot(remote);
+			PrepareTrees(viewerSlot);
 
 			for (const std::uint32_t slot : m_new)
 			{
 				float distanceSquared = 0.0f;
 
 				if (IsRelevant(connection, remote, slot, viewerSlot, distanceSquared))
-					m_entering.push_back({ distanceSquared, m_slots[slot].index, slot });
+					m_entering.push_back({ distanceSquared, m_slots[slot].index, slot, m_slots[slot].depth });
 			}
 		}
 
@@ -404,6 +404,7 @@ void SceneEntityReplicator::SendStates()
 		state.isResting = !isChanged;
 		state.hasScale = state.isResting || owned.isScaleDirty;
 		state.transform = *transform;
+		state.parentVersion = owned.parentVersion;
 
 		if (state.isResting)
 		{
@@ -508,6 +509,8 @@ void SceneEntityReplicator::SendSpawn(ConnectionId connection, Owned& owned)
 	packet.time = m_time;
 	packet.transform = GetTransform(owned.entity).value_or(owned.sent);
 	packet.data = owned.data;
+	packet.parent = owned.parent;
+	packet.parentVersion = owned.parentVersion;
 
 	// it may be moved back before the next tick, which would then see no change. So a resting state has to follow
 	if (!IsSame(packet.transform.position, owned.sent.position) || !IsSame(packet.transform.rotation, owned.sent.rotation)
@@ -545,6 +548,9 @@ std::map<std::uint32_t, SceneEntityReplicator::Owned>::iterator SceneEntityRepli
 		SendDespawn(connection, iterator->first);
 		SetShown(remote, slot, false);
 	}
+
+	if (iterator->second.parent != 0)
+		m_childCount--;
 
 	m_slots[slot] = {};
 	m_freeSlots.push_back(slot);
@@ -648,7 +654,7 @@ void SceneEntityReplicator::UpdateRelevance(float deltaTime)
 	}
 }
 
-void SceneEntityReplicator::Decide(ConnectionId connection, Remote& remote)
+void SceneEntityReplicator::Decide(ConnectionId connection, Remote& remote, bool isEnteringOnly)
 {
 	m_entering.clear();
 	m_leaving.clear();
@@ -656,6 +662,7 @@ void SceneEntityReplicator::Decide(ConnectionId connection, Remote& remote)
 	{
 		const FlagScope scope(m_isDeciding);
 		const std::uint32_t viewerSlot = GetViewerSlot(remote);
+		PrepareTrees(viewerSlot);
 
 		for (std::uint32_t slot = 0; slot < m_slots.size(); slot++)
 		{
@@ -669,11 +676,15 @@ void SceneEntityReplicator::Decide(ConnectionId connection, Remote& remote)
 				continue;
 
 			if (isRelevant)
-				m_entering.push_back({ distanceSquared, m_slots[slot].index, slot });
-			else
+				m_entering.push_back({ distanceSquared, m_slots[slot].index, slot, m_slots[slot].depth });
+			else if (!isEnteringOnly)
 				m_leaving.push_back(slot);
 		}
 	}
+
+	// children leave before their parents
+	if (m_childCount > 0)
+		std::sort(m_leaving.begin(), m_leaving.end(), [this](std::uint32_t left, std::uint32_t right) { return m_slots[left].depth > m_slots[right].depth; });
 
 	// removals go first, so that the other one does not exceed its limit in between
 	for (const std::uint32_t slot : m_leaving)
@@ -685,8 +696,11 @@ void SceneEntityReplicator::Decide(ConnectionId connection, Remote& remote)
 	SendEntering(connection, remote);
 }
 
-bool SceneEntityReplicator::IsRelevant(ConnectionId connection, const Remote& remote, std::uint32_t slot, std::uint32_t viewerSlot, float& distanceSquared) const
+bool SceneEntityReplicator::IsRelevant(ConnectionId connection, const Remote& remote, std::uint32_t slot, std::uint32_t viewerSlot, float& distanceSquared)
 {
+	if (m_childCount > 0)
+		return IsTreeRelevant(connection, remote, slot, distanceSquared);
+
 	const Slot& entity = m_slots[slot];
 
 	if (remote.viewPosition)
@@ -711,14 +725,20 @@ bool SceneEntityReplicator::IsRelevant(ConnectionId connection, const Remote& re
 
 void SceneEntityReplicator::SendEntering(ConnectionId connection, Remote& remote)
 {
-	// nearest first, without a view position in the order of their creation
+	// nearest first, without a view position in the order of their creation. Parents before their children
 	std::sort(m_entering.begin(), m_entering.end(), [](const Entering& left, const Entering& right)
 		{
-			return std::tie(left.distanceSquared, left.index) < std::tie(right.distanceSquared, right.index);
+			return std::tie(left.distanceSquared, left.depth, left.index) < std::tie(right.distanceSquared, right.depth, right.index);
 		});
 
 	for (const Entering& entering : m_entering)
 	{
+		const std::uint32_t parent = m_slots[entering.slot].parent;
+
+		// a child is never shown without its parent
+		if (parent != noSlot && !IsShown(remote, parent))
+			continue;
+
 		SendSpawn(connection, *m_slots[entering.slot].pOwned);
 		SetShown(remote, entering.slot, true);
 	}
@@ -864,6 +884,9 @@ void SceneEntityReplicator::HandleSpawn(ConnectionId connection, const Replicati
 	if (prefab == m_prefabs.end())
 		return Fail(connection, "received a spawn of an unknown prefab");
 
+	if (spawn.parent != 0 && !CanLink(remote, spawn.id.index, spawn.parent))
+		return Fail(connection, "received a spawn with a bad parent");
+
 	// known before the prefab runs, so a failing one leaves a dropped replica
 	Replica& replica = remote.replicas[spawn.id.index];
 	replica.sequence = spawn.sequence;
@@ -871,6 +894,16 @@ void SceneEntityReplicator::HandleSpawn(ConnectionId connection, const Replicati
 	replica.applied = transform;
 	replica.snapshots.push_back({ spawn.time, transform, spawn.isResting, false });
 	SampleTime(remote, spawn.time, false);
+	replica.parentVersion = spawn.parentVersion;
+
+	if (spawn.parent != 0)
+	{
+		Link(remote, spawn.id.index, spawn.parent);
+
+		// the application destroyed the parent here, so its children are dropped too
+		if (!m_scene.IsAlive(remote.replicas.at(spawn.parent).entity))
+			return;
+	}
 
 	NetworkSpawn description;
 	description.id = spawn.id;
@@ -879,6 +912,9 @@ void SceneEntityReplicator::HandleSpawn(ConnectionId connection, const Replicati
 	description.rotation = transform.rotation;
 	description.scale = transform.scale;
 	description.data = spawn.data;
+
+	if (spawn.parent != 0)
+		description.parent = { spawn.id.machine, spawn.parent };
 
 	const Entity entity = prefab->second(m_scene, description);
 
@@ -913,6 +949,46 @@ void SceneEntityReplicator::HandleSpawn(ConnectionId connection, const Replicati
 		component.SetPosition(transform.position);
 		component.SetQuaternionRotation(DirectX::XMLoadFloat4(&transform.rotation));
 	}
+
+	if (spawn.parent != 0)
+		Attach(remote, replica);
+}
+
+void SceneEntityReplicator::HandleParent(ConnectionId connection, const ReplicationProtocol::Parent& packet)
+{
+	if (!CheckSender(connection, packet.id.machine))
+		return;
+
+	ReplicationProtocol::Transform transform = packet.transform;
+
+	if (!IsInRange(packet.time) || !Validate(transform))
+		return Fail(connection, "received a bad transform");
+
+	Remote& remote = m_remotes[connection];
+	const auto iterator = remote.replicas.find(packet.id.index);
+
+	if (iterator == remote.replicas.end())
+		return;
+
+	if (packet.parent != 0 && !CanLink(remote, packet.id.index, packet.parent))
+		return Fail(connection, "received a bad parent");
+
+	Replica& replica = iterator->second;
+	Link(remote, packet.id.index, packet.parent);
+
+	// the movement starts again in the new space, older states are not used anymore
+	replica.parentVersion = packet.parentVersion;
+	replica.sequence = packet.sequence;
+	replica.scaleSequence = packet.sequence;
+	replica.applied = transform;
+	replica.snapshots.clear();
+	replica.snapshots.push_back({ packet.time, transform, true, false });
+	SampleTime(remote, packet.time, false);
+
+	Attach(remote, replica);
+
+	if (m_scene.IsAlive(replica.entity))
+		Apply(replica, transform, true);
 }
 
 void SceneEntityReplicator::HandleDespawn(ConnectionId connection, const ReplicationProtocol::Despawn& despawn)
@@ -927,6 +1003,12 @@ void SceneEntityReplicator::HandleDespawn(ConnectionId connection, const Replica
 		return;
 
 	DestroyReplica(iterator->second);
+	Link(remote, despawn.id.index, 0);
+
+	// the entities of children were destroyed with it
+	for (const std::uint32_t child : iterator->second.children)
+		remote.replicas.at(child).parent = 0;
+
 	remote.replicas.erase(iterator);
 }
 
@@ -958,6 +1040,10 @@ void SceneEntityReplicator::HandleStates(ConnectionId connection, const Replicat
 			continue;
 
 		Replica& replica = iterator->second;
+
+		// it is in the space of another parent, the change of which has not arrived yet or is newer
+		if (state.parentVersion != replica.parentVersion)
+			continue;
 
 		// wrap safe
 		const bool isNewScale = state.hasScale && static_cast<std::int32_t>(state.sequence - replica.scaleSequence) > 0;
@@ -1046,6 +1132,7 @@ void SceneEntityReplicator::UpdateReplicas()
 			{
 				m_ids.erase(replica.entity);
 				replica.entity = {};
+				replica.body.reset();
 				continue;
 			}
 
@@ -1078,6 +1165,12 @@ void SceneEntityReplicator::UpdateReplicas()
 
 			Apply(replica, transform, isTeleport);
 		}
+
+		// after all replicas moved, since parents move their children
+		if (remote.hasAttachedBodies)
+			for (auto& [index, replica] : remote.replicas)
+				if (replica.body && m_scene.IsAlive(replica.entity))
+					MoveAttachedBody(replica, false);
 	}
 }
 
@@ -1119,6 +1212,8 @@ void SceneEntityReplicator::Apply(Replica& replica, const ReplicationProtocol::T
 
 void SceneEntityReplicator::DestroyReplica(Replica& replica)
 {
+	replica.body.reset();
+
 	if (replica.entity.IsNull())
 		return;
 

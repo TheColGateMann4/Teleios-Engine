@@ -1,4 +1,5 @@
 #pragma once
+#include "Scene/Components/PhysicsComponent.h"
 #include "Scene/Replication/EntityRelevance.h"
 #include "Scene/Replication/EntityReplicator.h"
 #include "Scene/Replication/ReplicationProtocol.h"
@@ -35,6 +36,18 @@ public:
 	virtual bool IsShownTo(ConnectionId connection, Entity entity) const override;
 
 private:
+	static constexpr std::uint32_t noSlot = 0xFFFFFFFF;
+	static constexpr std::uint32_t maxDepth = 16; // parents above an owned entity
+	// of replicas. Larger, since changes of several parents arrive one after another
+	static constexpr std::uint32_t maxReplicaDepth = 64;
+
+	// of a slot while trees are decided for one connection
+	static constexpr std::uint8_t markAlways = 1; // of a root, the tree has one which is always relevant
+	static constexpr std::uint8_t markViewerTree = 2; // of a root
+	static constexpr std::uint8_t markViewer = 4; // the viewer and its parents
+	static constexpr std::uint8_t markAsked = 8; // the filter was asked
+	static constexpr std::uint8_t markRefused = 16;
+
 	struct Owned
 	{
 		Entity entity;
@@ -47,6 +60,9 @@ private:
 		DirectX::XMFLOAT3 reliableScale = { 1.0f, 1.0f, 1.0f };
 		bool isScaleDirty = false; // the others may have another scale than reliableScale
 		std::uint32_t slot = 0;
+		std::uint32_t parent = 0; // index as the others know it, 0 is none
+		std::uint32_t depth = 0; // number of parents
+		std::uint8_t parentVersion = 0;
 	};
 
 	// an owned entity as relevance sees it, compact. Slots of removed ones are used again
@@ -57,6 +73,8 @@ private:
 		Owned* pOwned = nullptr;
 		bool isAnnounced = false; // not new anymore
 		bool isAlwaysRelevant = false;
+		std::uint32_t parent = noSlot;
+		std::uint32_t depth = 0;
 	};
 
 	struct Entering
@@ -64,6 +82,7 @@ private:
 		float distanceSquared = 0.0f;
 		std::uint32_t index = 0;
 		std::uint32_t slot = 0;
+		std::uint32_t depth = 0;
 	};
 
 	// states of one tick, with the slot of each
@@ -88,6 +107,10 @@ private:
 		std::uint32_t scaleSequence = 0;
 		std::deque<Snapshot> snapshots;
 		ReplicationProtocol::Transform applied;
+		std::uint32_t parent = 0; // index in the same remote, 0 is none
+		std::uint8_t parentVersion = 0;
+		std::vector<std::uint32_t> children;
+		std::unique_ptr<PhysicsComponent> body; // taken from the entity while it has a parent
 	};
 
 	struct Remote
@@ -101,10 +124,17 @@ private:
 		Entity viewer; // null without one or once it was destroyed
 		std::optional<DirectX::XMFLOAT3> viewPosition;
 		bool isDue = false; // to be decided in the next Update
+		bool hasAttachedBodies = false;
 	};
 
 private: // owner
-	void UpdateOwned();
+	// notices new parents, sends new entities and removes those which can't be replicated anymore, also 'stopped'
+	void UpdateOwned(Entity stopped = {});
+	// false if a parent is not replicated by this machine, is 'stopped' or the chain is too long
+	bool FindDepth(Entity entity, Entity stopped, std::uint32_t& depth) const;
+	void SetOwnedParent(Owned& owned, std::uint32_t parent, std::uint32_t depth);
+	void SendParentChanges();
+	void RemoveDisconnected();
 	void UpdateConnections();
 	void SendNewSpawns();
 	void SendStates();
@@ -118,8 +148,13 @@ private: // relevance
 	void UpdateViewers();
 	void UpdateRelevance(float deltaTime);
 	// removes what is not relevant for the connection anymore and sends what became it
-	void Decide(ConnectionId connection, Remote& remote);
-	bool IsRelevant(ConnectionId connection, const Remote& remote, std::uint32_t slot, std::uint32_t viewerSlot, float& distanceSquared) const;
+	// with isEnteringOnly nothing is removed
+	void Decide(ConnectionId connection, Remote& remote, bool isEnteringOnly = false);
+	// has to be called before IsRelevant for a connection
+	void PrepareTrees(std::uint32_t viewerSlot);
+	// of an entity in a scene with replicated children: its root decides the distance, every parent has to be shown
+	bool IsTreeRelevant(ConnectionId connection, const Remote& remote, std::uint32_t slot, float& distanceSquared);
+	bool IsRelevant(ConnectionId connection, const Remote& remote, std::uint32_t slot, std::uint32_t viewerSlot, float& distanceSquared);
 	void SendEntering(ConnectionId connection, Remote& remote);
 	std::uint32_t GetViewerSlot(const Remote& remote) const;
 	std::optional<DirectX::XMFLOAT3> GetViewPosition(Entity entity) const;
@@ -134,6 +169,15 @@ private: // receiver
 	void HandleSpawn(ConnectionId connection, const ReplicationProtocol::Spawn& spawn);
 	void HandleDespawn(ConnectionId connection, const ReplicationProtocol::Despawn& despawn);
 	void HandleStates(ConnectionId connection, const ReplicationProtocol::States& states);
+	void HandleParent(ConnectionId connection, const ReplicationProtocol::Parent& packet);
+	// false for an unknown parent, a cycle or a chain which is too long
+	static bool CanLink(const Remote& remote, std::uint32_t index, std::uint32_t parent);
+	static std::uint32_t GetHeight(const Remote& remote, std::uint32_t index);
+	static void Link(Remote& remote, std::uint32_t index, std::uint32_t parent);
+	// brings the parent of the entity in line with the one of the replica
+	void Attach(Remote& remote, Replica& replica);
+	// of a body which was taken from its entity, to where the entity is
+	void MoveAttachedBody(Replica& replica, bool isTeleport);
 	bool CheckSender(ConnectionId connection, MachineId machine);
 	void Fail(ConnectionId connection, const std::string& text);
 	void SampleTime(Remote& remote, double senderTime, bool isPreferred);
@@ -170,4 +214,11 @@ private:
 	std::vector<Entering> m_entering;
 	std::vector<std::uint32_t> m_leaving;
 	std::vector<std::uint32_t> m_new;
+
+	// owned entities with a parent, without any the others cost nothing
+	std::size_t m_childCount = 0;
+	std::vector<std::uint8_t> m_marks; // by slot
+	std::vector<std::uint32_t> m_changed; // slots with a new parent
+	std::vector<std::uint32_t> m_doomed; // indices which stop being replicated
+	std::vector<std::uint32_t> m_children; // slots
 };

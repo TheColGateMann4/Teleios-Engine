@@ -117,6 +117,7 @@
     <ClCompile Include="Src\Scene\Replication\EntityRelevance.cpp" />
     <ClCompile Include="Src\Scene\Replication\EntityReplicator.cpp" />
     <ClCompile Include="Src\Scene\Replication\SceneEntityReplicator.cpp" />
+    <ClCompile Include="Src\Scene\Replication\SceneEntityReplicatorTrees.cpp" />
     <ClCompile Include="Src\Scene\SceneIndexAllocator.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\Shader.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\ShaderResourceView.cpp" />

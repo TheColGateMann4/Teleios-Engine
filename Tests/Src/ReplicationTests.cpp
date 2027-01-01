@@ -3,13 +3,16 @@
 #include "NetworkTestTools.h"
 
 #include "Networking/NetworkEngineAccess.h"
+#include "Ecs/Registry.h"
 #include "Networking/NetworkPeer.h"
 #include "Physics/PhysicsBody.h"
+#include "Scene/Components/HierarchyComponent.h"
 #include "Scene/Components/PhysicsComponent.h"
 #include "Scene/Replication/EntityRelevance.h"
 #include "Scene/Replication/EntityReplicator.h"
 #include "Scene/Replication/ReplicationProtocol.h"
 #include "Scene/Systems/PhysicsSystem.h"
+#include "Scene/Systems/TransformSystem.h"
 
 #include <doctest/doctest.h>
 
@@ -37,6 +40,7 @@ namespace
 		std::function<void()> move; // of owned entities, before they are sent
 		std::vector<Entity> replicas;
 		std::vector<std::byte> spawnData;
+		std::vector<NetworkEntityId> spawnParents;
 		DisconnectRecord disconnects;
 
 		void Start(std::unique_ptr<NetworkEndpoint> endpoint_)
@@ -65,6 +69,7 @@ namespace
 			replicator->RegisterPrefab("plain", [this](Scene& scene, const NetworkSpawn& spawn)
 				{
 					spawnData.assign(spawn.data.begin(), spawn.data.end());
+					spawnParents.push_back(spawn.parent);
 					replicas.push_back(scene.CreateEntity("replica"));
 					return replicas.back();
 				});
@@ -211,6 +216,37 @@ namespace
 		CHECK(smallestStep > -0.0001f);
 		CHECK(largestStep < maxStep);
 		CHECK(last == 2.0f);
+	}
+	Entity GetParent(Machine& machine, Entity entity)
+	{
+		return machine.app.scene.GetRegistry().Get<HierarchyComponent>(entity).parent;
+	}
+
+	float GetWorldX(Machine& machine, Entity entity)
+	{
+		return DirectX::XMVectorGetX(TransformSystem::CalculateWorldMatrix(machine.app.scene.GetRegistry(), entity).r[3]);
+	}
+
+	// the replica has the same parent and local position as the owned entity
+	bool IsSameInTree(Machine& owner, Machine& watcher, Entity entity)
+	{
+		const Entity replica = watcher.replicator->FindEntity(owner.replicator->GetId(entity));
+
+		if (replica.IsNull())
+			return false;
+
+		const Entity parent = GetParent(owner, entity);
+		const Entity wanted = parent.IsNull() ? Entity{} : watcher.replicator->FindEntity(owner.replicator->GetId(parent));
+
+		return (parent.IsNull() || !wanted.IsNull()) && GetParent(watcher, replica) == wanted && watcher.GetX(replica) == owner.GetX(entity);
+	}
+
+	void SendRaw(Machine& server, const auto& packet)
+	{
+		PacketWriter writer;
+		packet.Write(writer);
+		NetworkEngineAccess::Send(*server.endpoint, server.endpoint->GetConnections()[0], packet.packetId, writer.GetData(), NetworkDelivery::Reliable);
+		server.endpoint->Flush();
 	}
 }
 
@@ -1002,5 +1038,416 @@ TEST_SUITE("Replication")
 
 		server.replicator->SetFilter({});
 		CHECK(StepUntil({ &server, &client }, [&]() { return client.Has(0); }));
+	}
+
+	TEST_CASE("children spawn after their parents, also for a late joiner, and move exactly with them")
+	{
+		Session session;
+		Machine& server = session.server;
+		Machine& client = session.client;
+
+		// the weapon and the player are older than the vehicle they are in
+		const Entity weapon = server.app.CreateEntityAt("weapon", { 0.5f, 0.0f, 0.0f });
+		const Entity player = server.app.CreateEntityAt("player", { 1.0f, 0.0f, 0.0f });
+		const Entity vehicle = server.app.CreateEntityAt("vehicle", { 10.0f, 0.0f, 0.0f });
+		server.app.scene.SetParent(player, vehicle);
+		server.app.scene.SetParent(weapon, player);
+
+		CHECK_THROWS(server.replicator->Replicate(player, "plain"));
+		server.replicator->Replicate(vehicle, "plain");
+		CHECK_THROWS(server.replicator->Replicate(weapon, "plain"));
+		server.replicator->Replicate(player, "plain");
+		server.replicator->Replicate(weapon, "plain");
+		REQUIRE(StepUntil({ &server, &client }, [&]() { return client.Has(2); }));
+
+		const auto checkTree = [&](Machine& machine)
+			{
+				CHECK(GetParent(machine, machine.replicas[0]).IsNull());
+				CHECK(GetParent(machine, machine.replicas[1]) == machine.replicas[0]);
+				CHECK(GetParent(machine, machine.replicas[2]) == machine.replicas[1]);
+				CHECK(machine.GetX(machine.replicas[1]) == 1.0f);
+				CHECK(machine.GetX(machine.replicas[2]) == 0.5f);
+				CHECK(GetWorldX(machine, machine.replicas[2]) == 11.5f);
+				CHECK(machine.spawnParents[0].IsNull());
+				CHECK(machine.spawnParents[1] == server.replicator->GetId(vehicle));
+				CHECK(machine.spawnParents[2] == server.replicator->GetId(player));
+			};
+		checkTree(client);
+
+		Machine late;
+		session.Connect(late);
+		REQUIRE(StepUntil({ &server, &client, &late }, [&]() { return late.Has(2); }));
+		checkTree(late);
+
+		float x = 10.0f;
+		server.move = [&]()
+			{
+				x += 3.0f * frameTime;
+				server.SetX(vehicle, x);
+			};
+
+		for (int frame = 0; frame < 120; frame++)
+		{
+			Step({ &server, &client, &late });
+			CHECK(std::abs(GetWorldX(client, client.replicas[1]) - GetWorldX(client, client.replicas[0]) - 1.0f) < 0.0001f);
+		}
+
+		CHECK(client.GetX(client.replicas[0]) > 12.0f);
+		CHECK(client.disconnects.count == 0);
+	}
+
+	TEST_CASE("attaching, detaching and changing the parent never mixes the spaces, also on a bad network")
+	{
+		for (int variant = 0; variant < 3; variant++)
+		{
+			CAPTURE(variant);
+
+			NetworkSimulation simulation;
+
+			if (variant == 1)
+			{
+				simulation = GetBadNetwork();
+				simulation.duplication = 0.2f;
+				simulation.jitter = 0.08f;
+			}
+
+			Session session(variant == 2 ? NetworkProtocol::Tcp : NetworkProtocol::Udp, simulation);
+			Machine& server = session.server;
+			Machine& client = session.client;
+
+			const Entity first = server.app.CreateEntityAt("first", { 100.0f, 0.0f, 0.0f });
+			const Entity second = server.app.CreateEntityAt("second", { -100.0f, 0.0f, 0.0f });
+			const Entity player = server.app.CreateEntityAt("player", { 50.0f, 0.0f, 0.0f });
+			server.replicator->Replicate(first, "plain");
+			server.replicator->Replicate(second, "plain");
+			server.replicator->Replicate(player, "plain");
+			REQUIRE(StepUntil({ &server, &client }, [&]() { return client.Has(2); }));
+
+			// the local position tells which space it belongs to: about 50 in the world, about 1 and 2 under the parents
+			const Entity parents[] = { Entity{}, first, second };
+			const float bases[] = { 50.0f, 1.0f, 2.0f };
+			int space = 0;
+			int frames = 0;
+			server.move = [&]()
+				{
+					const float offset = 0.002f * static_cast<float>(frames % 50);
+					server.SetX(player, bases[space] + offset);
+					server.SetX(first, 100.0f + offset);
+					server.SetX(second, -100.0f + offset);
+				};
+
+			int wrong = 0;
+			const auto check = [&]()
+				{
+					const Entity replica = client.replicas[2];
+					const Entity parent = GetParent(client, replica);
+					const int shown = parent.IsNull() ? 0 : parent == client.replicas[0] ? 1 : 2;
+
+					if (std::abs(client.GetX(replica) - bases[shown]) > 0.11f)
+						wrong++;
+				};
+
+			const int order[] = { 1, 2, 0, 2, 1, 0 };
+
+			for (int change = 0; change < 36; change++)
+			{
+				space = order[change % 6];
+				server.app.scene.SetParent(player, parents[space]);
+				server.SetX(player, bases[space]);
+
+				// some changes follow each other at once
+				for (int frame = 0; frame < (change % 4 == 0 ? 2 : 14); frame++, frames++)
+				{
+					Step({ &server, &client });
+					check();
+				}
+			}
+
+			CHECK(wrong == 0);
+			server.move = {};
+			REQUIRE(StepUntil({ &server, &client }, [&]() { return IsSameInTree(server, client, player) && IsSameInTree(server, client, first); }));
+			CHECK(client.replicas.size() == 3);
+			CHECK(client.disconnects.count == 0);
+
+			// parent and child change places within one frame
+			server.app.scene.SetParent(player, first);
+			REQUIRE(StepUntil({ &server, &client }, [&]() { return IsSameInTree(server, client, player); }));
+			server.app.scene.SetParent(player, {});
+			server.app.scene.SetParent(first, player);
+			REQUIRE(StepUntil({ &server, &client }, [&]() { return IsSameInTree(server, client, player) && IsSameInTree(server, client, first); }));
+			CHECK(client.disconnects.count == 0);
+		}
+	}
+
+	TEST_CASE("states of another parent are not used")
+	{
+		Session session;
+		Machine& server = session.server;
+		Machine& client = session.client;
+
+		const Entity vehicle = server.app.CreateEntityAt("vehicle", { 100.0f, 0.0f, 0.0f });
+		const Entity player = server.app.CreateEntityAt("player", { 1.0f, 0.0f, 0.0f });
+		server.app.scene.SetParent(player, vehicle);
+		server.replicator->Replicate(vehicle, "plain");
+		const NetworkEntityId id = server.replicator->Replicate(player, "plain");
+		REQUIRE(StepUntil({ &server, &client }, [&]() { return client.Has(1); }));
+
+		// newer than everything, but of a parent which the receiver doesn't know about
+		ReplicationProtocol::States states;
+		states.machine = serverMachineId;
+		states.time = 1000.0;
+		states.states.push_back({ id.index, 1000, true, false, {}, 5 });
+		states.states[0].transform.position.x = 77.0f;
+		SendRaw(server, states);
+		Run({ &server, &client }, 0.5f);
+
+		CHECK(client.GetX(client.replicas[1]) == 1.0f);
+		CHECK(client.disconnects.count == 0);
+	}
+
+	TEST_CASE("destroying and StopReplicating of parents")
+	{
+		Session session;
+		Machine& server = session.server;
+		Machine& client = session.client;
+
+		const auto create = [&](float x, Entity parent)
+			{
+				const Entity entity = server.app.CreateEntityAt("box", { x, 0.0f, 0.0f });
+				server.app.scene.SetParent(entity, parent);
+				server.replicator->Replicate(entity, "plain");
+				return entity;
+			};
+
+		const Entity vehicle = create(10.0f, {});
+		const Entity player = create(1.0f, vehicle);
+		const Entity weapon = create(0.5f, player);
+		const Entity passenger = create(2.0f, vehicle);
+		REQUIRE(StepUntil({ &server, &client }, [&]() { return client.Has(3); }));
+
+		// one leaves in the same frame in which the vehicle is destroyed
+		server.app.scene.SetParent(passenger, {});
+		server.app.scene.DestroyEntity(vehicle);
+		REQUIRE(StepUntil({ &server, &client }, [&]() { return !client.Has(0); }));
+		CHECK_FALSE(client.Has(1));
+		// spawned by depth: the passenger before the weapon
+		CHECK(client.Has(2));
+		CHECK_FALSE(client.Has(3));
+		CHECK(IsSameInTree(server, client, passenger));
+
+		// StopReplicating takes the children along, but not one which just left
+		const Entity truck = create(20.0f, {});
+		const Entity driver = create(1.0f, truck);
+		const Entity gun = create(0.5f, driver);
+		REQUIRE(StepUntil({ &server, &client }, [&]() { return client.Has(6); }));
+		server.app.scene.SetParent(passenger, truck);
+		REQUIRE(StepUntil({ &server, &client }, [&]() { return IsSameInTree(server, client, passenger); }));
+		server.app.scene.SetParent(passenger, {});
+		server.replicator->StopReplicating(truck);
+
+		CHECK(server.replicator->GetId(truck).IsNull());
+		CHECK(server.replicator->GetId(driver).IsNull());
+		CHECK(server.replicator->GetId(gun).IsNull());
+		CHECK_FALSE(server.replicator->GetId(passenger).IsNull());
+		CHECK(server.app.scene.IsAlive(gun));
+		REQUIRE(StepUntil({ &server, &client }, [&]() { return !client.Has(4) && !client.Has(5) && !client.Has(6); }));
+		CHECK(client.Has(2));
+		CHECK(IsSameInTree(server, client, passenger));
+
+		// a parent which is not replicated ends the replication, also of the children
+		const Entity bag = create(0.25f, passenger);
+		REQUIRE(StepUntil({ &server, &client }, [&]() { return client.Has(7); }));
+		server.app.scene.SetParent(passenger, server.app.CreateEntityAt("static", {}));
+		REQUIRE(StepUntil({ &server, &client }, [&]() { return !client.Has(2) && !client.Has(7); }));
+		CHECK(server.replicator->GetId(bag).IsNull());
+		CHECK(client.disconnects.count == 0);
+		CHECK_NOTHROW(Run({ &server, &client }, 0.3f));
+	}
+
+	TEST_CASE("relevance of trees")
+	{
+		Session session;
+		Machine& server = session.server;
+		Machine& client = session.client;
+		server.CreateReplicator(GetNearOptions());
+		const ConnectionId connection = server.endpoint->GetConnections()[0];
+
+		const Entity vehicle = server.app.CreateEntityAt("vehicle", { 500.0f, 0.0f, 0.0f });
+		const Entity cargo = server.app.CreateEntityAt("cargo", { 1.0f, 0.0f, 0.0f });
+		const Entity player = server.app.CreateEntityAt("player", {});
+		const Entity hat = server.app.CreateEntityAt("hat", { 1000.0f, 0.0f, 0.0f });
+		server.app.scene.SetParent(cargo, vehicle);
+		server.app.scene.SetParent(hat, player);
+		server.replicator->Replicate(vehicle, "plain");
+		server.replicator->Replicate(cargo, "plain");
+		server.replicator->Replicate(player, "plain");
+		server.replicator->Replicate(hat, "plain");
+		server.replicator->SetViewPosition(connection, {});
+
+		const auto isShown = [&](Entity entity) { return server.replicator->IsShownTo(connection, entity); };
+		const auto settle = [&]() { Run({ &server, &client }, 0.3f); };
+
+		// the distance is the one of the root
+		settle();
+		CHECK((isShown(player) && isShown(hat) && !isShown(vehicle) && !isShown(cargo)));
+
+		// attaching to a hidden parent hides, detaching decides anew
+		server.app.scene.SetParent(hat, vehicle);
+		server.SetX(hat, 0.0f);
+		settle();
+		CHECK_FALSE(isShown(hat));
+		server.app.scene.SetParent(hat, player);
+		server.SetX(hat, 1000.0f);
+		settle();
+		CHECK(isShown(hat));
+
+		// always relevant counts for the whole tree
+		server.replicator->SetRelevance(cargo, NetworkRelevance::Always);
+		settle();
+		CHECK((isShown(vehicle) && isShown(cargo)));
+
+		// the filter hides single children, and with a parent all below
+		server.replicator->SetFilter([&](ConnectionId, Entity entity) { return entity != cargo; });
+		settle();
+		CHECK((isShown(vehicle) && !isShown(cargo)));
+		server.replicator->SetFilter([&](ConnectionId, Entity entity) { return entity != vehicle; });
+		settle();
+		CHECK((!isShown(vehicle) && !isShown(cargo) && isShown(player)));
+		server.replicator->SetFilter({});
+		server.replicator->SetRelevance(cargo, NetworkRelevance::ByDistance);
+		settle();
+		CHECK_FALSE(isShown(vehicle));
+
+		// the viewer gets into a far vehicle: it is not built again, and the whole tree is shown
+		server.replicator->SetViewer(connection, player);
+		server.replicator->SetFilter([&](ConnectionId, Entity entity) { return entity != vehicle; });
+		settle();
+		const Entity replica = client.replicator->FindEntity(server.replicator->GetId(player));
+		const std::size_t built = client.replicas.size();
+		server.app.scene.SetParent(player, vehicle);
+		server.SetX(player, 2.0f);
+		settle();
+		CHECK((isShown(vehicle) && isShown(cargo) && isShown(player) && isShown(hat)));
+		CHECK(client.app.scene.IsAlive(replica));
+		CHECK(client.replicas.size() == built + 2);
+		CHECK(IsSameInTree(server, client, player));
+		CHECK(IsSameInTree(server, client, hat));
+
+		// a far new parent takes a tree away
+		server.replicator->SetViewPosition(connection, {});
+		server.replicator->SetFilter({});
+		server.app.scene.SetParent(player, {});
+		server.SetX(player, 0.0f);
+		settle();
+		CHECK((isShown(player) && !isShown(vehicle)));
+		server.app.scene.SetParent(player, vehicle);
+		settle();
+		CHECK((!isShown(player) && !isShown(hat)));
+		CHECK(client.disconnects.count == 0);
+	}
+
+	TEST_CASE("the body of a replica goes with its parent and comes back")
+	{
+		Session session;
+		Machine& server = session.server;
+		Machine& client = session.client;
+
+		const Entity vehicle = server.app.CreateEntityAt("vehicle", { 20.0f, 0.0f, 0.0f });
+		const Entity player = server.app.CreateEntityAt("player", { 5.0f, 0.0f, 0.0f });
+		server.replicator->Replicate(vehicle, "plain");
+		server.replicator->Replicate(player, "kinematic");
+		REQUIRE(StepUntil({ &server, &client }, [&]() { return client.Has(1); }));
+
+		const Entity replica = client.replicas[1];
+		Registry& registry = client.app.scene.GetRegistry();
+		const auto isHit = [&](float x)
+			{
+				const auto hit = client.app.physics->Raycast({ x, 5.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, 10.0f);
+				return hit.has_value();
+			};
+
+		server.app.scene.SetParent(player, vehicle);
+		server.SetX(player, 1.0f);
+		Run({ &server, &client }, 0.5f);
+		CHECK_FALSE(registry.Has<PhysicsComponent>(replica));
+		CHECK(GetWorldX(client, replica) == 21.0f);
+		CHECK((isHit(21.0f) && !isHit(5.0f)));
+
+		server.SetX(vehicle, 22.0f);
+		Run({ &server, &client }, 0.5f);
+		CHECK((isHit(23.0f) && !isHit(21.0f)));
+
+		server.app.scene.SetParent(player, {});
+		server.SetX(player, 7.0f);
+		Run({ &server, &client }, 0.5f);
+		REQUIRE(registry.Has<PhysicsComponent>(replica));
+		CHECK(client.GetX(replica) == 7.0f);
+		CHECK((isHit(7.0f) && !isHit(23.0f)));
+
+		// destroyed with its parent while the body was kept aside
+		server.app.scene.SetParent(player, vehicle);
+		server.SetX(player, 1.0f);
+		Run({ &server, &client }, 0.5f);
+		server.app.scene.DestroyEntity(vehicle);
+		Run({ &server, &client }, 0.5f);
+		CHECK_FALSE(isHit(23.0f));
+		CHECK(client.disconnects.count == 0);
+	}
+
+	TEST_CASE("bad parents are a protocol error")
+	{
+		for (int variant = 0; variant < 6; variant++)
+		{
+			CAPTURE(variant);
+
+			Session session;
+			Machine& server = session.server;
+			Machine& client = session.client;
+
+			const Entity vehicle = server.app.CreateEntityAt("vehicle", {});
+			const Entity player = server.app.CreateEntityAt("player", {});
+			server.app.scene.SetParent(player, vehicle);
+			const NetworkEntityId vehicleId = server.replicator->Replicate(vehicle, "plain");
+			const NetworkEntityId playerId = server.replicator->Replicate(player, "plain");
+			REQUIRE(StepUntil({ &server, &client }, [&]() { return client.Has(1); }));
+
+			ReplicationProtocol::Spawn spawn;
+			spawn.id = { serverMachineId, 1000 };
+			spawn.prefab = 2166136261u;
+			client.replicator->RegisterPrefab("", [&](Scene& scene, const NetworkSpawn&) { return scene.CreateEntity("replica"); });
+
+			ReplicationProtocol::Parent change;
+			change.id = vehicleId;
+
+			if (variant == 0)
+				spawn.parent = 999;
+			else if (variant == 1)
+				spawn.parent = spawn.id.index;
+			else if (variant == 2)
+				change.parent = 999;
+			else if (variant == 3)
+				change.parent = playerId.index;
+			else if (variant == 4)
+				change.parent = vehicleId.index;
+
+			if (variant < 2)
+				SendRaw(server, spawn);
+			else if (variant < 5)
+				SendRaw(server, change);
+			else
+			{
+				// a chain which gets too deep
+				for (std::uint32_t i = 0; i < 70; i++)
+				{
+					spawn.id.index = 1000 + i;
+					spawn.parent = i == 0 ? playerId.index : 999 + i;
+					SendRaw(server, spawn);
+				}
+			}
+
+			REQUIRE(StepUntil({ &server, &client }, [&]() { return client.disconnects.count == 1; }));
+			CHECK(client.disconnects.reason == DisconnectReason::ProtocolError);
+			CHECK_NOTHROW(Run({ &server, &client }, 0.2f));
+		}
 	}
 }

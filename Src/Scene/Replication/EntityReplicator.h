@@ -11,6 +11,7 @@ struct NetworkSpawn
 {
 	NetworkEntityId id;
 	MachineId owner;
+	NetworkEntityId parent; // null without one, otherwise the transform is local to it and FindEntity finds it
 	DirectX::XMFLOAT3 position = { 0.0f, 0.0f, 0.0f };
 	DirectX::XMFLOAT4 rotation = { 0.0f, 0.0f, 0.0f, 1.0f }; // quaternion
 	DirectX::XMFLOAT3 scale = { 1.0f, 1.0f, 1.0f };
@@ -83,14 +84,17 @@ public:
 	static std::unique_ptr<EntityReplicator> Create(Scene& scene, NetworkEndpoint& endpoint, const EntityReplicatorOptions& options = {});
 
 public:
-	// builds replicas, which may not have a parent or a dynamic body. Throws if the name is taken
+	// builds replicas, which may not have a parent or a dynamic body. The replicator attaches them itself
+	// throws if the name is taken
 	// the function returns a null entity to refuse bad data, which closes the connection with ProtocolError
 	virtual void RegisterPrefab(std::string_view name, PrefabFunction function) = 0;
 
-	// shows an entity without a parent on all other machines. Only servers and peers in a session, clients throw
+	// shows an entity on all other machines. Only servers and peers in a session, clients throw
+	// a parent has to be replicated by this machine already. Later changes of it are noticed in Update
 	virtual NetworkEntityId Replicate(Entity entity, std::string_view prefab, std::span<const std::byte> data = {}) = 0;
 
-	// removes it from the other machines, the entity stays. Does nothing for one which is not owned
+	// removes it and its replicated children from the other machines, the entities stay
+	// does nothing for one which is not owned
 	virtual void StopReplicating(Entity entity) = 0;
 
 	virtual void Update(float deltaTime) = 0;

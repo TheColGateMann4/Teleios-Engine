@@ -5,7 +5,9 @@
 #include "Networking/NetworkServer.h"
 #include "Physics/PhysicsBody.h"
 #include "Scene/Components/AudioSourceComponent.h"
+#include "Scene/Components/HierarchyComponent.h"
 #include "Scene/Components/PhysicsComponent.h"
+#include "Scene/Components/TransformComponent.h"
 
 #include <limits>
 
@@ -200,6 +202,39 @@ namespace
 		check.Wait("the replica of a destroyed entity is gone", [&] { return client.GetSession().GetObjects(Kind::Prop).empty(); });
 		check.Run(0.3f);
 		check.Require(server.GetSession().GetObjects(Kind::Prop).size() == 1, "wrong props on the server");
+	}
+
+	void CheckAttachment(NetworkSampleCheck& check)
+	{
+		NetworkSampleCheckMachine& server = check.AddServer();
+		NetworkSampleCheckMachine& client = check.AddClient(server);
+
+		const Entity carrier = SpawnOn(check, server, MakeProp({ 0.0f, 1.0f, 3.0f }));
+		const Entity cargo = SpawnOn(check, server, MakeProp({ 2.0f, 1.0f, 3.0f }));
+		check.Wait("the client sees both", [&] { return client.GetSession().GetObjects(Kind::Prop).size() == 2; });
+
+		const Entity carrierReplica = client.GetSession().FindEntity(server.GetSession().GetId(carrier));
+		const Entity cargoReplica = client.GetSession().FindEntity(server.GetSession().GetId(cargo));
+
+		const auto isAttached = [&](Entity parent, DirectX::XMFLOAT3 position)
+			{
+				return client.GetRegistry().Get<HierarchyComponent>(cargoReplica).parent == parent
+					&& GetDistance(client.GetPosition(cargoReplica), position) < 0.01f;
+			};
+
+		// children can't have physics bodies, the replica keeps its own one aside
+		server.GetRegistry().Remove<PhysicsComponent>(cargo);
+		server.GetScene().SetParent(cargo, carrier);
+		server.GetRegistry().Get<TransformComponent>(cargo).SetPosition({ 0.0f, 1.0f, 0.0f });
+
+		check.Wait("the cargo is on the carrier", [&] { return isAttached(carrierReplica, { 0.0f, 1.0f, 0.0f }); });
+		check.Require(!client.GetRegistry().Has<PhysicsComponent>(cargoReplica), "a child replica has a body");
+
+		server.GetScene().SetParent(cargo, {});
+		server.GetRegistry().Get<TransformComponent>(cargo).SetPosition({ 4.0f, 1.0f, 3.0f });
+
+		check.Wait("the cargo is on its own again", [&] { return isAttached({}, { 4.0f, 1.0f, 3.0f }); });
+		check.Require(client.GetRegistry().Has<PhysicsComponent>(cargoReplica), "the replica did not get its body back");
 	}
 
 	void CheckTeleport(NetworkSampleCheck& check)
@@ -840,6 +875,7 @@ void AddNetworkSampleSceneChecks(std::vector<NetworkSampleCheckCase>& checks)
 		{ "replication of near entities only", &CheckVisibleDistance },
 		{ "replication stops and destroyed entities", &CheckStopReplicating },
 		{ "replication of a teleport snaps", &CheckTeleport },
+		{ "replication of an attached object", &CheckAttachment },
 		{ "replicas are removed when a session stops", &CheckSessionStops },
 		{ "start and stop ten times", &CheckStartStop },
 		{ "input moves a player", &CheckMovement },

@@ -43,7 +43,10 @@ namespace ReplicationProtocol
 		value.w = reader.Read<float>();
 	}
 
-	// reliable
+	// counts the changes of the parent of an entity, in the upper bits of a flags byte
+	constexpr std::uint8_t parentVersionMask = 63;
+
+	// reliable. The transform is local to the parent if there is one. Parents are sent before their children
 	struct Spawn
 	{
 		static constexpr std::uint16_t packetId = firstReservedPacketId + 0x10;
@@ -55,6 +58,8 @@ namespace ReplicationProtocol
 		bool isResting = true;
 		Transform transform;
 		std::vector<std::byte> data;
+		std::uint32_t parent = 0; // index of the same owner, 0 is none
+		std::uint8_t parentVersion = 0;
 
 		void Write(PacketWriter& writer) const
 		{
@@ -62,7 +67,11 @@ namespace ReplicationProtocol
 			writer.Write(prefab);
 			writer.Write(sequence);
 			writer.Write(time);
-			writer.Write(isResting);
+			writer.Write(static_cast<std::uint8_t>((isResting ? 1 : 0) | (parent != 0 ? 2 : 0) | (parentVersion << 2)));
+
+			if (parent != 0)
+				writer.Write(parent);
+
 			ReplicationProtocol::Write(writer, transform.position);
 			ReplicationProtocol::Write(writer, transform.rotation);
 			ReplicationProtocol::Write(writer, transform.scale);
@@ -76,7 +85,19 @@ namespace ReplicationProtocol
 			prefab = reader.Read<std::uint32_t>();
 			sequence = reader.Read<std::uint32_t>();
 			time = reader.Read<double>();
-			isResting = reader.Read<bool>();
+
+			const std::uint8_t flags = reader.Read<std::uint8_t>();
+			isResting = (flags & 1) != 0;
+			parentVersion = static_cast<std::uint8_t>(flags >> 2);
+
+			if ((flags & 2) != 0)
+			{
+				parent = reader.Read<std::uint32_t>();
+
+				if (parent == 0)
+					reader.Invalidate();
+			}
+
 			ReplicationProtocol::Read(reader, transform.position);
 			ReplicationProtocol::Read(reader, transform.rotation);
 			ReplicationProtocol::Read(reader, transform.scale);
@@ -104,6 +125,7 @@ namespace ReplicationProtocol
 		bool isResting = false;
 		bool hasScale = false;
 		Transform transform; // scale only if hasScale
+		std::uint8_t parentVersion = 0; // one of another parent than the receiver knows is not used
 	};
 
 	// transforms of entities of one owner. Unreliable while they move, reliable once they rest
@@ -128,7 +150,7 @@ namespace ReplicationProtocol
 		{
 			writer.Write(state.index);
 			writer.Write(state.sequence);
-			writer.Write(static_cast<std::uint8_t>((state.isResting ? 1 : 0) | (state.hasScale ? 2 : 0)));
+			writer.Write(static_cast<std::uint8_t>((state.isResting ? 1 : 0) | (state.hasScale ? 2 : 0) | (state.parentVersion << 2)));
 			ReplicationProtocol::Write(writer, state.transform.position);
 			ReplicationProtocol::Write(writer, state.transform.rotation);
 
@@ -158,10 +180,7 @@ namespace ReplicationProtocol
 				state.sequence = reader.Read<std::uint32_t>();
 
 				const std::uint8_t flags = reader.Read<std::uint8_t>();
-
-				if (flags > 3)
-					reader.Invalidate();
-
+				state.parentVersion = static_cast<std::uint8_t>(flags >> 2);
 				state.isResting = (flags & 1) != 0;
 				state.hasScale = (flags & 2) != 0;
 				ReplicationProtocol::Read(reader, state.transform.position);
@@ -170,6 +189,47 @@ namespace ReplicationProtocol
 				if (state.hasScale)
 					ReplicationProtocol::Read(reader, state.transform.scale);
 			}
+		}
+	};
+
+	// reliable. A shown entity got another parent, or none. Its transform is in the new space from here on
+	struct Parent
+	{
+		static constexpr std::uint16_t packetId = firstReservedPacketId + 0x13;
+
+		NetworkEntityId id;
+		std::uint32_t parent = 0; // index of the same owner, 0 is none
+		std::uint8_t parentVersion = 0;
+		std::uint32_t sequence = 0;
+		double time = 0.0; // of the sender
+		Transform transform;
+
+		void Write(PacketWriter& writer) const
+		{
+			id.Write(writer);
+			writer.Write(parent);
+			writer.Write(parentVersion);
+			writer.Write(sequence);
+			writer.Write(time);
+			ReplicationProtocol::Write(writer, transform.position);
+			ReplicationProtocol::Write(writer, transform.rotation);
+			ReplicationProtocol::Write(writer, transform.scale);
+		}
+
+		void Read(PacketReader& reader)
+		{
+			id.Read(reader);
+			parent = reader.Read<std::uint32_t>();
+			parentVersion = reader.Read<std::uint8_t>();
+
+			if (parentVersion > parentVersionMask)
+				reader.Invalidate();
+
+			sequence = reader.Read<std::uint32_t>();
+			time = reader.Read<double>();
+			ReplicationProtocol::Read(reader, transform.position);
+			ReplicationProtocol::Read(reader, transform.rotation);
+			ReplicationProtocol::Read(reader, transform.scale);
 		}
 	};
 }
