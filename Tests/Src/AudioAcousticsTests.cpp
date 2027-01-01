@@ -7,6 +7,7 @@
 
 #include <doctest/doctest.h>
 
+#include <atomic>
 #include <chrono>
 #include <thread>
 
@@ -777,6 +778,64 @@ TEST_SUITE("Audio")
 				}
 			}
 		}
+	}
+
+	TEST_CASE("A sound shorter than a block is never silent and unfinished at once")
+	{
+		// Update stops expecting reflections of a voice which doesn't sound, so a moment like that loses them
+		HeldRoom scene(MakeNoise(0.5f, 0.005f));
+		const SteamAudioSource& backend = static_cast<SteamAudioSource&>(*scene.source);
+
+		HoldReflections(*scene.audio, true);
+
+		std::atomic<bool> isWatching = false;
+		std::atomic<bool> isLooking = false;
+		std::atomic<bool> isDone = false;
+		std::atomic<unsigned int> looks = 0;
+		std::atomic<unsigned int> gaps = 0;
+
+		std::thread watcher([&]()
+			{
+				while (!isDone)
+				{
+					isLooking = true;
+
+					if (!isWatching)
+					{
+						isLooking = false;
+						std::this_thread::yield();
+						continue;
+					}
+
+					// in this order, since a voice is finished before it stops sounding
+					if (!backend.IsSounding() && !backend.IsFinished())
+						gaps++;
+
+					looks++;
+					isLooking = false;
+				}
+			});
+
+		for (int i = 0; i < 50; i++)
+		{
+			scene.source->Play();
+			isWatching = true;
+			Render(*scene.audio, 2.0f * blockTime);
+			isWatching = false;
+
+			// a look which has begun must not see the Stop
+			while (isLooking)
+				std::this_thread::yield();
+
+			scene.source->Stop();
+			Render(*scene.audio, 2.0f * blockTime);
+		}
+
+		isDone = true;
+		watcher.join();
+
+		CHECK(looks > 0);
+		CHECK(gaps == 0);
 	}
 
 	TEST_CASE("Online sources get reflections from the worker thread")

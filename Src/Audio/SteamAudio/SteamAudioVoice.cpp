@@ -355,7 +355,11 @@ void SteamAudioVoice::ProcessMultiOutput(const float* input, float** outputs, un
 	m_appliedGain = m_isEnded ? 0.0f : gainEnd;
 
 	if (m_isEnded)
+	{
+		// before the end, since an Update in between would take the voice for silent and not wait for its reflections
+		m_isSounding = true;
 		m_ended = m_currentRestart;
+	}
 
 	const unsigned int channelCount = m_clip->GetChannelCount();
 	const float gainStep = (gainEnd - gainStart) / static_cast<float>(frameCount);
