@@ -78,7 +78,7 @@ Each is one or more commits.
 10. [x] Prefabs (10b) and definitions (10a)
 11. [x] Loading in the background, measured. 11a: textures, shaders and the shader cache, 11b: models, prefabs and scenes, 11c: the sky
 12. [x] Sample, `-level`
-13. [ ] Docs, roadmap
+13. [x] Docs, roadmap
 
 ## Streams
 
@@ -91,7 +91,7 @@ The user asked for streams again on 2027-01-01, at most two implementers at once
 
 11, 12 and 13 follow when their parts are in. The worktree `Teleios-models` is free.
 
-State: 1 to 12 are written. 12 and 11c come from `stream/scenes` to `master` by cherry-pick after 11b, then the combined state is built and tested in both configurations, with `-level -check`. Then 13 and the report.
+State: finished, everything is on `master`. Debug 602 of 602 tests, Release 599 of 600, without the network suites. The one which failed is the audio timing test, which fails now and then. `-level -check` passes in both configurations: client and headless server have the same level, and saving gives the bytes of the file.
 
 Design of 6a, for its brief:
 

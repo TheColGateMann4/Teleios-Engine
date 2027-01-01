@@ -33,6 +33,7 @@ Each one also starts directly, for example `Sandbox.exe -outdoor`:
 | `-outdoor` | A street with sun, cascaded shadows, street lamps and a full day and night |
 | `-world-gfx` | 200 000 blades of grass in the wind, a lake, decals and levels of detail |
 | `-models` | glTF, FBX and OBJ models |
+| `-level` | A level from a file: **F** drops a crate, **L** saves it and loads it again |
 | `-playground` | Walk, climb, open doors and drive a car. The panel shows the keys, which can be changed |
 | `-physics` | Shoot balls at things. **F** shoots, **G** pushes, **R** resets |
 | `-particles` | Campfire, explosion, sparks and rain |
@@ -132,6 +133,7 @@ Got an RTX card? Add `-upscaler dlss -quality performance` to any of them but ne
 - **Audio** - Steam Audio with HRTF: walls muffle a sound, open doors let it through, rooms echo.
 - **Animation** - Skinning, blending, layers, bone masks and things held in hands. 1000 animated foxes take 1.4 ms of CPU time.
 - **Networking** - Own reliable UDP next to TCP, client-server or peer to peer with hole punching, and entities that sync themselves.
+- **Scenes and assets** - Scene files, prefabs and definitions of the game, assets with ids which survive moving a file, and loading in the background while the game runs.
 - **Entities** - EnTT behind a small API, with systems, timers and C++23 coroutines.
 - **Headless mode** - The same game code without window and GPU, for dedicated servers.
 - **Tools** - Scene inspector, CPU and GPU timings of every pass, audio debugger.
@@ -157,15 +159,17 @@ Src/               # Engine source code, built as TeleiosEngine.lib
 │ ├─ Upscaling/    # DLSS, and whatever comes next
 │ ├─ Profiler/     # CPU and GPU timings
 │ └─ Imgui/        # ImGui integration
-├─ Scene/          # Entities, components, systems, model import
+├─ Scene/          # Entities, components, systems, scene files, prefabs
+├─ Assets/         # Ids, asset list, imported files
+├─ Serialization/  # Describing, saving and loading types
 ├─ Ecs/            # Registry, built on EnTT
 ├─ Physics/        # Physics, built on NVIDIA PhysX
 ├─ Audio/          # Audio, built on Steam Audio and miniaudio
 ├─ Animation/      # Skeletons, clips and blending
 ├─ Particles/      # Particle simulation
 ├─ Networking/     # TCP, UDP and peer to peer
-├─ Shaders/        # HLSL shaders, compiled when the engine starts
-└─ System/         # Window, input, time
+├─ Shaders/        # HLSL shaders, compiled when they are needed and then cached
+└─ System/         # Window, input, time, jobs
 ```
 
 How it all fits together is in [ARCHITECTURE.md](ARCHITECTURE.md).

@@ -37,17 +37,7 @@ Decided:
 
 ## Milestones
 
-In order of work. Each ends with something that can be run and checked. Milestone 1, physics and input, is finished.
-
-### 2. Scenes and assets
-- Save and load scenes, with a format version and stable ids. Components of the game can be registered and are saved too
-- Keep source data which can't be read back today: paths of materials and audio clips
-- Assets with stable ids, prefabs, and a data format for definitions made by the game
-- Loading in the background without stalls, on a job system which games can use too
-- Model geometry without `Graphics`, so a dedicated server has the same colliders as its clients. `AddModelFromFile` needs a GPU today
-- An offline importer from glTF, FBX, PNG, DDS, WAV and OGG. OGG can't be played yet
-
-**Done when:** a level made of models is loaded from a file by a client and by a headless server, both with the same colliders, and saving then loading gives the same scene.
+In order of work. Each ends with something that can be run and checked. Milestones 1, physics and input, and 2, scenes and assets, are finished.
 
 ### 3. Large worlds
 - Terrain in tiles: heightmap, several texture layers, holes, level of detail, heightfield collider
@@ -90,7 +80,7 @@ Today passes, `JobType` and material shaders are fixed in the engine.
 **Done when:** two clients play on one server with encrypted traffic, also with simulated delay and loss, tampered or replayed data is rejected, and each only receives what is near it.
 
 ### 8. Scene editor
-An application of its own, on the scene files of milestone 2.
+An application of its own, on the scene files of the engine.
 - Object tree, inspector, picking, move / rotate / scale gizmos
 - Create, duplicate and delete, with undo and redo
 - Terrain and foliage brushes
@@ -102,9 +92,12 @@ An application of its own, on the scene files of milestone 2.
 ## Small open items
 
 - [ ] Listening test of `Sandbox.exe -audio` with headphones
-- [ ] rapidjson as a dependency of our own in `vcpkg.json`. It is only there because assimp needs it
 - [ ] Log to a file, for the engine and the game. Messages of Steam Audio and warnings of PhysX only go to the debugger output today
 - [ ] Performance on slower machines
+- [ ] Try OGG, FBX, OBJ and a hand-made `.dds` with real files. Only the code is there, without a file which was played or looked at
+- [ ] Draw nodes with a mirroring scale the right way out, see `RasterizerState`. Found by reading, not seen yet
+- [ ] A sound shorter than one audio block can end before its reflections start, which also makes a test fail now and then
+- [ ] Prepare the sky picture and the textures of particle effects in the background, and save them with ids
 
 ## Postponed
 
