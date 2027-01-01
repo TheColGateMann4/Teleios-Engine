@@ -113,6 +113,9 @@ public:
 
 	const std::vector<DirectX::XMFLOAT3>& GetPoints() const;
 
+	// false for points which are flat or too close together for a hull
+	static bool HasVolume(std::span<const DirectX::XMFLOAT3> points);
+
 private:
 	std::vector<DirectX::XMFLOAT3> m_points;
 };

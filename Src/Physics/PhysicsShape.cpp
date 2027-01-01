@@ -127,6 +127,56 @@ const std::vector<DirectX::XMFLOAT3>& PhysicsConvexShape::GetPoints() const
 	return m_points;
 }
 
+bool PhysicsConvexShape::HasVolume(std::span<const DirectX::XMFLOAT3> points)
+{
+	using namespace DirectX;
+
+	// PhysX turns flat clouds of points into thin boxes without an error, so they have to be refused
+	constexpr float tolerance = 0.0001f;
+
+	if (points.empty())
+		return false;
+
+	const XMVECTOR origin = XMLoadFloat3(&points.front());
+
+	const auto GetLength = [](FXMVECTOR vector) { return XMVectorGetX(XMVector3Length(vector)); };
+
+	// point furthest from the first one gives a line, the one furthest from the line a plane
+	const auto GetFurthest = [&](const auto& GetDistance)
+		{
+			XMVECTOR furthest = XMVectorZero();
+
+			for (const XMFLOAT3& point : points)
+			{
+				const XMVECTOR offset = XMLoadFloat3(&point) - origin;
+
+				if (GetDistance(offset) > GetDistance(furthest))
+					furthest = offset;
+			}
+
+			return furthest;
+		};
+
+	XMVECTOR line = GetFurthest(GetLength);
+
+	if (GetLength(line) <= tolerance)
+		return false;
+
+	line = XMVector3Normalize(line);
+
+	const XMVECTOR side = GetFurthest([&](FXMVECTOR offset) { return GetLength(XMVector3Cross(offset, line)); });
+	XMVECTOR normal = XMVector3Cross(line, side);
+
+	if (GetLength(normal) <= tolerance)
+		return false;
+
+	normal = XMVector3Normalize(normal);
+
+	const auto GetHeight = [&](FXMVECTOR offset) { return std::fabs(XMVectorGetX(XMVector3Dot(offset, normal))); };
+
+	return GetHeight(GetFurthest(GetHeight)) > tolerance;
+}
+
 PhysicsMeshShape::PhysicsMeshShape(std::span<const DirectX::XMFLOAT3> vertices, std::span<const std::uint32_t> indices)
 	:
 	m_vertices(vertices.begin(), vertices.end()),

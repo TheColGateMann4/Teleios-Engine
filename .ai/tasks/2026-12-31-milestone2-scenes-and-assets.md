@@ -64,8 +64,8 @@ Each is one or more commits.
 6. [x] Importer library and tool, model and texture files, engine without assimp
 7. [x] Audio assets, OGG (never tried with a real `.ogg`)
 8. [ ] Saving and loading scenes
-9. [ ] Colliders from models, also headless
-10. [ ] Prefabs and definitions
+9. [x] Colliders from models, also headless
+10. [ ] Prefabs (10b) and definitions (10a)
 11. [ ] Loading in the background, measured
 12. [ ] Sample
 13. [ ] Docs, roadmap
@@ -76,12 +76,12 @@ The user asked for streams again on 2027-01-01, at most two implementers at once
 
 | Stream | Parts | Where | Waits for |
 | --- | --- | --- | --- |
-| A | 9 | main tree | nothing |
-| B | 8a, 8b, then 10 | worktree `Teleios-models`, branch `stream/scenes` | 8b waits for 8a |
+| A | 10a | main tree | nothing |
+| B | 8a, 8b, then 10b | worktree `Teleios-models`, branch `stream/scenes` | 8b waits for 8a |
 
 11, 12 and 13 follow when their parts are in. The worktree `Teleios-textures` is free.
 
-State: 1 to 7 are on `master` (510 tests in Debug, 508 in Release, without the network suites). 8a and 9 are being written.
+State: 1 to 7 and 9 are on `master` (520 tests in Debug, 518 in Release, without the network suites). 8a and 10a are being written.
 
 Design of 6a, for its brief:
 
@@ -116,7 +116,28 @@ Design of 8a, everything of a scene file which needs no GPU, for its brief:
 
 8b adds what needs Graphics or audio: meshes of primitives, lights and cameras, models by node, levels of detail, animators, skins, attachments, decals, foliage, render textures, audio sources and geometry, and `.scene` files in the importer.
 
+Design of 9, for its brief:
+
+- `ModelShapes` makes one physics shape of a whole model from its imported file, without a GPU, so a client and a server get the same one. One shape and not one for each node, since only entities without a parent can have a body.
+- Three kinds: the triangles, for static and kinematic bodies, one convex hull, and one hull for each mesh of a node.
+- The shape is in the space of the root entity and contains its scale, which bodies ignore.
+- Shapes are shared by path, scale and kind, and can be asked for these. So 8b can save a reference to the model instead of its triangles.
+- Skinned meshes are refused: they move, a capsule fits better.
+- Cooking at import instead of at the first use is left for part 11, if the measurement asks for it.
+- Entities of models without a GPU are part of 8b.
+
+Design of 10a, definitions of the game, for its brief:
+
+- A definition is an object of a described type in a `.data` file, such as the values of a weapon. The file has the name of the type, then the object. Games register their types by one call, so that the editor can list and create them later.
+- `.data` files are sources in `Assets/` and in the list. They are in the container of imported files already, so the importer checks and passes them on. `.scene` and `.prefab` will go the same way.
+- Loaded definitions are shared and constant.
+- References to other assets are stored by id with the type of the asset, so that moving a file doesn't break them.
+
 Notes for later parts:
+
+- Found in 9: nodes with a mirroring scale are drawn inside out, since the winding is never turned. Older than this milestone, not fixed. Tell the user.
+- Cooking the triangles of ABeautifulGame (1.5 million) takes 263 ms in Release, building the shape 63 ms, loading the model 31 ms. Both can run on a worker. Look at it in part 11.
+- 8b: save references to assets with their id besides the path, since a moved file would break saved scenes otherwise. Save shapes of `ModelShapes` by their description.
 
 - Release starts 0.1 to 0.17 s slower since 6b, Debug `-models` 1.2 s faster. The guess, not measured, is the sky picture, which is read, hashed and copied at each start. Measure it in part 11.
 - FBX, OBJ and hand made `.dds` files were not tried with the importer on real files.

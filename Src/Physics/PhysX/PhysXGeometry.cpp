@@ -59,47 +59,6 @@ namespace
 
 		return PxCreateConvexMesh(physx::PxCookingParams(physics.getTolerancesScale()), description, physics.getPhysicsInsertionCallback());
 	}
-
-	// PhysX turns flat clouds of points into thin boxes without an error, so they are refused here
-	bool HasVolume(const std::vector<DirectX::XMFLOAT3>& points)
-	{
-		constexpr float tolerance = 0.0001f;
-
-		const physx::PxVec3 origin = ToPx(points.front());
-
-		// point furthest from the first one gives a line, the one furthest from the line a plane
-		const auto GetFurthest = [&](const auto& GetDistance)
-			{
-				physx::PxVec3 furthest(0.0f);
-
-				for (const DirectX::XMFLOAT3& point : points)
-				{
-					const physx::PxVec3 offset = ToPx(point) - origin;
-
-					if (GetDistance(offset) > GetDistance(furthest))
-						furthest = offset;
-				}
-
-				return furthest;
-			};
-
-		physx::PxVec3 line = GetFurthest([](const physx::PxVec3& offset) { return offset.magnitude(); });
-
-		if (line.normalize() <= tolerance)
-			return false;
-
-		const physx::PxVec3 side = GetFurthest([&](const physx::PxVec3& offset) { return offset.cross(line).magnitude(); });
-		physx::PxVec3 normal = line.cross(side);
-
-		if (normal.magnitude() <= tolerance)
-			return false;
-
-		normal.normalize();
-
-		const physx::PxVec3 top = GetFurthest([&](const physx::PxVec3& offset) { return std::fabs(offset.dot(normal)); });
-
-		return std::fabs(top.dot(normal)) > tolerance;
-	}
 }
 
 PhysXGeometry::PhysXGeometry(std::shared_ptr<PhysXFoundation> foundation)
@@ -261,7 +220,7 @@ physx::PxConvexMesh& PhysXGeometry::GetConvexMesh(const PhysicsConvexShape& shap
 		{
 			const std::vector<DirectX::XMFLOAT3>& points = shape.GetPoints();
 
-			THROW_INTERNAL_ERROR_IF("Points of convex physics shape are flat or too close together", !HasVolume(points));
+			THROW_INTERNAL_ERROR_IF("Points of convex physics shape are flat or too close together", !PhysicsConvexShape::HasVolume(points));
 
 			physx::PxPhysics& physics = m_foundation->GetPhysics();
 
