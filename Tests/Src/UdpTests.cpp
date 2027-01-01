@@ -1,18 +1,32 @@
-// what is special about UDP: bad networks, the handshake and hostile datagrams
+// what is special about UDP: bad networks, the handshake, encryption and hostile datagrams
 #include "NetworkTestTools.h"
 
 #include "Networking/PacketReader.h"
+#include "Networking/Socket/SecureHandshake.h"
 #include "Networking/Socket/Socket.h"
 #include "Networking/Socket/UdpConnection.h"
+#include "Networking/Socket/UdpTransport.h"
 
 #include <doctest/doctest.h>
 
+#include <map>
+#include <random>
 #include <set>
 
 using namespace NetworkTestTools;
 
 namespace
 {
+	using Datagram = std::vector<std::byte>;
+
+	// these have no server key to expect
+	NetworkOptions UdpOptions()
+	{
+		NetworkOptions options = GetOptions(NetworkProtocol::Udp);
+		options.SetUnknownServersAllowed(true);
+		return options;
+	}
+
 	struct SequencedPacket
 	{
 		static constexpr std::uint16_t packetId = 20;
@@ -60,9 +74,30 @@ namespace
 		return message;
 	}
 
+	// of both directions of a connection
+	struct Keys
+	{
+		CryptoKey first = CryptoKey::Random();
+		CryptoKey second = CryptoKey::Random();
+
+		CryptoChannel ForFirst() const { return CryptoChannel(first, second); }
+		CryptoChannel ForSecond() const { return CryptoChannel(second, first); }
+	};
+
+	UdpConnection::Settings GetSettings(std::uint64_t initialSequence = 0, std::uint64_t connectionId = 123)
+	{
+		UdpConnection::Settings settings;
+		settings.connectionId = connectionId;
+		settings.maxMessageSize = 2 * 1024 * 1024;
+		settings.maxQueuedBytes = 8 * 1024 * 1024;
+		settings.initialSequence = initialSequence;
+		return settings;
+	}
+
 	// two connections with a fake clock and a fake network between them
 	struct Link
 	{
+		Keys keys;
 		UdpConnection first;
 		UdpConnection second;
 		UdpConnection::Messages firstMessages;
@@ -70,20 +105,10 @@ namespace
 		unsigned int sent = 0;
 		unsigned int loseEvery = 0;
 
-		static UdpConnection::Settings GetSettings(std::uint32_t initialSequence)
-		{
-			UdpConnection::Settings settings;
-			settings.token = 123;
-			settings.maxMessageSize = 2 * 1024 * 1024;
-			settings.maxQueuedBytes = 8 * 1024 * 1024;
-			settings.initialSequence = initialSequence;
-			return settings;
-		}
-
-		explicit Link(std::uint32_t initialSequence = 0)
+		explicit Link(std::uint64_t initialSequence = 0)
 			:
-			first(GetSettings(initialSequence)),
-			second(GetSettings(initialSequence))
+			first(GetSettings(initialSequence), keys.ForFirst()),
+			second(GetSettings(initialSequence), keys.ForSecond())
 		{
 
 		}
@@ -93,7 +118,7 @@ namespace
 			UdpConnection::Datagrams datagrams;
 			from.Flush(datagrams);
 
-			for (const std::vector<std::byte>& datagram : datagrams)
+			for (const Datagram& datagram : datagrams)
 				if (++sent, loseEvery == 0 || sent % loseEvery != 0)
 					to.Receive(datagram, messages);
 		}
@@ -107,16 +132,40 @@ namespace
 		}
 	};
 
-	PacketWriter StartDatagram(std::uint32_t sequence, std::uint64_t token = 123, std::uint32_t ack = 0xFFFFFFFF,
-		std::uint32_t ackBits = 0, std::uint64_t streamAck = 0)
+	// the one datagram which a connection with nothing else to do sends
+	Datagram TakeDatagram(UdpConnection& connection)
 	{
-		PacketWriter writer = UdpProtocol::Start(UdpProtocol::Kind::Payload);
-		writer.Write(token);
-		writer.Write(sequence);
+		UdpConnection::Datagrams datagrams;
+		connection.Flush(datagrams);
+		REQUIRE(datagrams.size() == 1);
+		return datagrams[0];
+	}
+
+	Datagram TakePing(UdpConnection& connection)
+	{
+		connection.Ping();
+		return TakeDatagram(connection);
+	}
+
+	// what is sealed in a payload, to be written by hand
+	PacketWriter StartContent(std::uint32_t ack = 0xFFFFFFFF, std::uint32_t ackBits = 0, std::uint64_t streamAck = 0)
+	{
+		PacketWriter writer;
 		writer.Write(ack);
 		writer.Write(ackBits);
 		writer.Write(streamAck);
 		return writer;
+	}
+
+	Datagram Seal(const CryptoChannel& channel, std::uint64_t counter, const PacketWriter& content, std::uint64_t connectionId = 123)
+	{
+		PacketWriter header = UdpProtocol::Start(UdpProtocol::Kind::Payload);
+		header.Write(connectionId);
+		header.Write(counter);
+
+		Datagram datagram = header.GetData();
+		channel.Seal(counter, header.GetData(), content.GetData(), datagram);
+		return datagram;
 	}
 
 	void WriteSegment(PacketWriter& writer, std::uint64_t offset, std::span<const std::byte> data)
@@ -127,21 +176,71 @@ namespace
 		writer.WriteBytes(data);
 	}
 
+	// every changed byte, every shorter and some longer versions
+	std::vector<Datagram> MakeDamaged(const Datagram& datagram)
+	{
+		std::vector<Datagram> damaged;
+
+		for (std::size_t i = 0; i < datagram.size(); i++)
+		{
+			damaged.push_back(datagram);
+			damaged.back()[i] ^= std::byte{ 1 };
+		}
+
+		for (std::size_t size = 0; size < datagram.size(); size++)
+			damaged.emplace_back(datagram.begin(), datagram.begin() + static_cast<std::ptrdiff_t>(size));
+
+		for (const std::size_t size : { datagram.size() + 1, datagram.size() + 16, UdpProtocol::maxDatagramSize })
+		{
+			if (size > datagram.size())
+			{
+				damaged.push_back(datagram);
+				damaged.back().resize(size);
+			}
+		}
+
+		return damaged;
+	}
+
+	// empty if nothing of the kind is waiting, other kinds are dropped
+	Datagram TakeFrom(UdpSocket& socket, UdpProtocol::Kind kind, SocketAddress& from)
+	{
+		std::array<std::byte, 2048> buffer;
+
+		for (;;)
+		{
+			const SocketResult result = socket.Receive(buffer, from);
+
+			if (result.status != SocketStatus::Ok)
+				return {};
+
+			if (result.size >= UdpProtocol::prefixSize && static_cast<UdpProtocol::Kind>(buffer[4]) == kind)
+				return Datagram(buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(result.size));
+		}
+	}
+
+	SocketAddress LoopbackAddress(std::uint16_t port)
+	{
+		const AddressLookup lookup("127.0.0.1", port);
+		return lookup.GetAddresses().at(0);
+	}
+
 	// does the handshake by hand, without the engine on its side
 	struct RawPeer
 	{
 		NetworkServer& server;
 		UdpSocket socket = UdpSocket::Open(0);
 		SocketAddress address;
+		std::optional<ClientHandshake> keyExchange;
 		std::uint64_t nonce = 0;
-		std::vector<std::byte> response;
+		Datagram response;
 
 		explicit RawPeer(NetworkServer& server_)
 			:
-			server(server_)
+			server(server_),
+			address(LoopbackAddress(server_.GetPort()))
 		{
-			const AddressLookup lookup("127.0.0.1", server.GetPort());
-			address = lookup.GetAddresses().at(0);
+
 		}
 
 		void Send(std::span<const std::byte> data)
@@ -150,53 +249,52 @@ namespace
 		}
 
 		// updates the server until a datagram of the kind arrives, empty if none does
-		std::vector<std::byte> Receive(UdpProtocol::Kind kind, float deadline = 2.0f)
+		Datagram Receive(UdpProtocol::Kind kind, float deadline = 2.0f)
 		{
-			std::array<std::byte, 2048> buffer;
-			std::vector<std::byte> found;
+			Datagram found;
 			SocketAddress from;
 
 			Pump({ &server }, [&]()
 				{
-					for (;;)
-					{
-						const SocketResult result = socket.Receive(buffer, from);
-
-						if (result.status != SocketStatus::Ok)
-							return false;
-
-						if (result.size >= UdpProtocol::prefixSize && static_cast<UdpProtocol::Kind>(buffer[4]) == kind)
-						{
-							found.assign(buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(result.size));
-							return true;
-						}
-					}
+					found = TakeFrom(socket, kind, from);
+					return !found.empty();
 				}, deadline);
 
 			return found;
 		}
 
-		std::vector<std::byte> MakeRequest(std::size_t size = UdpProtocol::maxDatagramSize) const
+		Datagram MakeRequest(std::size_t size = UdpProtocol::maxDatagramSize) const
 		{
 			PacketWriter writer = UdpProtocol::Start(UdpProtocol::Kind::ConnectRequest);
 			writer.Write(UdpProtocol::version);
 			writer.Write(std::uint32_t{ 0 });
 			writer.Write(nonce);
+			writer.WriteBytes(keyExchange->GetOneTimeKey().bytes);
 
-			std::vector<std::byte> data = writer.TakeData();
+			Datagram data = writer.TakeData();
 			data.resize(size);
 			return data;
 		}
 
 		// asks for a cookie and builds the response to it
-		void Challenge(std::uint64_t nonce_)
+		void Challenge(std::uint64_t nonce_, bool isNewKey = true)
 		{
 			nonce = nonce_;
+
+			if (isNewKey)
+				keyExchange.emplace();
+
 			Send(MakeRequest());
 
-			const std::vector<std::byte> challenge = Receive(UdpProtocol::Kind::Challenge);
+			const Datagram challenge = Receive(UdpProtocol::Kind::Challenge);
+			REQUIRE_FALSE(challenge.empty());
 			REQUIRE(challenge.size() < UdpProtocol::maxDatagramSize);
 
+			response = MakeResponse(challenge);
+		}
+
+		Datagram MakeResponse(const Datagram& challenge) const
+		{
 			PacketReader reader(std::span(challenge).subspan(UdpProtocol::prefixSize));
 			REQUIRE(reader.Read<std::uint64_t>() == nonce);
 
@@ -205,17 +303,241 @@ namespace
 			writer.Write(std::uint32_t{ 0 });
 			writer.Write(nonce);
 			writer.WriteBytes(reader.ReadBytes(reader.GetRemaining()));
-			response = writer.TakeData();
+			writer.WriteBytes(keyExchange->GetOneTimeKey().bytes);
+			return writer.TakeData();
+		}
+
+		struct Accepted
+		{
+			std::uint64_t connectionId = 0;
+			CryptoChannel channel;
+		};
+
+		Accepted Open(const Datagram& accept) const
+		{
+			REQUIRE(accept.size() > UdpProtocol::prefixSize);
+
+			PacketReader reader(std::span(accept).subspan(UdpProtocol::prefixSize));
+			const std::uint64_t acceptNonce = reader.Read<std::uint64_t>();
+			const std::uint64_t stamp = reader.Read<std::uint64_t>();
+			const std::uint64_t cookie = reader.Read<std::uint64_t>();
+			const std::span<const std::byte> sealed = reader.ReadBytes(reader.GetRemaining());
+			CHECK(acceptNonce == nonce);
+
+			const auto result = keyExchange->OpenAccept(sealed, std::nullopt, UdpProtocol::MakeTranscript(0, nonce, stamp, cookie));
+			REQUIRE(result.has_value());
+
+			PacketReader content(result->content);
+			return { content.Read<std::uint64_t>(), result->channel };
 		}
 	};
 
-	std::uint64_t ReadToken(const std::vector<std::byte>& accept)
+	// answers a client by hand, so the accept can be held back, changed and repeated
+	struct RawServer
 	{
-		REQUIRE(accept.size() > UdpProtocol::prefixSize);
+		NetworkClient& client;
+		UdpSocket socket = UdpSocket::Open(0);
+		NetworkKeyPair key = NetworkKeyPair::Generate();
+		SocketAddress from;
+		NetworkPublicKey clientKey;
+		std::uint64_t nonce = 0;
 
-		PacketReader reader(std::span(accept).subspan(UdpProtocol::prefixSize));
-		reader.Read<std::uint64_t>(); // nonce
-		return reader.Read<std::uint64_t>();
+		explicit RawServer(NetworkClient& client_)
+			:
+			client(client_)
+		{
+
+		}
+
+		void Send(std::span<const std::byte> data)
+		{
+			CHECK(socket.Send(from, data) == SocketStatus::Ok);
+		}
+
+		Datagram Receive(UdpProtocol::Kind kind)
+		{
+			Datagram found;
+
+			Pump({ &client }, [&]()
+				{
+					found = TakeFrom(socket, kind, from);
+					return !found.empty();
+				}, 3.0f);
+
+			REQUIRE_FALSE(found.empty());
+			return found;
+		}
+
+		// challenges the client and waits for its response
+		void Challenge(std::uint64_t stamp)
+		{
+			ReceiveRequest();
+			SendChallenge(stamp);
+			ReceiveResponse(stamp);
+		}
+
+		void ReceiveRequest()
+		{
+			const Datagram request = Receive(UdpProtocol::Kind::ConnectRequest);
+
+			PacketReader reader(std::span(request).subspan(UdpProtocol::prefixSize));
+			reader.Read<std::uint16_t>(); // version
+			reader.Read<std::uint32_t>(); // application version
+			nonce = reader.Read<std::uint64_t>();
+			const std::span<const std::byte> bytes = reader.ReadBytes(NetworkPublicKey::size);
+			REQUIRE(bytes.size() == clientKey.bytes.size());
+			std::copy(bytes.begin(), bytes.end(), clientKey.bytes.begin());
+		}
+
+		// the cookie is the stamp plus one
+		void SendChallenge(std::uint64_t stamp)
+		{
+			PacketWriter writer = UdpProtocol::Start(UdpProtocol::Kind::Challenge);
+			writer.Write(nonce);
+			writer.Write(stamp);
+			writer.Write(stamp + 1);
+			Send(writer.GetData());
+		}
+
+		void ReceiveResponse(std::uint64_t stamp)
+		{
+			// other responses may wait in the socket
+			for (std::uint64_t answered = 0; answered != stamp;)
+			{
+				const Datagram response = Receive(UdpProtocol::Kind::Response);
+
+				PacketReader responseReader(std::span(response).subspan(UdpProtocol::prefixSize));
+				responseReader.Read<std::uint16_t>();
+				responseReader.Read<std::uint32_t>();
+				responseReader.Read<std::uint64_t>();
+				answered = responseReader.Read<std::uint64_t>();
+			}
+		}
+
+		// for the response to the challenge of the stamp, as machine 2
+		Datagram MakeAccept(std::uint64_t stamp) const
+		{
+			PacketWriter content;
+			content.Write(std::uint64_t{ 77 });
+			content.Write(std::uint32_t{ 2 });
+
+			const auto exchange = ServerHandshake::MakeAccept(key, clientKey, UdpProtocol::MakeTranscript(0, nonce, stamp, stamp + 1), content.GetData());
+			REQUIRE(exchange.has_value());
+
+			PacketWriter writer = UdpProtocol::Start(UdpProtocol::Kind::Accept);
+			writer.Write(nonce);
+			writer.Write(stamp);
+			writer.Write(stamp + 1);
+			writer.WriteBytes(exchange->accept);
+			return writer.TakeData();
+		}
+
+		Datagram MakeDeny(DisconnectReason reason) const
+		{
+			PacketWriter writer = UdpProtocol::Start(UdpProtocol::Kind::Deny);
+			writer.Write(nonce);
+			writer.Write(reason);
+			return writer.TakeData();
+		}
+	};
+
+	// sits between a client and a server, as someone on the way could
+	struct Relay
+	{
+		UdpSocket socket = UdpSocket::Open(0);
+		SocketAddress server;
+		SocketAddress client;
+		std::vector<Datagram> fromClient;
+		std::vector<Datagram> fromServer;
+		bool isHoldingCloses = false; // those of the client are only recorded
+
+		explicit Relay(std::uint16_t serverPort)
+			:
+			server(LoopbackAddress(serverPort))
+		{
+
+		}
+
+		// of a client which is gone
+		void Discard()
+		{
+			std::array<std::byte, 2048> buffer;
+			SocketAddress from;
+
+			for (int i = 0; i < 1000 && socket.Receive(buffer, from).status != SocketStatus::WouldBlock; i++)
+			{
+
+			}
+		}
+
+		// does the handshake from the address of the client
+		void Handshake(RawPeer& peer, std::initializer_list<NetworkEndpoint*> endpoints)
+		{
+			const auto receive = [&](UdpProtocol::Kind kind)
+				{
+					Datagram found;
+					fromServer.clear();
+
+					Pump(endpoints, [&]()
+						{
+							Pass();
+
+							for (const Datagram& datagram : fromServer)
+								if (static_cast<UdpProtocol::Kind>(datagram.at(4)) == kind)
+									found = datagram;
+
+							return !found.empty();
+						}, 2.0f);
+
+					REQUIRE_FALSE(found.empty());
+					return found;
+				};
+
+			const std::size_t count = peer.server.GetConnections().size();
+
+			peer.nonce = 9;
+			peer.keyExchange.emplace();
+			socket.Send(server, peer.MakeRequest());
+			socket.Send(server, peer.MakeResponse(receive(UdpProtocol::Kind::Challenge)));
+			receive(UdpProtocol::Kind::Accept);
+			CHECK(peer.server.GetConnections().size() == count + 1);
+		}
+
+		void Pass()
+		{
+			std::array<std::byte, 2048> buffer;
+			SocketAddress from;
+
+			for (;;)
+			{
+				const SocketResult result = socket.Receive(buffer, from);
+
+				if (result.status != SocketStatus::Ok)
+					return;
+
+				const Datagram datagram(buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(result.size));
+
+				if (from == server)
+				{
+					fromServer.push_back(datagram);
+					socket.Send(client, datagram);
+				}
+				else
+				{
+					client = from;
+					fromClient.push_back(datagram);
+
+					if (!isHoldingCloses || static_cast<UdpProtocol::Kind>(datagram.at(4)) != UdpProtocol::Kind::Close)
+						socket.Send(server, datagram);
+				}
+			}
+		}
+	};
+
+	bool Contains(const Datagram& datagram, std::string_view text)
+	{
+		const std::span<const std::byte> bytes = std::as_bytes(std::span(text));
+		return std::search(datagram.begin(), datagram.end(), bytes.begin(), bytes.end()) != datagram.end();
 	}
 }
 
@@ -223,9 +545,9 @@ TEST_SUITE("Network")
 {
 	TEST_CASE("UDP survives a bad network")
 	{
-		NetworkOptions options = GetOptions(NetworkProtocol::Udp);
+		NetworkOptions options = UdpOptions();
 		options.SetTimeout(20.0f);
-		options.SetSimulation({ 0.2f, 0.1f, 0.05f, 0.03f, 7 });
+		options.SetSimulation({ 0.2f, 0.2f, 0.05f, 0.03f, 7 });
 
 		const auto server = NetworkServer::Create(options);
 		const auto client = CreateClient(*server, options);
@@ -328,7 +650,7 @@ TEST_SUITE("Network")
 
 	TEST_CASE("UDP delivers a large message quickly without losses")
 	{
-		const NetworkOptions options = GetOptions(NetworkProtocol::Udp);
+		const NetworkOptions options = UdpOptions();
 		const auto server = NetworkServer::Create(options);
 		const auto client = CreateClient(*server, options);
 		REQUIRE(Connect(*server, *client));
@@ -400,9 +722,10 @@ TEST_SUITE("Network")
 
 	TEST_CASE("UDP connection limits waiting data")
 	{
-		UdpConnection::Settings settings = Link::GetSettings(0);
+		const Keys keys;
+		UdpConnection::Settings settings = GetSettings();
 		settings.maxQueuedBytes = 1000;
-		UdpConnection connection(settings);
+		UdpConnection connection(settings, keys.ForFirst());
 
 		CHECK(connection.Queue(MakeMessage(600, 0), NetworkDelivery::Reliable));
 		CHECK_FALSE(connection.Queue(MakeMessage(600, 0), NetworkDelivery::Reliable));
@@ -412,6 +735,7 @@ TEST_SUITE("Network")
 	TEST_CASE("UDP connection refuses forged and broken datagrams")
 	{
 		Link link;
+		const CryptoChannel first = link.keys.ForFirst(); // to seal what the first one never would
 		UdpConnection::Messages messages;
 		const std::vector<std::byte> data = MakeMessage(100, 5);
 
@@ -422,7 +746,7 @@ TEST_SUITE("Network")
 		SUBCASE("acks of what was never sent")
 		{
 			REQUIRE(link.second.Queue(data, NetworkDelivery::Reliable));
-			CHECK(link.second.Receive(StartDatagram(0, 123, 1000, 0xFFFFFFFF, 1'000'000).GetData(), messages));
+			CHECK(link.second.Receive(Seal(first, 0, StartContent(1000, 0xFFFFFFFF, 1'000'000)), messages));
 			CHECK(link.second.HasUnsentData());
 
 			link.Step();
@@ -433,33 +757,29 @@ TEST_SUITE("Network")
 
 		SUBCASE("data outside of the window")
 		{
-			std::uint32_t sequence = 0;
+			std::uint64_t counter = 0;
 
 			for (const std::uint64_t offset : { std::uint64_t{ UdpConnection::receiveWindow }, std::uint64_t{ UdpConnection::receiveWindow - 10 }, ~std::uint64_t{ 0 } - 10 })
 			{
-				PacketWriter writer = StartDatagram(sequence++);
-				WriteSegment(writer, offset, bytes);
-				CHECK_FALSE(link.second.Receive(writer.GetData(), messages));
+				PacketWriter content = StartContent();
+				WriteSegment(content, offset, bytes);
+				CHECK_FALSE(link.second.Receive(Seal(first, counter++, content), messages));
 			}
 
 			CHECK(link.second.GetBufferedSize() == 0);
 		}
 
-		SUBCASE("wrong token, truncated chunk, unknown chunk and short datagrams")
+		SUBCASE("unknown chunk and a header which is cut off")
 		{
-			PacketWriter other = StartDatagram(0, 124);
-			WriteSegment(other, 0, bytes);
-			CHECK_FALSE(link.second.Receive(other.GetData(), messages));
+			PacketWriter content = StartContent();
+			WriteSegment(content, 0, bytes);
+			content.Write(std::uint8_t{ 99 });
+			CHECK_FALSE(link.second.Receive(Seal(first, 0, content), messages));
 
-			PacketWriter writer = StartDatagram(0);
-			WriteSegment(writer, 0, bytes);
+			PacketWriter cut;
+			cut.Write(std::uint32_t{ 0 });
+			CHECK_FALSE(link.second.Receive(Seal(first, 0, cut), messages));
 
-			for (std::size_t size = 0; size < writer.GetData().size(); size++)
-				if (size != UdpProtocol::payloadHeaderSize)
-					CHECK_FALSE(link.second.Receive(std::span(writer.GetData()).first(size), messages));
-
-			writer.Write(std::uint8_t{ 99 });
-			CHECK_FALSE(link.second.Receive(writer.GetData(), messages));
 			CHECK(messages.empty());
 			CHECK(link.second.GetBufferedSize() == 0);
 		}
@@ -467,13 +787,13 @@ TEST_SUITE("Network")
 		SUBCASE("overlapping and repeated segments")
 		{
 			const std::array<std::pair<std::size_t, std::size_t>, 6> pieces = { { { 50, 20 }, { 60, 30 }, { 50, 20 }, { 80, 24 }, { 0, 55 }, { 0, 104 } } };
-			std::uint32_t sequence = 0;
+			std::uint64_t counter = 0;
 
 			for (const auto& [offset, size] : pieces)
 			{
-				PacketWriter writer = StartDatagram(sequence++);
-				WriteSegment(writer, offset, bytes.subspan(offset, size));
-				CHECK(link.second.Receive(writer.GetData(), messages));
+				PacketWriter content = StartContent();
+				WriteSegment(content, offset, bytes.subspan(offset, size));
+				CHECK(link.second.Receive(Seal(first, counter++, content), messages));
 				CHECK(link.second.GetBufferedSize() <= stream.size());
 			}
 
@@ -483,29 +803,209 @@ TEST_SUITE("Network")
 
 		SUBCASE("a datagram which arrives twice")
 		{
-			PacketWriter writer = StartDatagram(3);
-			writer.Write(UdpProtocol::Chunk::Unreliable);
-			writer.Write(static_cast<std::uint16_t>(data.size()));
-			writer.WriteBytes(data);
+			PacketWriter content = StartContent();
+			content.Write(UdpProtocol::Chunk::Unreliable);
+			content.Write(static_cast<std::uint16_t>(data.size()));
+			content.WriteBytes(data);
+			const Datagram datagram = Seal(first, 3, content);
 
-			CHECK(link.second.Receive(writer.GetData(), messages));
-			CHECK_FALSE(link.second.Receive(writer.GetData(), messages));
+			CHECK(link.second.Receive(datagram, messages));
+			CHECK_FALSE(link.second.Receive(datagram, messages));
 			CHECK(messages.size() == 1);
 		}
 
 		SUBCASE("a message of a wrong size")
 		{
 			const std::array<std::byte, 4> length = { std::byte{ 0xFF }, std::byte{ 0xFF }, std::byte{ 0xFF }, std::byte{ 0x7F } };
-			PacketWriter writer = StartDatagram(0);
-			WriteSegment(writer, 0, length);
-			CHECK(link.second.Receive(writer.GetData(), messages));
+			PacketWriter content = StartContent();
+			WriteSegment(content, 0, length);
+			CHECK(link.second.Receive(Seal(first, 0, content), messages));
 			CHECK(link.second.IsBroken());
 		}
 	}
 
+	TEST_CASE("UDP connection refuses changed, truncated and extended datagrams")
+	{
+		Link link;
+		UdpConnection::Messages messages;
+		const std::vector<std::byte> data = MakeMessage(40, 2);
+
+		REQUIRE(link.first.Queue(data, NetworkDelivery::Reliable));
+		const Datagram payload = TakeDatagram(link.first);
+		const Datagram close = link.first.MakeClose(DisconnectReason::RemoteRequest, "bye");
+		link.second.Advance(0.5f);
+
+		for (const Datagram& datagram : MakeDamaged(payload))
+		{
+			CHECK_FALSE(link.second.Receive(datagram, messages));
+			CHECK_FALSE(link.second.ReadClose(datagram).has_value());
+		}
+
+		for (const Datagram& datagram : MakeDamaged(close))
+		{
+			CHECK_FALSE(link.second.Receive(datagram, messages));
+			CHECK_FALSE(link.second.ReadClose(datagram).has_value());
+		}
+
+		// as if none of them had arrived
+		CHECK(messages.empty());
+		CHECK(link.second.GetBufferedSize() == 0);
+		CHECK(link.second.GetSilence() == 0.5f);
+		CHECK(link.second.GetStatistics().bytesReceived == 0);
+
+		CHECK_FALSE(link.second.Receive(close, messages));
+		CHECK_FALSE(link.second.ReadClose(payload).has_value());
+
+		CHECK(link.second.Receive(payload, messages));
+		REQUIRE(messages.size() == 1);
+		CHECK(messages[0] == data);
+
+		const std::optional<UdpConnection::CloseNotice> notice = link.second.ReadClose(close);
+		REQUIRE(notice.has_value());
+		CHECK(notice->reason == DisconnectReason::RemoteRequest);
+		CHECK(notice->text == "bye");
+	}
+
+	TEST_CASE("UDP connection refuses replayed datagrams")
+	{
+		constexpr std::uint64_t start = 5;
+
+		Link link(start);
+		UdpConnection::Messages messages;
+
+		const Datagram oldest = TakePing(link.first);
+		CHECK(link.second.Receive(oldest, messages));
+		CHECK_FALSE(link.second.Receive(oldest, messages));
+
+		const Datagram close = link.first.MakeClose(DisconnectReason::RemoteRequest, {});
+		Datagram latest;
+
+		// far enough for the window to leave them behind
+		for (int i = 0; i < 1100; i++)
+		{
+			latest = TakePing(link.first);
+			CHECK(link.second.Receive(latest, messages));
+		}
+
+		CHECK_FALSE(link.second.Receive(oldest, messages));
+		CHECK_FALSE(link.second.Receive(latest, messages));
+		CHECK_FALSE(link.second.ReadClose(close).has_value());
+
+		// 2^32 later the same datagram has the same sequence again
+		Link other(start);
+		const Datagram first = TakePing(other.first);
+		CHECK(other.second.Receive(Seal(other.keys.ForFirst(), start + (std::uint64_t{ 1 } << 32), StartContent()), messages));
+		CHECK_FALSE(other.second.Receive(first, messages));
+	}
+
+	TEST_CASE("UDP connection only takes datagrams of the other side")
+	{
+		Link link;
+		Link other;
+		UdpConnection::Messages messages;
+
+		UdpConnection wrongId(GetSettings(0, 124), link.keys.ForSecond());
+
+		const Datagram payload = TakePing(link.first);
+		const Datagram close = link.first.MakeClose(DisconnectReason::RemoteRequest, {});
+
+		// sent back, in a connection with other keys and in one with another id
+		for (UdpConnection* pConnection : { &link.first, &other.second, &wrongId })
+		{
+			CHECK_FALSE(pConnection->Receive(payload, messages));
+			CHECK_FALSE(pConnection->ReadClose(close).has_value());
+		}
+
+		CHECK(link.second.Receive(payload, messages));
+		CHECK(link.second.ReadClose(close).has_value());
+	}
+
+	TEST_CASE("UDP connection ignores garbage with a huge counter")
+	{
+		Link link;
+		UdpConnection::Messages messages;
+		const Keys wrong;
+		const std::uint64_t huge = std::uint64_t{ 1 } << 62;
+
+		link.second.Advance(0.5f);
+
+		Datagram garbage = Seal(wrong.ForFirst(), huge, StartContent());
+		CHECK_FALSE(link.second.Receive(garbage, messages));
+
+		const std::vector<std::byte> noise = MakeMessage(64, 7);
+		std::copy(noise.begin(), noise.begin() + 21, garbage.begin() + static_cast<std::ptrdiff_t>(UdpProtocol::clearHeaderSize));
+		CHECK_FALSE(link.second.Receive(garbage, messages));
+
+		CHECK(link.second.GetSilence() == 0.5f);
+		CHECK(link.second.Receive(TakePing(link.first), messages));
+		CHECK(link.second.GetSilence() == 0.0f);
+	}
+
+	TEST_CASE("UDP connection delivers a stream whole over a network which loses, repeats, delays and reorders")
+	{
+		Link link;
+		std::mt19937 random(11);
+		const auto happens = [&random]() { return random() % 5 == 0; };
+
+		// by the step in which they arrive, and to the second or to the first
+		std::multimap<int, std::pair<bool, Datagram>> network;
+		constexpr int count = 100;
+
+		for (int step = 0; step < 5000 && link.secondMessages.size() < std::size_t{ count }; step++)
+		{
+			if (step < count)
+				REQUIRE(link.first.Queue(MakeMessage(3000, step), NetworkDelivery::Reliable));
+
+			for (const bool isToSecond : { true, false })
+			{
+				UdpConnection& from = isToSecond ? link.first : link.second;
+				from.Advance(1.0f / 60.0f);
+
+				UdpConnection::Datagrams datagrams;
+				from.Flush(datagrams);
+
+				// reordered
+				for (std::size_t i = 1; i < datagrams.size(); i++)
+					if (happens())
+						std::swap(datagrams[i - 1], datagrams[i]);
+
+				for (const Datagram& datagram : datagrams)
+				{
+					if (happens()) // lost
+						continue;
+
+					const int copies = happens() ? 2 : 1;
+
+					for (int i = 0; i < copies; i++)
+					{
+						const int delay = happens() ? 2 + static_cast<int>(random() % 12) : 1;
+						network.emplace(step + delay, std::pair{ isToSecond, datagram });
+					}
+				}
+			}
+
+			while (!network.empty() && network.begin()->first <= step)
+			{
+				const auto& [isToSecond, datagram] = network.begin()->second;
+
+				if (isToSecond)
+					link.second.Receive(datagram, link.secondMessages);
+				else
+					link.first.Receive(datagram, link.firstMessages);
+
+				network.erase(network.begin());
+			}
+		}
+
+		REQUIRE(link.secondMessages.size() == std::size_t{ count });
+
+		for (int i = 0; i < count; i++)
+			CHECK(link.secondMessages[static_cast<std::size_t>(i)] == MakeMessage(3000, i));
+	}
+
 	TEST_CASE("UDP handshake by hand")
 	{
-		const auto server = NetworkServer::Create(GetOptions(NetworkProtocol::Udp));
+		const auto server = NetworkServer::Create(UdpOptions());
 
 		unsigned int connected = 0;
 		DisconnectRecord record;
@@ -516,33 +1016,59 @@ TEST_SUITE("Network")
 
 		// a short request gets no answer, which would be larger than it
 		peer.nonce = 1;
+		peer.keyExchange.emplace();
 		peer.Send(peer.MakeRequest(100));
 		CHECK(peer.Receive(UdpProtocol::Kind::Challenge, 0.1f).empty());
 
 		peer.Challenge(1);
-		const std::vector<std::byte> first = peer.response;
+		const Datagram first = peer.response;
 
-		std::vector<std::byte> forged = first;
-		forged.back() ^= std::byte{ 1 };
-		peer.Send(forged);
-		CHECK(peer.Receive(UdpProtocol::Kind::Accept, 0.1f).empty());
+		// the cookie covers itself and the key of the client
+		for (const std::size_t position : { first.size() - 1, first.size() - NetworkPublicKey::size - 1 })
+		{
+			Datagram forged = first;
+			forged[position] ^= std::byte{ 1 };
+			peer.Send(forged);
+			CHECK(peer.Receive(UdpProtocol::Kind::Accept, 0.1f).empty());
+		}
+
 		CHECK(server->GetConnections().empty());
 
 		peer.Send(first);
-		const std::uint64_t token = ReadToken(peer.Receive(UdpProtocol::Kind::Accept));
+		const Datagram accept = peer.Receive(UdpProtocol::Kind::Accept);
+		const RawPeer::Accepted accepted = peer.Open(accept);
 
 		// as if the accept was lost
 		peer.Send(first);
-		CHECK(ReadToken(peer.Receive(UdpProtocol::Kind::Accept)) == token);
+		CHECK(peer.Receive(UdpProtocol::Kind::Accept) == accept);
+
+		// and after a new challenge, whose response has another stamp
+		peer.Challenge(1, false);
+		CHECK(peer.response != first);
+		peer.Send(peer.response);
+		CHECK(peer.Receive(UdpProtocol::Kind::Accept) == accept);
 		CHECK(connected == 1);
 		REQUIRE(server->GetConnections().size() == 1);
 
-		// wrong token, truncated and unknown datagrams
+		// once the client was heard it has the accept, and it is not kept
+		UdpConnection protocol(GetSettings(0, accepted.connectionId), accepted.channel);
+		peer.Send(TakePing(protocol));
+		Pump({ server.get() }, []() { return false; }, 0.1f);
+
+		// drops what is still waiting
+		SocketAddress from;
+		peer.Receive(UdpProtocol::Kind::Deny, 0.1f);
+
+		peer.Send(first);
+		CHECK(peer.Receive(UdpProtocol::Kind::Accept, 0.1f).empty());
+
+		// forged, truncated and unknown datagrams
 		{
 			PacketWriter writer = UdpProtocol::Start(UdpProtocol::Kind::Close);
-			writer.Write(token + 1);
+			writer.Write(accepted.connectionId);
+			writer.Write(std::uint64_t{ 1000 });
 			writer.Write(DisconnectReason::RemoteRequest);
-			writer.WriteString("");
+			writer.WriteString("not sealed, but long enough to hold a tag");
 			peer.Send(writer.GetData());
 
 			const std::vector<std::byte> garbage = MakeMessage(1300, 9);
@@ -560,30 +1086,306 @@ TEST_SUITE("Network")
 			CHECK(server->GetConnections().size() == 1);
 		}
 
-		// started again on the same port
+		// the same nonce with another key is no repeat
+		peer.Challenge(1);
+		peer.Send(peer.response);
+		CHECK(peer.Open(peer.Receive(UdpProtocol::Kind::Accept)).connectionId != accepted.connectionId);
+		CHECK(connected == 2);
+		CHECK(server->GetConnections().size() == 2);
+
+		// the older one does not answer the probe
+		CHECK(Pump({ server.get() }, [&]() { return record.count == 1; }, 4.0f));
+		CHECK(server->GetConnections().size() == 1);
+
+		// started again on the same port, and in at once
 		peer.Challenge(2);
 		peer.Send(peer.response);
-		CHECK(ReadToken(peer.Receive(UdpProtocol::Kind::Accept)) != token);
-		CHECK(Pump({ server.get() }, [&]() { return record.count == 1; }));
-		CHECK(connected == 2);
+		const RawPeer::Accepted again = peer.Open(peer.Receive(UdpProtocol::Kind::Accept));
+		CHECK(again.connectionId != accepted.connectionId);
+		CHECK(Pump({ server.get() }, [&]() { return record.count == 2; }, 4.0f));
+		CHECK(connected == 3);
 		CHECK(server->GetConnections().size() == 1);
 
 		// the old response does not bring the old connection back
 		peer.Send(first);
 		CHECK(peer.Receive(UdpProtocol::Kind::Accept, 0.1f).empty());
-		CHECK(connected == 2);
+		CHECK(connected == 3);
+
+		// a real close
+		UdpConnection second(GetSettings(0, again.connectionId), again.channel);
+		peer.Send(second.MakeClose(DisconnectReason::RemoteRequest, "done"));
+		CHECK(Pump({ server.get() }, [&]() { return record.count == 3; }));
+		CHECK(record.reason == DisconnectReason::RemoteRequest);
+		CHECK(record.text == "done");
 
 		// a cookie does not stay good
 		peer.Challenge(3);
 		server->Update(6.0f);
 		peer.Send(peer.response);
 		CHECK(peer.Receive(UdpProtocol::Kind::Accept, 0.1f).empty());
-		CHECK(connected == 2);
+		CHECK(connected == 3);
+	}
+
+	TEST_CASE("UDP client only believes an accept which was not changed")
+	{
+		const auto client = NetworkClient::Create(UdpOptions());
+		RawServer server(*client);
+
+		client->Connect("127.0.0.1", server.socket.GetLocalPort());
+		server.Challenge(100);
+		const Datagram accept = server.MakeAccept(100);
+
+		std::size_t sent = 0;
+
+		for (const Datagram& datagram : MakeDamaged(accept))
+		{
+			if (datagram.empty())
+				continue;
+
+			server.Send(datagram);
+
+			// so nothing piles up in the socket
+			if (++sent % 16 == 0)
+				client->Update(0.0f);
+		}
+
+		Pump({ client.get() }, []() { return false; }, 0.2f);
+		CHECK(client->GetState() == NetworkClientState::Connecting);
+
+		server.Send(accept);
+		CHECK(Pump({ client.get() }, [&]() { return client->GetState() == NetworkClientState::Connected; }));
+		CHECK(client->GetMachineId() == MachineId{ 2 });
+
+		// repeated, it changes nothing
+		DisconnectRecord record;
+		record.Watch(*client);
+		server.Send(accept);
+		Pump({ client.get() }, []() { return false; }, 0.1f);
+		CHECK(record.count == 0);
+		CHECK(client->GetState() == NetworkClientState::Connected);
+	}
+
+	TEST_CASE("UDP client takes the accept of an earlier response")
+	{
+		const auto client = NetworkClient::Create(UdpOptions());
+		RawServer server(*client);
+
+		client->Connect("127.0.0.1", server.socket.GetLocalPort());
+		server.Challenge(100);
+
+		// no accept arrives for so long that the client asks for a new challenge
+		client->Update(3.1f);
+		server.Challenge(200);
+
+		// the server has the connection of the first response and repeats its accept
+		server.Send(server.MakeAccept(100));
+		CHECK(Pump({ client.get() }, [&]() { return client->GetState() == NetworkClientState::Connected; }));
+	}
+
+	TEST_CASE("UDP client does not believe a deny at once")
+	{
+		const auto client = NetworkClient::Create(UdpOptions());
+		RawServer server(*client);
+		DisconnectRecord record;
+		record.Watch(*client);
+
+		client->Connect("127.0.0.1", server.socket.GetLocalPort());
+		server.Challenge(100);
+		server.Send(server.MakeDeny(DisconnectReason::ServerFull));
+		server.Send(server.MakeDeny(DisconnectReason::VersionMismatch));
+
+		// until they have arrived
+		std::this_thread::sleep_for(std::chrono::milliseconds(30));
+		client->Update(0.0f);
+		client->Update(0.9f);
+		CHECK(record.count == 0);
+		CHECK(client->GetState() == NetworkClientState::Connecting);
+
+		SUBCASE("the accept still comes")
+		{
+			server.Send(server.MakeAccept(100));
+			CHECK(Pump({ client.get() }, [&]() { return client->GetState() == NetworkClientState::Connected; }));
+			CHECK(record.count == 0);
+		}
+
+		SUBCASE("no accept comes")
+		{
+			client->Update(0.2f);
+			CHECK(record.count == 1);
+			CHECK(record.reason == DisconnectReason::ServerFull);
+		}
+	}
+
+	TEST_CASE("UDP client is not made deaf by a forged challenge")
+	{
+		const auto client = NetworkClient::Create(UdpOptions());
+		RawServer server(*client);
+		DisconnectRecord record;
+		record.Watch(*client);
+
+		client->Connect("127.0.0.1", server.socket.GetLocalPort());
+		server.ReceiveRequest();
+		server.SendChallenge(50);
+
+		SUBCASE("alone") {}
+		SUBCASE("with a deny") { server.Send(server.MakeDeny(DisconnectReason::ServerFull)); }
+
+		server.SendChallenge(100);
+		server.ReceiveResponse(100);
+		server.Send(server.MakeAccept(100));
+
+		CHECK(Pump({ client.get() }, [&]() { return client->GetState() == NetworkClientState::Connected; }));
+		CHECK(record.count == 0);
+	}
+
+	TEST_CASE("UDP client only connects to the owner of the expected key")
+	{
+		NetworkOptions serverOptions = GetOptions(NetworkProtocol::Udp);
+		const NetworkKeyPair serverKey = NetworkKeyPair::Generate();
+		serverOptions.SetKeyPair(serverKey);
+		const auto server = NetworkServer::Create(serverOptions);
+
+		NetworkOptions options = GetOptions(NetworkProtocol::Udp);
+
+		SUBCASE("the right key")
+		{
+			options.SetServerKey(serverKey.GetPublicKey());
+			const auto client = NetworkClient::Create(options);
+			CHECK(Connect(*server, *client));
+		}
+
+		SUBCASE("another key")
+		{
+			options.SetServerKey(NetworkKeyPair::Generate().GetPublicKey());
+			options.SetTimeout(1.0f);
+			const auto client = NetworkClient::Create(options);
+			DisconnectRecord record;
+			record.Watch(*client);
+
+			client->Connect("127.0.0.1", server->GetPort());
+			REQUIRE(Pump({ server.get(), client.get() }, [&]() { return record.count == 1; }, 3.0f));
+			CHECK(record.reason == DisconnectReason::Timeout);
+			CHECK(record.text == "the server has another key than expected");
+		}
+
+		SUBCASE("no key")
+		{
+			options.SetUnknownServersAllowed(false);
+			const auto client = NetworkClient::Create(options);
+			CHECK_THROWS(client->Connect("127.0.0.1", server->GetPort()));
+		}
+	}
+
+	TEST_CASE("UDP shows nothing of messages and refuses what is forged on the way")
+	{
+		const std::string secret = "nobody on the way may read this";
+		const std::string reply = "nor this answer of the server";
+		const std::string farewell = "nor why it ended";
+
+		const auto server = NetworkServer::Create(UdpOptions());
+		const auto client = NetworkClient::Create(UdpOptions());
+		Relay relay(server->GetPort());
+
+		std::string atServer;
+		std::string atClient;
+		unsigned int received = 0;
+		const auto toText = [](const DataPacket& packet) { return std::string(packet.bytes.begin(), packet.bytes.end()); };
+
+		server->SetIndicationHandler<DataPacket>([&](ConnectionId, const DataPacket& packet) { atServer = toText(packet); received++; });
+		client->SetIndicationHandler<DataPacket>([&](ConnectionId, const DataPacket& packet) { atClient = toText(packet); received++; });
+
+		DisconnectRecord record;
+		record.Watch(*server);
+
+		const auto pump = [&](auto isDone, float deadline = 5.0f)
+			{
+				return Pump({ server.get(), client.get() }, [&]()
+					{
+						relay.Pass();
+						return isDone();
+					}, deadline);
+			};
+		const auto pass = [&]() { pump([]() { return false; }, 0.1f); };
+
+		client->Connect("127.0.0.1", relay.socket.GetLocalPort());
+		REQUIRE(pump([&]() { return client->GetState() == NetworkClientState::Connected && server->GetConnections().size() == 1; }));
+
+		client->Send(DataPacket{ { secret.begin(), secret.end() } });
+		server->Send(server->GetConnections()[0], DataPacket{ { reply.begin(), reply.end() } });
+		REQUIRE(pump([&]() { return atServer == secret && atClient == reply; }));
+		pass();
+
+		// everything again, what the server sent also back to it
+		{
+			const std::vector<Datagram> fromClient = relay.fromClient;
+			const std::vector<Datagram> fromServer = relay.fromServer;
+
+			for (const Datagram& datagram : fromClient)
+				relay.socket.Send(relay.server, datagram);
+
+			for (const Datagram& datagram : fromServer)
+			{
+				relay.socket.Send(relay.client, datagram);
+				relay.socket.Send(relay.server, datagram);
+			}
+
+			pass();
+			CHECK(received == 2);
+			CHECK(record.count == 0);
+			CHECK(client->GetState() == NetworkClientState::Connected);
+		}
+
+		relay.isHoldingCloses = true;
+		client->Disconnect(farewell);
+
+		const auto isClose = [](const Datagram& datagram) { return static_cast<UdpProtocol::Kind>(datagram.at(4)) == UdpProtocol::Kind::Close; };
+		REQUIRE(pump([&]() { return std::count_if(relay.fromClient.begin(), relay.fromClient.end(), isClose) == 3; }));
+
+		std::vector<Datagram> closes;
+		std::copy_if(relay.fromClient.begin(), relay.fromClient.end(), std::back_inserter(closes), isClose);
+		CHECK(closes[1] == closes[0]);
+		CHECK(closes[2] == closes[0]);
+
+		std::size_t sent = 0;
+
+		for (const Datagram& datagram : MakeDamaged(closes[0]))
+		{
+			if (datagram.empty())
+				continue;
+
+			relay.socket.Send(relay.server, datagram);
+
+			if (++sent % 16 == 0)
+				server->Update(0.0f);
+		}
+
+		pass();
+		CHECK(record.count == 0);
+		CHECK(server->GetConnections().size() == 1);
+
+		relay.socket.Send(relay.server, closes[0]);
+		REQUIRE(pump([&]() { return record.count == 1; }));
+		CHECK(record.reason == DisconnectReason::RemoteRequest);
+		CHECK(record.text == farewell);
+
+		relay.socket.Send(relay.server, closes[0]);
+		pass();
+		CHECK(record.count == 1);
+
+		for (const std::vector<Datagram>* pDatagrams : { &relay.fromClient, &relay.fromServer })
+		{
+			for (const Datagram& datagram : *pDatagrams)
+			{
+				CHECK_FALSE(Contains(datagram, secret));
+				CHECK_FALSE(Contains(datagram, reply));
+				CHECK_FALSE(Contains(datagram, farewell));
+			}
+		}
 	}
 
 	TEST_CASE("UDP client connects again from the same port")
 	{
-		NetworkOptions options = GetOptions(NetworkProtocol::Udp);
+		NetworkOptions options = UdpOptions();
 		options.SetMaxConnections(1);
 
 		const auto server = NetworkServer::Create(options);
@@ -607,6 +1409,117 @@ TEST_SUITE("Network")
 		}
 	}
 
+	TEST_CASE("UDP client which started again on the same port gets in at once")
+	{
+		NetworkOptions options = UdpOptions();
+		bool isFull = false;
+
+		SUBCASE("a server with room") {}
+		SUBCASE("a full server, which first has to find out that the old one is gone")
+		{
+			options.SetMaxConnections(1);
+			isFull = true;
+		}
+
+		const auto server = NetworkServer::Create(options);
+		Relay relay(server->GetPort());
+		DisconnectRecord record;
+		record.Watch(*server);
+
+		const auto connect = [&](NetworkClient& client, float deadline)
+			{
+				client.Connect("127.0.0.1", relay.socket.GetLocalPort());
+
+				return Pump({ server.get(), &client }, [&]()
+					{
+						relay.Pass();
+						return client.GetState() == NetworkClientState::Connected;
+					}, deadline);
+			};
+
+		auto client = NetworkClient::Create(options);
+		REQUIRE(connect(*client, 5.0f));
+
+		// nothing of its end reaches the server
+		client.reset();
+		std::this_thread::sleep_for(std::chrono::milliseconds(30));
+		relay.Discard();
+		relay.fromServer.clear();
+
+		client = NetworkClient::Create(options);
+		// without waiting for the probe of 2 s, unless there is no room
+		REQUIRE(connect(*client, isFull ? 6.0f : 1.5f));
+
+		CHECK(Pump({ server.get(), client.get() }, [&]()
+			{
+				relay.Pass();
+				return record.count == 1;
+			}, 4.0f));
+		CHECK(record.reason == DisconnectReason::ConnectionFailed);
+		CHECK(record.text == "replaced by a new connection from the same address");
+		CHECK(server->GetConnections().size() == 1);
+		CHECK(client->GetState() == NetworkClientState::Connected);
+		CHECK(std::none_of(relay.fromServer.begin(), relay.fromServer.end(), [](const Datagram& datagram)
+			{
+				return static_cast<UdpProtocol::Kind>(datagram.at(4)) == UdpProtocol::Kind::Deny;
+			}));
+	}
+
+	TEST_CASE("UDP handshake from the address of a living client leaves it connected")
+	{
+		const auto server = NetworkServer::Create(UdpOptions());
+		const auto client = NetworkClient::Create(UdpOptions());
+		Relay relay(server->GetPort());
+		DisconnectRecord record;
+		record.Watch(*server);
+		unsigned int received = 0;
+		server->SetIndicationHandler<DataPacket>([&](ConnectionId, const DataPacket&) { received++; });
+
+		const auto pump = [&](auto isDone, float deadline)
+			{
+				return Pump({ server.get(), client.get() }, [&]()
+					{
+						relay.Pass();
+						return isDone();
+					}, deadline);
+			};
+
+		client->Connect("127.0.0.1", relay.socket.GetLocalPort());
+		REQUIRE(pump([&]() { return client->GetState() == NetworkClientState::Connected && server->GetConnections().size() == 1; }, 5.0f));
+		const ConnectionId connection = server->GetConnections()[0];
+
+		// someone who can send and read with the address of the client
+		RawPeer attacker(*server);
+		relay.Handshake(attacker, { server.get(), client.get() });
+
+		// longer than the probe, which the client answers
+		pump([]() { return false; }, 2.5f);
+		CHECK(record.count == 0);
+		CHECK(client->GetState() == NetworkClientState::Connected);
+		CHECK(server->GetConnections().size() == 2);
+		CHECK(std::count(server->GetConnections().begin(), server->GetConnections().end(), connection) == 1);
+
+		client->Send(DataPacket{ MakeData(100) });
+		CHECK(pump([&]() { return received == 1; }, 2.0f));
+	}
+
+	TEST_CASE("UDP client gets in although someone else holds a connection on its address")
+	{
+		const auto server = NetworkServer::Create(UdpOptions());
+		const auto client = NetworkClient::Create(UdpOptions());
+		Relay relay(server->GetPort());
+
+		RawPeer attacker(*server);
+		relay.Handshake(attacker, { server.get() });
+
+		client->Connect("127.0.0.1", relay.socket.GetLocalPort());
+		CHECK(Pump({ server.get(), client.get() }, [&]()
+			{
+				relay.Pass();
+				return client->GetState() == NetworkClientState::Connected;
+			}, 1.5f));
+	}
+
 	TEST_CASE("UDP limits unreliable packets to one datagram")
 	{
 		const auto server = NetworkServer::Create(GetOptions(NetworkProtocol::Udp));
@@ -624,7 +1537,7 @@ TEST_SUITE("Network")
 
 	TEST_CASE("UDP server which is gone without a notice times out")
 	{
-		NetworkOptions options = GetOptions(NetworkProtocol::Udp);
+		NetworkOptions options = UdpOptions();
 		options.SetTimeout(0.5f);
 		options.SetHeartbeatInterval(0.1f);
 

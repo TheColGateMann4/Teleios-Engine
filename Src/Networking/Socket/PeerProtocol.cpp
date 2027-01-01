@@ -80,8 +80,7 @@ void PeerProtocol::Introduction::Write(PacketWriter& writer) const
 	writer.Write(machine.value);
 	WriteAddress(writer, observedAddress);
 	WriteAddresses(writer, localAddresses);
-	writer.Write(token[0]);
-	writer.Write(token[1]);
+	writer.WriteBytes(secret.GetBytes());
 }
 
 void PeerProtocol::Introduction::Read(PacketReader& reader)
@@ -89,8 +88,11 @@ void PeerProtocol::Introduction::Read(PacketReader& reader)
 	machine = { reader.Read<std::uint32_t>() };
 	observedAddress = ReadAddress(reader);
 	localAddresses = ReadAddresses(reader);
-	token[0] = reader.Read<std::uint64_t>();
-	token[1] = reader.Read<std::uint64_t>();
+
+	const std::span<const std::byte> bytes = reader.ReadBytes(CryptoKey::size);
+
+	if (bytes.size() == CryptoKey::size)
+		std::copy(bytes.begin(), bytes.end(), secret.GetBytes().begin());
 }
 
 std::vector<IpAddress> PeerProtocol::FilterLocalAddresses(const std::vector<IpAddress>& addresses, bool isLoopbackAllowed)

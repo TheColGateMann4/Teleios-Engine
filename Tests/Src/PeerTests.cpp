@@ -3,6 +3,7 @@
 
 #include "Networking/NetworkPeer.h"
 #include "Networking/Socket/SocketPeer.h"
+#include "Networking/Socket/UdpConnection.h"
 #include "Networking/Socket/UdpTransport.h"
 
 #include <doctest/doctest.h>
@@ -61,6 +62,14 @@ namespace
 		}
 	};
 
+	// these have no server key to expect
+	NetworkOptions PeerOptions(NetworkProtocol protocol = NetworkProtocol::Udp)
+	{
+		NetworkOptions options = GetOptions(protocol);
+		options.SetUnknownServersAllowed(true);
+		return options;
+	}
+
 	struct Node
 	{
 		struct Ended
@@ -75,7 +84,7 @@ namespace
 		std::vector<Ended> ended;
 		std::multiset<std::pair<std::uint32_t, std::uint32_t>> notes; // sender and number
 
-		explicit Node(const NetworkOptions& options = {})
+		explicit Node(const NetworkOptions& options = PeerOptions())
 			:
 			peer(options)
 		{
@@ -149,7 +158,7 @@ namespace
 	}
 
 	// a host and members, one after another so machine ids follow the order
-	bool Form(Nodes& nodes, std::size_t count, const NetworkOptions& options = {})
+	bool Form(Nodes& nodes, std::size_t count, const NetworkOptions& options = PeerOptions())
 	{
 		nodes.push_back(std::make_unique<Node>(options));
 		nodes.back()->peer.HostSession();
@@ -227,12 +236,20 @@ namespace
 		return SocketAddress::FromIp({ false, { 127, 0, 0, 1 }, port });
 	}
 
+	CryptoKey MakeSecret(std::uint8_t number)
+	{
+		std::array<std::byte, CryptoKey::size> bytes{};
+		bytes[0] = std::byte{ number };
+		return CryptoKey(bytes);
+	}
+
 	struct Recorder : NetworkTransportListener
 	{
 		unsigned int connected = 0;
+		std::vector<std::vector<std::byte>> messages;
 
 		virtual void OnConnected(ConnectionId, MachineId, MachineId) override { connected++; }
-		virtual void OnMessage(ConnectionId, std::vector<std::byte>) override {}
+		virtual void OnMessage(ConnectionId, std::vector<std::byte> message) override { messages.push_back(std::move(message)); }
 		virtual void OnDisconnected(ConnectionId, DisconnectReason, const std::string&) override {}
 	};
 }
@@ -270,7 +287,7 @@ TEST_SUITE("Network")
 
 		for (std::uint32_t i = 0; i < 4; i++)
 		{
-			NetworkOptions options;
+			NetworkOptions options = PeerOptions();
 			options.SetSimulation({ 0.2f, 0.0f, 0.05f, 0.03f, 100 + i });
 
 			if (i > 0)
@@ -346,7 +363,7 @@ TEST_SUITE("Network")
 
 	TEST_CASE("Peer host which only introduces, and a full session")
 	{
-		NetworkOptions hostOptions;
+		NetworkOptions hostOptions = PeerOptions();
 		hostOptions.SetIntroducerOnly(true);
 		hostOptions.SetMaxConnections(2);
 
@@ -377,7 +394,7 @@ TEST_SUITE("Network")
 
 	TEST_CASE("Failed join of a peer, then a successful one")
 	{
-		NetworkOptions options;
+		NetworkOptions options = PeerOptions();
 		options.SetTimeout(1.0f);
 		// it joins several things one after another
 		options.SetUnknownServersAllowed(true);
@@ -417,7 +434,7 @@ TEST_SUITE("Network")
 
 	TEST_CASE("Peers which can't reach each other stay in the session")
 	{
-		NetworkOptions options;
+		NetworkOptions options = PeerOptions();
 		options.SetTimeout(2.0f);
 
 		NetworkOptions blockedOptions = options;
@@ -501,8 +518,8 @@ TEST_SUITE("Network")
 
 		const MachineId local{ isDecider ? 2u : 3u };
 		const MachineId remote{ isDecider ? 3u : 2u };
-		const PunchToken token{ 11, 22 };
-		const UdpProtocol::PunchKeys keys = UdpProtocol::PunchKeys::Derive(token);
+		const CryptoKey secret = MakeSecret(22);
+		const UdpProtocol::PunchKeys keys = UdpProtocol::PunchKeys::Derive(secret);
 		const Kind decisive = isDecider ? Kind::PunchAck : Kind::Select;
 
 		UdpSocket raw = UdpSocket::Open(0);
@@ -510,7 +527,7 @@ TEST_SUITE("Network")
 		transport.Open(0);
 
 		Recorder recorder;
-		transport.StartPunching(token, { Loopback(raw.GetLocalPort()) }, local, remote);
+		transport.StartPunching(secret, { Loopback(raw.GetLocalPort()) }, local, remote);
 
 		const SocketAddress target = Loopback(transport.GetPort());
 		std::array<std::byte, 1500> buffer;
@@ -533,7 +550,7 @@ TEST_SUITE("Network")
 
 		for (const Kind kind : { Kind::Punch, Kind::PunchAck, Kind::Select })
 		{
-			raw.Send(target, UdpProtocol::MakePunch(kind, UdpProtocol::PunchKeys::Derive({ 11, 23 }), remote));
+			raw.Send(target, UdpProtocol::MakePunch(kind, UdpProtocol::PunchKeys::Derive(MakeSecret(23)), remote));
 			raw.Send(target, UdpProtocol::MakePunch(kind, keys, local));
 			raw.Send(target, UdpProtocol::MakePunch(kind, keys, { 9 }));
 
@@ -558,6 +575,164 @@ TEST_SUITE("Network")
 		CHECK(recorder.connected == 1);
 		CHECK(kinds.count(static_cast<std::uint8_t>(Kind::PunchAck)) == 1);
 		CHECK((kinds.count(static_cast<std::uint8_t>(Kind::Select)) > 0) == isDecider);
+	}
+
+	TEST_CASE("A forged payload does not give a punching connection its path")
+	{
+		const CryptoKey secret = MakeSecret(40);
+		const UdpProtocol::PunchKeys keys = UdpProtocol::PunchKeys::Derive(secret);
+		UdpConnection::Settings settings;
+		settings.connectionId = keys.connectionId;
+		settings.maxMessageSize = 1024;
+		settings.maxQueuedBytes = 4096;
+
+		// the transport is the peer with the higher machine id, the other one chooses the path
+		UdpSocket other = UdpSocket::Open(0);
+		UdpSocket attacker = UdpSocket::Open(0);
+		UdpTransport transport{ NetworkOptions{} };
+		transport.Open(0);
+
+		Recorder recorder;
+		const ConnectionId connection = transport.StartPunching(secret, { Loopback(other.GetLocalPort()) }, { 3 }, { 2 });
+		const SocketAddress target = Loopback(transport.GetPort());
+
+		const auto run = [&]()
+			{
+				for (int i = 0; i < 30; i++)
+				{
+					std::this_thread::sleep_for(std::chrono::milliseconds(2));
+					transport.Update(0.002f, recorder);
+				}
+			};
+		const auto makePayload = [&settings](const CryptoKey& sendKey, const CryptoKey& receiveKey)
+			{
+				UdpConnection protocol(settings, CryptoChannel(sendKey, receiveKey));
+				const std::array<std::byte, 2> message = { std::byte{ static_cast<std::uint8_t>(NetworkMessageType::Indication) }, std::byte{ 5 } };
+				protocol.Queue(message, NetworkDelivery::Reliable);
+
+				UdpConnection::Datagrams datagrams;
+				protocol.Flush(datagrams);
+				return datagrams.at(0);
+			};
+
+		// with another secret, in the direction of the receiver, and changed on the way
+		const UdpProtocol::PunchKeys wrong = UdpProtocol::PunchKeys::Derive(MakeSecret(41));
+		const std::vector<std::byte> real = makePayload(keys.lowerKey, keys.higherKey);
+		std::vector<std::byte> changed = real;
+		changed.back() ^= std::byte{ 1 };
+
+		attacker.Send(target, makePayload(wrong.lowerKey, wrong.higherKey));
+		attacker.Send(target, makePayload(keys.higherKey, keys.lowerKey));
+		attacker.Send(target, changed);
+		run();
+		CHECK(recorder.connected == 0);
+		CHECK(recorder.messages.empty());
+
+		// the first authentic one establishes, and what it carries arrives once
+		other.Send(target, real);
+		other.Send(target, real);
+		run();
+		CHECK(recorder.connected == 1);
+		CHECK(recorder.messages.size() == 1);
+		CHECK(transport.GetSocketAddress(connection) == Loopback(other.GetLocalPort()));
+		CHECK(transport.GetStatistics(connection).bytesReceived == real.size());
+	}
+
+	TEST_CASE("Peers connect although a datagram was copied from another address first")
+	{
+		using UdpProtocol::Kind;
+
+		Kind copied = Kind::PunchAck;
+		bool isOfDecider = false;
+		bool isSelectLost = false;
+
+		SUBCASE("an answer to a punch") {}
+		SUBCASE("a select") { copied = Kind::Select; isOfDecider = true; }
+		SUBCASE("the payload which gives the other side its path") { copied = Kind::Payload; isOfDecider = true; isSelectLost = true; }
+		SUBCASE("a payload to the side which chooses") { copied = Kind::Payload; }
+
+		NetworkOptions options;
+		options.SetHeartbeatInterval(0.1f);
+
+		UdpTransport decider{ options };
+		UdpTransport other{ options };
+		decider.Open(0);
+		other.Open(0);
+
+		// both only know this one, which passes everything on. The copy comes from another socket
+		UdpSocket path = UdpSocket::Open(0);
+		UdpSocket copier = UdpSocket::Open(0);
+		const SocketAddress deciderAddress = Loopback(decider.GetPort());
+		const SocketAddress otherAddress = Loopback(other.GetPort());
+
+		Recorder deciderRecorder;
+		Recorder otherRecorder;
+		const CryptoKey secret = MakeSecret(50);
+		const ConnectionId deciderConnection = decider.StartPunching(secret, { Loopback(path.GetLocalPort()) }, { 2 }, { 3 });
+		const ConnectionId otherConnection = other.StartPunching(secret, { Loopback(path.GetLocalPort()) }, { 3 }, { 2 });
+
+		bool isCopied = false;
+		std::optional<std::pair<SocketAddress, std::vector<std::byte>>> held; // the original, which comes later
+
+		const auto step = [&]()
+			{
+				if (held)
+				{
+					path.Send(held->first, held->second);
+					held.reset();
+				}
+
+				std::array<std::byte, 1500> buffer;
+				SocketAddress from;
+
+				for (SocketResult result = path.Receive(buffer, from); result.status == SocketStatus::Ok; result = path.Receive(buffer, from))
+				{
+					const bool isFromDecider = from == deciderAddress;
+					const SocketAddress& to = isFromDecider ? otherAddress : deciderAddress;
+					const Kind kind = static_cast<Kind>(buffer[4]);
+					const std::vector<std::byte> datagram(buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(result.size));
+
+					if (isSelectLost && kind == Kind::Select)
+						continue;
+
+					if (!isCopied && kind == copied && isFromDecider == isOfDecider)
+					{
+						isCopied = true;
+						copier.Send(to, datagram);
+						held.emplace(to, datagram);
+						break;
+					}
+
+					path.Send(to, datagram);
+				}
+
+				std::this_thread::sleep_for(std::chrono::milliseconds(2));
+				decider.Update(0.002f, deciderRecorder);
+				other.Update(0.002f, otherRecorder);
+			};
+
+		const auto isConnected = [&]()
+			{
+				const SocketAddress expected = Loopback(path.GetLocalPort());
+
+				return isCopied && deciderRecorder.connected == 1 && otherRecorder.connected == 1
+					&& decider.GetSocketAddress(deciderConnection) == expected && other.GetSocketAddress(otherConnection) == expected;
+			};
+
+		for (int i = 0; i < 2000 && !isConnected(); i++)
+			step();
+
+		REQUIRE(isConnected());
+
+		const std::array<std::byte, 2> message = { std::byte{ static_cast<std::uint8_t>(NetworkMessageType::Indication) }, std::byte{ 5 } };
+		decider.Send(deciderConnection, message, NetworkDelivery::Reliable);
+		other.Send(otherConnection, message, NetworkDelivery::Reliable);
+
+		for (int i = 0; i < 2000 && (deciderRecorder.messages.empty() || otherRecorder.messages.empty()); i++)
+			step();
+
+		CHECK(deciderRecorder.messages.size() == 1);
+		CHECK(otherRecorder.messages.size() == 1);
 	}
 
 	TEST_CASE("Only addresses of local networks are accepted")

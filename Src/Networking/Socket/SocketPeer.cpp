@@ -200,15 +200,14 @@ void SocketPeer::HandleJoin(ConnectionId connection, const PeerProtocol::Join& j
 		if (other == connection || !m_layer->IsEstablished(other))
 			continue;
 
-		PunchToken token{};
-		FillRandom(std::as_writable_bytes(std::span(token)));
+		const CryptoKey secret = CryptoKey::Random();
 
-		Introduce(connection, other, token);
-		Introduce(other, connection, token);
+		Introduce(connection, other, secret);
+		Introduce(other, connection, secret);
 	}
 }
 
-void SocketPeer::Introduce(ConnectionId to, ConnectionId other, const PunchToken& token)
+void SocketPeer::Introduce(ConnectionId to, ConnectionId other, const CryptoKey& secret)
 {
 	const Member& member = m_members.at(other);
 
@@ -216,7 +215,7 @@ void SocketPeer::Introduce(ConnectionId to, ConnectionId other, const PunchToken
 	introduction.machine = m_layer->GetMachineId(other);
 	introduction.observedAddress = member.observedAddress;
 	introduction.localAddresses = member.localAddresses;
-	introduction.token = token;
+	introduction.secret = secret;
 
 	SendSessionPacket(to, introduction);
 }
@@ -265,7 +264,7 @@ void SocketPeer::HandleIntroduction(ConnectionId connection, const PeerProtocol:
 			candidates.push_back(candidate);
 	}
 
-	const ConnectionId peer = m_pTransport->StartPunching(introduction.token, std::move(candidates), m_layer->GetMachineId(), machine);
+	const ConnectionId peer = m_pTransport->StartPunching(introduction.secret, std::move(candidates), m_layer->GetMachineId(), machine);
 	m_layer->AddConnection(peer, machine);
 	m_peers.emplace(peer, machine);
 }

@@ -85,11 +85,16 @@ std::optional<ClientHandshake::Result> ClientHandshake::OpenAccept(std::span<con
 std::optional<ServerHandshake::Result> ServerHandshake::MakeAccept(const NetworkKeyPair& serverKey, const NetworkPublicKey& clientOneTimeKey,
 	std::span<const std::byte> transcript, std::span<const std::byte> content)
 {
-	const NetworkKeyPair oneTimeKey = NetworkKeyPair::Generate();
-	const std::optional<CryptoKey> oneTimeExchange = Crypto::Exchange(oneTimeKey.GetSecret(), clientOneTimeKey);
+	// fails for a key which can't be used, before a key pair is made for it
 	const std::optional<CryptoKey> serverExchange = Crypto::Exchange(serverKey.GetSecret(), clientOneTimeKey);
 
-	if (!oneTimeExchange || !serverExchange)
+	if (!serverExchange)
+		return {};
+
+	const NetworkKeyPair oneTimeKey = NetworkKeyPair::Generate();
+	const std::optional<CryptoKey> oneTimeExchange = Crypto::Exchange(oneTimeKey.GetSecret(), clientOneTimeKey);
+
+	if (!oneTimeExchange)
 		return {};
 
 	const Keys keys = DeriveKeys(*oneTimeExchange, *serverExchange, transcript, clientOneTimeKey, oneTimeKey.GetPublicKey(), serverKey.GetPublicKey());

@@ -50,7 +50,7 @@ private:
 	void HandleJoin(ConnectionId connection, const PeerProtocol::Join& join);
 	void HandleSessionInfo(ConnectionId connection, const PeerProtocol::SessionInfo& info);
 	void HandleIntroduction(ConnectionId connection, const PeerProtocol::Introduction& introduction);
-	void Introduce(ConnectionId to, ConnectionId other, const PunchToken& token);
+	void Introduce(ConnectionId to, ConnectionId other, const CryptoKey& secret);
 	void CallConnectedHandler(ConnectionId connection);
 	void ResetSession();
 

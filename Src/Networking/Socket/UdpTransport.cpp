@@ -13,7 +13,13 @@ namespace
 	constexpr float closingTimeout = 2.0f;
 	constexpr int noticeCount = 3; // it is not acknowledged
 	constexpr std::size_t receiveBudget = 2048; // datagrams in one update
-	constexpr std::size_t maxOldHandshakes = 256;
+	constexpr std::size_t maxOldHandshakes = 4096;
+	constexpr std::size_t maxConnectionsOfAddress = 4;
+	constexpr float probeResendTime = 0.25f;
+	constexpr float minProbeTime = 1.0f; // enough for the way there and back, also with short heartbeats
+	constexpr float maxProbeStep = 0.1f; // of one update, so a hitch here ends no living connection
+	constexpr float maxChallengeRate = 20.0f; // per second
+	constexpr float denialWait = 1.0f; // for an accept, after a deny
 	constexpr float punchResendTime = 0.1f;
 	constexpr float betterPathWait = 0.2f; // for a private address after a public one answered
 	constexpr std::size_t maxCandidates = 16;
@@ -75,14 +81,42 @@ namespace
 		FillRandom(std::as_writable_bytes(std::span(&number, 1)));
 		return number;
 	}
+
+	NetworkPublicKey ReadKey(PacketReader& reader)
+	{
+		NetworkPublicKey key;
+		const std::span<const std::byte> bytes = reader.ReadBytes(NetworkPublicKey::size);
+
+		if (bytes.size() == key.bytes.size())
+			std::copy(bytes.begin(), bytes.end(), key.bytes.begin());
+
+		return key;
+	}
 }
 
-UdpProtocol::PunchKeys UdpProtocol::PunchKeys::Derive(const PunchToken& token)
+UdpProtocol::PunchKeys UdpProtocol::PunchKeys::Derive(const CryptoKey& secret)
 {
-	const std::array<std::byte, 1> pairLabel{ std::byte{ 1 } };
-	const std::array<std::byte, 1> payloadLabel{ std::byte{ 2 } };
+	PunchKeys keys;
+	keys.punchKey = secret.Derive("punch");
+	keys.pairId = secret.DeriveNumber("pair id");
+	keys.connectionId = secret.DeriveNumber("connection id");
+	keys.lowerKey = secret.Derive("lower sends");
+	keys.higherKey = secret.Derive("higher sends");
 
-	return { token, Hash(token, pairLabel), Hash(token, payloadLabel) };
+	return keys;
+}
+
+std::vector<std::byte> UdpProtocol::MakeTranscript(std::uint32_t applicationVersion, std::uint64_t nonce, std::uint64_t stamp, std::uint64_t cookie)
+{
+	PacketWriter writer;
+	writer.WriteString("teleios udp");
+	writer.Write(version);
+	writer.Write(applicationVersion);
+	writer.Write(nonce);
+	writer.Write(stamp);
+	writer.Write(cookie);
+
+	return writer.TakeData();
 }
 
 std::vector<std::byte> UdpProtocol::MakePunch(Kind kind, const PunchKeys& keys, MachineId sender)
@@ -95,7 +129,7 @@ std::vector<std::byte> UdpProtocol::MakePunch(Kind kind, const PunchKeys& keys, 
 	PacketWriter writer = Start(kind);
 	writer.Write(keys.pairId);
 	writer.Write(sender.value);
-	writer.Write(Hash(keys.key, authenticated.GetData()));
+	writer.Write(keys.punchKey.Authenticate(authenticated.GetData()));
 
 	return { writer.GetData().begin(), writer.GetData().end() };
 }
@@ -130,6 +164,9 @@ UdpTransport::~UdpTransport()
 
 void UdpTransport::Listen(std::uint16_t port)
 {
+	// one made here would be unknown to the application, which has to give it to the clients
+	THROW_OBJECT_STATE_ERROR_IF("Listening needs a key pair", !m_options.GetKeyPair());
+
 	Open(port);
 
 	FillRandom(std::as_writable_bytes(std::span(m_cookieSecret)));
@@ -159,6 +196,8 @@ ConnectionId UdpTransport::Connect(const std::string& host, std::uint16_t port)
 {
 	THROW_INTERNAL_ERROR_IF("Host to connect to is empty", host.empty());
 	THROW_INTERNAL_ERROR_IF("Port to connect to is 0", port == 0);
+	THROW_OBJECT_STATE_ERROR_IF("Connecting needs the key of the server, or unknown servers have to be allowed",
+		!m_options.GetServerKey() && !m_options.AreUnknownServersAllowed());
 
 	if (!m_socket.IsValid())
 		m_socket = UdpSocket::Open(0);
@@ -180,10 +219,7 @@ void UdpTransport::Update(float deltaTime, NetworkTransportListener& listener)
 		if (connection->protocol)
 			connection->protocol->Advance(deltaTime);
 
-	std::erase_if(m_oldHandshakes, [this](const OldHandshake& old)
-		{
-			return m_time - old.removedAt > static_cast<double>(cookieLifetime) * 1e-6;
-		});
+	std::erase_if(m_oldHandshakes, [this](const OldHandshake& old) { return IsExpired(old.stamp); });
 
 	SendDelayed(false);
 
@@ -220,7 +256,7 @@ void UdpTransport::Flush()
 			Flush(*connection);
 }
 
-ConnectionId UdpTransport::StartPunching(const PunchToken& token, std::vector<SocketAddress> candidates, MachineId localMachine, MachineId remoteMachine)
+ConnectionId UdpTransport::StartPunching(const CryptoKey& secret, std::vector<SocketAddress> candidates, MachineId localMachine, MachineId remoteMachine)
 {
 	THROW_OBJECT_STATE_ERROR_IF("UDP socket has to be open to connect to a peer", !m_socket.IsValid());
 
@@ -231,7 +267,7 @@ ConnectionId UdpTransport::StartPunching(const PunchToken& token, std::vector<So
 	connection.remoteMachine = remoteMachine;
 
 	Punching& punching = connection.punching.emplace();
-	punching.keys = UdpProtocol::PunchKeys::Derive(token);
+	punching.keys = UdpProtocol::PunchKeys::Derive(secret);
 	punching.candidates = std::move(candidates);
 	punching.isDecider = localMachine < remoteMachine;
 
@@ -337,17 +373,19 @@ void UdpTransport::HandleDatagram(const SocketAddress& address, std::span<const 
 			break;
 
 		case UdpProtocol::Kind::Payload:
+		case UdpProtocol::Kind::Close:
 		{
-			const std::uint64_t token = reader.Read<std::uint64_t>();
+			const std::uint64_t connectionId = reader.Read<std::uint64_t>();
 
-			if (reader.IsValid())
-				HandlePayload(address, datagram, token, listener);
+			if (!reader.IsValid())
+				break;
+
+			if (kind == UdpProtocol::Kind::Payload)
+				HandlePayload(address, datagram, connectionId, listener);
+			else
+				HandleClose(address, datagram, connectionId, listener);
 			break;
 		}
-
-		case UdpProtocol::Kind::Close:
-			HandleClose(address, reader, listener);
-			break;
 
 		case UdpProtocol::Kind::Punch:
 		case UdpProtocol::Kind::PunchAck:
@@ -365,6 +403,7 @@ void UdpTransport::HandleConnectRequest(const SocketAddress& address, PacketRead
 	const std::uint16_t version = reader.Read<std::uint16_t>();
 	const std::uint32_t applicationVersion = reader.Read<std::uint32_t>();
 	const std::uint64_t nonce = reader.Read<std::uint64_t>();
+	const NetworkPublicKey clientKey = ReadKey(reader);
 
 	if (!reader.IsValid())
 		return;
@@ -381,7 +420,7 @@ void UdpTransport::HandleConnectRequest(const SocketAddress& address, PacketRead
 	PacketWriter writer = UdpProtocol::Start(UdpProtocol::Kind::Challenge);
 	writer.Write(nonce);
 	writer.Write(m_lastStamp);
-	writer.Write(MakeCookie(address, nonce, m_lastStamp));
+	writer.Write(MakeCookie(address, { nonce, m_lastStamp, 0 }, clientKey));
 	Transmit(address, writer.GetData());
 }
 
@@ -393,13 +432,13 @@ void UdpTransport::HandleResponse(const SocketAddress& address, PacketReader& re
 	handshake.nonce = reader.Read<std::uint64_t>();
 	handshake.stamp = reader.Read<std::uint64_t>();
 	handshake.cookie = reader.Read<std::uint64_t>();
+	const NetworkPublicKey clientKey = ReadKey(reader);
 
-	if (!reader.IsValid() || !reader.IsAtEnd() || handshake.cookie != MakeCookie(address, handshake.nonce, handshake.stamp))
+	// before any work on the keys, which is expensive
+	if (!reader.IsValid() || !reader.IsAtEnd() || handshake.cookie != MakeCookie(address, handshake, clientKey))
 		return;
 
-	const std::uint64_t now = static_cast<std::uint64_t>(m_time * 1e6);
-
-	if (now > handshake.stamp && now - handshake.stamp > cookieLifetime)
+	if (IsExpired(handshake.stamp))
 		return;
 
 	if (version != UdpProtocol::version || applicationVersion != m_options.GetApplicationVersion())
@@ -409,52 +448,76 @@ void UdpTransport::HandleResponse(const SocketAddress& address, PacketReader& re
 	}
 
 	const SocketAddress::Key key = address.GetKey();
-	Connection* pReplaced = nullptr;
+	std::size_t countOfAddress = 0;
 
+	// others can use the address of a client, so a new handshake never ends a connection at once
 	for (auto& [id, connection] : m_connections)
 	{
 		if (connection->isOutgoing || connection->address.GetKey() != key)
 			continue;
 
-		if (connection->handshake.nonce == handshake.nonce)
+		if (connection->handshake.nonce == handshake.nonce && connection->clientKey == clientKey)
 		{
-			// the accept was lost
+			connection->handshake.stamp = (std::max)(connection->handshake.stamp, handshake.stamp);
+
+			// the accept was lost. It is the one of the first response, whose stamp and cookie it names
 			if (connection->state == State::Established)
 				SendAccept(*connection);
 
 			return;
 		}
 
-		if (connection->state == State::Established)
-		{
-			// a late response of an earlier attempt
-			if (connection->handshake.stamp > handshake.stamp)
-				return;
-
-			pReplaced = connection.get();
-		}
+		countOfAddress++;
 	}
 
 	for (const OldHandshake& old : m_oldHandshakes)
-		if (old.nonce == handshake.nonce && old.address == key)
+		if (old.nonce == handshake.nonce && old.address == key && old.clientKey == clientKey)
 			return;
 
-	// the client started again, so the old connection is dead
-	if (pReplaced != nullptr)
-	{
-		Drop(*pReplaced, DisconnectReason::ConnectionFailed, "replaced by a new connection from the same address", listener);
-		Remove(pReplaced->id);
-	}
+	if (countOfAddress >= maxConnectionsOfAddress)
+		return;
 
 	if (CountEstablished() >= m_options.GetMaxConnections())
 	{
-		SendDeny(address, handshake.nonce, DisconnectReason::ServerFull);
+		// a dead one of this address makes room, then a repeat of the response gets in
+		if (countOfAddress > 0)
+			StartProbes(key);
+		else
+			SendDeny(address, handshake.nonce, DisconnectReason::ServerFull);
+
 		return;
 	}
 
+	const std::uint64_t connectionId = RandomNumber();
+	const MachineId machine{ m_lastMachineId + 1 };
+
+	PacketWriter content;
+	content.Write(connectionId);
+	content.Write(machine.value);
+
+	const std::optional<ServerHandshake::Result> exchange = ServerHandshake::MakeAccept(*m_options.GetKeyPair(), clientKey,
+		UdpProtocol::MakeTranscript(applicationVersion, handshake.nonce, handshake.stamp, handshake.cookie), content.GetData());
+
+	if (!exchange)
+		return;
+
+	// the client may have started again, then the older ones are dead
+	StartProbes(key);
+
+	m_lastMachineId = machine.value;
+
 	Connection& connection = AddConnection();
 	connection.handshake = handshake;
-	Establish(connection, address, RandomNumber(), serverMachineId, { ++m_lastMachineId }, listener);
+	connection.clientKey = clientKey;
+
+	PacketWriter writer = UdpProtocol::Start(UdpProtocol::Kind::Accept);
+	writer.Write(handshake.nonce);
+	writer.Write(handshake.stamp);
+	writer.Write(handshake.cookie);
+	writer.WriteBytes(exchange->accept);
+	connection.accept = writer.TakeData();
+
+	Establish(connection, address, MakeProtocol(connectionId, exchange->channel), serverMachineId, machine, listener);
 	SendAccept(connection);
 }
 
@@ -481,23 +544,59 @@ void UdpTransport::HandleHandshakeAnswer(UdpProtocol::Kind kind, const SocketAdd
 		const std::uint64_t stamp = reader.Read<std::uint64_t>();
 		const std::uint64_t cookie = reader.Read<std::uint64_t>();
 
-		// later ones are answers to repeated requests
-		if (!reader.IsValid() || !reader.IsAtEnd() || connection.state != State::Requesting)
+		if (!reader.IsValid() || !reader.IsAtEnd())
 			return;
+
+		// anyone could have sent one, so every different one is answered and the genuine one is among them
+		const bool isRepeated = connection.state == State::Responding
+			&& connection.handshake.stamp == stamp && connection.handshake.cookie == cookie;
+
+		if (isRepeated || connection.challengeBudget < 1.0f)
+			return;
+
+		connection.challengeBudget -= 1.0f;
+
+		// the age stays that of the first one, so forged ones can't put off asking again
+		if (connection.state == State::Requesting)
+			connection.attemptAge = 0.0f;
 
 		connection.handshake.stamp = stamp;
 		connection.handshake.cookie = cookie;
 		connection.state = State::Responding;
-		connection.attemptAge = 0.0f;
 		SendHandshake(connection);
 	}
 	else if (kind == UdpProtocol::Kind::Accept)
 	{
-		const std::uint64_t token = reader.Read<std::uint64_t>();
-		const MachineId localMachine{ reader.Read<std::uint32_t>() };
+		const std::uint64_t stamp = reader.Read<std::uint64_t>();
+		const std::uint64_t cookie = reader.Read<std::uint64_t>();
+		const std::span<const std::byte> accept = reader.ReadBytes(reader.GetRemaining());
 
-		if (reader.IsValid() && reader.IsAtEnd() && localMachine && connection.state == State::Responding)
-			Establish(connection, address, token, localMachine, serverMachineId, listener);
+		if (!reader.IsValid() || !connection.keyExchange)
+			return;
+
+		// of the response which the server answered, which may be an earlier one than the last
+		const std::vector<std::byte> transcript = UdpProtocol::MakeTranscript(m_options.GetApplicationVersion(), nonce, stamp, cookie);
+		const std::optional<ClientHandshake::Result> result = connection.keyExchange->OpenAccept(accept, m_options.GetServerKey(), transcript);
+
+		// one which can't be opened may be forged, so the right one is still waited for
+		if (!result)
+		{
+			if (m_options.GetServerKey() && !connection.hasSeenOtherKey)
+				connection.hasSeenOtherKey = connection.keyExchange->OpenAccept(accept, std::nullopt, transcript).has_value();
+
+			return;
+		}
+
+		PacketReader content(result->content);
+		const std::uint64_t connectionId = content.Read<std::uint64_t>();
+		const MachineId localMachine{ content.Read<std::uint32_t>() };
+
+		if (!content.IsValid() || !content.IsAtEnd() || !localMachine)
+			return;
+
+		connection.keyExchange.reset();
+		connection.denial.reset();
+		Establish(connection, address, MakeProtocol(connectionId, result->channel), localMachine, serverMachineId, listener);
 	}
 	else
 	{
@@ -506,78 +605,109 @@ void UdpTransport::HandleHandshakeAnswer(UdpProtocol::Kind kind, const SocketAdd
 		if (!reader.IsValid() || !reader.IsAtEnd() || (reason != DisconnectReason::ServerFull && reason != DisconnectReason::VersionMismatch))
 			return;
 
-		Drop(connection, reason, reason == DisconnectReason::ServerFull ? "server is full" : "versions don't match", listener);
-		Remove(connection.id);
+		// anyone could have sent this, so it ends the attempt only if no accept comes
+		if (!connection.denial)
+		{
+			connection.denial = Failure{ reason, reason == DisconnectReason::ServerFull ? "server is full" : "versions don't match" };
+			connection.denialAge = 0.0f;
+		}
 	}
 }
 
-void UdpTransport::HandlePayload(const SocketAddress& address, std::span<const std::byte> datagram, std::uint64_t token, NetworkTransportListener& listener)
+void UdpTransport::HandlePayload(const SocketAddress& address, std::span<const std::byte> datagram, std::uint64_t connectionId, NetworkTransportListener& listener)
 {
 	const SocketAddress::Key key = address.GetKey();
 
-	// the chooser can be heard before its choice arrives
+	// the chooser can be heard before its choice arrives. The id is public, so only what it
+	// sent with the keys of the pair gets the path
 	for (auto& [id, connection] : m_connections)
-		if (connection->state == State::Punching && !connection->punching->isDecider && connection->punching->keys.payloadToken == token)
-			EstablishPunched(*connection, address, listener);
+	{
+		if (connection->state != State::Punching || connection->failure || connection->punching->isDecider
+			|| connection->punching->keys.connectionId != connectionId)
+			continue;
+
+		std::unique_ptr<UdpConnection> protocol = MakePunchedProtocol(*connection->punching);
+		UdpConnection::Messages messages;
+
+		if (!protocol->Receive(datagram, messages))
+			continue;
+
+		EstablishPunched(*connection, address, listener, std::move(protocol));
+		HandleReceived(*connection, messages, listener);
+		return;
+	}
 
 	for (auto& [id, connection] : m_connections)
 	{
-		if (!connection->protocol || connection->protocol->GetToken() != token || connection->address.GetKey() != key)
+		// a punched one is found by the id alone, as its address may have to be corrected
+		if (!connection->protocol || connection->protocol->GetConnectionId() != connectionId
+			|| (!connection->punching && connection->address.GetKey() != key))
 			continue;
 
 		if (connection->failure)
 			return;
 
 		UdpConnection::Messages messages;
+		const std::uint64_t latest = connection->protocol->GetLatestCounter();
 
 		// closing ones only look at the acks
 		if (!connection->protocol->Receive(datagram, messages))
 			return;
 
-		if (connection->punching)
-			connection->punching->isSelecting = false;
+		// a datagram copied from elsewhere can have given the wrong address. The next new one corrects it
+		if (connection->punching && connection->protocol->GetLatestCounter() != latest)
+			connection->address = address;
 
-		if (connection->state != State::Established)
-			return;
-
-		for (std::vector<std::byte>& message : messages)
-		{
-			if (message.empty() || static_cast<NetworkMessageType>(message[0]) >= NetworkMessageType::Hello)
-			{
-				connection->failure = Failure{ DisconnectReason::ProtocolError, "unexpected message" };
-				return;
-			}
-
-			listener.OnMessage(connection->id, std::move(message));
-		}
-
-		if (connection->protocol->IsBroken())
-			connection->failure = Failure{ DisconnectReason::ProtocolError, "received a message of a wrong size" };
-
+		HandleReceived(*connection, messages, listener);
 		return;
 	}
 }
 
-void UdpTransport::HandleClose(const SocketAddress& address, PacketReader& reader, NetworkTransportListener& listener)
+void UdpTransport::HandleReceived(Connection& connection, UdpConnection::Messages& messages, NetworkTransportListener& listener)
 {
-	const std::uint64_t token = reader.Read<std::uint64_t>();
-	DisconnectReason reason = reader.Read<DisconnectReason>();
-	const std::string text = reader.ReadString();
+	// the client has the accept, so it is not needed anymore
+	connection.accept = {};
+	connection.probeAge.reset();
 
-	if (!reader.IsValid() || !reader.IsAtEnd() || text.size() > UdpProtocol::maxCloseTextSize)
+	if (connection.punching)
+		connection.punching->isSelecting = false;
+
+	if (connection.state != State::Established)
 		return;
 
-	if (reason != DisconnectReason::ProtocolError)
-		reason = DisconnectReason::RemoteRequest;
+	for (std::vector<std::byte>& message : messages)
+	{
+		if (message.empty() || static_cast<NetworkMessageType>(message[0]) >= NetworkMessageType::Hello)
+		{
+			connection.failure = Failure{ DisconnectReason::ProtocolError, "unexpected message" };
+			return;
+		}
 
+		listener.OnMessage(connection.id, std::move(message));
+	}
+
+	if (connection.protocol->IsBroken())
+		connection.failure = Failure{ DisconnectReason::ProtocolError, "received a message of a wrong size" };
+}
+
+void UdpTransport::HandleClose(const SocketAddress& address, std::span<const std::byte> datagram, std::uint64_t connectionId, NetworkTransportListener& listener)
+{
 	const SocketAddress::Key key = address.GetKey();
 
 	for (auto& [id, connection] : m_connections)
 	{
-		if (!connection->protocol || connection->protocol->GetToken() != token || connection->address.GetKey() != key)
+		if (!connection->protocol || connection->protocol->GetConnectionId() != connectionId
+			|| (!connection->punching && connection->address.GetKey() != key))
 			continue;
 
-		Drop(*connection, reason, text, listener);
+		const std::optional<UdpConnection::CloseNotice> notice = connection->protocol->ReadClose(datagram);
+
+		if (!notice)
+			return;
+
+		const DisconnectReason reason = notice->reason == DisconnectReason::ProtocolError ? notice->reason : DisconnectReason::RemoteRequest;
+
+		Drop(*connection, reason, notice->text, listener);
 		Remove(connection->id);
 		return;
 	}
@@ -617,8 +747,21 @@ void UdpTransport::HandlePunch(UdpProtocol::Kind kind, const SocketAddress& addr
 		{
 			SendPunch(connection, UdpProtocol::Kind::PunchAck, address);
 		}
-		else if (kind == UdpProtocol::Kind::PunchAck && punching.isDecider && connection.state == State::Punching)
+		else if (kind == UdpProtocol::Kind::PunchAck && punching.isDecider)
 		{
+			if (punching.acknowledged.size() < maxCandidates
+				&& std::find(punching.acknowledged.begin(), punching.acknowledged.end(), address) == punching.acknowledged.end())
+				punching.acknowledged.push_back(address);
+
+			if (connection.state != State::Punching)
+			{
+				// the chosen address may be that of a copy, so the others hear of the choice too
+				if (punching.isSelecting)
+					SendPunch(connection, UdpProtocol::Kind::Select, address);
+
+				return;
+			}
+
 			const bool hasLocalPath = std::any_of(punching.candidates.begin(), punching.candidates.end(), IsLocalPath);
 
 			if (IsLocalPath(address) || !hasLocalPath)
@@ -675,19 +818,23 @@ bool UdpTransport::UpdatePunching(Connection& connection, float deltaTime, Netwo
 	return true;
 }
 
-void UdpTransport::EstablishPunched(Connection& connection, const SocketAddress& address, NetworkTransportListener& listener)
+void UdpTransport::EstablishPunched(Connection& connection, const SocketAddress& address, NetworkTransportListener& listener,
+	std::unique_ptr<UdpConnection> protocol)
 {
 	Punching& punching = *connection.punching;
 	const SocketAddress chosen = address; // may point into what is cleared here
 	punching.choice.reset();
 	punching.sinceSend = 0.0f;
 
-	Establish(connection, chosen, punching.keys.payloadToken, connection.localMachine, connection.remoteMachine, listener);
+	if (!protocol)
+		protocol = MakePunchedProtocol(punching);
+
+	Establish(connection, chosen, std::move(protocol), connection.localMachine, connection.remoteMachine, listener);
 
 	if (punching.isDecider)
 	{
 		punching.isSelecting = true;
-		SendPunch(connection, UdpProtocol::Kind::Select, chosen);
+		SendSelects(connection);
 	}
 
 	// heard at once, so the other side knows the path works
@@ -701,6 +848,12 @@ void UdpTransport::SendPunches(Connection& connection)
 		SendPunch(connection, UdpProtocol::Kind::Punch, candidate);
 
 	connection.punching->sinceSend = 0.0f;
+}
+
+void UdpTransport::SendSelects(const Connection& connection)
+{
+	for (const SocketAddress& address : connection.punching->acknowledged)
+		SendPunch(connection, UdpProtocol::Kind::Select, address);
 }
 
 void UdpTransport::SendPunch(const Connection& connection, UdpProtocol::Kind kind, const SocketAddress& address)
@@ -735,8 +888,25 @@ bool UdpTransport::UpdateConnection(Connection& connection, float deltaTime, Net
 
 		if (connection.punching->sinceSend >= punchResendTime)
 		{
-			SendPunch(connection, UdpProtocol::Kind::Select, connection.address);
+			SendSelects(connection);
 			connection.punching->sinceSend = 0.0f;
+		}
+	}
+
+	if (connection.probeAge)
+	{
+		*connection.probeAge += (std::min)(deltaTime, maxProbeStep);
+		connection.sinceProbe += deltaTime;
+
+		const float probeTime = (std::max)(2.0f * m_options.GetHeartbeatInterval(), minProbeTime);
+
+		if (*connection.probeAge >= (std::min)(probeTime, 0.5f * m_options.GetTimeout()))
+			return Drop(connection, DisconnectReason::ConnectionFailed, "replaced by a new connection from the same address", listener);
+
+		if (connection.sinceProbe >= probeResendTime)
+		{
+			connection.protocol->Ping();
+			connection.sinceProbe = 0.0f;
 		}
 	}
 
@@ -749,6 +919,7 @@ bool UdpTransport::UpdateConnecting(Connection& connection, float deltaTime, Net
 	connection.age += deltaTime;
 	connection.attemptAge += deltaTime;
 	connection.sinceHandshake += deltaTime;
+	connection.challengeBudget = (std::min)(connection.challengeBudget + deltaTime * maxChallengeRate, maxChallengeRate);
 
 	if (connection.state == State::Resolving)
 	{
@@ -769,7 +940,7 @@ bool UdpTransport::UpdateConnecting(Connection& connection, float deltaTime, Net
 		const bool isLast = connection.nextTarget == connection.targets.size();
 
 		// an address which answered is kept
-		if (connection.state == State::Requesting && !isLast && connection.attemptAge >= connection.attemptTimeout)
+		if (connection.state == State::Requesting && !isLast && !connection.denial && connection.attemptAge >= connection.attemptTimeout)
 		{
 			StartAttempt(connection);
 		}
@@ -785,8 +956,19 @@ bool UdpTransport::UpdateConnecting(Connection& connection, float deltaTime, Net
 		}
 	}
 
+	if (connection.denial)
+	{
+		connection.denialAge += deltaTime;
+
+		if (connection.denialAge >= denialWait || connection.age >= m_options.GetTimeout())
+			return Drop(connection, connection.denial->reason, connection.denial->text, listener);
+	}
+
 	if (connection.age >= m_options.GetTimeout())
-		return Drop(connection, DisconnectReason::Timeout, "connecting timed out", listener);
+	{
+		return Drop(connection, DisconnectReason::Timeout,
+			connection.hasSeenOtherKey ? "the server has another key than expected" : "connecting timed out", listener);
+	}
 
 	return true;
 }
@@ -823,17 +1005,31 @@ UdpTransport::Connection& UdpTransport::AddConnection()
 	return result;
 }
 
-void UdpTransport::Establish(Connection& connection, const SocketAddress& address, std::uint64_t token,
-	MachineId localMachine, MachineId remoteMachine, NetworkTransportListener& listener)
+std::unique_ptr<UdpConnection> UdpTransport::MakeProtocol(std::uint64_t connectionId, const CryptoChannel& channel) const
 {
 	UdpConnection::Settings settings;
-	settings.token = token;
+	settings.connectionId = connectionId;
 	settings.maxMessageSize = m_options.GetMaxMessageSize();
 	settings.maxQueuedBytes = m_options.GetMaxQueuedBytes();
 	settings.heartbeatInterval = m_options.GetHeartbeatInterval();
 
+	return std::make_unique<UdpConnection>(settings, channel);
+}
+
+std::unique_ptr<UdpConnection> UdpTransport::MakePunchedProtocol(const Punching& punching) const
+{
+	// the decider is the one with the lower machine id
+	const UdpProtocol::PunchKeys& keys = punching.keys;
+	const CryptoChannel channel(punching.isDecider ? keys.lowerKey : keys.higherKey, punching.isDecider ? keys.higherKey : keys.lowerKey);
+
+	return MakeProtocol(keys.connectionId, channel);
+}
+
+void UdpTransport::Establish(Connection& connection, const SocketAddress& address, std::unique_ptr<UdpConnection> protocol,
+	MachineId localMachine, MachineId remoteMachine, NetworkTransportListener& listener)
+{
 	connection.address = address;
-	connection.protocol = std::make_unique<UdpConnection>(settings);
+	connection.protocol = std::move(protocol);
 	connection.localMachine = localMachine;
 	connection.remoteMachine = remoteMachine;
 	connection.state = State::Established;
@@ -848,10 +1044,36 @@ void UdpTransport::Remove(ConnectionId connection)
 	if (pConnection == nullptr)
 		return;
 
-	if (!pConnection->isOutgoing && m_oldHandshakes.size() < maxOldHandshakes)
-		m_oldHandshakes.push_back({ pConnection->address.GetKey(), pConnection->handshake.nonce, m_time });
+	// only as long as its cookie is good, then a late response is refused anyway
+	if (!pConnection->isOutgoing && !IsExpired(pConnection->handshake.stamp))
+	{
+		if (m_oldHandshakes.size() >= maxOldHandshakes)
+			m_oldHandshakes.erase(m_oldHandshakes.begin());
+
+		m_oldHandshakes.push_back({ pConnection->address.GetKey(), pConnection->handshake.nonce, pConnection->clientKey, pConnection->handshake.stamp });
+	}
 
 	m_connections.erase(connection);
+}
+
+void UdpTransport::StartProbes(const SocketAddress::Key& address)
+{
+	for (auto& [id, connection] : m_connections)
+	{
+		if (connection->isOutgoing || connection->state != State::Established || connection->probeAge
+			|| connection->address.GetKey() != address)
+			continue;
+
+		connection->probeAge = 0.0f;
+		connection->sinceProbe = 0.0f;
+		connection->protocol->Ping();
+	}
+}
+
+bool UdpTransport::IsExpired(std::uint64_t stamp) const
+{
+	const std::uint64_t now = static_cast<std::uint64_t>(m_time * 1e6);
+	return now > stamp && now - stamp > cookieLifetime;
 }
 
 bool UdpTransport::StartAttempt(Connection& connection)
@@ -870,6 +1092,8 @@ bool UdpTransport::StartAttempt(Connection& connection)
 
 		connection.address = target;
 		connection.handshake = { RandomNumber(), 0, 0 };
+		connection.keyExchange.emplace();
+		connection.challengeBudget = maxChallengeRate;
 		connection.state = State::Requesting;
 		SendHandshake(connection);
 		return true;
@@ -892,7 +1116,10 @@ void UdpTransport::SendHandshake(Connection& connection)
 		writer.Write(connection.handshake.stamp);
 		writer.Write(connection.handshake.cookie);
 	}
-	else
+
+	writer.WriteBytes(connection.keyExchange->GetOneTimeKey().bytes);
+
+	if (!isResponse)
 	{
 		const std::vector<std::byte> padding(UdpProtocol::maxDatagramSize - writer.GetData().size());
 		writer.WriteBytes(padding);
@@ -904,11 +1131,9 @@ void UdpTransport::SendHandshake(Connection& connection)
 
 void UdpTransport::SendAccept(const Connection& connection)
 {
-	PacketWriter writer = UdpProtocol::Start(UdpProtocol::Kind::Accept);
-	writer.Write(connection.handshake.nonce);
-	writer.Write(connection.protocol->GetToken());
-	writer.Write(connection.remoteMachine.value);
-	Transmit(connection.address, writer.GetData());
+	// exactly the same bytes again, sealing them anew would use a counter twice
+	if (!connection.accept.empty())
+		Transmit(connection.address, connection.accept);
 }
 
 void UdpTransport::SendDeny(const SocketAddress& address, std::uint64_t nonce, DisconnectReason reason)
@@ -924,13 +1149,10 @@ void UdpTransport::SendNotice(Connection& connection, DisconnectReason reason, c
 	if (!connection.protocol)
 		return;
 
-	PacketWriter writer = UdpProtocol::Start(UdpProtocol::Kind::Close);
-	writer.Write(connection.protocol->GetToken());
-	writer.Write(reason);
-	writer.WriteString(std::string_view(text).substr(0, UdpProtocol::maxCloseTextSize));
+	const std::vector<std::byte> datagram = connection.protocol->MakeClose(reason, text);
 
 	for (int i = 0; i < noticeCount; i++)
-		Transmit(connection.address, writer.GetData());
+		Transmit(connection.address, datagram);
 }
 
 void UdpTransport::Flush(Connection& connection)
@@ -975,14 +1197,15 @@ void UdpTransport::SendDelayed(bool all)
 	}
 }
 
-std::uint64_t UdpTransport::MakeCookie(const SocketAddress& address, std::uint64_t nonce, std::uint64_t stamp) const
+std::uint64_t UdpTransport::MakeCookie(const SocketAddress& address, const Handshake& handshake, const NetworkPublicKey& clientKey) const
 {
 	const SocketAddress::Key key = address.GetKey();
 
 	PacketWriter writer;
 	writer.WriteBytes(key);
-	writer.Write(nonce);
-	writer.Write(stamp);
+	writer.Write(handshake.nonce);
+	writer.Write(handshake.stamp);
+	writer.WriteBytes(clientKey.bytes);
 
 	return Hash(m_cookieSecret, writer.GetData());
 }

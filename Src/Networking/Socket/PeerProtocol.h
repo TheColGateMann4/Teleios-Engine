@@ -41,7 +41,7 @@ namespace PeerProtocol
 		MachineId machine; // of the other one
 		IpAddress observedAddress; // as the host sees it
 		std::vector<IpAddress> localAddresses;
-		PunchToken token{};
+		CryptoKey secret; // of the pair, from which both derive their keys
 
 		void Write(PacketWriter& writer) const;
 		void Read(PacketReader& reader);

@@ -33,12 +33,13 @@ PacketWriter UdpProtocol::Start(Kind kind)
 	return writer;
 }
 
-UdpConnection::UdpConnection(const Settings& settings)
+UdpConnection::UdpConnection(const Settings& settings, const CryptoChannel& channel)
 	:
 	m_settings(settings),
-	m_nextSequence(settings.initialSequence),
-	m_recoverySequence(settings.initialSequence),
-	m_largestAcked(settings.initialSequence - 1),
+	m_channel(channel),
+	m_nextCounter(settings.initialSequence),
+	m_recoverySequence(static_cast<std::uint32_t>(settings.initialSequence)),
+	m_largestAcked(static_cast<std::uint32_t>(settings.initialSequence - 1)),
 	m_latestReceived(settings.initialSequence - 1),
 	m_framer(settings.maxMessageSize + maxMessageHeaderSize)
 {
@@ -86,19 +87,29 @@ void UdpConnection::Ping()
 
 bool UdpConnection::Receive(std::span<const std::byte> datagram, Messages& messages)
 {
-	if (datagram.size() > UdpProtocol::maxDatagramSize)
+	if (datagram.size() > UdpProtocol::maxDatagramSize || datagram.size() < UdpProtocol::payloadHeaderSize)
 		return false;
 
-	PacketReader reader(datagram);
-	const std::uint32_t magic = reader.Read<std::uint32_t>();
-	const UdpProtocol::Kind kind = reader.Read<UdpProtocol::Kind>();
-	const std::uint64_t token = reader.Read<std::uint64_t>();
-	const std::uint32_t sequence = reader.Read<std::uint32_t>();
+	PacketReader header(datagram);
+
+	// old and repeated ones are refused before the work of opening them
+	const std::optional<std::uint64_t> counter = ReadClearHeader(header, UdpProtocol::Kind::Payload);
+
+	if (!counter)
+		return false;
+
+	// nothing changes before it was opened
+	std::vector<std::byte> content;
+
+	if (!m_channel.Open(*counter, datagram.first(UdpProtocol::clearHeaderSize), datagram.subspan(UdpProtocol::clearHeaderSize), content))
+		return false;
+
+	PacketReader reader(content);
 	const std::uint32_t ack = reader.Read<std::uint32_t>();
 	const std::uint32_t ackBits = reader.Read<std::uint32_t>();
 	const std::uint64_t streamAck = reader.Read<std::uint64_t>();
 
-	if (!reader.IsValid() || magic != UdpProtocol::magic || kind != UdpProtocol::Kind::Payload || token != m_settings.token)
+	if (!reader.IsValid())
 		return false;
 
 	// everything is checked before anything changes, so a refused datagram is not acknowledged
@@ -145,26 +156,19 @@ bool UdpConnection::Receive(std::span<const std::byte> datagram, Messages& messa
 			return false;
 	}
 
-	// duplicates are dropped here, so nothing is delivered twice
-	const std::int32_t distance = Compare(sequence, m_latestReceived);
-	const std::int32_t historySize = static_cast<std::int32_t>(m_received.size());
-
-	if (distance > 0)
+	// duplicates were refused above, so nothing is delivered twice
+	if (static_cast<std::int64_t>(*counter - m_latestReceived) > 0)
 	{
-		if (distance >= historySize)
+		if (*counter - m_latestReceived >= m_received.size())
 			m_received.reset();
 		else
-			for (std::uint32_t i = m_latestReceived + 1; i != sequence; i++)
+			for (std::uint64_t i = m_latestReceived + 1; i != *counter; i++)
 				m_received.reset(i % m_received.size());
 
-		m_latestReceived = sequence;
-	}
-	else if (distance <= -historySize || m_received.test(sequence % m_received.size()))
-	{
-		return false;
+		m_latestReceived = *counter;
 	}
 
-	m_received.set(sequence % m_received.size());
+	m_received.set(*counter % m_received.size());
 	m_silence = 0.0f;
 	m_bytesReceived += datagram.size();
 
@@ -209,7 +213,8 @@ void UdpConnection::Flush(Datagrams& datagrams)
 		bool hasChunk = false;
 		bool hasResentData = false;
 
-		const auto space = [&writer]() { return UdpProtocol::maxDatagramSize - writer.GetData().size(); };
+		// the tag is added when the datagram is sealed
+		const auto space = [&writer]() { return UdpProtocol::maxDatagramSize - CryptoChannel::tagSize - writer.GetData().size(); };
 
 		const auto writeSegment = [this, &writer](Segment& segment)
 			{
@@ -218,7 +223,7 @@ void UdpConnection::Flush(Datagrams& datagrams)
 				writer.Write(static_cast<std::uint16_t>(segment.size));
 				writer.WriteBytes(std::span(m_stream).subspan(static_cast<std::size_t>(segment.offset - m_streamStart), segment.size));
 
-				segment.sequence = m_nextSequence;
+				segment.sequence = static_cast<std::uint32_t>(m_nextCounter);
 				segment.sentAt = m_time;
 				segment.isLost = false;
 			};
@@ -289,9 +294,48 @@ void UdpConnection::Flush(Datagrams& datagrams)
 		Finish(StartPayload(), false, false, datagrams);
 }
 
-std::uint64_t UdpConnection::GetToken() const
+std::vector<std::byte> UdpConnection::MakeClose(DisconnectReason reason, std::string_view text)
 {
-	return m_settings.token;
+	PacketWriter writer = Start(UdpProtocol::Kind::Close);
+	writer.Write(reason);
+	writer.WriteString(text.substr(0, UdpProtocol::maxCloseTextSize));
+
+	std::vector<std::byte> datagram = Protect(writer.GetData(), false, false);
+	m_bytesSent += datagram.size();
+
+	return datagram;
+}
+
+std::optional<UdpConnection::CloseNotice> UdpConnection::ReadClose(std::span<const std::byte> datagram) const
+{
+	if (datagram.size() > UdpProtocol::maxDatagramSize || datagram.size() < UdpProtocol::clearHeaderSize + CryptoChannel::tagSize)
+		return std::nullopt;
+
+	PacketReader header(datagram);
+	const std::optional<std::uint64_t> counter = ReadClearHeader(header, UdpProtocol::Kind::Close);
+
+	if (!counter)
+		return std::nullopt;
+
+	std::vector<std::byte> content;
+
+	if (!m_channel.Open(*counter, datagram.first(UdpProtocol::clearHeaderSize), datagram.subspan(UdpProtocol::clearHeaderSize), content))
+		return std::nullopt;
+
+	PacketReader reader(content);
+	CloseNotice notice;
+	notice.reason = reader.Read<DisconnectReason>();
+	notice.text = reader.ReadString();
+
+	if (!reader.IsValid() || !reader.IsAtEnd() || notice.text.size() > UdpProtocol::maxCloseTextSize)
+		return std::nullopt;
+
+	return notice;
+}
+
+std::uint64_t UdpConnection::GetConnectionId() const
+{
+	return m_settings.connectionId;
 }
 
 bool UdpConnection::HasUnsentData() const
@@ -302,6 +346,11 @@ bool UdpConnection::HasUnsentData() const
 bool UdpConnection::IsBroken() const
 {
 	return m_framer.IsBroken();
+}
+
+std::uint64_t UdpConnection::GetLatestCounter() const
+{
+	return m_latestReceived;
 }
 
 float UdpConnection::GetSilence() const
@@ -432,7 +481,7 @@ void UdpConnection::ReduceWindow(std::uint32_t lostSequence, bool isTimeout)
 
 	m_slowStartEnd = (std::max)(m_window * 0.5f, minWindow);
 	m_window = isTimeout ? minWindow : m_slowStartEnd;
-	m_recoverySequence = m_nextSequence;
+	m_recoverySequence = static_cast<std::uint32_t>(m_nextCounter);
 
 	if (isTimeout)
 		m_backoff = (std::min)(m_backoff * 2.0f, maxBackoff);
@@ -556,6 +605,37 @@ void UdpConnection::DrainFramer(Messages& messages)
 		messages.push_back(std::move(message));
 }
 
+std::optional<std::uint64_t> UdpConnection::ReadClearHeader(PacketReader& reader, UdpProtocol::Kind kind) const
+{
+	const std::uint32_t magic = reader.Read<std::uint32_t>();
+	const UdpProtocol::Kind found = reader.Read<UdpProtocol::Kind>();
+	const std::uint64_t connectionId = reader.Read<std::uint64_t>();
+	const std::uint64_t counter = reader.Read<std::uint64_t>();
+
+	if (!reader.IsValid() || magic != UdpProtocol::magic || found != kind || connectionId != m_settings.connectionId || !IsNew(counter))
+		return std::nullopt;
+
+	return counter;
+}
+
+bool UdpConnection::IsNew(std::uint64_t counter) const
+{
+	const std::int64_t distance = static_cast<std::int64_t>(counter - m_latestReceived);
+
+	if (distance > 0)
+		return true;
+
+	return distance > -static_cast<std::int64_t>(m_received.size()) && !m_received.test(counter % m_received.size());
+}
+
+PacketWriter UdpConnection::Start(UdpProtocol::Kind kind) const
+{
+	PacketWriter writer = UdpProtocol::Start(kind);
+	writer.Write(m_settings.connectionId);
+	writer.Write(m_nextCounter);
+	return writer;
+}
+
 PacketWriter UdpConnection::StartPayload() const
 {
 	std::uint32_t ackBits = 0;
@@ -564,22 +644,33 @@ PacketWriter UdpConnection::StartPayload() const
 		if (m_received.test((m_latestReceived - 1 - i) % m_received.size()))
 			ackBits |= std::uint32_t{ 1 } << i;
 
-	PacketWriter writer = UdpProtocol::Start(UdpProtocol::Kind::Payload);
-	writer.Write(m_settings.token);
-	writer.Write(m_nextSequence);
-	writer.Write(m_latestReceived);
+	PacketWriter writer = Start(UdpProtocol::Kind::Payload);
+	writer.Write(static_cast<std::uint32_t>(m_latestReceived));
 	writer.Write(ackBits);
 	writer.Write(m_receiveBase);
 	return writer;
 }
 
+std::vector<std::byte> UdpConnection::Protect(std::span<const std::byte> datagram, bool isAckExpected, bool hasResentData)
+{
+	const std::span<const std::byte> visible = datagram.first(UdpProtocol::clearHeaderSize);
+
+	std::vector<std::byte> result;
+	result.reserve(datagram.size() + CryptoChannel::tagSize);
+	result.assign(visible.begin(), visible.end());
+	m_channel.Seal(m_nextCounter, visible, datagram.subspan(UdpProtocol::clearHeaderSize), result);
+
+	// closes are listed too, so the sequences stay consecutive
+	m_sent.push_back({ static_cast<std::uint32_t>(m_nextCounter), m_time, isAckExpected, hasResentData, false });
+	m_nextCounter++;
+
+	return result;
+}
+
 void UdpConnection::Finish(PacketWriter&& writer, bool isAckExpected, bool hasResentData, Datagrams& datagrams)
 {
-	m_sent.push_back({ m_nextSequence, m_time, isAckExpected, hasResentData, false });
-	m_nextSequence++;
+	datagrams.push_back(Protect(writer.GetData(), isAckExpected, hasResentData));
 	m_owedAcks = 0;
-
-	datagrams.push_back(writer.TakeData());
 	m_bytesSent += datagrams.back().size();
 }
 
