@@ -41,6 +41,7 @@
     <ClCompile Include="Src\WaterTests.cpp" />
     <ClCompile Include="Src\PostProcessTests.cpp" />
     <ClCompile Include="Src\AssetPreparationTests.cpp" />
+    <ClCompile Include="Src\WorldStreamingTests.cpp" />
     <ClCompile Include="Src\PrefabTests.cpp" />
     <ClCompile Include="Src\LevelTests.cpp" />
     <ClCompile Include="Src\ViewModelTests.cpp" />

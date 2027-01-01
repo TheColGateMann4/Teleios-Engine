@@ -1012,7 +1012,7 @@ void SceneContent::Create(Scene& scene, const SceneLoadContext& load, const Pref
 	// before anything is created, since damaged tables throw
 	const Data::Tables& tables = data.GetTables(load, assets);
 
-	const bool isRestored = placement == nullptr && data.hasSettings && scene.GetRegistry().GetEntityCount() == 0;
+	const bool isRestored = placement == nullptr && !load.isAdditive && data.hasSettings && scene.GetRegistry().GetEntityCount() == 0;
 
 	std::unordered_map<std::uint64_t, Entity> created; // by the ids of the content
 

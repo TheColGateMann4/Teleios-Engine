@@ -30,7 +30,7 @@ struct SceneLoadResult
 // What can be saved is told by ComponentTypes. Meshes and materials are only made if the context has Graphics, in Scene initialization or while the application runs
 // Without an AudioSystem the audio components are left out, which the issues tell once for each type
 // Into a scene without entities ids, name indices and settings are those of the file. Into one with entities everything
-// gets new ids and the settings of the scene stay
+// gets new ids and the settings of the scene stay, which SceneLoadContext::isAdditive asks for in both cases
 class SceneFile
 {
 public:

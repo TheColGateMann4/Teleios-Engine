@@ -182,7 +182,17 @@ CachedConstantBuffer::CachedConstantBuffer(Graphics& graphics, DynamicConstantBu
 	if(m_frequentlyUpdated)
 		m_bufferIndex.dynamicIndex = graphics.GetConstantBufferHeap().RequestMoreSpace(graphics, m_data.GetLayout().GetSize());
 	else
+	{
 		m_bufferIndex.staticIndex = graphics.GetConstantBufferHeap().RequestMoreStaticSpace(graphics, m_data.GetLayout().GetSize());
+		m_pHeap = &graphics.GetConstantBufferHeap();
+		m_heapLifetime = m_pHeap->GetLifetime();
+	}
+}
+
+CachedConstantBuffer::~CachedConstantBuffer()
+{
+	if (m_pHeap != nullptr && !m_heapLifetime.expired())
+		m_pHeap->ReleaseStaticSpace(m_bufferIndex.staticIndex);
 }
 
 void CachedConstantBuffer::Update(Graphics& graphics)

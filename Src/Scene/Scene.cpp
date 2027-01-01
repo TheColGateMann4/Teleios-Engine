@@ -21,6 +21,7 @@
 #include "Components/HierarchyComponent.h"
 #include "Components/IdComponent.h"
 #include "Components/LodComponent.h"
+#include "Components/MaterialComponent.h"
 #include "Components/MeshComponent.h"
 #include "Components/NameComponent.h"
 #include "Components/ParticleEffectComponent.h"
@@ -346,6 +347,55 @@ std::shared_ptr<Material> Scene::GetMaterial(const std::string& name)
 bool Scene::HasMaterial(const std::string& name) const
 {
 	return m_materials.contains(name);
+}
+
+std::unordered_set<std::string> Scene::GetMaterialNames() const
+{
+	std::unordered_set<std::string> names;
+
+	for (const auto& [name, material] : m_materials)
+		names.insert(name);
+
+	for (const auto& [name, data] : m_materialData)
+		names.insert(name);
+
+	return names;
+}
+
+void Scene::ReleaseUnusedMaterials(Graphics* graphics, std::unordered_set<std::string>& names)
+{
+	if (names.empty())
+		return;
+
+	std::unordered_set<std::string> used;
+
+	m_registry.ForEach<MaterialComponent>([&](Entity entity, const MaterialComponent& component)
+		{
+			if (IsAlive(entity))
+				used.insert(component.materials.begin(), component.materials.end());
+		});
+
+	std::erase_if(names, [&](const std::string& name)
+		{
+			if (used.contains(name))
+				return false;
+
+			m_materialData.erase(name);
+
+			if (const auto found = m_materials.find(name); found != m_materials.end())
+			{
+				// meshes of destroyed entities and the GPU may still use it
+				if (graphics != nullptr && found->second != nullptr)
+					graphics->GetFrameResourceDeleter()->DeleteResource(*graphics, std::move(found->second));
+
+				m_materials.erase(found);
+
+				// the count doesn't tell anymore which ones are new
+				m_initializedMaterialCount = 0;
+			}
+
+			return true;
+		});
 }
 
 Entity Scene::AddModelFromFile(Graphics& graphics, const char* path, float scale)

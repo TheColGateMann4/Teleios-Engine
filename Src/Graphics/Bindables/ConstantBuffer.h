@@ -92,6 +92,9 @@ public:
 
 	CachedConstantBuffer(const CachedConstantBuffer&) = delete;
 
+	// gives back the space of a static one, such as that of a released material
+	virtual ~CachedConstantBuffer() override;
+
 	void Update(Graphics& graphics);
 
 	virtual D3D12_GPU_VIRTUAL_ADDRESS GetGPUAddress(Graphics& graphics) const override;
@@ -112,6 +115,9 @@ private:
 	}m_bufferIndex;
 
 	bool m_frequentlyUpdated;
+
+	ConstantBufferHeap* m_pHeap = nullptr; // of a static one
+	std::weak_ptr<void> m_heapLifetime;
 };
 
 // this buffer is meant for use without previous knowledgement. Compute pipelines

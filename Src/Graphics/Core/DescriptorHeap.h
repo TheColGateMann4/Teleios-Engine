@@ -26,6 +26,9 @@ public:
 
 	void Free(unsigned int descriptorOffset);
 
+	// frees the slot when the last copy goes, which has to be after the GPU has read it. Does nothing once the heap is gone
+	std::shared_ptr<void> MakeOwner(unsigned int descriptorOffset);
+
 	DescriptorInfo GetHandle(unsigned int descriptorOffset = 0) const;
 
 	DescriptorInfo GetNextHandle();
@@ -53,4 +56,5 @@ private:
 	DescriptorAllocator m_allocator;
 	unsigned int m_descriptorIncrementSize = 0;
 	bool m_initialized = false;
+	std::shared_ptr<void> m_lifetime = std::make_shared<char>(); // tells owners of slots that the heap is still there
 };

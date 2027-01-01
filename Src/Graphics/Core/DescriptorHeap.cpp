@@ -31,6 +31,15 @@ void DescriptorHeap::Free(unsigned int descriptorOffset)
 	m_allocator.Free(descriptorOffset);
 }
 
+std::shared_ptr<void> DescriptorHeap::MakeOwner(unsigned int descriptorOffset)
+{
+	return std::shared_ptr<void>(static_cast<void*>(this), [this, lifetime = std::weak_ptr<void>(m_lifetime), descriptorOffset](void*)
+		{
+			if (!lifetime.expired())
+				Free(descriptorOffset);
+		});
+}
+
 DescriptorHeap::DescriptorInfo DescriptorHeap::GetHandle(unsigned int descriptorOffset) const
 {
 	THROW_OBJECT_STATE_ERROR_IF("Tried to get a handle before DescriptorHeap was initialized", !m_initialized);

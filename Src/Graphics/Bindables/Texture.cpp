@@ -192,6 +192,9 @@ void Texture::Initialize(Graphics& graphics)
 		? graphics.GetDescriptorHeap().GetNextHandle()
 		: graphics.GetDescriptorHeap().GetHandle(m_textureDescriptor);
 
+	if (!m_descriptorOwner)
+		m_descriptorOwner = graphics.GetDescriptorHeap().MakeOwner(descriptorInfo.offsetInDescriptorFromStart);
+
 	Initialize(graphics, descriptorInfo, 0);
 }
 

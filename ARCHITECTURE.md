@@ -20,6 +20,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Describing types, saving and loading objects | `Src/Serialization/` |
 | Prefabs: saving an entity with its children and adding copies | `Src/Scene/Prefab.cpp` |
 | Loading models, prefabs and scenes in the background | `Src/Scene/AssetPreparation.cpp` |
+| Large maps: loading and unloading regions around points | `Src/Scene/WorldStreaming.cpp`, `Src/Scene/WorldDescription.cpp` |
 | Saving and loading scenes, which components can be saved | `Src/Scene/SceneFile.cpp`, `Src/Scene/ComponentTypes.cpp`, `Src/Scene/ComponentDescriptions.cpp` |
 | Objects which components of scene files share, such as decal materials and audio clips | `Src/Scene/SceneTables.cpp`, `Src/Scene/SceneTableTypes.cpp` |
 | Asset ids, the asset list, imported files | `Src/Assets/` |
@@ -430,6 +431,35 @@ if (m_preparation.IsDone()) // GetProgress for a bar, HasFailed and GetError for
 - A component type or table of a game takes part with `ComponentType::collect` or a static `Collect` of the table, which add to `PreparationNeeds`. Without one its load does the work.
 - What stays in the frame which creates, with the chess set (Release): about 5 ms for the entities, 3 ms to initialize the meshes and 3 ms for buffers which grow.
 
+## Large worlds (`Src/Scene/WorldStreaming.cpp`)
+
+A world is a grid of square regions, each with a scene file of its own which holds **world positions**. `WorldDescription` lists them (region size, origin, and for each region its integer coordinates and scene) and is kept in a `.data` definition. A game which makes worlds with tools calls `DataTypes::Register<WorldDescription>()`. `WorldStreaming` keeps the regions near some points loaded, also without `Graphics`, such as on a server with the points of several players. The engine has the mechanism, the game decides the rules.
+
+```cpp
+// in the game, the streaming object is a member
+const std::shared_ptr<const WorldDescription> world = DataFile::Load<WorldDescription>("Assets/Worlds/island.data");
+m_streaming = std::make_unique<WorldStreaming>(*world, jobs, scene, SceneLoadContext{ &graphics, physics.get(), audio.get() },
+	WorldStreamingOptions{ 500.0f, 700.0f });
+m_streaming->SetUnloadCallback([this](WorldRegionCoordinates region, std::span<const Entity> entities) { Remember(region, entities); });
+
+m_streaming->SetPoints(std::span(&playerPosition, 1));
+m_streaming->LoadNow(); // at the start and after a teleport, blocks
+
+// every frame, such as in OnUpdate
+m_streaming->SetPoints(std::span(&playerPosition, 1));
+m_streaming->Update();
+
+m_streaming->Release(car); // it was driven out of its region and stays
+```
+
+- A region is loaded when a point is within `loadRadius` of its square (on x and z) and unloaded when all are beyond the larger `unloadRadius`. Regions are prepared in jobs (`AssetPreparation::PrepareScene`), nearest first, `preparedAtOnce` of them. `Update` creates **or** unloads at most one region per call, and they take turns if both wait. Finding what to load costs by the points and the radius, not by the size of the map.
+- Loads have `SceneLoadContext::isAdditive`: settings, ids and the active camera of the scene are never those of a region, also if the scene is empty. Cameras and lights of regions work like others, and count for the limits of `SceneLimits.h`.
+- **A region owns the entities of its file.** Unloading destroys those without a parent, with everything below them, also what the game has put there. One which the game has put below an entity outside of the region goes with that one, and `Release` gives a root and what is below it to the game. What the game has taken is there twice after the region is loaded again: remembering changes is its job, with the two callbacks. They may not call `Update`, `LoadNow` or `UnloadAll`.
+- A region which can't be loaded is `Failed` with `GetError`, and tried again only after it was beyond the unload radius.
+- **Materials** which regions brought are released after an unload if no entity has them in a `MaterialComponent` (`Scene::ReleaseUnusedMaterials`). Materials of the application stay. Code which holds only the name of a material of a region can't rely on it.
+- What goes with them on the GPU: textures give back their descriptor slot, static constant buffers their space, and `DecalPass` drops the textures of decal images which no one holds anymore. `DescriptorHeap::MakeOwner` is how a slot is tied to the life of something; its result has to be kept.
+- Destroying the object cancels preparations and leaves what is loaded. `UnloadAll` removes it, and the next `Update` loads again unless the points are gone.
+
 ## Jobs (`Src/System/JobSystem.h`)
 
 - `Application` and `HeadlessApplication` have a `JobSystem` named `jobs`. `Run` starts a function on a worker and returns a `Job`, `ParallelFor` splits a loop, and the calling thread takes part.
@@ -593,7 +623,7 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | --- | --- | --- |
 | Changing PSO or root signature state at runtime | Revision tracking exists, but nothing calls `RenderGraphicsGeometryJob::Update`, so jobs never rebuild. | `GeometryPass::Update` |
 | `RootSignatureConstants::SetUpdated(bool)` | Hides the base `SetUpdated()`. It re-uploads the constants but does not bump the revision. | `RootSignatureConstants.h` |
-| Constant buffer space | Never given back. Use root constants for per-entity data, as the camera frustum lines do. | `ConstantBufferHeap` |
+| Constant buffer space | Only static `CachedConstantBuffer`s, such as those of materials, give theirs back. Use root constants for per-entity data, as the camera frustum lines do. | `ConstantBufferHeap` |
 | Hand-made `.dds` files | An uncompressed one which already has mips fails to import when mip generation is on. | `TextureProcessor::Process` |
 | Child processes and sockets | Sockets are inheritable handles. A child started with handle inheritance keeps the port of its parent taken: pass only the wanted handles with `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, as `NetworkSampleProcesses` does. | `Src/Networking/Socket/Socket.cpp` |
 | Keys of the samples while typing | Samples which use `GetKeyDown` react to keys which are typed in an ImGui field. Use `InputActionMap`, or check `IsKeyboardCaptured`. | `Sandbox/Src/` |
@@ -605,6 +635,7 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | Meeting server and player on one machine | A player who joins through `localhost` can't be reached by players from the internet. Join through the LAN or public address. | `SocketPeer::HandleJoin` |
 | Host leaves a peer session | Connections stay, but nobody can join anymore. | `SocketPeer` |
 | Loading in the background | The sky picture and textures of particle effects are not prepared. Buffers which grow are made again in the frame which needs them, and one big texture or mesh is still one function on the main thread. | `AssetPreparation` |
+| World streaming | A region is created in one frame, so that frame takes longer. What `SceneLoadContext::isAdditive` does not cover stays a matter of the file: a file with more directional lights than the scene still supports fails or throws in `Scene::Update`. Physics bodies near a region which is not loaded yet have no ground: keep the load radius large enough for the speed. A moving body which left its region goes with it unless the game releases it. | `WorldStreaming` |
 | Prefabs | A scene which has a material of the prefab already keeps it, also if it shows another render texture than the one the cameras of the instance draw into. Making a prefab from an entity loses no shared objects inside of it, but its render textures are new ones. Basic shapes build their vertex data on the CPU for each instance, though the buffers are shared. | `Prefab` |
 | Scene files | Sleep, joints, playback positions and effects of audio sources, timers, coroutines and systems are not saved. Loaded cameras keep their aspect ratio until the window is resized. Textures of particle effects and of the sky are saved as paths only, without ids. | `SceneFile` |
 

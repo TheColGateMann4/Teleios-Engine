@@ -111,6 +111,16 @@ public:  // At program initialization
 	StaticBufferIndex RequestMoreStaticSpace(Graphics& graphics, UINT resourceSize);
 	DynamicBufferIndex RequestMoreSpace(Graphics& graphics, UINT resourceSize);
 
+	// gives the space back, the index is used again. The GPU may still read it, but no one may write it anymore
+	void ReleaseStaticSpace(StaticBufferIndex bufferIndex);
+
+	// expires with the heap, for what releases its space when it is destroyed
+	std::weak_ptr<void> GetLifetime() const;
+
+private:
+	std::vector<unsigned int> m_freeStaticIndices;
+	std::shared_ptr<void> m_lifetime = std::make_shared<char>();
+
 protected:
 	UINT64 GetAligned(UINT64 offset, UINT stride);
 };

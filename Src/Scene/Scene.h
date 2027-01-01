@@ -30,6 +30,8 @@
 #include "Systems/ParticleSystem.h"
 #include "Systems/ShadowViewCache.h"
 
+#include <unordered_set>
+
 class AudioClip;
 class AudioSystem;
 class Input;
@@ -129,6 +131,12 @@ public: // assets
 
 	std::shared_ptr<Material> GetMaterial(const std::string& name);
 	bool HasMaterial(const std::string& name) const;
+
+	// of the materials and of what is saved of materials
+	std::unordered_set<std::string> GetMaterialNames() const;
+	// removes those of the names which no entity has in its MaterialComponent, and takes them out of 'names'.
+	// Who holds one of them keeps it. graphics is nullptr without a GPU
+	void ReleaseUnusedMaterials(Graphics* graphics, std::unordered_set<std::string>& names);
 
 	// returns the root entity of the model, null for .fbx files
 	Entity AddModelFromFile(Graphics& graphics, const char* path, float scale = 1.0f);

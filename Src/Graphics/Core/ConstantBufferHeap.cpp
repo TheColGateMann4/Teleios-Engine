@@ -145,9 +145,30 @@ StaticBufferIndex ConstantBufferHeap::RequestMoreStaticSpace(Graphics& graphics,
 {
 	UINT alignedSize = GetAligned(resourceSize, 256);
 
+	if (!m_freeStaticIndices.empty())
+	{
+		const unsigned int index = m_freeStaticIndices.back();
+		m_freeStaticIndices.pop_back();
+
+		m_staticHeap.buffers.at(index) = m_staticHeap.heap->Allocate(graphics, alignedSize, resourceSize);
+
+		return StaticBufferIndex(index);
+	}
+
 	m_staticHeap.buffers.push_back(m_staticHeap.heap->Allocate(graphics, alignedSize, resourceSize));
 
 	return StaticBufferIndex(m_staticHeap.buffers.size() - 1);
+}
+
+void ConstantBufferHeap::ReleaseStaticSpace(StaticBufferIndex bufferIndex)
+{
+	m_staticHeap.buffers.at(bufferIndex.GetIndex()).reset(); // the chunk frees its range
+	m_freeStaticIndices.push_back(bufferIndex.GetIndex());
+}
+
+std::weak_ptr<void> ConstantBufferHeap::GetLifetime() const
+{
+	return m_lifetime;
 }
 
 DynamicBufferIndex ConstantBufferHeap::RequestMoreSpace(Graphics& graphics, UINT resourceSize)

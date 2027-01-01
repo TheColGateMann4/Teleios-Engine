@@ -152,6 +152,22 @@ void DecalPass::Prepare(Graphics& graphics, CommandList* commandList, Scene& sce
 
 	m_runs.clear();
 
+	// images of decals which are gone, such as those of an unloaded region
+	std::erase_if(m_generatedTextures, [&graphics](auto& entry)
+		{
+			GeneratedTexture& generated = entry.second;
+
+			if (generated.image.use_count() > 1)
+				return false;
+
+			// the GPU may still read the texture and its slot
+			FrameResourceDeleter& deleter = *graphics.GetFrameResourceDeleter();
+			deleter.DeleteResource(graphics, std::move(generated.texture));
+			deleter.DeleteResource(graphics, graphics.GetDescriptorHeap().MakeOwner(generated.descriptor));
+
+			return true;
+		});
+
 	Registry& registry = scene.GetRegistry();
 
 	std::vector<Decals::Candidate> candidates;

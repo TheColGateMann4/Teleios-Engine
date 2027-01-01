@@ -28,6 +28,10 @@ struct SceneLoadContext
 	const AssetLibrary* assets = nullptr; // in which assets are looked up, nullptr: the shared one
 	// the buses belong to the application, nullptr for an unknown name
 	std::function<AudioBus*(std::string_view name)> findBus;
+
+	// what is loaded is added to what is there, also into a scene without entities: new ids, and settings and the
+	// active camera of the scene stay. Such as for the regions of WorldStreaming
+	bool isAdditive = false;
 };
 
 struct ComponentSaveContext

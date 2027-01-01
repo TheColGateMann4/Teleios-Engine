@@ -104,6 +104,7 @@ private:
 	bool m_isAlphaOpaque = false;
 
 	unsigned int m_textureDescriptor = -1;
+	std::shared_ptr<void> m_descriptorOwner; // gives the slot back with the texture
 
 	bool m_resourcesInitialized = false;
 };

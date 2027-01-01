@@ -23,13 +23,31 @@ Started 2027-01-01 in the overnight session, so the rules of "Overnight session"
 
 ## Parts
 
-1. [ ] Terrain data, asset, importer, heightfield collider, height and normal at a point. No GPU
-2. [ ] Drawing terrain: levels of detail, layers, holes, depth, shadows, velocity
+1. [x] Terrain data, asset, importer, heightfield collider, height and normal at a point. No GPU
+2. [x] Drawing terrain: levels of detail, layers, holes, depth, shadows, velocity
 3. [ ] `TerrainComponent` in scene files, changing heights, weights and holes while running, foliage and decals on terrain
-4. [ ] World file and `WorldStreaming`
+4. [x] World file and `WorldStreaming`
 5. [ ] Sample which crosses several tiles, measured
 6. [ ] Docs, roadmap
 
 1 and 4 are independent, 2 and 3 need 1, 5 needs all.
 
-State: 1 is being written in the worktree `Teleios-textures`, branch `stream/terrain`.
+State: 1 and 2 are committed on `stream/terrain` (`825351c`, `7452fa7`, on top of `87f443a`), built and tested there, worktree `Teleios-textures`. 3 is being written in the same worktree.
+4 is committed on `master`. A world is a `.data` definition with regions, whose scenes hold world positions. `Release` gives an entity of a region to the game. Textures, constant buffers of materials and textures of decals now give their GPU space back when a region goes.
+Measured in 4 (Release, regions of about 985 entities with 317 bodies): creating one takes 9 to 16 ms in a single frame and its new meshes up to 9 ms, unloading 0.3 ms plus 2.4 ms. Counts and memory stay the same over 19 loads and unloads. Twice a frame took about 30 ms to release GPU resources, cause unknown.
+
+4b. [ ] Creating a region spread over frames with a budget of time, since the goal is a steady frame rate.
+
+Next: 4b in the main tree, 3 on `stream/terrain`, then 5 with both.
+
+Decided in 2: normals come from the height textures for each pixel, also across tile borders. Sun cascades draw one level everywhere. Settings of the levels are those of the scene, not of a tile. Left out: triplanar mapping, something against visible repetition, terrain in render textures.
+Measured in 2 (Release, 1280x720, 4x4 tiles of 128 m): `TerrainPass` 0.7 ms GPU, terrain in the shadow maps 1.4 to 1.8 ms while the camera moves, which is the largest cost. A coarser level for the far cascades would lower it.
+Not checked in 2: upscaling with terrain, more than four layers, shimmer in motion, neighbours with different height ranges in a picture.
+
+Notes for 3, from the agent which wrote 1: change the height field of the collider with `PxHeightField::modifySamples` (0.05 ms for 257 samples with new bounds) and `PxShape::setGeometry`, and wake the bodies which rest on it. A new shape costs 0.4 to 7 ms. Shapes are immutable and shared now, so a changed tile needs one of its own. Preparing in the background (`PreparationNeeds`) has to learn about tiles and their colliders.
+
+## For milestone 4 (game UI), decided on 2027-01-01
+
+RmlUi behind an engine interface, with a `RenderInterface` of our own. Its D3D12 backend owns device, queue, swap chain and heaps, so it is only a reference. Gamepad navigation, drag events, scaling (`dp`), fonts from memory and a handler for IME are there.
+To write: the render interface, input and IME messages of the window, lists with many rows, tooltips, and line breaks for Japanese and Chinese, which break only at spaces: an overlay port with a patch of `BuildToken` in `ElementText.cpp`, or break points put in by us.
+Our vcpkg baseline has 6.2, 6.3 needs an overlay port in `VcpkgPorts/`, which the patch needs anyway. The own way (FreeType, HarfBuzz, own layout) was not taken: text editing, IME and layout would all be ours.
