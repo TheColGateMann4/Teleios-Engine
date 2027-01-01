@@ -149,6 +149,39 @@ TEST_SUITE("TemporalHistory")
 		CHECK(history.GetMoved() == std::vector<std::uint8_t>{ 0, 0 });
 	}
 
+	TEST_CASE("Objects which moved can be removed from the end")
+	{
+		std::vector<XMMATRIX> transforms(3, XMMatrixTranslation(1.0f, 0.0f, 0.0f));
+
+		TransformHistory history;
+		history.Reset(transforms);
+
+		history.BeginFrame(transforms);
+		transforms.assign(3, XMMatrixTranslation(2.0f, 0.0f, 0.0f));
+		history.EndFrame(transforms, std::vector<unsigned int>{ 0, 1, 2 });
+		CHECK(history.GetMoved() == std::vector<std::uint8_t>{ 1, 1, 1 });
+
+		history.Release(1);
+		history.Release(2);
+
+		// as in Scene::Update, where the transforms get shorter between the two
+		history.BeginFrame(transforms);
+		transforms.resize(1);
+		history.EndFrame(transforms, {});
+
+		// nothing beyond the end is uploaded
+		CHECK(history.GetUploads() == std::vector<unsigned int>{ 0 });
+		CHECK(history.GetPrevious().size() == 1);
+
+		// a new object on such an index has no motion
+		history.BeginFrame(transforms);
+		transforms.push_back(XMMatrixTranslation(9.0f, 0.0f, 0.0f));
+		history.EndFrame(transforms, std::vector<unsigned int>{ 1 });
+		CHECK(history.GetMoved()[1] == 0);
+		CHECK(GetX(history.GetPrevious()[1]) == 9.0f);
+		CHECK(history.GetUploads() == std::vector<unsigned int>{ 1 });
+	}
+
 	TEST_CASE("Skin matrices of the last frame keep the offsets of the current ones")
 	{
 		const std::vector<XMMATRIX> first(2, XMMatrixTranslation(1.0f, 0.0f, 0.0f));

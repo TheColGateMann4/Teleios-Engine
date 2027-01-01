@@ -24,6 +24,9 @@ void TransformHistory::EndFrame(const std::vector<DirectX::XMMATRIX>& transforms
 	m_moved.resize(transforms.size(), 0);
 	m_fresh.resize(transforms.size(), 1);
 
+	// BeginFrame still had the transforms of objects which were removed from the end
+	std::erase_if(m_uploads, [&transforms](unsigned int index) { return index >= transforms.size(); });
+
 	for (const unsigned int index : changedIndices)
 	{
 		if (m_fresh[index])
