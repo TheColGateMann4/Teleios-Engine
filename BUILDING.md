@@ -136,6 +136,8 @@ The engine loads models, textures, audio and definitions only from imported file
 
 To use a new model, texture, sound or definition, add it and build again, or run `AssetImporter.exe` without arguments. The textures of a model are added by themselves. A texture which code loads alone needs its settings: `usage=data` for everything but color (albedo) images, `mips=no` and `compression=no` for the flags of `Texture`. Commit `Assets\AssetList.txt`, it holds the ids.
 
+A `.dds` which you made yourself can lie beside an image under the same name. It is used instead of the image then, with its own format and mips. A compressed one has to have mips, or `mips=no` in the list.
+
 ```bat
 cd /d "C:\Projects\Teleios Engine\Build\Release"
 AssetImporter.exe
@@ -143,7 +145,7 @@ AssetImporter.exe add Assets/Images/brickwall.jpg usage=data
 AssetImporter.exe list
 ```
 
-`add` puts a model (`.gltf`, `.obj`, `.fbx`), a texture (`.png`, `.jpg`, `.bmp`, `.gif`, `.tif`, `.tga`, `.hdr`), a sound (`.wav`, `.flac`, `.mp3`, `.ogg` with Vorbis), a definition (`.data`, saved by `DataFile::Save`), a scene (`.scene`, saved by `SceneFile::SaveToFile`), a tile of terrain (`.terrain`) or a prefab (`.prefab`, saved by `Prefab::SaveToFile`) into the list, relative to the root of the repository or the working directory. Only textures have settings. `--force` imports everything again, `--root <folder>` and `--content <folder>` use other folders. The exit code is 1 if an asset failed.
+`add` puts a model (`.gltf`, `.obj`, `.fbx`), a texture (`.png`, `.jpg`, `.bmp`, `.gif`, `.tif`, `.tga`, `.hdr`, `.dds`), a sound (`.wav`, `.flac`, `.mp3`, `.ogg` with Vorbis), a definition (`.data`, saved by `DataFile::Save`), a scene (`.scene`, saved by `SceneFile::SaveToFile`), a tile of terrain (`.terrain`) or a prefab (`.prefab`, saved by `Prefab::SaveToFile`) into the list, relative to the root of the repository or the working directory. Only textures have settings. `--force` imports everything again, `--root <folder>` and `--content <folder>` use other folders. The exit code is 1 if an asset failed.
 
 `terrain` makes tiles of terrain from a heightmap, writes them as `<picture>_<x>_<z>.terrain` into a folder inside of the root, adds them to the list and prints where the corner of each one goes:
 

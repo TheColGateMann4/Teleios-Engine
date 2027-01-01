@@ -508,7 +508,7 @@ bool AssetImport::Add(const Options& options, const std::filesystem::path& path,
 	{
 		THROW_INTERNAL_ERROR_IF("Models have no settings", !settings.empty());
 	}
-	else if (isOneOf({ ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".tga", ".hdr" }))
+	else if (isOneOf({ ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".tga", ".hdr", ".dds" }))
 	{
 		type = AssetType::Texture;
 		(void)TextureFile::GetSettings(settings); // throws for unknown ones

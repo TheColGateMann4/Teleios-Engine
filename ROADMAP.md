@@ -83,7 +83,7 @@ An application of its own, on the scene files of the engine.
 
 - [ ] Listening test of `Sandbox.exe -audio` with headphones
 - [ ] Performance on slower machines
-- [ ] Try a hand-made `.dds`, and an FBX from a modelling program. Only FBX files which assimp wrote were tried
+- [ ] Try an FBX from a modelling program. Only FBX files which assimp wrote were tried
 - [ ] Draw nodes with a mirroring scale the right way out, see `RasterizerState`. Found by reading, not seen yet
 - [ ] Prepare the sky picture and the textures of particle effects in the background, and save them with ids
 

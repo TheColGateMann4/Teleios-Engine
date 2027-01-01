@@ -7,6 +7,7 @@
 #include <wrl.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <filesystem>
 
@@ -16,7 +17,7 @@ namespace
 	{
 		unprocessed,
 		mipmaps,
-		compressed // if there are no mip maps in compressed texture we are going to throw
+		compressed
 	};
 
 	// like THROW_ERROR_NO_MSGS, but the exception names the file
@@ -37,6 +38,20 @@ namespace
 	DirectX::WIC_FLAGS GetWICFlags(const TextureSettings& settings)
 	{
 		return settings.srgb ? DirectX::WIC_FLAGS_FORCE_SRGB : DirectX::WIC_FLAGS_IGNORE_SRGB;
+	}
+
+	size_t GetMaxMipLevels(const DirectX::TexMetadata& metaData)
+	{
+		return static_cast<size_t>(std::bit_width((std::max)(metaData.width, metaData.height)));
+	}
+
+	// colors above 1, which are packed instead of compressed
+	bool IsHDR(TextureSourceType sourceType, const TextureInfo& info, DXGI_FORMAT format)
+	{
+		if (info.handMadeImagePath)
+			return DirectX::FormatDataType(format) == DirectX::FORMAT_TYPE_FLOAT && !DirectX::IsCompressed(format);
+
+		return sourceType == TextureSourceType::HDR;
 	}
 
 	std::optional<std::wstring> GetDDSImagePath(const std::string& path)
@@ -108,6 +123,24 @@ namespace
 	// BC6H would take a quarter of it, but DirectXTex needs minutes for one sky, and hours in Debug
 	constexpr DXGI_FORMAT hdrFormat = DXGI_FORMAT_R9G9B9E5_SHAREDEXP;
 
+	DirectX::TexMetadata ReadDDSInfo(const std::string& path, const TextureSettings& settings, const std::wstring& ddsPath)
+	{
+		HRESULT hr;
+		DirectX::TexMetadata metaData = {};
+
+		THROW_FILE_ERROR(DirectX::GetMetadataFromDDSFile(ddsPath.c_str(), DirectX::DDS_FLAGS_NONE, metaData), path);
+
+		THROW_INTERNAL_ERROR_IF(("The hand made dds has to be a single 2D texture: " + path).c_str(),
+			metaData.dimension != DirectX::TEX_DIMENSION_TEXTURE2D || metaData.arraySize != 1 || metaData.depth != 1);
+
+		// making them would mean to decompress it and to lose quality
+		THROW_INTERNAL_ERROR_IF(("The hand made dds is compressed but has no mips. Save it with mips, or import it with mips=no: " + path).c_str(),
+			settings.mips && DirectX::IsCompressed(metaData.format) && metaData.mipLevels == 1 && GetMaxMipLevels(metaData) > 1);
+
+		return metaData;
+	}
+
+	// what the file has is kept, only what is missing is made
 	ProcessingStage LoadDDSImage(const std::string& path, const TextureInfo& info, DirectX::ScratchImage& targetImage)
 	{
 		HRESULT hr;
@@ -119,22 +152,12 @@ namespace
 			targetImage
 		), path);
 
-		const DirectX::TexMetadata& readImageMetaData = targetImage.GetMetadata();
-		unsigned int readImageMipsLevels = static_cast<unsigned int>(readImageMetaData.mipLevels);
+		const DirectX::TexMetadata& metaData = targetImage.GetMetadata();
 
-		bool isCompressed = DirectX::IsCompressed(readImageMetaData.format);
-		bool hasMips = readImageMipsLevels > 1;
-
-		THROW_INTERNAL_ERROR_IF(("Read image had wrong number of mip levels: " + path).c_str(), info.mipLevels != readImageMipsLevels);
-		THROW_INTERNAL_ERROR_IF(("Read image didn't have mips, but was already compressed: " + path).c_str(), isCompressed && !hasMips);
-
-		if (isCompressed)
+		if (DirectX::IsCompressed(metaData.format))
 			return ProcessingStage::compressed;
 
-		if (hasMips)
-			return ProcessingStage::mipmaps;
-
-		return ProcessingStage::unprocessed;
+		return metaData.mipLevels > 1 ? ProcessingStage::mipmaps : ProcessingStage::unprocessed;
 	}
 
 	ProcessingStage LoadSourceImage(const std::string& path, const TextureSettings& settings, const TextureInfo& info, DirectX::ScratchImage& targetImage)
@@ -250,7 +273,12 @@ namespace TextureProcessor
 
 		HRESULT hr;
 
-		if (sourceType == TextureSourceType::WIC)
+		// the image beside it only gives the name then
+		if (info.handMadeImagePath)
+		{
+			metaData = ReadDDSInfo(path, settings, *info.handMadeImagePath);
+		}
+		else if (sourceType == TextureSourceType::WIC)
 		{
 			THROW_FILE_ERROR(DirectX::GetMetadataFromWICFile(wPath.c_str(), GetWICFlags(settings), metaData), path);
 		}
@@ -267,29 +295,37 @@ namespace TextureProcessor
 			THROW_INTERNAL_ERROR(("Used unhandled texture file type: " + path).c_str());
 		}
 
-		DXGI_FORMAT format = TextureFormat::GetCorrectedFormat(metaData.format);
-		format = settings.srgb ? TextureFormat::GetSRGBFormat(format) : TextureFormat::GetLinearFormat(format);
+		const DXGI_FORMAT format = GetFormatForUpload(metaData.format, settings);
 
 		info.originalFormat = format;
+		info.isAlphaOpaque = metaData.GetAlphaMode() == DirectX::TEX_ALPHA_MODE_OPAQUE;
 
-		// hand made dds files were made for the format without alpha
-		if (settings.compression && settings.alphaMatters && !info.handMadeImagePath)
+		if (info.handMadeImagePath)
+			info.isAlphaOpaque |= !DirectX::HasAlpha(metaData.format);
+
+		if (settings.compression && settings.alphaMatters)
 		{
-			if (sourceType == TextureSourceType::WIC)
+			if (info.handMadeImagePath)
+				info.compressWithAlpha = !info.isAlphaOpaque;
+			else if (sourceType == TextureSourceType::WIC)
 				info.compressWithAlpha = HasWICAlphaChannel(path);
 			else if (sourceType == TextureSourceType::TGA)
 				info.compressWithAlpha = metaData.GetAlphaMode() != DirectX::TEX_ALPHA_MODE_OPAQUE;
 		}
 
-		info.format = settings.compression ? TextureFormat::GetCompressedFormat(format, info.compressWithAlpha) : format;
+		const bool isCompressed = DirectX::IsCompressed(format);
 
-		if (sourceType == TextureSourceType::HDR && !info.handMadeImagePath)
+		info.format = settings.compression && !isCompressed ? TextureFormat::GetCompressedFormat(format, info.compressWithAlpha) : format;
+
+		if (IsHDR(sourceType, info, format))
 			info.format = hdrFormat;
 
 		info.width = metaData.width;
 		info.height = metaData.height;
-		info.isAlphaOpaque = metaData.GetAlphaMode() == DirectX::TEX_ALPHA_MODE_OPAQUE;
 		info.mipLevels = settings.mips ? GetMipLevels(metaData.width) : 1;
+
+		if (info.handMadeImagePath && (isCompressed || metaData.mipLevels > 1))
+			info.mipLevels = static_cast<unsigned int>(metaData.mipLevels);
 
 		return info;
 	}
@@ -308,11 +344,8 @@ namespace TextureProcessor
 		if (stage == ProcessingStage::compressed)
 			return image;
 
-		// TODO: hand made dds files which have mips, but aren't compressed
-		THROW_INTERNAL_ERROR_IF(("Hand made dds with mips has to be compressed: " + path).c_str(), stage == ProcessingStage::mipmaps);
-
 		// generating mip mapps
-		if (settings.mips)
+		if (settings.mips && stage == ProcessingStage::unprocessed)
 		{
 			DirectX::ScratchImage mipmappedImage;
 
@@ -327,8 +360,11 @@ namespace TextureProcessor
 		}
 
 		// whatever the settings say, since the other compressed formats end at 1
-		if (!info.handMadeImagePath && GetSourceType(path) == TextureSourceType::HDR)
+		if (IsHDR(GetSourceType(path), info, image.GetMetadata().format))
 		{
+			if (image.GetMetadata().format == hdrFormat)
+				return image;
+
 			DirectX::ScratchImage packedImage;
 
 			THROW_FILE_ERROR(DirectX::Convert(
@@ -365,6 +401,14 @@ namespace TextureProcessor
 		}
 
 		return image;
+	}
+
+	DXGI_FORMAT GetFormatForUpload(DXGI_FORMAT format, const TextureSettings& settings)
+	{
+		const DXGI_FORMAT corrected = TextureFormat::GetCorrectedFormat(format);
+
+		// those of DirectXTex know all compressed formats, such as BC7
+		return settings.srgb ? DirectX::MakeSRGB(TextureFormat::GetSRGBFormat(corrected)) : DirectX::MakeLinear(TextureFormat::GetLinearFormat(corrected));
 	}
 
 	unsigned int GetMipLevels(size_t textureWidth)

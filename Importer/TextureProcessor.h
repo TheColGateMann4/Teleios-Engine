@@ -29,7 +29,7 @@ struct TextureInfo
 	DXGI_FORMAT originalFormat = DXGI_FORMAT_UNKNOWN; // before compression
 	bool isAlphaOpaque = false;
 	bool compressWithAlpha = false;
-	std::optional<std::wstring> handMadeImagePath; // dds beside the source, used instead of it
+	std::optional<std::wstring> handMadeImagePath; // dds beside the source, used instead of it, or the source itself
 };
 
 // makes sure the thread has COM, which WIC needs, and leaves it as it was
@@ -57,6 +57,9 @@ namespace TextureProcessor
 	// parallelCompression uses all processors, which jobs should not do
 	// the format of the image may miss sRGB, info.format has the one to use
 	DirectX::ScratchImage Process(const std::string& path, const TextureSettings& settings, const TextureInfo& info, bool parallelCompression = true);
+
+	// as it is uploaded: the settings decide about sRGB, not the image
+	DXGI_FORMAT GetFormatForUpload(DXGI_FORMAT format, const TextureSettings& settings);
 
 	unsigned int GetMipLevels(size_t textureWidth);
 }

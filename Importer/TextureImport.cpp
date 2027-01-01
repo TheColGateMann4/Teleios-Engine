@@ -8,12 +8,18 @@
 namespace
 {
 	// also raise it when TextureProcessor makes other pixels or formats from the same image
-	constexpr std::uint32_t importerVersion = 2;
+	constexpr std::uint32_t importerVersion = 3;
 
 	std::vector<std::string> FindDependencies(const std::filesystem::path&, const AssetListEntry& entry)
 	{
 		// a hand made dds beside the image is used instead of it
-		return { std::filesystem::path(entry.path).replace_extension(".dds").generic_string() };
+		std::string handMade = std::filesystem::path(entry.path).replace_extension(".dds").generic_string();
+
+		// the source itself is watched anyway
+		if (GetAssetPathKey(handMade) == GetAssetPathKey(entry.path))
+			return {};
+
+		return { std::move(handMade) };
 	}
 
 	ImportOutput Import(const std::filesystem::path& root, const AssetListEntry& entry)
@@ -27,8 +33,7 @@ namespace
 		DirectX::ScratchImage image = TextureProcessor::Process(path, settings, info, false);
 
 		// the format as it is uploaded, a hand made dds may have another one than the image
-		const DXGI_FORMAT imageFormat = TextureFormat::GetCorrectedFormat(image.GetMetadata().format);
-		const DXGI_FORMAT format = settings.srgb ? TextureFormat::GetSRGBFormat(imageFormat) : TextureFormat::GetLinearFormat(imageFormat);
+		const DXGI_FORMAT format = TextureProcessor::GetFormatForUpload(image.GetMetadata().format, settings);
 
 		THROW_INTERNAL_ERROR_IF(("Could not set the format of " + path).c_str(), !image.OverrideFormat(format));
 

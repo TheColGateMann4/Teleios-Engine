@@ -92,6 +92,47 @@ namespace
 		REQUIRE(SUCCEEDED(DirectX::SaveToHDRFile(*image.GetImage(0, 0, 0), std::filesystem::path(path).c_str())));
 	}
 
+	// each mip has a color of its own, so that made ones can be told from those of the file
+	DirectX::ScratchImage MakeMips(DXGI_FORMAT format, size_t width, size_t height, size_t mipLevels)
+	{
+		DirectX::ScratchImage image;
+		REQUIRE(SUCCEEDED(image.Initialize2D(DXGI_FORMAT_R8G8B8A8_UNORM, width, height, 1, mipLevels)));
+
+		for (size_t mip = 0; mip < mipLevels; mip++)
+		{
+			const DirectX::Image& picture = *image.GetImage(mip, 0, 0);
+
+			for (size_t i = 0; i < picture.slicePitch; i++)
+				picture.pixels[i] = static_cast<uint8_t>(i % 4 == 3 ? 255 : 40 * (mip + 1) % 256);
+		}
+
+		if (format == DXGI_FORMAT_R8G8B8A8_UNORM)
+			return image;
+
+		DirectX::ScratchImage converted;
+
+		if (DirectX::IsCompressed(format))
+			REQUIRE(SUCCEEDED(DirectX::Compress(image.GetImages(), image.GetImageCount(), image.GetMetadata(), format,
+				DirectX::TEX_COMPRESS_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT, converted)));
+		else
+			REQUIRE(SUCCEEDED(DirectX::Convert(image.GetImages(), image.GetImageCount(), image.GetMetadata(), format,
+				DirectX::TEX_FILTER_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT, converted)));
+
+		return converted;
+	}
+
+	void WriteDDS(const std::string& path, const DirectX::ScratchImage& image)
+	{
+		REQUIRE(SUCCEEDED(DirectX::SaveToDDSFile(image.GetImages(), image.GetImageCount(), image.GetMetadata(),
+			DirectX::DDS_FLAGS_NONE, std::filesystem::path(path).c_str())));
+	}
+
+	bool HasSamePixels(const DirectX::ScratchImage& first, const DirectX::ScratchImage& second)
+	{
+		return first.GetPixelsSize() == second.GetPixelsSize() &&
+			std::memcmp(first.GetPixels(), second.GetPixels(), first.GetPixelsSize()) == 0;
+	}
+
 	bool AreIdentical(const DirectX::ScratchImage& first, const DirectX::ScratchImage& second)
 	{
 		const DirectX::TexMetadata& a = first.GetMetadata();
@@ -113,8 +154,7 @@ namespace
 		CHECK(metadata.height == info.height);
 		CHECK(metadata.mipLevels == info.mipLevels);
 		// as for the upload, the settings decide about sRGB, not the image
-		const DXGI_FORMAT format = TextureFormat::GetCorrectedFormat(metadata.format);
-		CHECK((settings.srgb ? TextureFormat::GetSRGBFormat(format) : TextureFormat::GetLinearFormat(format)) == info.format);
+		CHECK(TextureProcessor::GetFormatForUpload(metadata.format, settings) == info.format);
 
 		return image;
 	}
@@ -236,6 +276,109 @@ TEST_SUITE("TextureProcessor")
 
 		CHECK(largest > 1.0f);
 		CHECK(largestError <= largest / 256.0f);
+	}
+
+	TEST_CASE("a compressed hand made dds is used as it is")
+	{
+		const ImageFolder folder;
+		WritePNG(folder.File("image.png"), false);
+
+		struct Case
+		{
+			DXGI_FORMAT format;
+			DXGI_FORMAT colorFormat;
+			size_t width;
+			size_t height;
+			size_t mipLevels;
+		};
+
+		// square, tall, wide, and one which doesn't have all mips
+		const Case cases[] = { { DXGI_FORMAT_BC7_UNORM, DXGI_FORMAT_BC7_UNORM_SRGB, 16, 16, 5 }, { DXGI_FORMAT_BC1_UNORM, DXGI_FORMAT_BC1_UNORM_SRGB, 16, 64, 7 },
+			{ DXGI_FORMAT_BC3_UNORM, DXGI_FORMAT_BC3_UNORM_SRGB, 64, 16, 7 }, { DXGI_FORMAT_BC5_UNORM, DXGI_FORMAT_BC5_UNORM, 32, 32, 3 } };
+
+		const TextureSettings albedo = TextureFormat::MakeSettings(TextureType::texture_albedo);
+		const TextureSettings normal = TextureFormat::MakeSettings(TextureType::texture_normal);
+
+		for (const Case& made : cases)
+		{
+			CAPTURE(made.format);
+
+			const DirectX::ScratchImage dds = MakeMips(made.format, made.width, made.height, made.mipLevels);
+			WriteDDS(folder.File("image.dds"), dds);
+
+			const TextureInfo info = TextureProcessor::ReadInfo(folder.File("image.png"), albedo);
+
+			CHECK(info.handMadeImagePath.has_value());
+			CHECK(info.width == made.width);
+			CHECK(info.height == made.height);
+			CHECK(info.mipLevels == made.mipLevels);
+			CHECK(info.format == made.colorFormat);
+			CHECK(HasSamePixels(ProcessAndCheck(folder.File("image.png"), albedo, info), dds));
+
+			CHECK(TextureProcessor::ReadInfo(folder.File("image.png"), normal).format == made.format);
+		}
+	}
+
+	TEST_CASE("an uncompressed hand made dds gets only what it doesn't have")
+	{
+		const ImageFolder folder;
+		const std::string path = folder.File("alone.dds"); // without an image beside it
+
+		const TextureSettings settings = TextureFormat::MakeSettings(TextureType::texture_albedo);
+		const TextureSettings plain = TextureFormat::MakeSettings(TextureType::texture_none, TextureFlags::NoCompression);
+
+		const DirectX::ScratchImage withMips = MakeMips(DXGI_FORMAT_R8G8B8A8_UNORM, 32, 32, 6);
+		WriteDDS(path, withMips);
+
+		CHECK(HasSamePixels(ProcessAndCheck(path, plain, TextureProcessor::ReadInfo(path, plain)), withMips));
+
+		// its alpha is kept, as for other images
+		const TextureInfo info = TextureProcessor::ReadInfo(path, settings);
+		CHECK(info.format == DXGI_FORMAT_BC3_UNORM_SRGB);
+
+		const DirectX::ScratchImage compressed = ProcessAndCheck(path, settings, info);
+
+		// the second mip has its own color, and not the one of the first
+		DirectX::ScratchImage unpacked;
+		REQUIRE(SUCCEEDED(DirectX::Decompress(*compressed.GetImage(1, 0, 0), DXGI_FORMAT_R8G8B8A8_UNORM, unpacked)));
+		CHECK(std::abs(unpacked.GetPixels()[0] - 80) <= 4);
+
+		WriteDDS(path, MakeMips(DXGI_FORMAT_B8G8R8X8_UNORM, 32, 32, 1));
+
+		const TextureInfo opaque = TextureProcessor::ReadInfo(path, settings);
+		CHECK(opaque.isAlphaOpaque);
+		CHECK(opaque.mipLevels == 6);
+		CHECK(opaque.format == DXGI_FORMAT_BC1_UNORM_SRGB);
+		ProcessAndCheck(path, settings, opaque);
+
+		WriteDDS(path, MakeMips(DXGI_FORMAT_R16G16B16A16_FLOAT, 32, 32, 1));
+
+		const TextureInfo hdr = TextureProcessor::ReadInfo(path, plain);
+		CHECK(hdr.format == DXGI_FORMAT_R9G9B9E5_SHAREDEXP);
+		ProcessAndCheck(path, plain, hdr);
+	}
+
+	TEST_CASE("a hand made dds which can't be used says why")
+	{
+		const ImageFolder folder;
+		const std::string path = folder.File("made.dds");
+
+		WriteDDS(path, MakeMips(DXGI_FORMAT_BC1_UNORM, 32, 32, 1));
+
+		const std::string error = GetErrorOfReading(path);
+		CHECK(error.find("made.dds") != std::string::npos);
+		CHECK(error.find("mips=no") != std::string::npos);
+
+		const TextureSettings noMips = TextureFormat::MakeSettings(TextureType::texture_albedo, TextureFlags::NoMipMapping);
+		ProcessAndCheck(path, noMips, TextureProcessor::ReadInfo(path, noMips));
+
+		DirectX::ScratchImage cube;
+		REQUIRE(SUCCEEDED(cube.InitializeCube(DXGI_FORMAT_R8G8B8A8_UNORM, 8, 8, 1, 1)));
+		WriteDDS(path, cube);
+		CHECK(GetErrorOfReading(path).find("single 2D texture") != std::string::npos);
+
+		std::ofstream(path) << "text";
+		CHECK(GetErrorOfReading(path).find("made.dds") != std::string::npos);
 	}
 
 	TEST_CASE("errors name the file")
