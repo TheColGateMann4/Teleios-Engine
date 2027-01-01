@@ -22,6 +22,8 @@ public:
 	void PollGamepads();
 
 	void SetFunctionCallback(WindowMessageCallback callback);
+	// of the input method (WM_IME_*), after the one above. Returns true if the message is used up
+	void SetImeCallback(WindowMessageCallback callback);
 
 public:
 	unsigned int GetWidth() const;
@@ -97,6 +99,7 @@ private:
 	bool m_lockCursor = false;
 	bool m_showCursor = true;
 	std::optional<WindowMessageCallback> optMessageCallback = {};
+	WindowMessageCallback m_imeCallback;
 	GamepadPoller m_gamepads;
 
 public:

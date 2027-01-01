@@ -17,7 +17,7 @@ The solution has five projects:
 - Windows Developer Mode turned on
 - An internet connection for the first build
 
-vcpkg installs the libraries listed in `vcpkg.json`. The first build after a clean checkout compiles all of them, including PhysX, so it takes much longer than later builds. `steam-audio` comes from our own patched copy of its port, in `VcpkgPorts/`. `stb` is there for its Vorbis decoder, `stb_vorbis.c`, which the engine compiles.
+vcpkg installs the libraries listed in `vcpkg.json`. The first build after a clean checkout compiles all of them, including PhysX, so it takes much longer than later builds. `steam-audio` and `rmlui` come from our own patched copies of their ports, in `VcpkgPorts/`. `stb` is there for its Vorbis decoder, `stb_vorbis.c`, which the engine compiles.
 
 ## Check that the code builds
 
@@ -89,6 +89,13 @@ This opens a window to pick a sample. It hides while the sample runs and comes b
 | `-crack` | magenta sky without fog, so that a gap in the ground shows |
 | `-no-terrain-shadows` | terrain casts no shadows |
 | `-edit` | makes a fixed set of changes of the ground after a few frames |
+
+`Sandbox.exe -ui` shows the game UI: a menu with settings, a HUD and, with **I** and **L**, an inventory with drag and drop and a list of 1000 rows; **M** opens the menu again.
+
+| Argument | Meaning |
+| --- | --- |
+| `-screen <menu\|settings\|hud\|inventory\|list>` | the screen at the start |
+| `-ui-scale <0.5..1.3>` | scale of the interface |
 
 ### Upscaling and window
 

@@ -2,6 +2,8 @@
 #include "Terrain/TerrainEditing.h"
 #include "Macros/ErrorMacros.h"
 #include "Scene/AudioDebugWindow.h"
+#include "Graphics/Ui/UiGraphicsBackend.h"
+#include "Ui/UiImeWin32.h"
 
 #include <imgui.h>
 
@@ -12,9 +14,14 @@ Application::Application(unsigned int width, unsigned int height, const char* na
 	graphics(window.GetHWnd(), DXGI_FORMAT_R8G8B8A8_UNORM),
 	physics(PhysicsWorld::Create()),
 	audio(AudioSystem::Create()),
-	scene()
+	scene(),
+	ui(std::make_unique<UiGraphicsBackend>(graphics))
 {
 	window.SetFunctionCallback(graphics.GetImguiManager()->HandleMessages);
+	window.SetImeCallback([this](HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
+		{
+			return HandleImeMessage(ui, hWnd, msg, wParam, lParam);
+		});
 	scene.SetJobSystem(&jobs);
 };
 
@@ -86,6 +93,13 @@ void Application::OnLateUpdate(float deltaTime)
 
 }
 
+void Application::SetCursorLocked(bool locked)
+{
+	window.LockCursor(locked);
+	window.ShowCursor(!locked);
+	graphics.GetRenderer().GetImguiLayer().ToggleCaptureInput(!locked);
+}
+
 void Application::Update()
 {
 	const float deltaTime = time.Mark();
@@ -126,6 +140,27 @@ void Application::Update()
 		window.input.SetMouseCaptured(isInterfaceActive && io.WantCaptureMouse);
 	}
 
+	// then the interface of the game, which only gets what ImGui doesn't take
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Game UI input");
+
+		const bool isMouseFree = !window.GetCursorLocked() && !window.input.IsMouseCaptured();
+
+		ui.ProcessInput(window.input, isMouseFree, !window.input.IsKeyboardCaptured());
+
+		// a menu needs the cursor, mouse look comes back when it closes
+		if (ui.HasModalDocument() && window.GetCursorLocked())
+		{
+			SetCursorLocked(false);
+			m_isCursorFreedByUi = true;
+		}
+		else if (!ui.HasModalDocument() && m_isCursorFreedByUi)
+		{
+			SetCursorLocked(true);
+			m_isCursorFreedByUi = false;
+		}
+	}
+
 	if (imguiLayer.IsVisible() && !window.input.IsKeyboardCaptured())
 		if (window.input.GetKeyDown(VK_OEM_3)) // VK_OEM_3 in US standard keyboard is `~ key
 			imguiLayer.ToggleDemoVisibility(!imguiLayer.IsDemoVisible());
@@ -137,7 +172,7 @@ void Application::Update()
 	if (window.input.GetKeyDown(VK_RETURN) && window.input.GetKey(VK_MENU))
 		window.SetFullscreen(!window.IsFullscreen());
 
-	if(window.input.GetKeyDown(VK_ESCAPE))
+	if(window.input.GetKeyDown(VK_ESCAPE) && !window.input.IsKeyConsumed(VK_ESCAPE))
 	{
 		window.LockCursor(!window.GetCursorLocked());
 		window.ShowCursor(!window.GetCursorVisibility());
@@ -265,6 +300,14 @@ void Application::Update()
 		CPUProfilerScope profilerScope(cpuProfiler, "End of frame coroutines");
 
 		scene.UpdateEndOfFrameCoroutines();
+	}
+
+	// after the game has changed its documents, and before anything of the frame is drawn
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Game UI");
+
+		ui.SetSize(graphics.GetWidth(), graphics.GetHeight());
+		ui.Update(deltaTime);
 	}
 
 	{

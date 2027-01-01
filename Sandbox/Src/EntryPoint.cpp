@@ -9,6 +9,7 @@
 #include "ParticleSampleApplication.h"
 #include "WorldGraphicsSampleApplication.h"
 #include "TerrainSampleApplication.h"
+#include "UiSampleApplication.h"
 #include "LevelSampleApplication.h"
 #include "LevelSampleBuilder.h"
 #include "Playground/PlaygroundSampleApplication.h"
@@ -147,11 +148,14 @@ int WINAPI WinMain
 
 		std::unique_ptr<Application> app;
 
-		// the launcher starts the samples with these arguments. "-physics" starts the physics sample, as does a command line without a sample, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water, "-level" a level loaded from a file ("-build" makes the file, "-headless" and "-check" compare it without a GPU), "-playground" a character, a door, a vehicle and joints ("-demo" runs through it), "-terrain" tiles of terrain, "-upscaler-test" the checks of the upscaler on that scene. Arguments of all samples are in UpscalingArguments.h
+		// the launcher starts the samples with these arguments. "-physics" starts the physics sample, as does a command line without a sample, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water, "-level" a level loaded from a file ("-build" makes the file, "-headless" and "-check" compare it without a GPU), "-playground" a character, a door, a vehicle and joints ("-demo" runs through it), "-terrain" tiles of terrain, "-ui" the interface of a game, "-upscaler-test" the checks of the upscaler on that scene. Arguments of all samples are in UpscalingArguments.h
 		if (sampleArguments.isUpscalerTest)
 			app = std::make_unique<UpscalerTestApplication>(screenWidth, screenHeight, "Teleios Engine", commandLine, sampleArguments);
 		else if (std::string_view(commandLine).find("-models") != std::string_view::npos)
 			app = std::make_unique<ReportingSample<SandboxApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine");
+		// as an argument of its own, "-ui-scale" is one of its
+		else if (words.find(" -ui ") != std::string::npos)
+			app = std::make_unique<ReportingSample<UiSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
 		// only as an argument of its own, "-no-terrain-shadows" is one of its
 		else if (words.find(" -terrain ") != std::string::npos)
 			app = std::make_unique<ReportingSample<TerrainSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);

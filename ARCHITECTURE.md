@@ -13,6 +13,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Keyboard, mouse, gamepads, actions which can be rebound | `Src/System/Input.cpp`, `Src/System/InputActions.cpp`, `Src/System/Gamepad.cpp` |
 | Window, fullscreen, window messages | `Src/System/Window.cpp` |
 | Physics | `Src/Physics/` (interface), `Src/Physics/PhysX/` (implementation), `Src/Scene/Systems/PhysicsSystem.cpp` (link to entities) |
+| User interface of a game (menus, HUD) | `Src/Ui/` (interface), `Src/Ui/RmlUi/` (RmlUi behind it), `Src/Graphics/Ui/` and `RenderPass/UiPass.cpp` (drawing), `Sandbox/Ui/` (documents of the sample) |
 | Terrain | `Src/Terrain/` (tiles, queries, levels of detail, `.terrain` files, colliders), `RenderPass/TerrainPass.cpp` and `Terrain*.hlsl*` (drawing), `Importer/TerrainImport.cpp` (from heightmap pictures) |
 | Audio | `Src/Audio/` (interface), `Src/Audio/SteamAudio/` (implementation), `Src/Scene/Systems/AudioSceneSystem.cpp` (link to entities) |
 | Imported audio files | `Src/Assets/AudioFile.cpp`, `Importer/AudioImport.cpp`, `Src/Audio/SteamAudio/SteamAudioVfs.cpp` (streams) |
@@ -188,7 +189,8 @@ Sizes: "render" is what the scene is drawn at, "output" the window. They are equ
 | 22 | `VisibleDebugPass` | `VisibleDebug` | output | output depth |
 | 23 | `OccludedDebugPass` | `OccludedDebug` | output | output depth, `Greater` test |
 | 24 | `PostProcessPass` | fullscreen | swap chain | none |
-| 25 | `GuiPass` | none | swap chain | none |
+| 25 | `UiPass` | none, only while the game UI draws | swap chain | a stencil of its own, for clip masks |
+| 26 | `GuiPass` | none | swap chain | none |
 
 "Scene" is `Graphics::GetBackBuffer()`, HDR (`R16G16B16A16_FLOAT`) at the render size. "Output" is `Graphics::GetOutputBuffer()`: a target of its own while upscaled, otherwise the scene itself.
 
@@ -533,6 +535,19 @@ m_streaming->Release(car); // it was driven out of its region and stays
 - `Window::SetFullscreen` is borderless, on the monitor the window is on. Alt+Enter does the same. The new size comes through the usual resize.
 - The thread of the window is aware of the DPI, so all sizes are real pixels. ImGui is scaled by the DPI, but not sizes which are written as pixels in the code.
 - `Graphics::SetVSync(false)` presents at once. Nothing limits the frame rate then, so **multiply by `deltaTime`**: thousands of frames per second are possible.
+
+## Game UI (`Src/Ui/`)
+
+Menus and HUDs of a game: RmlUi documents (`.rml`, `.rcss`, sizes in `dp`). ImGui stays for tools. No RmlUi type is in a header outside of `Src/Ui/RmlUi/`.
+
+- `Application::ui` is the `UiSystem`, `HeadlessApplication` has none. The library starts with the first document, so an application without one pays nothing. Add the folder of your documents with `AddFolder`; relative paths are also looked up in the assets and in `Ui/` beside the program. `engine:base.rcss` gives the elements their looks.
+- Values and lists come from data models, which have to be made and filled with their names **before** the document loads. Events are `UiElement::On`. Long lists use `UiSystem::CreateVirtualList`, which only makes elements for the visible rows.
+- A document shown as modal takes mouse, keys and pads: `Input::Is...Captured` are then true, and presses which the UI used are consumed, so actions don't see them. The cursor is freed while one is open. ImGui goes first.
+- Scale is `output height / 1080 * UiSystem::SetScale`, without the DPI of the monitor.
+- Fonts: Segoe UI as family `ui`, with Yu Gothic UI, Malgun Gothic and Microsoft YaHei of Windows as fallbacks. A game adds its own with `LoadFont`.
+- Images are imported textures (by path), `image:<name>` for `CreateImage` (pixels) and `SetImage` (a texture or `RenderTexture`).
+- `UiPass` draws at output size with premultiplied alpha. The library is `VcpkgPorts/rmlui`, which also breaks Japanese and Chinese lines between characters.
+- Not there: `box-shadow`, `filter`, `backdrop-filter`, `mask-image` and gradients (they need layers and shaders in the render interface), and sounds.
 
 ## Animation (`Src/Animation/`, `Src/Scene/Systems/AnimationSystem.cpp`)
 

@@ -3,6 +3,8 @@
 #include "Macros/KeyMacros.h"
 #include "System/Gamepad.h"
 
+#include <bitset>
+
 // state of keyboard, mouse and gamepads. Needs no window: Window and GamepadPoller fill it through the internal methods
 class Input
 {
@@ -231,6 +233,22 @@ public: // captured devices, the raw getters above ignore this
 
 	bool WasMouseCaptured() const;
 
+	// of gamepads, set while a menu of the game is open
+	void SetGamepadCaptured(bool captured);
+
+	bool IsGamepadCaptured() const;
+
+	bool WasGamepadCaptured() const;
+
+	// for a press which something has used up: it stays away from the input actions until the release
+	void ConsumeKey(unsigned short key);
+
+	void ConsumeGamepadButton(GamepadButton button);
+
+	bool IsKeyConsumed(unsigned short key) const;
+
+	bool IsGamepadButtonConsumed(GamepadButton button) const;
+
 public:	// Internal stuff
 	void DrawImguiWindow(bool isLayerVisible) const;
 
@@ -271,4 +289,9 @@ private:
 	bool m_mouseCaptured = false;
 	bool m_wasKeyboardCaptured = false;
 	bool m_wasMouseCaptured = false;
+	bool m_gamepadCaptured = false;
+	bool m_wasGamepadCaptured = false;
+
+	std::bitset<keyCount> m_consumedKeys;
+	std::bitset<static_cast<size_t>(GamepadButton::Count)> m_consumedButtons;
 };

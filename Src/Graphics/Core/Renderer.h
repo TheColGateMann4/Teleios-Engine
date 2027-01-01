@@ -8,6 +8,7 @@ class Graphics;
 class Scene;
 class RenderTexture;
 struct TerrainStatistics;
+class UiGraphicsBackend;
 
 class Renderer
 {
@@ -30,6 +31,10 @@ public:
 
 	void SubmitRenderData(GraphicsRenderData renderData);
 
+	// draws the interface of the game, nullptr if there is none. Set by the backend itself
+	void SetUiBackend(UiGraphicsBackend* backend) { m_pUiBackend = backend; }
+	UiGraphicsBackend* GetUiBackend() const { return m_pUiBackend; }
+
 public:
 	Pipeline& GetPipeline();
 	ImguiLayer& GetImguiLayer();
@@ -40,4 +45,5 @@ private:
 	Pipeline m_pipeline;
 	ImguiLayer m_imguiLayer;
 	RenderGraph m_renderGraph;
+	UiGraphicsBackend* m_pUiBackend = nullptr;
 };

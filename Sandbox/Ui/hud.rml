@@ -1,0 +1,50 @@
+<rml>
+<head>
+	<link type="text/rcss" href="engine:base.rcss"/>
+	<link type="text/rcss" href="ui.rcss"/>
+	<style>
+		body { width: 100%; height: 100%; pointer-events: none; }
+		#status { left: 24dp; bottom: 24dp; width: 320dp; padding: 16dp; }
+		#health { height: 18dp; margin: 6dp 0; background-color: #00000080; border-radius: 9dp; overflow: hidden; }
+		#healthBar { display: block; height: 18dp; background-color: #d9534f; }
+		#ammo { right: 24dp; bottom: 24dp; width: 180dp; padding: 16dp; text-align: right; }
+		#ammo .count { font-size: 56dp; font-weight: bold; }
+		#marker { position: absolute; left: 30dp; top: 44dp; width: 30dp; height: 30dp; background-color: #ffd166; transform: rotate(45deg); }
+		#log { left: 24dp; top: 24dp; width: 560dp; padding: 16dp; }
+		#log div { margin-bottom: 4dp; }
+		#map { right: 24dp; top: 24dp; width: 220dp; height: 220dp; padding: 6dp; }
+		#map img { width: 220dp; height: 220dp; }
+		#crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+		#crosshair div { position: absolute; }
+		.horizontal { left: -14dp; top: -1dp; width: 28dp; height: 2dp; }
+		.vertical { left: -1dp; top: -14dp; width: 2dp; height: 28dp; }
+		#keys { position: absolute; left: 0; bottom: 8dp; width: 100%; text-align: center; opacity: 0.8; }
+	</style>
+</head>
+<body data-model="hud">
+	<div id="log" class="panel">
+		<div data-for="message : messages">{{ message.text }}</div>
+	</div>
+
+	<div id="map" class="panel"><img src="image:map"/></div>
+
+	<div id="status" class="panel">
+		<div><strong>{{ name }}</strong></div>
+		<div id="health"><div id="healthBar" data-style-width="health + '%'"></div></div>
+		<div>Health {{ health }} &#160; Time {{ time }}</div>
+	</div>
+
+	<div id="ammo" class="panel">
+		<div id="marker"></div>
+		<div class="count">{{ ammo }}</div>
+		<div class="hint">of 30</div>
+	</div>
+
+	<div id="crosshair" data-if="crosshair">
+		<div class="horizontal" data-style-background-color="color"></div>
+		<div class="vertical" data-style-background-color="color"></div>
+	</div>
+
+	<div id="keys" class="hint">M menu &#160; I inventory &#160; L list &#160; Escape mouse look</div>
+</body>
+</rml>

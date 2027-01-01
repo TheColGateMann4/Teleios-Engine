@@ -26,12 +26,9 @@ It holds only what is still to be done. How finished systems work is in [ARCHITE
 
 ## Decisions to make
 
-| Decision | Needed before | Suggestion |
-| --- | --- | --- |
-| Game UI: own code or a wrapped library | Milestone 4 | Compare both in a short research task |
+None open. Decided:
 
-Decided:
-
+- The **game UI uses RmlUi**, wrapped behind `Src/Ui/`.
 - Scene and asset files are **binary only**, without a text form.
 - **Mods are left out for now.** Nothing is designed for them.
 

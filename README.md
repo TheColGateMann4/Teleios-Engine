@@ -33,6 +33,7 @@ Each one also starts directly, for example `Sandbox.exe -outdoor`:
 | `-outdoor` | A street with sun, cascaded shadows, street lamps and a full day and night |
 | `-world-gfx` | 200 000 blades of grass in the wind, a lake, decals and levels of detail |
 | `-terrain` | Hills, rock and a path with levels of detail, a hole in the ground. **F** drops a ball, **R**/**T** raise and lower the ground |
+| `-ui` | Menus, a HUD and an inventory with drag and drop, at any resolution |
 | `-models` | glTF, FBX and OBJ models |
 | `-level` | A level from a file: **F** drops a crate, **L** saves it and loads it again |
 | `-playground` | Walk, climb, open doors and drive a car. The panel shows the keys, which can be changed |

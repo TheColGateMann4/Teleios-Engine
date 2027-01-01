@@ -73,6 +73,7 @@
     <ClCompile Include="Src\OutdoorSampleApplication.cpp" />
     <ClCompile Include="Src\WorldGraphicsSampleApplication.cpp" />
     <ClCompile Include="Src\TerrainSampleApplication.cpp" />
+    <ClCompile Include="Src\UiSampleApplication.cpp" />
     <ClCompile Include="Src\SampleReport.cpp" />
     <ClCompile Include="Src\UpscalingArguments.cpp" />
     <ClCompile Include="Src\UpscalerTestApplication.cpp" />
@@ -116,6 +117,7 @@
     <ClInclude Include="Src\OutdoorSampleApplication.h" />
     <ClInclude Include="Src\WorldGraphicsSampleApplication.h" />
     <ClInclude Include="Src\TerrainSampleApplication.h" />
+    <ClInclude Include="Src\UiSampleApplication.h" />
     <ClInclude Include="Src\SampleReport.h" />
     <ClInclude Include="Src\UpscalingArguments.h" />
     <ClInclude Include="Src\UpscalerTestApplication.h" />
@@ -136,6 +138,33 @@
     <ResourceCompile Include="Sandbox.rc" />
   </ItemGroup>
   <ItemGroup>
+    <CopyFileToFolders Include="Ui\ui.rcss">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Ui</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Ui\menu.rml">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Ui</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Ui\hud.rml">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Ui</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Ui\inventory.rml">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Ui</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Ui\list.rml">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Ui</DestinationFolders>
+    </CopyFileToFolders>
+  </ItemGroup>
+  <ItemGroup>
     <Image Include="Launcher\outdoor.jpg" />
     <Image Include="Launcher\world-gfx.jpg" />
     <Image Include="Launcher\models.jpg" />
@@ -143,6 +172,7 @@
     <Image Include="Launcher\playground.jpg" />
     <Image Include="Launcher\level.jpg" />
     <Image Include="Launcher\terrain.jpg" />
+    <Image Include="Launcher\ui.jpg" />
     <Image Include="Launcher\particles.jpg" />
     <Image Include="Launcher\animation.jpg" />
     <Image Include="Launcher\anim-layers.jpg" />

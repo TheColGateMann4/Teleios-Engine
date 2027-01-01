@@ -701,6 +701,15 @@ void Input::DrawImguiWindow(bool isLayerVisible) const
 
 void Input::Update()
 {
+	// used up presses are forgotten once the frame of their release is over
+	for (unsigned short key = 0; key < keyCount; key++)
+		if (m_consumedKeys[key] && !keyInput.IsHeld(key))
+			m_consumedKeys[key] = false;
+
+	for (size_t button = 0; button < m_consumedButtons.size(); button++)
+		if (m_consumedButtons[button] && !GetGamepadButton(static_cast<GamepadButton>(button)))
+			m_consumedButtons[button] = false;
+
 	keyInput.UpdateEvents();
 	mouse.Cleanup();
 	gamepads.Update();
@@ -708,6 +717,43 @@ void Input::Update()
 
 	m_wasKeyboardCaptured = m_keyboardCaptured;
 	m_wasMouseCaptured = m_mouseCaptured;
+	m_wasGamepadCaptured = m_gamepadCaptured;
+}
+
+void Input::SetGamepadCaptured(bool captured)
+{
+	m_gamepadCaptured = captured;
+}
+
+bool Input::IsGamepadCaptured() const
+{
+	return m_gamepadCaptured;
+}
+
+bool Input::WasGamepadCaptured() const
+{
+	return m_wasGamepadCaptured;
+}
+
+void Input::ConsumeKey(unsigned short key)
+{
+	if (key < keyCount)
+		m_consumedKeys[key] = true;
+}
+
+void Input::ConsumeGamepadButton(GamepadButton button)
+{
+	m_consumedButtons[static_cast<size_t>(button)] = true;
+}
+
+bool Input::IsKeyConsumed(unsigned short key) const
+{
+	return key < keyCount && m_consumedKeys[key];
+}
+
+bool Input::IsGamepadButtonConsumed(GamepadButton button) const
+{
+	return m_consumedButtons[static_cast<size_t>(button)];
 }
 
 void Input::ReleaseAllKeys()

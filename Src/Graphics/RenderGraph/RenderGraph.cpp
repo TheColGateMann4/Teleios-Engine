@@ -21,6 +21,7 @@
 #include "RenderPass/UpscalePass.h"
 #include "RenderPass/Fullscreen/SkyBoxPass.h"
 #include "RenderPass/GuiPass.h"
+#include "RenderPass/UiPass.h"
 #include "RenderPass/ParticlePass.h"
 #include "RenderPass/DecalPass.h"
 #include "RenderPass/FoliagePass.h"
@@ -275,6 +276,12 @@ void RenderGraph::Initialize(Graphics& graphics)
 		std::shared_ptr<PostProcessPass> postProcessPass = std::make_shared<PostProcessPass>(graphics, bloomPass->GetResultView());
 		postProcessPass->AddRenderTarget(graphics.GetSwapChainBuffer(), ResourceDataOperation::discard);
 		AddRenderPass(postProcessPass);
+	}
+
+	{
+		std::shared_ptr<UiPass> uiPass = std::make_shared<UiPass>();
+		uiPass->AddRenderTarget(graphics.GetSwapChainBuffer());
+		AddRenderPass(uiPass);
 	}
 
 	{

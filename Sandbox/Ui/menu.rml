@@ -1,0 +1,59 @@
+<rml>
+<head>
+	<link type="text/rcss" href="engine:base.rcss"/>
+	<link type="text/rcss" href="ui.rcss"/>
+	<style>
+		body { width: 100%; height: 100%; background-color: #00000066; }
+		#main { left: 50%; top: 50%; margin-left: -200dp; margin-top: -250dp; width: 352dp; height: 452dp; }
+		#main h1 { text-align: center; }
+		#main button { display: block; margin-bottom: 12dp; }
+		#banner { display: block; width: 352dp; height: 48dp; }
+		#settings { left: 50%; top: 50%; margin-left: -300dp; margin-top: -280dp; width: 552dp; height: 512dp; }
+		#settings .value { margin-left: 12dp; width: 60dp; }
+		#settings .buttons { margin-top: 20dp; text-align: right; }
+	</style>
+</head>
+<body data-model="menu">
+	<div id="main" class="panel">
+		<h1>Teleios UI</h1>
+		<button data-event-click="resume()">Resume</button>
+		<button data-event-click="openInventory()">Inventory</button>
+		<button data-event-click="openList()">1000 rows</button>
+		<button data-event-click="openSettings()">Settings</button>
+		<button data-event-click="quit()">Quit</button>
+		<p class="hint">Arrows, D-pad or stick move, Enter or A confirm, Escape or B go back</p>
+		<img id="banner" src="Assets/Images/brickwall.jpg"/>
+	</div>
+
+	<div id="settings" class="panel">
+		<h2>Settings</h2>
+		<div class="row">
+			<label>Interface scale</label>
+			<input id="scale" type="range" min="0.5" max="1.3" step="0.05" data-value="scale"/>
+			<span class="value">{{ scale | format(2) }}</span>
+		</div>
+		<div class="row">
+			<label>Crosshair</label>
+			<input type="checkbox" data-checked="crosshair"/>
+		</div>
+		<div class="row">
+			<label>Crosshair color</label>
+			<select data-value="color">
+				<option value="#ffffff">White</option>
+				<option value="#6fbf73">Green</option>
+				<option value="#ffd166">Yellow</option>
+				<option value="#ff6b6b">Red</option>
+			</select>
+		</div>
+		<div class="row">
+			<label>Player name</label>
+			<input type="text" maxlength="24" data-value="name" tooltip="Shown in the HUD. Input methods work here"/>
+		</div>
+		<div class="row">
+			<label>Welcome, {{ name }}</label>
+		</div>
+		<p class="hint">The interface follows the height of the window and this scale</p>
+		<div class="buttons"><button data-event-click="closeSettings()">Back</button></div>
+	</div>
+</body>
+</rml>

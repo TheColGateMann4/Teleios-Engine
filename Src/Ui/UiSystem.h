@@ -1,0 +1,116 @@
+#pragma once
+#include "UiDataModel.h"
+#include "UiElement.h"
+#include "UiRenderBackend.h"
+#include "UiVirtualList.h"
+
+#include <functional>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+class Input;
+
+enum class UiMessageSeverity
+{
+	Info,
+	Warning,
+	Error
+};
+
+// of the library, errors of documents and style sheets name the file and the line
+struct UiMessage
+{
+	UiMessageSeverity severity = UiMessageSeverity::Info;
+	std::string text;
+};
+
+// the game interface, made of documents (.rml) with style sheets (.rcss). Costs nothing until it is used.
+// Main thread only. The tools of the engine use ImGui instead
+class UiSystem
+{
+public:
+	// without a backend nothing is drawn, documents are still laid out
+	explicit UiSystem(std::unique_ptr<UiRenderBackend> backend);
+	~UiSystem();
+
+	UiSystem(const UiSystem&) = delete;
+	UiSystem& operator=(const UiSystem&) = delete;
+
+public: // documents
+	// relative paths are looked up in the added folders, then in the asset root and in the folder of the engine.
+	// Throws with the messages of the library if it can't be loaded
+	UiDocument LoadDocument(const std::string& path);
+	// 'sourceName' is the name which messages and relative paths use
+	UiDocument LoadDocumentFromMemory(std::string_view rml, const std::string& sourceName = "memory.rml");
+
+	// searched before those added earlier
+	void AddFolder(const std::string& folder);
+
+	UiDataModel CreateDataModel(const std::string& name);
+
+	std::shared_ptr<UiVirtualList> CreateVirtualList(UiElement container, float rowHeight, UiVirtualList::CreateRow create, UiVirtualList::BindRow bind);
+
+public: // fonts. Documents use "font-family: ui" for the default one
+	// 'isFallback' fonts give the glyphs which others don't have
+	bool LoadFont(const std::string& path, bool isFallback = false, const std::string& family = {}, bool isBold = false, bool isItalic = false);
+	// without fonts of Windows, for a game which brings all of its own. Call it before the first use
+	void SetSystemFonts(bool useSystemFonts);
+
+public: // images, which documents show with <img src="image:name"/> or "decorator: image(image:name)"
+	// RGBA with 8 bits and alpha which is not premultiplied
+	void CreateImage(const std::string& name, std::span<const std::byte> pixels, unsigned int width, unsigned int height);
+	// such as a RenderTexture
+	void SetImage(const std::string& name, std::shared_ptr<IndexedTexture> texture, unsigned int width, unsigned int height);
+	void RemoveImage(const std::string& name);
+
+public: // scale
+	// size of the output in pixels. Application calls this
+	void SetSize(unsigned int width, unsigned int height);
+	// setting of the player, 1 by default. One dp is height / 1080 * scale pixels
+	void SetScale(float scale);
+	float GetScale() const;
+	// pixels per dp
+	float GetPixelRatio() const;
+
+public: // frame
+	// hands the input of this frame to the documents. 'isMouseFree' is false while the mouse is locked or used by the
+	// tools, 'isKeyboardFree' while they use the keyboard. Afterwards the captures of 'input' also say what the interface
+	// uses, and keys which it used are consumed
+	void ProcessInput(Input& input, bool isMouseFree, bool isKeyboardFree);
+
+	// updates and lays out the documents, then records what is drawn. 'deltaTime' drives animations and the tooltips
+	void Update(float deltaTime);
+
+public: // input method, fed by UiImeWin32. Positions in the text are counted in characters
+	// a text field has the focus
+	bool IsTextInputActive() const;
+	bool IsComposing() const;
+	void StartComposition();
+	// 'cursor' in characters within the composition, -1 selects all of it
+	void SetComposition(std::string_view text, int cursor);
+	void CommitComposition(std::string_view text);
+	void CancelComposition();
+	void EndComposition();
+	// where the candidate window belongs, in pixels
+	bool GetCaret(float& x, float& y, float& lineHeight) const;
+
+public: // state
+	// a visible document is modal
+	bool HasModalDocument() const;
+	bool IsWantingMouse() const;
+	bool IsWantingKeyboard() const;
+
+	// of the whole library since the last call. Also written to the debug output
+	std::vector<UiMessage> TakeMessages();
+
+	const UiDrawList& GetDrawList() const;
+
+public:
+	struct Impl;
+
+private:
+	std::unique_ptr<Impl> m_impl;
+};

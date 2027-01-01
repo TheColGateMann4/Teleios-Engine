@@ -69,7 +69,7 @@ If an instruction can be read in two ways and one of them can't be undone, do th
 
 Only when the user asks for it in that task: every stream costs a whole agent session. Then the parts of larger work flow through the agents side by side, not one after the other.
 
-- Before starting, sort the parts by what they depend on and which files they touch. Parts which share neither are streams of their own, up to two at once.
+- Before starting, sort the parts by what they depend on and which files they touch. Parts which share neither are streams of their own, up to two at once, more if the user asks for more. From three on, builds need a queue: at most three trees build at the same time and one program uses the GPU, otherwise memory runs out and measured times mean nothing.
 - Keep every stage busy: while one part is written, research or brief the next one, and review the one which came back. Don't wait for all streams to finish: take each part when it is ready, commit it, and start what depends on it.
 - One stream works in the main tree, each other one in a worktree, see "Parallel work".
 - Only the main agent commits to `master`, one part at a time. Build and test the combined state after each part which is brought over.

@@ -1,0 +1,73 @@
+diff --git a/Source/Core/ElementText.cpp b/Source/Core/ElementText.cpp
+index fe1dd2e..ffdcc6e 100644
+--- a/Source/Core/ElementText.cpp
++++ b/Source/Core/ElementText.cpp
+@@ -568,6 +568,45 @@ void ElementText::GenerateDecoration(Mesh& mesh, const FontFaceHandle font_face_
+ 	}
+ }
+ 
++// Line breaks inside Japanese and Chinese text, which has no spaces. Korean is not listed here, it breaks at spaces.
++static bool IsCjkCharacter(unsigned int c)
++{
++	return (c >= 0x2E80 && c <= 0x312F) ||   // radicals, punctuation, kana, bopomofo
++		(c >= 0x3190 && c <= 0x4DBF) ||      // kanbun, strokes, enclosed and compatibility, extension A
++		(c >= 0x4E00 && c <= 0x9FFF) ||      // unified ideographs
++		(c >= 0xF900 && c <= 0xFAFF) ||      // compatibility ideographs
++		(c >= 0xFF01 && c <= 0xFF9F) ||      // full width forms, half width katakana
++		(c >= 0x20000 && c <= 0x3FFFF);      // further extensions
++}
++
++static bool IsOneOf(unsigned int c, const char32_t* characters)
++{
++	for (; *characters; ++characters)
++		if (c == static_cast<unsigned int>(*characters))
++			return true;
++	return false;
++}
++
++static bool CanBreakBetween(unsigned int before, unsigned int after)
++{
++	const bool before_is_cjk = IsCjkCharacter(before);
++	const bool after_is_cjk = IsCjkCharacter(after);
++	const auto is_word = [](unsigned int c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); };
++	if (!(before_is_cjk && (after_is_cjk || is_word(after))) && !(after_is_cjk && is_word(before)))
++		return false;
++
++	// characters which may not end a line: opening brackets and quotes
++	// \u300C etc., written as escapes so that the file stays ASCII
++	static const char32_t not_at_end[] = U"\u3008\u300A\u300C\u300E\u3010\u3014\u3016\u3018\u301D\uFF08\uFF3B\uFF5B\uFF5F\uFF62\u2018\u201C";
++	// characters which may not begin a line: closing brackets, punctuation, small kana, prolonged sound and iteration marks
++	static const char32_t not_at_start[] =
++		U"\u3000\u3001\u3002\u3009\u300B\u300D\u300F\u3011\u3015\u3017\u3019\u301F\u3005\u303B\u301C\u30A0\u30FB\u30FC\u309B\u309C\u309D\u309E\u30FD\u30FE"
++		U"\uFF01\uFF09\uFF0C\uFF0E\uFF1A\uFF1B\uFF1F\uFF3D\uFF5D\uFF60\uFF61\uFF63\uFF64\uFF65\uFF70\uFF9E\uFF9F\uFF05"
++		U"\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087\u308E\u3095\u3096"
++		U"\u30A1\u30A3\u30A5\u30A7\u30A9\u30C3\u30E3\u30E5\u30E7\u30EE\u30F5\u30F6";
++	return !IsOneOf(before, not_at_end) && !IsOneOf(after, not_at_start);
++}
++
+ static bool BuildToken(String& token, const char*& token_begin, const char* string_end, bool first_token, bool collapse_white_space,
+ 	bool break_at_endline, Style::TextTransform text_transformation, bool decode_escape_characters)
+ {
+@@ -693,6 +732,22 @@ static bool BuildToken(String& token, const char*& token_begin, const char* stri
+ 		}
+ 
+ 		++token_begin;
++
++		// a token may end between two characters of Japanese or Chinese text, once the one before is complete
++		if (!white_space && token_begin != string_end && (static_cast<unsigned char>(*token_begin) & 0xC0) != 0x80 &&
++			static_cast<unsigned char>(character) >= 0x80)
++		{
++			const char* last = StringUtilities::SeekBackwardUTF8(token.data() + token.size() - 1, token.data());
++			const unsigned int before = static_cast<unsigned int>(StringUtilities::ToCharacter(last, token.data() + token.size()));
++			const unsigned int after = static_cast<unsigned int>(StringUtilities::ToCharacter(token_begin, string_end));
++			if (CanBreakBetween(before, after))
++				return false;
++		}
++		else if (!white_space && token_begin != string_end && static_cast<unsigned char>(*token_begin) >= 0xC0 &&
++			CanBreakBetween(static_cast<unsigned char>(character), static_cast<unsigned int>(StringUtilities::ToCharacter(token_begin, string_end))))
++		{
++			return false; // from a Latin word to Japanese or Chinese
++		}
+ 	}
+ 
+ 	return false;

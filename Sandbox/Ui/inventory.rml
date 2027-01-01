@@ -1,0 +1,32 @@
+<rml>
+<head>
+	<link type="text/rcss" href="engine:base.rcss"/>
+	<link type="text/rcss" href="ui.rcss"/>
+	<style>
+		body { width: 100%; height: 100%; background-color: #00000066; }
+		#window { left: 50%; top: 50%; margin-left: -600dp; margin-top: -430dp; width: 1152dp; height: 812dp; }
+		#containers { display: flex; justify-content: space-between; }
+		.container { width: 552dp; }
+		.grid { display: block; width: 552dp; height: 690dp; overflow: hidden auto; }
+		.slot {
+			display: inline-block; position: relative; width: 62dp; height: 62dp; margin: 0 2dp 2dp 0;
+			background-color: #0c1120; border: 1dp #3c4766; border-radius: 6dp;
+		}
+		.slot.over { border-color: #ffd166; background-color: #26314a; }
+		.item { display: block; position: absolute; left: 3dp; top: 3dp; width: 56dp; height: 56dp; drag: clone; cursor: pointer; }
+		.item img { width: 56dp; height: 56dp; }
+		.item span { position: absolute; right: 2dp; bottom: 0; font-size: 16dp; font-weight: bold; }
+		#close { position: absolute; right: 24dp; top: 16dp; }
+	</style>
+</head>
+<body>
+	<div id="window" class="panel">
+		<h2>Inventory</h2>
+		<button id="close">Close</button>
+		<div id="containers">
+			<div class="container"><h3>Backpack</h3><div id="backpack" class="grid"></div></div>
+			<div class="container"><h3>Chest</h3><div id="chest" class="grid"></div></div>
+		</div>
+	</div>
+</body>
+</rml>

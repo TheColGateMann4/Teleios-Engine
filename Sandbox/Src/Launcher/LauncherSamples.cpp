@@ -14,6 +14,7 @@ namespace
 		{ L"Playground", L"Walk, open a door, drive a car and swing a chain. Keys can be rebound", L"-playground", IDR_LAUNCHER_PLAYGROUND, 0x2E9C8A },
 		{ L"Level", L"A level and its prefabs loaded from a file. F spawns a crate, L saves and loads", L"-level", IDR_LAUNCHER_LEVEL, 0xC9A23C },
 		{ L"Particles", L"A campfire, explosions, sparks and rain at night", L"-particles", IDR_LAUNCHER_PARTICLES, 0xE09A3A },
+		{ L"Game UI", L"A menu with settings, a HUD and an inventory with drag and drop. M, I and L", L"-ui", IDR_LAUNCHER_UI, 0x5C8BD6 },
 		{ L"Animation", L"Skinned characters, blending, attachments and a crowd of up to 1000", L"-animation", IDR_LAUNCHER_ANIMATION, 0x3FAFB0 },
 		{ L"Animation Layers", L"Layers and aiming on a walker, and a weapon with a working scope", L"-anim-layers", IDR_LAUNCHER_ANIM_LAYERS, 0xC45C8E },
 		{ L"Entities", L"Parents and children, spawning and removal, checked while it runs", L"-ecs", IDR_LAUNCHER_ECS, 0x8A9A4A },

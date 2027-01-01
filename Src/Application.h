@@ -8,6 +8,7 @@
 #include "Physics/PhysicsWorld.h"
 #include "Audio/AudioSystem.h"
 #include "System/JobSystem.h"
+#include "Ui/UiSystem.h"
 
 class Application
 {
@@ -41,6 +42,10 @@ protected: // hooks for derived applications
 	virtual void OnLateUpdate(float deltaTime);
 
 private:
+	// switches between mouse look and a free cursor
+	void SetCursorLocked(bool locked);
+
+private:
 	const char* m_name;
 	std::optional<int> m_exitCode;
 
@@ -54,4 +59,8 @@ protected:
 	std::unique_ptr<PhysicsWorld> physics; // has to outlive the scene, whose entities own bodies
 	std::unique_ptr<AudioSystem> audio; // has to outlive the scene, whose entities own sources and geometry
 	Scene scene;
+	UiSystem ui; // of the game, the tools use ImGui
+
+private:
+	bool m_isCursorFreedByUi = false;
 };

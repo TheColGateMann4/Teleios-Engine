@@ -1,0 +1,12 @@
+/* looks of the sample, on top of engine:base.rcss */
+
+.screen { width: 100%; height: 100%; }
+
+.panel {
+	position: absolute; background-color: #161c2cee; border: 1dp #3c4766; border-radius: 12dp; padding: 24dp;
+}
+
+.hint { font-size: 16dp; color: #a8b0c4; }
+
+.row { display: flex; align-items: center; margin-bottom: 12dp; }
+.row label { width: 200dp; }

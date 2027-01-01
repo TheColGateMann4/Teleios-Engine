@@ -21,7 +21,8 @@
 		"miniaudio",
 		"stb",
 		"entt",
-		"doctest"
+		"doctest",
+		"rmlui"
 	],
 	"overrides": [
 		{

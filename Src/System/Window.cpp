@@ -124,6 +124,11 @@ void Window::PollGamepads()
 	m_gamepads.Poll(input, m_focused, std::chrono::steady_clock::now());
 }
 
+void Window::SetImeCallback(WindowMessageCallback callback)
+{
+	m_imeCallback = std::move(callback);
+}
+
 void Window::SetFunctionCallback(WindowMessageCallback callback)
 {
 	optMessageCallback = callback;
@@ -393,6 +398,9 @@ LRESULT Window::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
 	if (optMessageCallback && (*optMessageCallback)(hWnd, msg, wParam, lParam))
 		return true;
+
+	if (m_imeCallback && ((msg >= WM_IME_STARTCOMPOSITION && msg <= WM_IME_COMPOSITION) || msg == WM_IME_CHAR) && m_imeCallback(hWnd, msg, wParam, lParam))
+		return 0;
 
 	switch (msg)
 	{

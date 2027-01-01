@@ -238,6 +238,16 @@
     <ClCompile Include="Src\Graphics\RenderGraph\RenderJob\RenderGraphicsGeometryJob.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\PreDepthPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\GuiPass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\UiPass.cpp" />
+    <ClCompile Include="Src\Graphics\Ui\UiGraphicsBackend.cpp" />
+    <ClCompile Include="Src\Ui\UiImeWin32.cpp" />
+    <ClCompile Include="Src\Ui\RmlUi\RmlUiKeys.cpp" />
+    <ClCompile Include="Src\Ui\RmlUi\RmlUiLibrary.cpp" />
+    <ClCompile Include="Src\Ui\RmlUi\RmlUiRenderer.cpp" />
+    <ClCompile Include="Src\Ui\RmlUi\UiDataModel.cpp" />
+    <ClCompile Include="Src\Ui\RmlUi\UiElement.cpp" />
+    <ClCompile Include="Src\Ui\RmlUi\UiSystem.cpp" />
+    <ClCompile Include="Src\Ui\RmlUi\UiVirtualList.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\GeometryPass.cpp" />
     <ClCompile Include="Src\Graphics\Core\Renderer.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderManager.cpp" />
@@ -516,6 +526,15 @@
     <ClInclude Include="Src\Graphics\RenderGraph\RenderJob\RenderGraphicsGeometryJob.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\PreDepthPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\GuiPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\UiPass.h" />
+    <ClInclude Include="Src\Graphics\Ui\UiGraphicsBackend.h" />
+    <ClInclude Include="Src\Ui\UiImeWin32.h" />
+    <ClInclude Include="Src\Ui\RmlUi\RmlUiInternal.h" />
+    <ClInclude Include="Src\Ui\UiDataModel.h" />
+    <ClInclude Include="Src\Ui\UiElement.h" />
+    <ClInclude Include="Src\Ui\UiRenderBackend.h" />
+    <ClInclude Include="Src\Ui\UiSystem.h" />
+    <ClInclude Include="Src\Ui\UiVirtualList.h" />
     <ClInclude Include="Src\Graphics\Bindables\BindableTypes.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\GeometryPass.h" />
     <ClInclude Include="Src\Graphics\Core\Renderer.h" />
@@ -866,6 +885,22 @@
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="Src\Shaders\VS_Particle.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\VS_Ui.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\PS_Ui.hlsl">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>

@@ -1,0 +1,25 @@
+<rml>
+<head>
+	<link type="text/rcss" href="engine:base.rcss"/>
+	<link type="text/rcss" href="ui.rcss"/>
+	<style>
+		body { width: 100%; height: 100%; background-color: #00000066; }
+		#window { left: 50%; top: 50%; margin-left: -320dp; margin-top: -410dp; width: 592dp; height: 772dp; }
+		#rows { display: block; height: 680dp; overflow: hidden auto; background-color: #0c1120; }
+		.line { display: flex; align-items: center; height: 39dp; border-bottom: 1dp #26314a; padding: 0 8dp; }
+		.line:hover { background-color: #26314a; }
+		.line img { width: 30dp; height: 30dp; margin-right: 12dp; }
+		.line .title { flex: 1; }
+		.line .price { width: 90dp; text-align: right; color: #ffd166; }
+		#close { position: absolute; right: 24dp; top: 16dp; }
+	</style>
+</head>
+<body>
+	<div id="window" class="panel">
+		<h2>1000 rows</h2>
+		<button id="close">Close</button>
+		<div id="rows"></div>
+		<p id="count" class="hint"></p>
+	</div>
+</body>
+</rml>

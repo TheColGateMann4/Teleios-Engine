@@ -293,7 +293,7 @@ std::optional<InputBinding> InputActionMap::FindPressedBinding(const Input& inpu
 	{
 		const bool isCaptured = IsMouseButton(key) ? input.IsMouseCaptured() : input.IsKeyboardCaptured();
 
-		if (!isCaptured && input.GetKeyDown(key))
+		if (!isCaptured && !input.IsKeyConsumed(key) && input.GetKeyDown(key))
 			return InputBinding::Key(key);
 	}
 
@@ -310,7 +310,8 @@ std::optional<InputBinding> InputActionMap::FindPressedBinding(const Input& inpu
 	{
 		const GamepadButton button = static_cast<GamepadButton>(code);
 
-		if (input.GetGamepadButton(button, m_gamepad) && !input.GetPreviousGamepadButton(button, m_gamepad))
+		if (!input.IsGamepadCaptured() && !input.IsGamepadButtonConsumed(button)
+			&& input.GetGamepadButton(button, m_gamepad) && !input.GetPreviousGamepadButton(button, m_gamepad))
 			return InputBinding::Button(button);
 	}
 
@@ -320,7 +321,7 @@ std::optional<InputBinding> InputActionMap::FindPressedBinding(const Input& inpu
 		const float value = input.GetGamepadAxis(axis, m_gamepad);
 		const float sign = value > 0.0f ? 1.0f : -1.0f;
 
-		if (value * sign > heldThreshold && !(input.GetPreviousGamepadAxis(axis, m_gamepad) * sign > heldThreshold))
+		if (!input.IsGamepadCaptured() && value * sign > heldThreshold && !(input.GetPreviousGamepadAxis(axis, m_gamepad) * sign > heldThreshold))
 			return InputBinding::Axis(axis, sign);
 	}
 
@@ -439,6 +440,7 @@ float InputActionMap::CalculateValue(const Input& input, const Action& action, M
 	// a device which got captured while held releases its actions once
 	const bool isKeyboardCaptured = isStart ? input.WasKeyboardCaptured() : input.IsKeyboardCaptured();
 	const bool isMouseCaptured = isStart ? input.WasMouseCaptured() : input.IsMouseCaptured();
+	const bool isGamepadCaptured = isStart ? input.WasGamepadCaptured() : input.IsGamepadCaptured();
 
 	float value = 0.0f;
 	float mouseValue = 0.0f;
@@ -451,7 +453,7 @@ float InputActionMap::CalculateValue(const Input& input, const Action& action, M
 			{
 				const unsigned short key = static_cast<unsigned short>(binding.code);
 
-				if (IsMouseButton(key) ? isMouseCaptured : isKeyboardCaptured)
+				if ((IsMouseButton(key) ? isMouseCaptured : isKeyboardCaptured) || input.IsKeyConsumed(key))
 					break;
 
 				const bool isDown = isStart ? input.GetKeyWasHeld(key)
@@ -489,6 +491,9 @@ float InputActionMap::CalculateValue(const Input& input, const Action& action, M
 			{
 				const GamepadButton button = static_cast<GamepadButton>(binding.code);
 
+				if (isGamepadCaptured || input.IsGamepadButtonConsumed(button))
+					break;
+
 				if (isStart ? input.GetPreviousGamepadButton(button, m_gamepad) : input.GetGamepadButton(button, m_gamepad))
 					value += binding.scale;
 
@@ -498,6 +503,9 @@ float InputActionMap::CalculateValue(const Input& input, const Action& action, M
 			case InputDevice::GamepadAxis:
 			{
 				const GamepadAxis axis = static_cast<GamepadAxis>(binding.code);
+
+				if (isGamepadCaptured)
+					break;
 
 				value += binding.scale * (isStart ? input.GetPreviousGamepadAxis(axis, m_gamepad) : input.GetGamepadAxis(axis, m_gamepad));
 				break;
