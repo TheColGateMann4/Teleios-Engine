@@ -34,6 +34,7 @@ private: // one measured frame
 	struct Frame
 	{
 		float work = 0.0f; // CPU without waits, in milliseconds
+		float running = 0.0f; // milliseconds in which the main thread had a processor, the rest it waited or Windows paused it
 		float time = 0.0f; // since the start of the measuring, in seconds
 		float cameraX = 0.0f;
 		unsigned int loads = 0;
@@ -89,6 +90,8 @@ private:
 
 	// measuring
 	std::vector<Frame> m_frames;
+	std::uint64_t m_lastCycles = 0; // of this thread and of the clock, when the last frame was recorded
+	std::uint64_t m_lastClock = 0;
 	float m_warmUp = 3.0f;
 	float m_measuredTime = 0.0f;
 	bool m_isMeasuring = false;
