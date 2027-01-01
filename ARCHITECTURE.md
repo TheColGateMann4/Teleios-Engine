@@ -19,6 +19,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Animation | `Src/Animation/` (data, sampling, sharing of sets), `Src/Scene/Systems/AnimationSystem.cpp` (playback on entities), `Src/Scene/SkinMatrixStorage.cpp` and `Src/Graphics/Bindables/SkinBuffers.cpp` (matrices for the GPU) |
 | Describing types, saving and loading objects | `Src/Serialization/` |
 | Asset ids, the asset list, imported files | `Src/Assets/` |
+| Definitions (values of a game in `.data` files), references to assets | `Src/Assets/DataTypes.cpp`, `Src/Assets/DataFile.cpp`, `Src/Assets/AssetReference.h`, `Importer/ObjectImport.cpp` |
 | Importing assets, the `AssetImporter` tool | `Importer/`, `AssetImporter/` |
 | Worker threads, work for the main thread | `Src/System/JobSystem.cpp` |
 | Running without a window or GPU | `Src/HeadlessApplication.cpp` |
@@ -307,6 +308,10 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - `ModelContent` is the content of an imported model (`ModelData`, structure by descriptions, vertices and keys as blocks), `TextureFile` that of a texture (format, original format, whether alpha is opaque, then a DDS) and the names of its settings. Reading checks every count and index and throws. A model with a render texture can't be written.
 - `AudioFile` is the content of an imported sound: channels, sample rate, length in frames, then the bytes of the source file unchanged. It needs no audio library.
 - `AssetFile::Read` checks the hash of the whole content. To read a file piece by piece, `AssetFile::FindContent` checks only the header and the size, and `AssetFile::Section` reads a part of the file. `AudioFile::Locate` finds the source in an imported sound with these.
+- A definition is an object of a described struct in a `.data` file, such as a weapon or a wave. The source is an `AssetFile` of type `Data` itself, written by `DataFile::Save`, and its content is the name of the type, then the object. `DataFile::Read` and `ReadSource` throw for damaged data and for another type. Fields whose content can't be used are added to `issues`; without that vector they throw too.
+- `DataFile::Load<T>` gives the running game a `std::shared_ptr<const T>` by source path or id, shared while it is held. A held object stays as it is, there is no hot reload. Main thread only. It throws for any issue.
+- `DataTypes` is the table of the types a game registered, by name, so that tools can create, save and load objects without the C++ type (`ReadAny`). Registering is not thread safe: do it at startup. The name of a type is in the files, renaming it makes them unknown.
+- `AssetReference<AssetType>` is a field which refers to an asset. It is a struct with the id as a plain number, described as `"<asset type> reference"`, so that an editor can offer the right files.
 - Nothing here needs `Graphics` or a device. `ModelContent` uses the data types of `Src/Scene/` and `Src/Animation/`, `TextureFile` uses DirectXTex.
 
 ## Importer (`Importer/`, `AssetImporter/`)
@@ -316,7 +321,8 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - It holds everything which reads sources: `ModelReader`, `AnimationImporter` (assimp), `FbxImporter` (ufbx), the glTF readers (rapidjson) and `TextureProcessor` (WIC). Nothing in `Src/` may include these libraries.
 - Audio (`AudioImport.cpp`) is decoded completely with miniaudio of the engine, which checks it and counts the frames at the rate of the file. A file which starts like OGG has to be Vorbis. Audio has no settings, and more than 8 channels or no samples are errors.
 - Models come first, since the textures of their materials are added to the list: albedo as a color image, all others with `usage=data`. The choice follows `Material.cpp`: change both together. Then all other assets, one job each.
-- Settings of textures are `usage=data`, `mips=no` and `compression=no`, without any it is a color image. Models and audio have none. Scene, prefab and data entries are errors.
+- Settings of textures are `usage=data`, `mips=no` and `compression=no`, without any it is a color image. Models, audio and data have none. Scene and prefab entries are errors.
+- `.data` files are already in the form of imported files (`ObjectImport.cpp`): the importer doesn't know the types of a game, so it checks the container with its hash and that the content can be read to its end, and passes the content on. Values which don't fit the type are only found when the game loads it. Another format of this kind needs one entry in the table of `ObjectImport.cpp`.
 - An asset is imported again if its entry, one of the versions, its imported file or a file it depends on changed (buffers of glTF, `.mtl` of OBJ, a `.dds` beside an image). The same size and write time count as unchanged, another time with the same hash too. Textures of FBX models are not watched.
 - **Raise the version of a `TypeImporter` when the same source gives another content**, also after changes of `ModelReader` or `TextureProcessor`, and `ModelContent::version` or `TextureFile::version` when the layout changes. Otherwise nothing is imported again.
 - An entry whose source is gone is removed from the list. If none of the listed files exist, the import throws and leaves the list alone. Only files which are named like imported ones are ever deleted from the content folder.
@@ -569,6 +575,37 @@ Change all of these together: `TextureType` in `TextureSettings.h`, both macro l
 ### Add a cached bindable
 
 Implement `GetBindableType`, a static `GetResource` that goes through `ResourceList`, and a complete `GetIdentifier`. Add the enum value in `BindableTypes.h` and the header in `BindablesInclude.h` if widely used.
+
+### Add a definition to a game
+
+Describe the struct, register it at startup, and keep the values in `.data` files which are listed in the asset list.
+
+```cpp
+struct WeaponDefinition
+{
+	float damage = 10.0f;
+	int magazine = 30;
+	AssetReference<AssetType::Audio> shot;
+};
+
+void Describe(TypeBuilder<WeaponDefinition>& type)
+{
+	type.SetName("Weapon");
+	type.Field("damage", &WeaponDefinition::damage).SetMinimum(0.0);
+	type.Field("magazine", &WeaponDefinition::magazine).SetLimits(1.0, 500.0);
+	type.Field("shot", &WeaponDefinition::shot);
+}
+
+DataTypes::Register<WeaponDefinition>(); // at startup, for tools which work by name
+
+// by a tool: writes the source file
+WeaponDefinition rifle;
+rifle.shot = AssetReference<AssetType::Audio>::FromPath("Assets/Audio/Clap.wav");
+DataFile::Save("Assets/Weapons/rifle.data", rifle);
+
+// in the game, after "AssetImporter add Assets/Weapons/rifle.data" and an import
+std::shared_ptr<const WeaponDefinition> weapon = DataFile::Load<WeaponDefinition>("Assets/Weapons/rifle.data");
+```
 
 ## 11. Build and files
 

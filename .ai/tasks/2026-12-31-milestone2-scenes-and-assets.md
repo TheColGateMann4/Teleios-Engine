@@ -17,6 +17,13 @@ Research: [model geometry](../research/model-geometry-and-import.md), [materials
 - Definitions of the game: whatever is easiest to move to the editor later.
 - From before: scene and asset files are binary, without a text form. No mods.
 
+Overnight session, said on 2027-01-01, the user is away for about 10 hours:
+
+- Decide without asking: take the recommended solution, the one which scales better. If it is still uncertain, ask an agent with a stronger model or higher effort. Write each decision down for the report.
+- **Nothing related to networking**: nobody is there to answer the firewall dialog. No `Network` and `Replication` suites, no `-networking`, and no new work on networking. Parts of milestones which need it are left open and listed.
+- When this milestone is done, go on with the next ones of the roadmap, each with its own task file. The context is compacted between them, so everything needed has to be in the files.
+- Streams go on, at most two implementers at once. Pushing was not allowed.
+
 ## Decisions made without asking
 
 Assets:
@@ -63,9 +70,9 @@ Each is one or more commits.
 5. [x] Processing of textures apart from their upload
 6. [x] Importer library and tool, model and texture files, engine without assimp
 7. [x] Audio assets, OGG (never tried with a real `.ogg`)
-8. [ ] Saving and loading scenes
+8. [ ] Saving and loading scenes. 8a, all without a GPU, is done
 9. [x] Colliders from models, also headless
-10. [ ] Prefabs (10b) and definitions (10a)
+10. [ ] Prefabs (10b), still open. Definitions (10a) are done
 11. [ ] Loading in the background, measured
 12. [ ] Sample
 13. [ ] Docs, roadmap
@@ -76,12 +83,12 @@ The user asked for streams again on 2027-01-01, at most two implementers at once
 
 | Stream | Parts | Where | Waits for |
 | --- | --- | --- | --- |
-| A | 10a | main tree | nothing |
-| B | 8a, 8b, then 10b | worktree `Teleios-models`, branch `stream/scenes` | 8b waits for 8a |
+| B | 8b1, then 10b | worktree `Teleios-models`, branch `stream/scenes` | nothing |
+| A | 8b2 | main tree | nothing |
 
 11, 12 and 13 follow when their parts are in. The worktree `Teleios-textures` is free.
 
-State: 1 to 7 and 9 are on `master` (520 tests in Debug, 518 in Release, without the network suites). 8a and 10a are being written.
+State: 1 to 7, 8a, 9 and 10a are on `master`. 8b1 and 8b2 are next.
 
 Design of 6a, for its brief:
 
@@ -113,6 +120,18 @@ Design of 8a, everything of a scene file which needs no GPU, for its brief:
 - The transform of a moving body is saved as the pose of the body, not the interpolated one. So saving a loaded scene gives the same bytes, which the tests check.
 - Unknown components are skipped and reported. A damaged file throws, and the scene has no new entities afterwards.
 - What can't be saved yet is reported by the save, never lost silently.
+
+Design of 8b1, models, meshes and animation:
+
+- A new component with plain data tells for each mesh of an entity where it comes from: a basic shape, a mesh of a node of a model, the ball of a light or the frustum of a camera. Importer and factories fill it. Levels of detail which mix meshes of several files need no special case then, and a server has it too, without meshes.
+- Nodes are found by number if the name still fits, otherwise by name, so that a model which was exported again still works. What is gone is reported.
+- `AddModelFromFile` also works without `Graphics` and gives the same entities with the same ids, without meshes.
+- Skins are made again from the model. An animator saves its clips by name with times, fades, layers and overrides.
+- Assets are saved with id and path. The id wins, the path is for files which aren't in the list.
+- Shapes of `ModelShapes` are saved by their description.
+- **A component whose values are refused is left out and reported, the rest of the scene is loaded.** Only a damaged structure throws. Found in 8a: one body which fell out of the world for hours would have made a whole save useless.
+
+Design of 8b2: decal materials and foliage fields in tables like shapes, since they are shared, with their data as blocks. Render textures by size in a table, left out and reported without a GPU. Audio sources with path and mode of the clip, name of the bus and whether they play. Audio geometry keeps its triangles for saving. `.scene` files in the importer, and loading through the asset library.
 
 8b adds what needs Graphics or audio: meshes of primitives, lights and cameras, models by node, levels of detail, animators, skins, attachments, decals, foliage, render textures, audio sources and geometry, and `.scene` files in the importer.
 

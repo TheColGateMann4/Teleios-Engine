@@ -123,6 +123,8 @@
     <ClCompile Include="Src\Assets\ModelContent.cpp" />
     <ClCompile Include="Src\Assets\TextureFile.cpp" />
     <ClCompile Include="Src\Assets\AudioFile.cpp" />
+    <ClCompile Include="Src\Assets\DataTypes.cpp" />
+    <ClCompile Include="Src\Assets\DataFile.cpp" />
     <ClCompile Include="Src\Scene\RenderTechnique.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsStep.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\Steps\RenderStep.cpp" />
@@ -379,6 +381,9 @@
     <ClInclude Include="Src\Assets\ModelContent.h" />
     <ClInclude Include="Src\Assets\TextureFile.h" />
     <ClInclude Include="Src\Assets\AudioFile.h" />
+    <ClInclude Include="Src\Assets\DataTypes.h" />
+    <ClInclude Include="Src\Assets\DataFile.h" />
+    <ClInclude Include="Src\Assets\AssetReference.h" />
     <ClInclude Include="Src\Scene\RenderTechnique.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsStep.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\Steps\RenderStep.h" />

@@ -51,6 +51,7 @@
     <ClCompile Include="AnimationImporter.cpp" />
     <ClCompile Include="AssetImport.cpp" />
     <ClCompile Include="AudioImport.cpp" />
+    <ClCompile Include="ObjectImport.cpp" />
     <ClCompile Include="ContentLock.cpp" />
     <ClCompile Include="FbxImporter.cpp" />
     <ClCompile Include="GltfFile.cpp" />

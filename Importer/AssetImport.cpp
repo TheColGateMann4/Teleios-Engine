@@ -161,6 +161,10 @@ namespace
 			: entry.type == AssetType::Audio ? &audioImporter
 			: nullptr;
 
+		for (const ObjectSource& source : GetObjectSources())
+			if (source.importer.type == entry.type)
+				importer = &source.importer;
+
 		if (importer == nullptr)
 		{
 			outcome.error = std::format("assets of type {} can't be imported yet", GetAssetTypeName(entry.type));
@@ -516,7 +520,13 @@ bool AssetImport::Add(const Options& options, const std::filesystem::path& path,
 	}
 	else
 	{
-		THROW_INTERNAL_ERROR(("Files of this kind can't be imported yet: " + path.string()).c_str());
+		const std::span<const ObjectSource> sources = GetObjectSources();
+		const auto source = std::ranges::find(sources, std::string_view(extension), &ObjectSource::extension);
+
+		THROW_INTERNAL_ERROR_IF(("Files of this kind can't be imported yet: " + path.string()).c_str(), source == sources.end());
+
+		type = source->importer.type;
+		THROW_INTERNAL_ERROR_IF(std::format("Files of type {} have no settings", GetAssetTypeName(type)).c_str(), !settings.empty());
 	}
 
 	const ContentLock lock(options.contentFolder, options.log);

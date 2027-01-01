@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <span>
+#include <string_view>
 #include <string>
 #include <vector>
 
@@ -36,3 +38,12 @@ struct TypeImporter
 extern const TypeImporter modelImporter;
 extern const TypeImporter textureImporter;
 extern const TypeImporter audioImporter;
+
+// a kind of source which is already in the form of an imported file, as the engine saves it
+struct ObjectSource
+{
+	std::string_view extension; // in lower case
+	TypeImporter importer;
+};
+
+std::span<const ObjectSource> GetObjectSources();

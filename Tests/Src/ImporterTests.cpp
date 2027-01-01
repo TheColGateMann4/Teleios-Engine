@@ -6,7 +6,9 @@
 #include "Assets/AssetFile.h"
 #include "Assets/AssetIndex.h"
 #include "Assets/AssetLibrary.h"
+#include "Assets/AssetReference.h"
 #include "Assets/AudioFile.h"
+#include "Assets/DataFile.h"
 #include "Assets/ModelContent.h"
 #include "Assets/TextureFile.h"
 #include "Error/ErrorHandler.h"
@@ -42,6 +44,17 @@ namespace
 	{
 		type.SetName("Model");
 		type.Field("unused", &EmptyModel::unused);
+	}
+
+	struct Wave
+	{
+		int enemies = 1;
+	};
+
+	void Describe(TypeBuilder<Wave>& type)
+	{
+		type.SetName("TestWave");
+		type.Field("enemies", &Wave::enemies).SetLimits(0.0, 100.0);
 	}
 
 	namespace fs = std::filesystem;
@@ -717,6 +730,128 @@ TEST_SUITE("Importer")
 
 		const AssetImport::Result result = AssetImport::Import(project.options);
 		CHECK(project.HasError("level.scene", "can't be imported yet", result));
+	}
+
+	TEST_CASE("A definition is imported, shared while it is held and released")
+	{
+		TemporaryProject project;
+		const std::string path = "Assets/Waves/first.data";
+
+		DataFile::Save(project.root / path, Wave{ 5 });
+		CHECK_THROWS(AssetImport::Add(project.options, path, { { "usage", "data" } }));
+		CHECK(AssetImport::Add(project.options, path));
+		CHECK_FALSE(AssetImport::Add(project.options, path));
+
+		AssetImport::Result result = AssetImport::Import(project.options);
+		REQUIRE(result.errors.empty());
+		CHECK(result.imported == 1);
+		CHECK(AssetImport::Import(project.options).unchanged == 1);
+
+		const AssetLibrary library(project.content);
+
+		std::shared_ptr<const Wave> first = DataFile::Load<Wave>(library, path);
+		CHECK(first->enemies == 5);
+
+		const AssetId id = library.Require(path, AssetType::Data);
+		CHECK(DataFile::Load<Wave>(library, id) == first);
+		CHECK(first.use_count() == 1);
+
+		// a held definition stays as it is, also after another import
+		DataFile::Save(project.root / path, Wave{ 9 });
+		Touch(project.root / path);
+		REQUIRE(AssetImport::Import(project.options).imported == 1);
+
+		const AssetLibrary reimported(project.content);
+		CHECK(DataFile::Load<Wave>(reimported, id) == first);
+		CHECK(first->enemies == 5);
+
+		const std::weak_ptr<const Wave> released = first;
+		first.reset();
+		CHECK(released.expired());
+		CHECK(DataFile::Load<Wave>(reimported, id)->enemies == 9);
+
+		CHECK_THROWS(DataFile::Load<Wave>(library, AssetId(id.GetValue() + 1)));
+
+		// out of its limits: imported, since only the game knows them, and refused by the load
+		TypeDescription unlimited;
+		{
+			TypeBuilder<Wave> builder(unlimited);
+			builder.SetName("TestWave");
+			builder.Field("enemies", &Wave::enemies);
+		}
+
+		const Wave tooMany = { 500 };
+		DataFile::Save(project.root / path, unlimited, &tooMany);
+		Touch(project.root / path);
+		REQUIRE(AssetImport::Import(project.options).errors.empty());
+		CHECK_THROWS(DataFile::Load<Wave>(library, id));
+	}
+
+	TEST_CASE("A damaged definition fails its import and the others are imported")
+	{
+		TemporaryProject project;
+
+		DataFile::Save(project.root / "Assets" / "good.data", Wave{ 2 });
+		DataFile::Save(project.root / "Assets" / "broken.data", Wave{ 3 });
+		DataFile::Save(project.root / "Assets" / "short.data", Wave{ 4 });
+		WriteImage(project.root / "Assets" / "image.png", 1);
+
+		for (const std::string name : { "good.data", "broken.data", "short.data", "image.png" })
+			CHECK(AssetImport::Add(project.options, "Assets/" + name));
+
+		ChangeByte(project.root / "Assets" / "broken.data", 0);
+
+		// a whole container whose content ends too early
+		const std::vector<std::byte> content = DataFile::Write(Wave{ 4 });
+		AssetFile::Write(project.root / "Assets" / "short.data", AssetType::Data, DataFile::version, std::span(content).first(content.size() - 1));
+
+		const AssetImport::Result result = AssetImport::Import(project.options);
+		CHECK(result.errors.size() == 2);
+		CHECK(result.imported == 2);
+		CHECK(project.HasError("broken.data", "damaged", result));
+		CHECK(project.HasError("short.data", "damaged", result));
+		CHECK_FALSE(project.GetImported("Assets/good.data", AssetType::Data).empty());
+		CHECK_FALSE(project.GetImported("Assets/image.png", AssetType::Texture).empty());
+		CHECK(project.GetImported("Assets/broken.data", AssetType::Data).empty());
+	}
+
+	TEST_CASE("A reference follows its asset when the source is moved")
+	{
+		TemporaryProject project;
+		const std::string oldPath = "Assets/old.data";
+		const std::string newPath = "Assets/Moved/new.data";
+
+		DataFile::Save(project.root / oldPath, Wave{ 6 });
+		AssetImport::Add(project.options, oldPath);
+		REQUIRE(AssetImport::Import(project.options).errors.empty());
+
+		AssetReference<AssetType::Data> reference;
+		{
+			const AssetLibrary library(project.content);
+			reference = AssetReference<AssetType::Data>::FromPath(library, oldPath);
+
+			CHECK(reference.IsSet());
+			CHECK(reference.GetPath(library) == oldPath);
+			CHECK_THROWS(AssetReference<AssetType::Data>::FromPath(library, newPath));
+			CHECK_THROWS(AssetReference<AssetType::Model>{ reference.id }.GetPath(library));
+			CHECK_THROWS(AssetReference<AssetType::Data>{ reference.id + 1 }.GetPath(library));
+		}
+
+		fs::create_directories(project.root / "Assets" / "Moved");
+		fs::rename(project.root / oldPath, project.root / newPath);
+
+		AssetList list = project.GetList();
+		AssetListEntry entry = *list.Find(oldPath, AssetType::Data);
+		list.Remove(entry.id);
+		entry.path = newPath;
+		list.Add(entry);
+		list.Save(project.root / AssetImport::listPath);
+
+		REQUIRE(AssetImport::Import(project.options).errors.empty());
+
+		const AssetLibrary library(project.content);
+		CHECK(reference.GetPath(library) == newPath);
+		CHECK(DataFile::Load<Wave>(library, reference.GetId())->enemies == 6);
 	}
 
 	TEST_CASE("Audio files are stored with their facts and unchanged bytes")
