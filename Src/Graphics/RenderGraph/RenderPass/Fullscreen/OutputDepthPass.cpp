@@ -3,6 +3,7 @@
 #include "Graphics/Core/Graphics.h"
 #include "Graphics/Core/CommandList.h"
 #include "Graphics/RenderGraph/RenderPass/Geometry/GeometryPass.h"
+#include "Scene/Scene.h"
 
 #include <algorithm>
 
@@ -49,7 +50,8 @@ void OutputDepthPass::SetCorrectStates(Graphics& graphics, CommandList* commandL
 void OutputDepthPass::ExecutePass(Graphics& graphics, CommandList* commandList, Scene& scene)
 {
 	// without upscaling the debug passes test against the depth of the scene itself
-	if (!graphics.IsUpscaled() || !std::ranges::any_of(m_depthUsers, &GeometryPass::HasDraws))
+	if (!graphics.IsUpscaled()
+		|| (!std::ranges::any_of(m_depthUsers, &GeometryPass::HasDraws) && scene.GetDebugDraw().GetVertices(DebugDepth::Tested).empty()))
 		return;
 
 	commandList->SetAllResourcesStates(graphics, m_depthView->GetResource(graphics), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);

@@ -34,6 +34,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Running without a window or GPU | `Src/HeadlessApplication.cpp` |
 | Automated tests | `Tests/Src/`, one file per topic |
 | Entities, components, update stages | `Src/Ecs/`, `Src/Scene/Components/`, `Src/Scene/Systems/` |
+| Lines and shapes for debugging | `Src/Scene/DebugDraw.cpp` (what is drawn), `RenderPass/DebugDrawPass.cpp` and `VS_DebugLine.hlsl` (drawing) |
 | Creating cameras, lights and basic shapes | `Src/Scene/EntityFactory.cpp`, `Src/Scene/PrimitiveMesh.cpp` |
 | Hierarchy and inspector window | `Src/Scene/SceneInspector.cpp` |
 | Pass order, render targets, pass inputs | `Src/Graphics/RenderGraph/RenderGraph.cpp` (`Initialize`) |
@@ -195,8 +196,9 @@ Sizes: "render" is what the scene is drawn at, "output" the window. They are equ
 | 23 | `VisibleDebugPass` | `VisibleDebug` | output | output depth |
 | 24 | `OccludedDebugPass` | `OccludedDebug` | output | output depth, `Greater` test |
 | 25 | `PostProcessPass` | fullscreen | swap chain | none |
-| 26 | `UiPass` | none, only while the game UI draws | swap chain | a stencil of its own, for clip masks |
-| 27 | `GuiPass` | none | swap chain | none |
+| 26 | `DebugDrawPass` | none, only with lines of `DebugDraw` | swap chain | output depth for tested lines |
+| 27 | `UiPass` | none, only while the game UI draws | swap chain | a stencil of its own, for clip masks |
+| 28 | `GuiPass` | none | swap chain | none |
 
 "Scene" is `Graphics::GetBackBuffer()`, HDR (`R16G16B16A16_FLOAT`) at the render size. "Output" is `Graphics::GetOutputBuffer()`: a target of its own while upscaled, otherwise the scene itself.
 
@@ -846,6 +848,20 @@ For other work derive from `RenderPass`: add targets from `GetStageResources()` 
 4. Give meshes a `RenderTechnique` of that type.
 
 If you override `Initialize` or `Update`, call the `GeometryPass` version: it sets up the container and the camera index. (`ShadowPass::Update` skips it on purpose.)
+
+### Draw lines for debugging
+
+```cpp
+DebugDraw& debug = scene.GetDebugDraw();
+
+debug.Arrow(position, target); // this frame, hidden behind the scene
+debug.Sphere(hit, 0.2f, { .color = { 1.0f, 0.0f, 0.0f }, .duration = 2.0f, .depth = DebugDepth::AlwaysVisible });
+```
+
+- Main thread only. Without a duration a line lasts one frame, calls in the fixed stage (also contact handlers) last until the next fixed step. Durations are real time.
+- `DebugDraw.h` lists the shapes. At most `DebugDraw::maxLines` lines are kept, further ones are dropped and counted.
+- `DebugDrawPass` runs after `PostProcessPass`, so colors are those of the screen. Lines are a pixel wide and not drawn into render textures. Without upscaling, tested lines are drawn over view models, like the debug meshes.
+- Without Graphics the lines are only data, which `Scene::UpdateHeadless` throws out again.
 
 ### Add a basic shape with physics
 

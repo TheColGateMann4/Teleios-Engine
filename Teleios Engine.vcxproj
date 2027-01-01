@@ -391,6 +391,7 @@
     <ClCompile Include="Src\Assets\DataFile.cpp" />
     <ClCompile Include="Src\Assets\AssetPath.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\VisibleDebugPass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\DebugDrawPass.cpp" />
     <ClCompile Include="Src\Ecs\SystemScheduler.cpp" />
     <ClCompile Include="Src\Scene\Components\TransformComponent.cpp" />
     <ClCompile Include="Src\Scene\Systems\CameraSystem.cpp" />
@@ -427,6 +428,7 @@
     <ClCompile Include="Src\Scene\Systems\ParticleSystem.cpp" />
     <ClCompile Include="Src\Scene\ParticleInspector.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\ParticleBuffer.cpp" />
+    <ClCompile Include="Src\Graphics\Bindables\DebugLineBuffer.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\ParticleAssets.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\ParticleRenderData.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\ParticleDrawPass.cpp" />
@@ -458,6 +460,7 @@
     <ClCompile Include="Src\Scene\SceneInspector.cpp" />
     <ClCompile Include="Src\Scene\LightInspector.cpp" />
     <ClCompile Include="Src\Scene\DayNightCycle.cpp" />
+    <ClCompile Include="Src\Scene\DebugDraw.cpp" />
     <ClCompile Include="Src\Scene\EnvironmentInspector.cpp" />
     <ClCompile Include="Src\Scene\PostProcessInspector.cpp" />
     <ClCompile Include="Src\Scene\UpscalingInspector.cpp" />
@@ -720,6 +723,7 @@
     <ClInclude Include="Src\Assets\AssetPath.h" />
     <ClInclude Include="Src\Assets\AssetReference.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\VisibleDebugPass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\DebugDrawPass.h" />
     <ClInclude Include="Src\Ecs\Entity.h" />
     <ClInclude Include="Src\Ecs\Registry.h" />
     <ClInclude Include="Src\Ecs\SystemScheduler.h" />
@@ -775,6 +779,7 @@
     <ClInclude Include="Src\Scene\Systems\ParticleSystem.h" />
     <ClInclude Include="Src\Scene\ParticleInspector.h" />
     <ClInclude Include="Src\Graphics\Bindables\ParticleBuffer.h" />
+    <ClInclude Include="Src\Graphics\Bindables\DebugLineBuffer.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\ParticleAssets.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\ParticleRenderData.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\ParticleDrawPass.h" />
@@ -836,6 +841,7 @@
     <ClInclude Include="Src\Scene\SceneInspector.h" />
     <ClInclude Include="Src\Scene\LightInspector.h" />
     <ClInclude Include="Src\Scene\DayNightCycle.h" />
+    <ClInclude Include="Src\Scene\DebugDraw.h" />
     <ClInclude Include="Src\Scene\EnvironmentInspector.h" />
     <ClInclude Include="Src\Scene\PostProcessInspector.h" />
     <ClInclude Include="Src\Scene\UpscalingInspector.h" />
@@ -1104,6 +1110,22 @@
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <EntryPointName Condition="'$(Configuration)|$(Platform)'=='Release|x64'">PSMain</EntryPointName>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\PS_DebugLine.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\VS_DebugLine.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
       <FileType>Document</FileType>
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
     </CopyFileToFolders>

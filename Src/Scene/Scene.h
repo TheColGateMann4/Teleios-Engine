@@ -23,6 +23,7 @@
 #include "Coroutine.h"
 #include "CoroutineScheduler.h"
 #include "PostProcessSettings.h"
+#include "DebugDraw.h"
 #include "LightData.h"
 #include "TerrainSettings.h"
 #include "RenderTextureView.h"
@@ -118,6 +119,9 @@ public: // cameras and lights
 
 	// of the picture of the active camera
 	PostProcessSettings& GetPostProcess();
+
+	// lines and shapes for debugging
+	DebugDraw& GetDebugDraw() { return m_debugDraw; }
 
 public:
 	// with one, loading models, prefabs and scenes runs what takes long in its jobs and waits for them. Applications set
@@ -385,6 +389,7 @@ private:
 	SceneEnvironment m_environment;
 	TerrainSettings m_terrainSettings;
 	PostProcessSettings m_postProcess;
+	DebugDraw m_debugDraw;
 	LightingData m_lighting; // kept to reuse the memory
 	std::shared_ptr<LightBuffer> m_sceneLightingBuffer;
 	std::shared_ptr<LightBuffer> m_pointLightBuffer;

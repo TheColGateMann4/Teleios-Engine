@@ -593,12 +593,17 @@ PhysicsComponent& Scene::AddPhysicsBody(Entity entity, PhysicsWorld& world, Phys
 
 void Scene::StorePhysicsPoses()
 {
+	// the start of each fixed step
+	m_debugDraw.BeginFixedStep();
+
 	PhysicsSystem::StorePreviousPoses(m_registry);
 	Ragdolls::StorePreviousPoses(m_registry);
 }
 
 void Scene::ApplyPhysicsPoses(float alpha)
 {
+	m_debugDraw.EndFixedSteps();
+
 	PhysicsSystem::ApplyPoses(m_registry, alpha);
 	Ragdolls::ApplyPoses(m_registry, alpha);
 }
@@ -867,6 +872,8 @@ void Scene::Update(Graphics& graphics, float deltaTime)
 		RemoveDestroyedEntities(&graphics);
 	}
 
+	m_debugDraw.EndFrame();
+
 	// before the cameras forget that they were switched
 	TemporalState& temporalState = graphics.GetTemporalState();
 	temporalState.resetHistory = graphics.IsUpscaled()
@@ -993,6 +1000,8 @@ void Scene::UpdateHeadless()
 
 	// nothing collects the changes without rendering
 	m_changedEntities.clear();
+
+	m_debugDraw.EndFrame();
 }
 
 const std::vector<std::uint8_t>& Scene::GetVisibility(unsigned int cameraIndex) const

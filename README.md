@@ -143,7 +143,7 @@ Got an RTX card? Add `-upscaler dlss -quality performance` to any of them but ne
 - **Scenes and assets** - Scene files, prefabs and definitions of the game, assets with ids which survive moving a file, and loading in the background while the game runs.
 - **Entities** - EnTT behind a small API, with systems, timers and C++23 coroutines.
 - **Headless mode** - The same game code without window and GPU, for dedicated servers.
-- **Tools** - Scene inspector, CPU and GPU timings of every pass, audio debugger.
+- **Tools** - Scene inspector, CPU and GPU timings of every pass, audio debugger, and lines and shapes for debugging with one call.
 
 
 ## 📁 Project Overview

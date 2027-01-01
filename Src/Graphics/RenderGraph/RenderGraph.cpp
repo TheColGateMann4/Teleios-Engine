@@ -22,6 +22,7 @@
 #include "RenderPass/UpscalePass.h"
 #include "RenderPass/Fullscreen/SkyBoxPass.h"
 #include "RenderPass/GuiPass.h"
+#include "RenderPass/DebugDrawPass.h"
 #include "RenderPass/UiPass.h"
 #include "RenderPass/ParticlePass.h"
 #include "RenderPass/DecalPass.h"
@@ -302,6 +303,14 @@ void RenderGraph::Initialize(Graphics& graphics)
 	}
 
 	m_stages->SetPosition(RenderStage::AfterPostProcess, m_renderPasses.size());
+
+	// after post processing, which would change the colors of the lines
+	{
+		std::shared_ptr<DebugDrawPass> debugDrawPass = std::make_shared<DebugDrawPass>(graphics);
+		debugDrawPass->AddRenderTarget(graphics.GetSwapChainBuffer());
+		debugDrawPass->SetDepthStencilView(graphics.GetOutputDepthStencil());
+		AddRenderPass(debugDrawPass);
+	}
 
 	{
 		std::shared_ptr<UiPass> uiPass = std::make_shared<UiPass>();
