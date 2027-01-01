@@ -85,6 +85,9 @@ bool SampleReport::Update(Graphics& graphics, float deltaTime)
 	if (frameTime > lateFrameTime)
 		m_lateFrames++;
 
+	// of the frame before, the same which deltaTime is of
+	m_work.push_back(graphics.GetProfiler().GetCPUProfiler().GetLastWork());
+
 	// the profiler publishes every half second, the first values still contain the warm-up
 	if (m_time >= warmUp + 0.5f)
 	{
@@ -115,6 +118,15 @@ void SampleReport::Print(const std::string& details) const
 {
 	std::printf("report: %u frames, frame average %.2f ms, maximum %.2f ms, over %.1f ms: %u%s%s\n",
 		m_frameCount, m_frameSum / m_frameCount, m_frameMaximum, lateFrameTime, m_lateFrames, details.empty() ? "" : ", ", details.c_str());
+
+	if (!m_work.empty())
+	{
+		std::vector<float> work = m_work;
+		std::ranges::sort(work);
+
+		std::printf("CPU work of a frame: median %.2f ms, 99th percentile %.2f ms, longest %.2f ms\n",
+			work[work.size() / 2], work[(work.size() - 1) * 99 / 100], work.back());
+	}
 
 	std::vector<Row> rows = m_rows;
 	std::ranges::stable_sort(rows, std::ranges::greater{}, [](const Row& row) { return row.sum / row.samples; });

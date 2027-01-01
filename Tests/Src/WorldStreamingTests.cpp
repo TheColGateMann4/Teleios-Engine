@@ -557,6 +557,27 @@ TEST_SUITE("WorldStreaming")
 		CHECK(unloads == unloadsThen);
 	}
 
+	TEST_CASE("The radii can be changed")
+	{
+		World world;
+		const auto streaming = world.Stream({ 4.0f, 12.0f, 2 });
+
+		SetPoint(*streaming, { 5.0f, 0.0f, 5.0f });
+		world.Settle(*streaming);
+		CHECK(streaming->GetCounts().loaded == 1);
+
+		streaming->SetRadii(12.0f, 20.0f);
+		world.Settle(*streaming);
+		CHECK(streaming->GetCounts().loaded > 1);
+
+		streaming->SetRadii(0.0f, 1.0f);
+		world.Settle(*streaming);
+		CHECK(streaming->GetCounts().loaded == 1);
+
+		CHECK_THROWS(streaming->SetRadii(-1.0f, 1.0f));
+		CHECK_THROWS(streaming->SetRadii(5.0f, 5.0f));
+	}
+
 	TEST_CASE("Several points keep their regions")
 	{
 		World world;

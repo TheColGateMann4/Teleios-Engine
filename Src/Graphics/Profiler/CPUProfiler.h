@@ -13,6 +13,7 @@ public:
 		bool isWait = false;
 		std::chrono::steady_clock::time_point start;
 		float frameTime = 0.0f;
+		float lastFrameTime = 0.0f; // of the whole previous frame
 		StepStatistics statistics;
 	};
 
@@ -31,6 +32,9 @@ public:
 	const StepStatistics& GetWork() const;
 	const StepStatistics& GetOther() const;
 
+	// work of the previous frame in milliseconds, without waits. 0 before there is one
+	float GetLastWork() const;
+
 private:
 	std::vector<Node> m_nodes;
 	std::vector<int> m_openNodes; // indices, since m_nodes grows
@@ -38,6 +42,7 @@ private:
 	StepStatistics m_work;
 	StepStatistics m_other;
 	unsigned int m_frameCount = 0;
+	float m_lastWork = 0.0f;
 	bool m_started = false;
 };
 

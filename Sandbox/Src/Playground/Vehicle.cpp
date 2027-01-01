@@ -152,7 +152,7 @@ void Vehicle::FixedUpdate(float deltaTime, const VehicleInput& input)
 			alongForce = -alongSpeed * massShare * 10.0f - Dot(gravityForce, forward);
 		else if (std::abs(throttle) >= 0.05f)
 		{
-			const float limit = throttle > 0.0f ? maxSpeed : reverseSpeed;
+			const float limit = throttle > 0.0f ? m_speedLimit : reverseSpeed;
 			const float towards = throttle > 0.0f ? speed : -speed;
 
 			alongForce = throttle * engineForce / wheelCount * std::clamp((limit - towards) / 1.0f, 0.0f, 1.0f);
@@ -176,6 +176,11 @@ void Vehicle::FixedUpdate(float deltaTime, const VehicleInput& input)
 
 		m_body->AddForceAtPosition(Store(force), Store(XMVectorAdd(point, XMVectorScale(up, forceHeight))));
 	}
+}
+
+void Vehicle::SetSpeedLimit(float speed)
+{
+	m_speedLimit = speed;
 }
 
 void Vehicle::Teleport(const DirectX::XMFLOAT3& position, float yaw)

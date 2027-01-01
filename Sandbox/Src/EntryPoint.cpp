@@ -13,6 +13,9 @@
 #include "RagdollSampleApplication.h"
 #include "LevelSampleApplication.h"
 #include "LevelSampleBuilder.h"
+#include "World/WorldBuilder.h"
+#include "World/WorldCheck.h"
+#include "World/WorldSampleApplication.h"
 #include "Playground/PlaygroundSampleApplication.h"
 #include "SampleReport.h"
 #include "UpscalingArguments.h"
@@ -37,6 +40,40 @@ namespace
 			FILE* pConsole = nullptr;
 			freopen_s(&pConsole, "CONOUT$", "w", stdout);
 		}
+	}
+
+	// "-world -build" and "-world -headless", which have no window
+	int RunWorldTool(bool isBuild)
+	{
+		InitializeScriptOutput();
+
+		try
+		{
+			if (isBuild)
+			{
+				WorldFiles::Build();
+
+				return EXIT_SUCCESS;
+			}
+
+			WorldFiles::Ensure();
+
+			const bool isRight = RunWorldCheck();
+
+			NetworkSampleConsole::Print(isRight ? "world check PASSED" : "world check FAILED");
+
+			return isRight ? EXIT_SUCCESS : EXIT_FAILURE;
+		}
+		catch (ErrorHandler::Exception& except)
+		{
+			NetworkSampleConsole::Print(std::string("error: ") + except.what());
+		}
+		catch (std::exception& except)
+		{
+			NetworkSampleConsole::Print(std::string("error: ") + except.what());
+		}
+
+		return EXIT_FAILURE;
 	}
 
 	// "-level -build" and "-level -headless", which have no window
@@ -111,8 +148,13 @@ int WINAPI WinMain
 	if (isLevel && (words.find(" -build ") != std::string::npos || words.find(" -headless ") != std::string::npos))
 		return RunLevelTool(words.find(" -build ") != std::string::npos);
 
+	const bool isWorld = words.find(" -world ") != std::string::npos;
+
+	if (isWorld && (words.find(" -build ") != std::string::npos || words.find(" -headless ") != std::string::npos))
+		return RunWorldTool(words.find(" -build ") != std::string::npos);
+
 	const bool isScripted = words.find(" -exit ") != std::string::npos || words.find(" -pictures ") != std::string::npos || words.find(" -upscaler-test ") != std::string::npos
-		|| (isLevel && words.find(" -check ") != std::string::npos);
+		|| (isLevel && words.find(" -check ") != std::string::npos) || (isWorld && words.find(" -quit ") != std::string::npos);
 
 #ifdef _DEBUG
 	// as CONSOLE_HANDLE, but it stays unused in a scripted run
@@ -149,7 +191,7 @@ int WINAPI WinMain
 
 		std::unique_ptr<Application> app;
 
-		// the launcher starts the samples with these arguments. "-physics" starts the physics sample, as does a command line without a sample, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water, "-level" a level loaded from a file ("-build" makes the file, "-headless" and "-check" compare it without a GPU), "-playground" a character, a door, a vehicle and joints ("-demo" runs through it), "-terrain" tiles of terrain, "-ui" the interface of a game, "-ragdoll" characters which fall and get up, "-upscaler-test" the checks of the upscaler on that scene. Arguments of all samples are in UpscalingArguments.h
+		// the launcher starts the samples with these arguments. "-physics" starts the physics sample, as does a command line without a sample, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water, "-level" a level loaded from a file ("-build" makes the file, "-headless" and "-check" compare it without a GPU), "-playground" a character, a door, a vehicle and joints ("-demo" runs through it), "-terrain" tiles of terrain, "-ui" the interface of a game, "-ragdoll" characters which fall and get up, "-world" a map of regions which are loaded while it is crossed ("-build" and "-headless" make and check it without a GPU), "-upscaler-test" the checks of the upscaler on that scene. Arguments of all samples are in UpscalingArguments.h
 		if (sampleArguments.isUpscalerTest)
 			app = std::make_unique<UpscalerTestApplication>(screenWidth, screenHeight, "Teleios Engine", commandLine, sampleArguments);
 		else if (std::string_view(commandLine).find("-models") != std::string_view::npos)
@@ -162,6 +204,12 @@ int WINAPI WinMain
 			app = std::make_unique<ReportingSample<TerrainSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
 		else if (words.find(" -ragdoll ") != std::string::npos)
 			app = std::make_unique<ReportingSample<RagdollSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
+		else if (isWorld)
+		{
+			// before the application, which would show an empty window meanwhile
+			WorldFiles::Ensure();
+			app = std::make_unique<ReportingSample<WorldSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
+		}
 		else if (isLevel)
 			app = std::make_unique<ReportingSample<LevelSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
 		else if (std::string_view(commandLine).find("-playground") != std::string_view::npos)

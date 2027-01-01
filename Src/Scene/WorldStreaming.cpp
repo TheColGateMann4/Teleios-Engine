@@ -64,10 +64,8 @@ WorldStreaming::WorldStreaming(const WorldDescription& description, JobSystem& j
 {
 	CheckWorldDescription(description);
 
-	THROW_INTERNAL_ERROR_IF("World streaming: the load radius has to be a number of at least 0",
-		!std::isfinite(options.loadRadius) || options.loadRadius < 0.0f);
-	THROW_INTERNAL_ERROR_IF("World streaming: the unload radius has to be larger than the load radius",
-		!std::isfinite(options.unloadRadius) || options.unloadRadius <= options.loadRadius);
+	SetRadii(options.loadRadius, options.unloadRadius);
+
 	THROW_INTERNAL_ERROR_IF("World streaming: at least one region has to be prepared at once", options.preparedAtOnce == 0);
 	THROW_INTERNAL_ERROR_IF("World streaming: the time for creating has to be a number of at least 0",
 		!(options.createMilliseconds >= 0.0f));
@@ -95,6 +93,17 @@ WorldStreaming::~WorldStreaming()
 
 	region.creation.reset();
 	EndCreation(region);
+}
+
+void WorldStreaming::SetRadii(float loadRadius, float unloadRadius)
+{
+	THROW_INTERNAL_ERROR_IF("World streaming: the load radius has to be a number of at least 0",
+		!std::isfinite(loadRadius) || loadRadius < 0.0f);
+	THROW_INTERNAL_ERROR_IF("World streaming: the unload radius has to be larger than the load radius",
+		!std::isfinite(unloadRadius) || unloadRadius <= loadRadius);
+
+	m_options.loadRadius = loadRadius;
+	m_options.unloadRadius = unloadRadius;
 }
 
 void WorldStreaming::SetPoints(std::span<const DirectX::XMFLOAT3> points)

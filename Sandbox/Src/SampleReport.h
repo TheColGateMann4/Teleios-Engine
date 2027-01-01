@@ -38,6 +38,7 @@ private:
 	unsigned int m_frameCount = 0;
 	unsigned int m_lateFrames = 0;
 	std::vector<Row> m_rows;
+	std::vector<float> m_work; // CPU work of each frame
 };
 
 // upscaler, sizes and GPU memory, or why it isn't used

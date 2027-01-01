@@ -26,6 +26,9 @@ public:
 public:
 	void FixedUpdate(float deltaTime, const VehicleInput& input);
 
+	// where the engine stops pushing forwards, maxSpeed without a call
+	void SetSpeedLimit(float speed);
+
 	// stands upright and still there
 	void Teleport(const DirectX::XMFLOAT3& position, float yaw);
 
@@ -57,4 +60,5 @@ private:
 	std::unique_ptr<PhysicsBody> m_body;
 	std::array<Wheel, wheelCount> m_wheels = {};
 	PhysicsPose m_previousPose;
+	float m_speedLimit = maxSpeed;
 };

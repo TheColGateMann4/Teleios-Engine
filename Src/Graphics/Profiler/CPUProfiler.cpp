@@ -64,6 +64,7 @@ void CPUProfiler::BeginFrame(float deltaTime)
 
 		m_total.Add(totalTime);
 		m_work.Add(totalTime - waitTime);
+		m_lastWork = totalTime - waitTime;
 		m_other.Add(std::max(totalTime - topLevelTime, 0.0f));
 
 		m_frameCount++;
@@ -72,7 +73,10 @@ void CPUProfiler::BeginFrame(float deltaTime)
 	m_started = true;
 
 	for (Node& node : m_nodes)
+	{
+		node.lastFrameTime = node.frameTime;
 		node.frameTime = 0.0f;
+	}
 }
 
 void CPUProfiler::Publish()
@@ -85,6 +89,11 @@ void CPUProfiler::Publish()
 	m_other.Publish(m_frameCount);
 
 	m_frameCount = 0;
+}
+
+float CPUProfiler::GetLastWork() const
+{
+	return m_lastWork;
 }
 
 const std::vector<CPUProfiler::Node>& CPUProfiler::GetNodes() const

@@ -518,6 +518,8 @@ m_streaming->Release(car); // it was driven out of its region and stays
 - A region which can't be loaded is `Failed` with `GetError`, and tried again only after it was beyond the unload radius.
 - **Materials** which regions brought are released after an unload if no entity has them in a `MaterialComponent` (`Scene::ReleaseUnusedMaterials`). Materials of the application stay. Code which holds only the name of a material of a region can't rely on it.
 - What goes with them on the GPU: textures give back their descriptor slot, static constant buffers their space, and `DecalPass` drops the textures of decal images which no one holds anymore. `DescriptorHeap::MakeOwner` is how a slot is tied to the life of something; its result has to be kept.
+- `SetRadii` changes the radii for the following updates.
+- `Sandbox.exe -world` (`Sandbox/Src/World/`) is the example: a world made from code into a content folder of its own (`SceneLoadContext::assets`), streamed around a camera and a car which is released once it leaves its region, with a check without a GPU (`-headless`) and a measured drive (`-cross`).
 - Destroying the object cancels preparations and leaves what is loaded. `UnloadAll` removes it, and the next `Update` loads again unless the points are gone.
 
 ## Jobs (`Src/System/JobSystem.h`)

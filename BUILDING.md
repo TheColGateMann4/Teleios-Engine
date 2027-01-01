@@ -78,6 +78,16 @@ This opens a window to pick a sample. It hides while the sample runs and comes b
 | `-level -check` | loads it in the window and headless, and returns 0 only if both have the same level and saving it gives the bytes of the file |
 | `-level -build` | no window: makes the level and its prefabs from code again (`LevelSampleBuilder.cpp`), writes them into `Assets/` and lists them. Build afterwards to import them |
 
+`Sandbox.exe -world` streams a map of 8x8 regions of 256 m (2 x 2 km), each with a tile of terrain, trees, rocks, houses, crates and decals, around the camera and a car. **V** drives the car (**W**, **S**, **A**, **D**, **Space**), **R** puts it back on the road, **T** teleports. The panel has a map of the regions, counts and the radii. The world is made from code on the first start into `World/` beside the program (about 34 MB, a few seconds, not in the repository) and again when its generator changes.
+
+| Argument | What it does |
+| --- | --- |
+| `-world -build` | no window: builds the world anew and prints a hash of its files, which is the same for every build |
+| `-world -headless` | no window or GPU: drives the car over seven regions with two more players, and checks that bodies stay on the ground and that a round trip leaves as many regions, entities and materials. Exit code 0 or 1 |
+| `-cross` | drives the car along the road at 25 m/s while the camera flies at 50 m/s, then prints frame times, the longest frames with their steps and memory. `-trips <n>` then jumps along the road n times, `-quit` ends |
+| `-stand <s>` | the same report without moving |
+| `-at x,above,z,yaw,pitch`, `-radius load,unload`, `-far <m>`, `-nofog`, `-nograss` | camera, streaming and what is drawn |
+
 `Sandbox.exe -terrain` shows four tiles of terrain made in code, with a hole, a room below it, meshes, grass and balls on the height field colliders: **F** drops a ball, **G** removes or restores a tile. Where the middle of the screen points, **R** raises, **T** lowers, **Y** flattens, **U** smooths, **P** paints, **H** cuts holes and **J** closes them. Its panel has the brush, the distance of the levels of detail, level colors and a wireframe.
 
 `Sandbox.exe -ragdoll` shows walking characters which fall and get up: a click or **F** pushes the one in the middle of the view, **H** only its arm or head, **G** gets them up. A mark is left for each footstep event. `-auto` does all of it by itself, `-pictures <start of a path>` saves pictures of it and exits.

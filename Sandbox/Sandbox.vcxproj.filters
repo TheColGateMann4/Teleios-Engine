@@ -25,6 +25,13 @@
     <ClCompile Include="Src\TerrainSampleApplication.cpp" />
     <ClCompile Include="Src\UiSampleApplication.cpp" />
     <ClCompile Include="Src\RagdollSampleApplication.cpp" />
+    <ClCompile Include="Src\World\WorldBuilder.cpp" />
+    <ClCompile Include="Src\World\WorldCar.cpp" />
+    <ClCompile Include="Src\World\WorldCheck.cpp" />
+    <ClCompile Include="Src\World\WorldGrass.cpp" />
+    <ClCompile Include="Src\World\WorldMap.cpp" />
+    <ClCompile Include="Src\World\WorldSampleApplication.cpp" />
+    <ClCompile Include="Src\World\WorldSession.cpp" />
     <ClCompile Include="Src\SampleReport.cpp" />
     <ClCompile Include="Src\UpscalingArguments.cpp" />
     <ClCompile Include="Src\UpscalerTestApplication.cpp" />
@@ -70,6 +77,13 @@
     <ClInclude Include="Src\TerrainSampleApplication.h" />
     <ClInclude Include="Src\UiSampleApplication.h" />
     <ClInclude Include="Src\RagdollSampleApplication.h" />
+    <ClInclude Include="Src\World\WorldBuilder.h" />
+    <ClInclude Include="Src\World\WorldCar.h" />
+    <ClInclude Include="Src\World\WorldCheck.h" />
+    <ClInclude Include="Src\World\WorldGrass.h" />
+    <ClInclude Include="Src\World\WorldMap.h" />
+    <ClInclude Include="Src\World\WorldSampleApplication.h" />
+    <ClInclude Include="Src\World\WorldSession.h" />
     <ClInclude Include="Src\SampleReport.h" />
     <ClInclude Include="Src\UpscalingArguments.h" />
     <ClInclude Include="Src\UpscalerTestApplication.h" />
@@ -105,6 +119,7 @@
     <Image Include="Launcher\level.jpg" />
     <Image Include="Launcher\terrain.jpg" />
     <Image Include="Launcher\ui.jpg" />
+    <Image Include="Launcher\world.jpg" />
     <Image Include="Launcher\particles.jpg" />
     <Image Include="Launcher\animation.jpg" />
     <Image Include="Launcher\anim-layers.jpg" />

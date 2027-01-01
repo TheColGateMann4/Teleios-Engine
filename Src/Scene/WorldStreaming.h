@@ -80,6 +80,9 @@ public:
 	WorldStreaming& operator=(const WorldStreaming&) = delete;
 
 public:
+	// other radii for the following Updates, with the same rules as those of the options
+	void SetRadii(float loadRadius, float unloadRadius);
+
 	// where regions are needed, only x and z count. Without points everything gets unloaded
 	void SetPoints(std::span<const DirectX::XMFLOAT3> points);
 
