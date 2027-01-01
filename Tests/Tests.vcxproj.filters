@@ -23,6 +23,8 @@
     <ClCompile Include="Src\PhysicsJointTests.cpp" />
     <ClCompile Include="Src\DescriptorAllocatorTests.cpp" />
     <ClCompile Include="Src\ApplicationPassesTests.cpp" />
+    <ClCompile Include="Src\BufferArithmeticTests.cpp" />
+    <ClCompile Include="Src\ReleaseThreadTests.cpp" />
     <ClCompile Include="Src\TimerCoroutineTests.cpp" />
     <ClCompile Include="Src\TextureProcessorTests.cpp" />
     <ClCompile Include="Src\AnimationTests.cpp" />

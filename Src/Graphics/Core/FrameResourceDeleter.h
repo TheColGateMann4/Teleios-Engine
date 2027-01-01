@@ -1,5 +1,6 @@
 #pragma once
 #include "Includes/CppIncludes.h"
+#include "Graphics/Core/ReleaseThread.h"
 
 #include <deque>
 
@@ -46,13 +47,23 @@ public:
 	void ReleaseAll();
 
 private:
-	// releasing many resources, such as the upload buffers of textures, takes long, so it is spread over frames
+	// destroying many objects takes long, so it is spread over frames. The D3D12 resources among them are released
+	// by a thread
 	void ReleaseExpired();
 
 	static unsigned int GetFrameIndex(Graphics& graphics);
 	static unsigned int GetFenceValueForCurrentFrame(Graphics& graphics);
 
 private:
+	// more of them waiting for the thread means it has fallen behind
+	static constexpr size_t maxPendingReleases = 1024;
+
+	// objects which may wait for their destruction before the budget is given up
+	static constexpr size_t maxExpired = 4096;
+
+private:
+	// destroyed last, after what is released by the destructors of the containers
+	ReleaseThread m_releaseThread;
 	std::unordered_map<FrameIdentifier, ResourcesPerFrame, FrameIdentifierHash> m_resources;
 	std::deque<ResourceForDeletion> m_expired; // no frame uses them anymore
 };

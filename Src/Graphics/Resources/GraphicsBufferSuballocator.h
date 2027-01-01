@@ -1,6 +1,7 @@
 #pragma once
 #include "Includes/CppIncludes.h"
 #include "Graphics/Resources/GraphicsBuffer.h"
+#include "Graphics/Resources/BufferArithmetic.h"
 
 class BufferAllocatorUpdateListener
 {
@@ -47,13 +48,9 @@ private:
 		size_t size;
 	};
 
-	struct UploadDataInfo
-	{
-		BufferChunkInfo target;
-		std::unique_ptr<GraphicsBuffer> uploadBuffer;
-	};
-
-	struct FreedChunkInfo
+	// freed, but the open command list may still read it. Later frames may fill it while earlier ones are in flight,
+	// since the copies run on the same queue after them
+	struct RetiredChunkInfo
 	{
 		BufferChunkInfo chunk;
 		size_t fenceValue = 0;
@@ -61,11 +58,27 @@ private:
 		bool initialized = false;
 	};
 
-	struct UploadBufferData
+	// upload memory which is shared by the pushes
+	struct UploadPage
 	{
 		std::unique_ptr<GraphicsBuffer> buffer;
-		size_t dstoffset;
-		size_t srcoffset = 0;
+		unsigned char* mapped = nullptr;
+		size_t used = 0;
+		size_t capacity = 0;
+
+		// of the frame which copied from it last
+		unsigned int frameIndex = 0;
+		size_t fenceValue = 0;
+	};
+
+	// pages of the usual size which are kept, as creating one costs far more than filling it
+	static constexpr size_t maxSparePages = 8;
+
+	struct PendingCopy
+	{
+		size_t page;
+		size_t sourceOffset;
+		BufferChunkInfo target;
 	};
 
 public:
@@ -79,7 +92,7 @@ public:
 	// without keepContent the content of a moved chunk is undefined, for chunks which are rewritten completely
 	std::shared_ptr<BufferAllocatorChunk> Resize(Graphics& graphics, std::shared_ptr<BufferAllocatorChunk>& chunkInfo, size_t newSize, unsigned int stride, bool keepContent = true);
 
-	// takes all upload buffers and reallocates main data if needed
+	// grows the buffer and records the copies of everything which was pushed. Data of a push is in the buffer only after it
 	void Update(Graphics& graphics);
 
 	GraphicsBuffer* GetResource() const;
@@ -93,18 +106,28 @@ private:
 	std::optional<BufferChunkInfo> TryPushToFreeBlocks(Graphics& graphics, size_t size, unsigned int stride);
 	BufferChunkInfo PushToEnd(size_t size, unsigned int stride);
 
-	std::optional<std::vector<FreedChunkInfo>::iterator> GetBestMatchingChunk(Graphics& graphics, size_t size, unsigned int stride);
+	std::optional<std::vector<BufferChunkInfo>::iterator> GetBestMatchingChunk(size_t size, unsigned int stride);
+	void RetireChunk(const BufferChunkInfo& chunkInfo);
+	void ReclaimRetiredChunks(Graphics& graphics);
 	void InsertFreeChunk(const BufferChunkInfo& chunkInfo);
 	void ShrinkChunk(BufferAllocatorChunk* chunkInfo, size_t newSize);
+
+	void Upload(Graphics& graphics, const void* data, const BufferChunkInfo& target);
+	UploadPage TakePage(Graphics& graphics, size_t capacity);
+	void Flush(Graphics& graphics);
+	void Grow(Graphics& graphics, CommandList* commandList);
+	void MoveContent(Graphics& graphics, const BufferChunkInfo& source, size_t targetOffset);
 
 private:
 	std::vector<BufferAllocatorUpdateListener*> m_updateListeners = {};
 	std::unique_ptr<GraphicsBuffer> m_buffer;
-	std::vector<UploadDataInfo> m_uploads = {};
-	std::vector<FreedChunkInfo> m_freeChunks = {};
+	std::vector<BufferChunkInfo> m_freeChunks = {};
+	std::vector<RetiredChunkInfo> m_retiredChunks = {};
 	std::vector<BufferChunkInfo> m_usedChunks = {};
-	std::vector<std::pair<BufferChunkInfo, BufferChunkInfo>> m_selfCopy = {};
-	std::vector<UploadBufferData> m_pendingUploadBuffers = {};
+	std::vector<UploadPage> m_uploadPages = {};
+	std::vector<UploadPage> m_sparePages = {};
+	std::vector<PendingCopy> m_pendingCopies = {};
+	UploadPageLayout m_pageLayout;
 	size_t m_usedSpace = 0;
 	unsigned int m_stride;
 	BufferType m_type;

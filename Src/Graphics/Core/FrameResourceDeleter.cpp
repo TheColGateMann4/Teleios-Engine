@@ -1,5 +1,6 @@
 #include "FrameResourceDeleter.h"
 #include "Graphics.h"
+#include "Graphics/Resources/GraphicsResource.h"
 
 #include <chrono>
 
@@ -43,18 +44,35 @@ void FrameResourceDeleter::ReleaseExpired()
 {
 	constexpr std::chrono::milliseconds budget(2);
 
-	// a share of what waits is released however long it takes, so that the list can't grow without end
-	const size_t minCount = m_expired.size() / 64 + 1;
+	// a share of what is over the limit is destroyed however long it takes, so that memory can't grow without end
+	const size_t minCount = m_expired.size() > maxExpired ? (m_expired.size() - maxExpired) / 64 + 1 : 0;
 	const auto end = std::chrono::steady_clock::now() + budget;
 
-	for (size_t count = 0; !m_expired.empty() && (count < minCount || std::chrono::steady_clock::now() < end); count++)
-		m_expired.pop_front();
+	// what the thread can't keep up with waits, and is released here once too much waits
+	const bool isThreadBehind = m_releaseThread.GetPendingCount() >= maxPendingReleases;
+
+	std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> released;
+
+	{
+		std::optional<GraphicsResource::ReleaseCollector> collector;
+
+		if (!isThreadBehind)
+			collector.emplace(released);
+
+		for (size_t count = 0; !m_expired.empty() && (count < minCount || !isThreadBehind && std::chrono::steady_clock::now() < end); count++)
+			m_expired.pop_front();
+	}
+
+	for (auto& resource : released)
+		m_releaseThread.Add(std::move(resource));
 }
 
 void FrameResourceDeleter::ReleaseAll()
 {
 	m_resources.clear();
 	m_expired.clear();
+
+	m_releaseThread.WaitUntilEmpty();
 }
 
 unsigned int FrameResourceDeleter::GetFrameIndex(Graphics& graphics)

@@ -120,6 +120,7 @@
     <ClCompile Include="Src\Graphics\Bindables\ShaderResourceView.cpp" />
     <ClCompile Include="Src\Graphics\Core\TempCommandList.cpp" />
     <ClCompile Include="Src\Graphics\Core\UploadRing.cpp" />
+    <ClCompile Include="Src\Graphics\Core\ReleaseThread.cpp" />
     <ClCompile Include="Src\Graphics\Core\PreparedResources.cpp" />
     <ClCompile Include="Src\Graphics\Core\ShaderCache.cpp" />
     <ClCompile Include="Src\Graphics\Core\ShaderCompiler.cpp" />
@@ -208,6 +209,7 @@
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\OccludedDebugPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\VisibleDebugPass.cpp" />
     <ClCompile Include="Src\Graphics\Resources\GraphicsBufferSuballocator.cpp" />
+    <ClCompile Include="Src\Graphics\Resources\BufferArithmetic.cpp" />
     <ClCompile Include="Src\Graphics\Core\GraphicsBufferAllocatorManager.cpp" />
     <ClCompile Include="Src\Graphics\Core\RootSignatureLayout.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\SkyboxPass.cpp" />
@@ -431,6 +433,7 @@
     <ClInclude Include="Src\Shaders\TargetShaders.h" />
     <ClInclude Include="Src\Graphics\Core\TempCommandList.h" />
     <ClInclude Include="Src\Graphics\Core\UploadRing.h" />
+    <ClInclude Include="Src\Graphics\Core\ReleaseThread.h" />
     <ClInclude Include="Src\Graphics\Core\PreparedResources.h" />
     <ClInclude Include="Src\Graphics\Core\ShaderCache.h" />
     <ClInclude Include="Src\Graphics\Core\ShaderCompiler.h" />
@@ -530,6 +533,7 @@
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\OccludedDebugPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\VisibleDebugPass.h" />
     <ClInclude Include="Src\Graphics\Resources\GraphicsBufferSuballocator.h" />
+    <ClInclude Include="Src\Graphics\Resources\BufferArithmetic.h" />
     <ClInclude Include="Src\Graphics\Core\GraphicsBufferAllocatorManager.h" />
     <ClInclude Include="Src\Graphics\Core\RootSignatureLayout.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\SkyboxPass.h" />

@@ -173,6 +173,9 @@ void Graphics::FinishFrame()
 
 void Graphics::Render(Scene& scene)
 {
+	// what was pushed since the last update of the scene has to be copied before it is drawn
+	graphicsBufferAllocatorManager.Update(*this);
+
 	renderer.Draw(*this, scene);
 }
 

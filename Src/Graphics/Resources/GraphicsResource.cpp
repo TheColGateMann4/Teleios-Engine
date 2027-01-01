@@ -4,6 +4,28 @@
 #include "Graphics/Core/Graphics.h"
 #include "Graphics/Core/CommandList.h"
 
+namespace
+{
+	thread_local std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>* releaseCollector = nullptr;
+}
+
+GraphicsResource::ReleaseCollector::ReleaseCollector(std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>& released)
+{
+	releaseCollector = &released;
+}
+
+GraphicsResource::ReleaseCollector::~ReleaseCollector()
+{
+	releaseCollector = nullptr;
+}
+
+GraphicsResource::~GraphicsResource()
+{
+	// moved from ones have nothing
+	if (releaseCollector && m_pResource)
+		releaseCollector->push_back(std::move(m_pResource));
+}
+
 GraphicsResource::GraphicsResource(DXGI_FORMAT format, CPUAccess cpuAccess, D3D12_RESOURCE_STATES targetState)
 	:
 	m_format(format),

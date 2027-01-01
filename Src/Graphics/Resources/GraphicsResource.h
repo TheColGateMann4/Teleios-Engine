@@ -3,6 +3,8 @@
 #include "Includes/DirectXIncludes.h"
 #include "Includes/WRLNoWarnings.h"
 
+#include <vector>
+
 class Graphics;
 class CommandList;
 
@@ -43,9 +45,20 @@ protected:
 	GraphicsResource(DXGI_FORMAT format, CPUAccess cpuAccess, D3D12_RESOURCE_STATES targetState);
 
 public:
-	virtual ~GraphicsResource() = default;
+	virtual ~GraphicsResource();
 	GraphicsResource(GraphicsResource&&) noexcept = default;
 	GraphicsResource& operator=(GraphicsResource&&) noexcept = default;
+
+public:
+	// while one lives, resources which are destroyed on its thread hand their D3D12 resource over to 'released'
+	// instead of releasing it
+	class ReleaseCollector
+	{
+	public:
+		ReleaseCollector(std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>& released);
+		ReleaseCollector(const ReleaseCollector&) = delete;
+		~ReleaseCollector();
+	};
 
 public:
 	ID3D12Resource* GetResource() const;

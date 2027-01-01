@@ -7,12 +7,14 @@
 GraphicsBuffer::GraphicsBuffer(Graphics& graphics, unsigned int numElements, unsigned int byteStride, CPUAccess cpuAccess, D3D12_RESOURCE_STATES state, D3D12_RESOURCE_FLAGS flags)
 	:
 	GraphicsResource(DXGI_FORMAT_UNKNOWN, cpuAccess, state),
-	m_byteSize(numElements * byteStride),
+	m_byteSize(static_cast<size_t>(numElements) * byteStride),
 	m_byteStride(byteStride),
 	m_numElements(numElements)
 {
 	HRESULT hr;
-	unsigned int numberOfBuffers = graphics.GetBufferCount();
+
+	// views hold the size in 32 bits
+	THROW_INTERNAL_ERROR_IF("A buffer can't be larger than 4 GB", m_byteSize > UINT_MAX);
 	
 	// creating resource
 	{

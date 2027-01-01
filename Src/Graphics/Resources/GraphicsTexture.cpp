@@ -181,6 +181,17 @@ DepthStencilClearValue GraphicsTexture::GetDepthStencilClearValue() const
 
 void GraphicsTexture::UpdateUsingTempResource(Graphics& graphics, Pipeline& pipeline, const void* data, unsigned int rowSize, unsigned int rows, unsigned int rowPitch, unsigned int targetMip)
 {
+	const ResourceFootprint footprint = GetResourceFootprint(graphics, targetMip);
+
+	// small mips, such as those of generated textures, share the upload memory of the frame
+	if (footprint.totalBytes <= UploadRing::maxUploadSize)
+	{
+		THROW_INTERNAL_ERROR_IF("Upload data didn't match gpu resource", rowSize != footprint.rowSizeInBytes || rows != footprint.numRows);
+
+		graphics.GetUploadRing().UploadTexture(graphics, pipeline.GetGraphicCommandList(), data, footprint.rowSizeInBytes, footprint.numRows, rowPitch, footprint, this, targetMip);
+		return;
+	}
+
 	CopyUploadBuffer(graphics, pipeline, CreateUploadBuffer(graphics, data, rowSize, rows, rowPitch, targetMip), targetMip);
 }
 
