@@ -34,7 +34,7 @@ None open. Decided:
 
 ## Milestones
 
-In order of work. Each ends with something that can be run and checked. Milestones 1, physics and input, 2, scenes and assets, and 6, animation and navigation, are finished.
+In order of work. Each ends with something that can be run and checked. Milestones 1, physics and input, 2, scenes and assets, 5, open renderer, and 6, animation and navigation, are finished.
 
 ### 3. Large worlds
 - Terrain in tiles: heightmap, several texture layers, holes, level of detail, heightfield collider
@@ -49,16 +49,6 @@ Separate from ImGui, which stays for tools.
 
 **Done when:** a sample shows a menu, an overlay and a grid with drag and drop, at several resolutions.
 
-### 5. Open renderer
-Today passes, `JobType` and material shaders are fixed in the engine.
-- Materials with shaders of the application, from more than one shader folder
-- Passes added by the application at fixed places in the frame
-- Properties for each instance, such as a tint, in a buffer with the same index as the transform
-- Meshes from vertices and indices made in code
-- Lines and shapes for debugging, drawn with one call
-
-**Done when:** a sample adds a material shader, a pass and a generated mesh without a change in `Src/`.
-
 ### 7. Networking and voice
 - A filter which decides for each connection which entities it gets. Today everyone gets all of them
 - Replicated entities with a parent
@@ -70,7 +60,7 @@ Today passes, `JobType` and material shaders are fixed in the engine.
 **Done when:** two clients play on one server with encrypted traffic, also with simulated delay and loss, tampered or replayed data is rejected, and each only receives what is near it.
 
 ### 8. Scene editor
-An application of its own, on the scene files of the engine.
+An application of its own, on the scene files of the engine. The plan, with decisions which are still open: [.ai/tasks](.ai/tasks/2027-01-01-milestone8-scene-editor.md).
 - Object tree, inspector, picking, move / rotate / scale gizmos
 - Create, duplicate and delete, with undo and redo
 - Terrain and foliage brushes
