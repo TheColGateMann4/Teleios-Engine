@@ -23,6 +23,7 @@
 #include "SceneContent.h"
 #include "SceneFile.h"
 #include "SceneModelTypes.h"
+#include "SurfaceShader.h"
 
 #include <algorithm>
 #include <deque>
@@ -311,6 +312,27 @@ public: // what is prepared
 			});
 	}
 
+	// the variants which Mesh::CreateSurfaceTechnique takes, the same as in Material::Prepare
+	static void AddSurfaceShaders(MaterialResources::SurfaceMacros& macros, const MaterialProperties::MaterialProperties& properties, std::vector<MaterialResources::Shader>& shaders)
+	{
+		if (properties.isTransparent)
+			return;
+
+		const SurfaceShaderDescription& description = SurfaceShaders::Find(properties.surface.shader)->GetDescription();
+
+		if (description.movesVertices || description.clips)
+			shaders.push_back({ L"VS", ShaderType::VertexShader, std::move(macros.depthVertex) });
+
+		if (description.clips)
+			shaders.push_back({ L"PS_GBuffer", ShaderType::PixelShader, std::move(macros.depthPixel) });
+
+		if (description.movesVertices)
+			shaders.push_back({ L"VS", ShaderType::VertexShader, std::move(macros.velocityVertex) });
+
+		if (description.emissive)
+			shaders.push_back({ L"PS_GBuffer", ShaderType::PixelShader, std::move(macros.emissivePixel) });
+	}
+
 	void AddMaterial(const std::string& filePath, const MaterialProperties::MaterialProperties& properties, bool isSkinned, float weight)
 	{
 		MaterialResources resources = Material::GetResources(filePath, properties, isSkinned);
@@ -319,6 +341,9 @@ public: // what is prepared
 		if (!properties.isTransparent)
 			for (MaterialResources::Shader& shader : Mesh::GetImplicitShaders(isSkinned))
 				resources.shaders.push_back(std::move(shader));
+
+		if (resources.surface)
+			AddSurfaceShaders(*resources.surface, properties, resources.shaders);
 
 		const float share = weight / static_cast<float>(resources.textures.size() + resources.shaders.size());
 
