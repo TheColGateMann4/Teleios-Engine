@@ -4,9 +4,12 @@
 #include "Networking/NetworkPeer.h"
 #include "Networking/Socket/MessageFramer.h"
 #include "Networking/Socket/NetworkTransport.h"
+#include "Networking/Socket/SecureHandshake.h"
 #include "Networking/Socket/Socket.h"
 
 #include <doctest/doctest.h>
+
+#include <algorithm>
 
 using namespace NetworkTestTools;
 
@@ -51,14 +54,19 @@ namespace
 	// a connection without the engine on the other side of it
 	struct RawClient
 	{
+		NetworkServer& server;
 		TcpSocket socket;
+		std::optional<CryptoChannel> channel; // after the handshake
+		std::uint64_t sentFrames = 0;
 
 		RawClient(const RawClient&) = delete;
 		RawClient& operator=(const RawClient&) = delete;
 		RawClient(RawClient&&) = delete;
 		RawClient& operator=(RawClient&&) = delete;
 
-		RawClient(NetworkServer& server)
+		RawClient(NetworkServer& server_)
+			:
+			server(server_)
 		{
 			const AddressLookup lookup("127.0.0.1", server.GetPort());
 			socket = TcpSocket::StartConnect(lookup.GetAddresses().at(0));
@@ -71,21 +79,66 @@ namespace
 			CHECK(socket.Send(data).size == data.size());
 		}
 
+		// sealed once the handshake is done
 		void SendFramed(const PacketWriter& writer)
 		{
 			std::vector<std::byte> stream;
-			MessageFramer::Append(stream, writer.GetData());
+
+			if (channel)
+			{
+				const auto header = MessageFramer::MakeHeader(writer.GetData().size() + CryptoChannel::tagSize);
+				stream.assign(header.begin(), header.end());
+				channel->Seal(sentFrames++, header, writer.GetData(), stream);
+			}
+			else
+				MessageFramer::Append(stream, writer.GetData());
+
 			Send(stream);
 		}
 
+		std::vector<std::byte> ReceiveFrame()
+		{
+			MessageFramer framer(1024);
+			std::vector<std::byte> message;
+			std::array<std::byte, 1024> buffer;
+
+			REQUIRE(Pump({ &server }, [&]()
+				{
+					const SocketResult result = socket.Receive(buffer);
+
+					if (result.status == SocketStatus::Ok)
+						framer.Push(std::span(buffer).first(result.size));
+
+					return framer.Next(message);
+				}));
+
+			return message;
+		}
+
+		// the handshake as the engine does it
 		void SendHello()
 		{
+			const ClientHandshake handshake;
+
 			PacketWriter writer;
 			writer.Write(NetworkMessageType::Hello);
 			writer.Write(std::uint32_t{ 0x4E4C4554 });
-			writer.Write(std::uint16_t{ 1 });
+			writer.Write(std::uint16_t{ 2 });
 			writer.Write(std::uint32_t{ 0 });
+			writer.WriteBytes(handshake.GetOneTimeKey().bytes);
 			SendFramed(writer);
+
+			const std::vector<std::byte> accept = ReceiveFrame();
+			REQUIRE(accept.size() > 1);
+
+			PacketWriter transcript;
+			transcript.WriteBytes(std::as_bytes(std::span(std::string_view("teleios tcp"))));
+			transcript.Write(std::uint16_t{ 2 });
+			transcript.Write(std::uint32_t{ 0 });
+
+			const auto result = handshake.OpenAccept(std::span(accept).subspan(1), server.GetPublicKey(), transcript.GetData());
+			REQUIRE(result.has_value());
+			channel.emplace(result->channel);
 		}
 
 		bool IsClosed()
@@ -110,6 +163,167 @@ namespace
 			bytes.push_back(static_cast<std::byte>(value));
 
 		return bytes;
+	}
+
+	// sits between a client and a server and may do anything with the frames on the way
+	class Relay
+	{
+	public:
+		static constexpr std::size_t toServer = 0;
+		static constexpr std::size_t toClient = 1;
+
+		// gets every frame with its length in front and gives what goes on instead
+		std::function<std::vector<std::byte>(std::size_t direction, std::vector<std::byte> frame)> tamper;
+		std::array<std::vector<std::byte>, 2> seen; // as it was sent, by direction
+		std::array<std::vector<std::byte>, 2> pending; // what still goes on
+		bool isCut = false; // both connections are closed once everything pending is gone
+
+		explicit Relay(const NetworkServer& server)
+			:
+			m_serverPort(server.GetPort()),
+			m_listener(TcpSocket::Listen(0))
+		{
+			REQUIRE(m_listener.IsValid());
+		}
+
+		std::uint16_t GetPort() const
+		{
+			return m_listener.GetLocalPort();
+		}
+
+		void Update()
+		{
+			if (!m_sockets[toServer].IsValid() && !isCut)
+			{
+				SocketAddress address;
+				m_sockets[toServer] = m_listener.Accept(address);
+
+				if (!m_sockets[toServer].IsValid())
+					return;
+
+				m_sockets[toClient] = TcpSocket::StartConnect(AddressLookup("127.0.0.1", m_serverPort).GetAddresses().at(0));
+			}
+
+			m_isConnected = m_isConnected || m_sockets[toClient].CheckConnect() == SocketStatus::Ok;
+
+			if (!m_isConnected)
+				return;
+
+			for (const std::size_t direction : { toServer, toClient })
+				Read(direction);
+
+			for (const std::size_t direction : { toServer, toClient })
+				Write(direction);
+
+			if (isCut && pending[toServer].empty() && pending[toClient].empty())
+				for (TcpSocket& socket : m_sockets)
+					socket.Close();
+		}
+
+	private:
+		// a direction is read from the socket of its number and written to the other one
+		void Read(std::size_t direction)
+		{
+			while (!m_isEnded[direction] && !isCut)
+			{
+				const SocketResult result = m_sockets[direction].Receive(m_buffer);
+
+				if (result.status == SocketStatus::WouldBlock)
+					break;
+
+				if (result.status != SocketStatus::Ok)
+				{
+					m_isEnded[direction] = true;
+					break;
+				}
+
+				const std::span<const std::byte> data = std::span(m_buffer).first(result.size);
+				seen[direction].insert(seen[direction].end(), data.begin(), data.end());
+				m_framers[direction].Push(data);
+			}
+
+			std::vector<std::byte> message;
+
+			while (!isCut && m_framers[direction].Next(message))
+			{
+				std::vector<std::byte> frame;
+				MessageFramer::Append(frame, message);
+
+				if (tamper)
+					frame = tamper(direction, std::move(frame));
+
+				pending[direction].insert(pending[direction].end(), frame.begin(), frame.end());
+			}
+		}
+
+		void Write(std::size_t direction)
+		{
+			TcpSocket& socket = m_sockets[1 - direction];
+			std::vector<std::byte>& data = pending[direction];
+			std::size_t sent = 0;
+
+			while (sent < data.size())
+			{
+				const SocketResult result = socket.Send(std::span(data).subspan(sent));
+
+				if (result.status != SocketStatus::Ok || result.size == 0)
+					break;
+
+				sent += result.size;
+			}
+
+			data.erase(data.begin(), data.begin() + static_cast<std::ptrdiff_t>(sent));
+
+			if (m_isEnded[direction] && data.empty() && !m_isShut[direction])
+			{
+				socket.ShutdownSend();
+				m_isShut[direction] = true;
+			}
+		}
+
+	private:
+		std::uint16_t m_serverPort = 0;
+		TcpSocket m_listener;
+		std::array<TcpSocket, 2> m_sockets; // to the client and to the server
+		std::array<MessageFramer, 2> m_framers{ MessageFramer(2 * 1024 * 1024), MessageFramer(2 * 1024 * 1024) };
+		std::vector<std::byte> m_buffer = std::vector<std::byte>(64 * 1024);
+		std::array<bool, 2> m_isEnded{};
+		std::array<bool, 2> m_isShut{};
+		bool m_isConnected = false;
+	};
+
+	constexpr const char* changedText = "received data which was changed on the way";
+
+	// without heartbeats, so only what a test sends goes over the wire
+	NetworkOptions GetRelayOptions()
+	{
+		NetworkOptions options = GetOptions(NetworkProtocol::Tcp);
+		options.SetHeartbeatInterval(1000.0f);
+		return options;
+	}
+
+	// updates the relay as well
+	template<typename TCondition>
+	bool PumpThrough(Relay& relay, NetworkServer& server, NetworkClient& client, TCondition isDone)
+	{
+		return Pump({ &server, &client }, [&]()
+			{
+				relay.Update();
+				return isDone();
+			});
+	}
+
+	bool ConnectThrough(Relay& relay, NetworkServer& server, NetworkClient& client)
+	{
+		client.Connect("127.0.0.1", relay.GetPort());
+
+		return PumpThrough(relay, server, client,
+			[&]() { return client.GetState() == NetworkClientState::Connected && server.GetConnections().size() == 1; });
+	}
+
+	bool Contains(const std::vector<std::byte>& data, std::string_view text)
+	{
+		return !std::ranges::search(data, std::as_bytes(std::span(text))).empty();
 	}
 
 	// the server still answers its clients
@@ -602,6 +816,35 @@ TEST_SUITE("Network")
 			CHECK(record.reason == DisconnectReason::ProtocolError);
 		}
 
+		SUBCASE("message in clear after the handshake")
+		{
+			RawClient raw(*server);
+			raw.SendHello();
+
+			PacketWriter writer;
+			writer.Write(NetworkMessageType::Indication);
+			writer.Write(NumberPacket::packetId);
+			writer.Write(std::uint32_t{ 1 });
+			std::vector<std::byte> stream;
+			MessageFramer::Append(stream, writer.GetData());
+			raw.Send(stream);
+
+			CHECK(Pump({ server.get(), client.get() }, [&]() { return record.count == 1; }));
+			CHECK(record.reason == DisconnectReason::ProtocolError);
+			CHECK(record.text == changedText);
+		}
+
+		SUBCASE("frame which is too short to be sealed")
+		{
+			RawClient raw(*server);
+			raw.SendHello();
+			raw.Send(ToBytes({ 3, 0, 0, 0, 1, 2, 3 }));
+
+			CHECK(Pump({ server.get(), client.get() }, [&]() { return record.count == 1; }));
+			CHECK(record.reason == DisconnectReason::ProtocolError);
+			CHECK(record.text == changedText);
+		}
+
 		SUBCASE("packet which can't be read")
 		{
 			bool isHandled = false;
@@ -702,5 +945,407 @@ TEST_SUITE("Network")
 				CHECK(Pump({ server.get(), client.get() }, [&]() { return record.count == 2; }));
 				CHECK(record.reason == DisconnectReason::LocalRequest);
 			});
+	}
+	TEST_CASE("TCP frames changed on the way end the connection")
+	{
+		// gets the frames of one direction, numbered from the first one after connecting
+		using Change = std::function<std::vector<std::byte>(unsigned int index, std::vector<std::byte> frame, std::vector<std::byte>& held)>;
+
+		struct FrameCase
+		{
+			const char* name;
+			Change change;
+			std::size_t delivered = 0;
+			const char* text = changedText;
+		};
+
+		const auto flip = [](std::size_t offset) -> Change
+			{
+				return [offset](unsigned int index, std::vector<std::byte> frame, std::vector<std::byte>&)
+					{
+						if (index == 0)
+							frame[(std::min)(offset, frame.size() - 1)] ^= std::byte{ 1 };
+
+						return frame;
+					};
+			};
+
+		const std::vector<FrameCase> cases
+		{
+			{ "longer", [](unsigned int index, std::vector<std::byte> frame, std::vector<std::byte>&)
+				{
+					if (index == 0)
+						frame[0] = static_cast<std::byte>(std::to_integer<int>(frame[0]) + 1);
+
+					return frame;
+				} },
+			{ "shorter", [](unsigned int index, std::vector<std::byte> frame, std::vector<std::byte>&)
+				{
+					if (index == 0)
+						frame[0] = static_cast<std::byte>(std::to_integer<int>(frame[0]) - 1);
+
+					return frame;
+				} },
+			{ "length beyond the limit", flip(3), 0, "received a message of a wrong size" },
+			{ "content", flip(MessageFramer::headerSize) },
+			{ "tag", flip(SIZE_MAX) },
+			{ "repeated", [](unsigned int index, std::vector<std::byte> frame, std::vector<std::byte>&)
+				{
+					if (index == 0)
+					{
+						const std::vector<std::byte> copy = frame;
+						frame.insert(frame.end(), copy.begin(), copy.end());
+					}
+
+					return frame;
+				}, 1 },
+			{ "swapped", [](unsigned int index, std::vector<std::byte> frame, std::vector<std::byte>& held)
+				{
+					if (index == 0)
+					{
+						held = std::move(frame);
+						return std::vector<std::byte>{};
+					}
+
+					frame.insert(frame.end(), held.begin(), held.end());
+					return frame;
+				} },
+			{ "missing", [](unsigned int index, std::vector<std::byte> frame, std::vector<std::byte>&)
+				{
+					if (index == 0)
+						frame.clear();
+
+					return frame;
+				} },
+			{ "inserted", [](unsigned int index, std::vector<std::byte> frame, std::vector<std::byte>&)
+				{
+					if (index == 0)
+					{
+						std::vector<std::byte> inserted;
+						MessageFramer::Append(inserted, std::vector<std::byte>(40));
+						frame.insert(frame.begin(), inserted.begin(), inserted.end());
+					}
+
+					return frame;
+				} },
+		};
+
+		for (const std::size_t direction : { Relay::toServer, Relay::toClient })
+			for (const FrameCase& frameCase : cases)
+			{
+				CAPTURE(direction);
+				CAPTURE(frameCase.name);
+
+				const auto server = NetworkServer::Create(GetRelayOptions());
+				const auto client = CreateClient(*server, GetRelayOptions());
+				Relay relay(*server);
+				REQUIRE(ConnectThrough(relay, *server, *client));
+
+				const bool isToServer = direction == Relay::toServer;
+				NetworkEndpoint& sender = isToServer ? static_cast<NetworkEndpoint&>(*client) : *server;
+				NetworkEndpoint& receiver = isToServer ? static_cast<NetworkEndpoint&>(*server) : *client;
+
+				DisconnectRecord record;
+				record.Watch(receiver);
+				std::vector<std::string> texts;
+				receiver.SetIndicationHandler<TextPacket>([&](ConnectionId, const TextPacket& packet) { texts.push_back(packet.text); });
+
+				unsigned int index = 0;
+				std::vector<std::byte> held;
+				relay.tamper = [&](std::size_t direction_, std::vector<std::byte> frame)
+					{
+						return direction_ == direction ? frameCase.change(index++, std::move(frame), held) : frame;
+					};
+
+				sender.Send(sender.GetConnections()[0], TextPacket{ "first" });
+				sender.Send(sender.GetConnections()[0], TextPacket{ "second" });
+
+				REQUIRE(PumpThrough(relay, *server, *client, [&]() { return record.count == 1; }));
+				CHECK(record.reason == DisconnectReason::ProtocolError);
+				CHECK(record.text == frameCase.text);
+				CHECK(texts.size() == frameCase.delivered);
+			}
+	}
+
+	TEST_CASE("TCP frames sent back to their sender are refused")
+	{
+		for (const std::size_t direction : { Relay::toServer, Relay::toClient })
+		{
+			const auto server = NetworkServer::Create(GetRelayOptions());
+			const auto client = CreateClient(*server, GetRelayOptions());
+			Relay relay(*server);
+			REQUIRE(ConnectThrough(relay, *server, *client));
+
+			NetworkEndpoint& sender = direction == Relay::toServer ? static_cast<NetworkEndpoint&>(*client) : *server;
+
+			DisconnectRecord record;
+			record.Watch(sender);
+			bool isHandled = false;
+			sender.SetIndicationHandler<TextPacket>([&](ConnectionId, const TextPacket&) { isHandled = true; });
+
+			relay.tamper = [&](std::size_t direction_, std::vector<std::byte> frame)
+				{
+					if (direction_ != direction)
+						return frame;
+
+					std::vector<std::byte>& back = relay.pending[1 - direction];
+					back.insert(back.end(), frame.begin(), frame.end());
+					return std::vector<std::byte>{};
+				};
+
+			sender.Send(sender.GetConnections()[0], TextPacket{ "back" });
+
+			REQUIRE(PumpThrough(relay, *server, *client, [&]() { return record.count == 1; }));
+			CHECK(record.reason == DisconnectReason::ProtocolError);
+			CHECK(record.text == changedText);
+			CHECK_FALSE(isHandled);
+		}
+	}
+
+	TEST_CASE("TCP handshake changed on the way fails")
+	{
+		struct HandshakeCase
+		{
+			const char* name;
+			std::size_t direction;
+			std::size_t offset; // in the first frame of that direction
+			DisconnectReason reason;
+			const char* text;
+		};
+
+		constexpr const char* changedAnswer = "the answer of the server was changed on the way";
+		constexpr const char* otherKey = "the server has another key than expected";
+
+		// hello: length, type, magic, version, application version, key. accept: length, type, two keys, sealed
+		const HandshakeCase cases[] =
+		{
+			{ "magic", Relay::toServer, 5, DisconnectReason::ConnectionFailed, "connection was closed" },
+			{ "protocol version", Relay::toServer, 9, DisconnectReason::VersionMismatch, "versions don't match" },
+			{ "application version", Relay::toServer, 11, DisconnectReason::VersionMismatch, "versions don't match" },
+			{ "key of the client", Relay::toServer, 15, DisconnectReason::ConnectionFailed, changedAnswer },
+			{ "length", Relay::toClient, 0, DisconnectReason::ConnectionFailed, changedAnswer },
+			{ "length beyond the limit", Relay::toClient, 3, DisconnectReason::ProtocolError, "received a message of a wrong size" },
+			{ "type", Relay::toClient, 4, DisconnectReason::ProtocolError, "unexpected message" },
+			{ "one-time key", Relay::toClient, 5, DisconnectReason::ConnectionFailed, changedAnswer },
+			{ "key of the server", Relay::toClient, 37, DisconnectReason::ConnectionFailed, otherKey },
+			{ "content", Relay::toClient, 69, DisconnectReason::ConnectionFailed, changedAnswer },
+			{ "tag", Relay::toClient, SIZE_MAX, DisconnectReason::ConnectionFailed, changedAnswer },
+		};
+
+		for (const HandshakeCase& handshakeCase : cases)
+		{
+			CAPTURE(handshakeCase.name);
+
+			const auto server = NetworkServer::Create(GetRelayOptions());
+			const auto client = CreateClient(*server, GetRelayOptions());
+			Relay relay(*server);
+
+			bool isChanged = false;
+			relay.tamper = [&](std::size_t direction, std::vector<std::byte> frame)
+				{
+					if (direction == handshakeCase.direction && !isChanged)
+					{
+						frame[(std::min)(handshakeCase.offset, frame.size() - 1)] ^= std::byte{ 1 };
+						isChanged = true;
+					}
+
+					return frame;
+				};
+
+			DisconnectRecord record;
+			record.Watch(*client);
+			client->Connect("127.0.0.1", relay.GetPort());
+
+			REQUIRE(PumpThrough(relay, *server, *client, [&]() { return record.count == 1; }));
+			CHECK(record.reason == handshakeCase.reason);
+			CHECK(record.text == handshakeCase.text);
+			CHECK(client->GetState() == NetworkClientState::Disconnected);
+		}
+
+		// a second accept is a frame which doesn't open
+		const auto server = NetworkServer::Create(GetRelayOptions());
+		const auto client = CreateClient(*server, GetRelayOptions());
+		Relay relay(*server);
+
+		bool isRepeated = false;
+		relay.tamper = [&](std::size_t direction, std::vector<std::byte> frame)
+			{
+				if (direction == Relay::toClient && !isRepeated)
+				{
+					const std::vector<std::byte> copy = frame;
+					frame.insert(frame.end(), copy.begin(), copy.end());
+					isRepeated = true;
+				}
+
+				return frame;
+			};
+
+		DisconnectRecord record;
+		record.Watch(*client);
+		client->Connect("127.0.0.1", relay.GetPort());
+
+		REQUIRE(PumpThrough(relay, *server, *client, [&]() { return record.count == 1; }));
+		CHECK(record.reason == DisconnectReason::ProtocolError);
+		CHECK(record.text == changedText);
+	}
+
+	TEST_CASE("TCP client checks the key of the server")
+	{
+		const auto server = NetworkServer::Create(GetRelayOptions());
+
+		{
+			NetworkOptions options = GetRelayOptions();
+			options.SetServerKey(NetworkKeyPair::Generate().GetPublicKey());
+			const auto client = NetworkClient::Create(options);
+
+			DisconnectRecord record;
+			record.Watch(*client);
+			client->Connect("127.0.0.1", server->GetPort());
+
+			REQUIRE(Pump({ server.get(), client.get() }, [&]() { return record.count == 1; }));
+			CHECK(record.reason == DisconnectReason::ConnectionFailed);
+			CHECK(record.text == "the server has another key than expected");
+			CHECK(Pump({ server.get() }, [&]() { return server->GetConnections().empty(); }));
+		}
+
+		NetworkOptions options = GetRelayOptions();
+		options.SetUnknownServersAllowed(true);
+		const auto client = NetworkClient::Create(options);
+
+		REQUIRE(Connect(*server, *client));
+		CheckWorks(*server, *client);
+	}
+
+	TEST_CASE("TCP through someone in between")
+	{
+		const auto server = NetworkServer::Create(GetRelayOptions());
+		const auto client = CreateClient(*server, GetRelayOptions());
+		Relay relay(*server);
+		REQUIRE(ConnectThrough(relay, *server, *client));
+
+		DisconnectRecord record;
+		record.Watch(*server);
+		std::vector<std::string> texts;
+		server->SetIndicationHandler<TextPacket>([&](ConnectionId, const TextPacket& packet) { texts.push_back(packet.text); });
+
+		SUBCASE("no text is sent in clear, and a close is believed")
+		{
+			bool isAnswered = false;
+			client->SetIndicationHandler<TextPacket>([&](ConnectionId, const TextPacket&) { isAnswered = true; });
+
+			client->Send(TextPacket{ "a secret question" });
+			server->Send(server->GetConnections()[0], TextPacket{ "a secret answer" });
+			REQUIRE(PumpThrough(relay, *server, *client, [&]() { return texts.size() == 1 && isAnswered; }));
+
+			client->Disconnect("a secret farewell");
+			REQUIRE(PumpThrough(relay, *server, *client, [&]() { return record.count == 1; }));
+			CHECK(record.reason == DisconnectReason::RemoteRequest);
+			CHECK(record.text == "a secret farewell");
+
+			for (const std::vector<std::byte>& seen : relay.seen)
+			{
+				CHECK_FALSE(seen.empty());
+				CHECK_FALSE(Contains(seen, "secret"));
+			}
+		}
+
+		SUBCASE("cut in the middle of a frame")
+		{
+			relay.tamper = [&](std::size_t, std::vector<std::byte> frame)
+				{
+					frame.resize(frame.size() / 2);
+					relay.isCut = true;
+					return frame;
+				};
+
+			client->Send(TextPacket{ "cut" });
+			REQUIRE(PumpThrough(relay, *server, *client, [&]() { return record.count == 1; }));
+			CHECK(record.reason == DisconnectReason::ConnectionFailed);
+			CHECK(texts.empty());
+		}
+
+		SUBCASE("end of the stream without the close")
+		{
+			relay.tamper = [](std::size_t direction, std::vector<std::byte> frame)
+				{
+					if (direction == Relay::toServer)
+						frame.clear();
+
+					return frame;
+				};
+
+			client->Disconnect("bye");
+			REQUIRE(PumpThrough(relay, *server, *client, [&]() { return record.count == 1; }));
+			CHECK(record.reason == DisconnectReason::ConnectionFailed);
+		}
+
+		SUBCASE("close which was made up")
+		{
+			PacketWriter writer;
+			writer.Write(NetworkMessageType::Close);
+			writer.Write(DisconnectReason::RemoteRequest);
+			writer.WriteString("made up");
+			MessageFramer::Append(relay.pending[Relay::toServer], writer.GetData());
+
+			REQUIRE(PumpThrough(relay, *server, *client, [&]() { return record.count == 1; }));
+			CHECK(record.reason == DisconnectReason::ProtocolError);
+			CHECK(record.text == changedText);
+		}
+	}
+
+	TEST_CASE("TCP carries messages up to the maximum size")
+	{
+		const NetworkOptions options = GetOptions(NetworkProtocol::Tcp);
+		const auto server = NetworkServer::Create(options);
+		const auto client = CreateClient(*server, options);
+		REQUIRE(Connect(*server, *client));
+
+		BlobPacket sent;
+		sent.bytes.resize(options.GetMaxMessageSize() - sizeof(std::uint32_t)); // the count in front of them
+
+		for (std::size_t i = 0; i < sent.bytes.size(); i++)
+			sent.bytes[i] = static_cast<std::uint8_t>(i * 13 + i / 241);
+
+		std::vector<std::uint8_t> atServer;
+		std::vector<std::uint8_t> atClient;
+		server->SetIndicationHandler<BlobPacket>([&](ConnectionId, const BlobPacket& packet) { atServer = packet.bytes; });
+		client->SetIndicationHandler<BlobPacket>([&](ConnectionId, const BlobPacket& packet) { atClient = packet.bytes; });
+
+		client->Send(sent);
+		server->Send(server->GetConnections()[0], sent);
+
+		CHECK(Pump({ server.get(), client.get() }, [&]() { return !atServer.empty() && !atClient.empty(); }));
+		CHECK(atServer == sent.bytes);
+		CHECK(atClient == sent.bytes);
+	}
+
+	TEST_CASE("TCP refuses other protocol versions before reading the rest")
+	{
+		const auto server = NetworkServer::Create(GetOptions(NetworkProtocol::Tcp));
+
+		// the hello of the first version, and one of a later version which looks different
+		for (const std::uint16_t version : { std::uint16_t{ 1 }, std::uint16_t{ 3 } })
+		{
+			RawClient raw(*server);
+
+			PacketWriter writer;
+			writer.Write(NetworkMessageType::Hello);
+			writer.Write(std::uint32_t{ 0x4E4C4554 });
+			writer.Write(version);
+			writer.Write(std::uint32_t{ 0 });
+
+			if (version > 2)
+				writer.WriteString("something new");
+
+			raw.SendFramed(writer);
+
+			const std::vector<std::byte> answer = raw.ReceiveFrame();
+			PacketReader reader(answer);
+			CHECK(reader.Read<NetworkMessageType>() == NetworkMessageType::Refuse);
+			CHECK(reader.Read<DisconnectReason>() == DisconnectReason::VersionMismatch);
+			CHECK(reader.IsAtEnd());
+		}
+
+		CHECK(server->GetConnections().empty());
 	}
 }

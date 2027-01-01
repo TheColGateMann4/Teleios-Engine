@@ -9,11 +9,18 @@ MessageFramer::MessageFramer(std::size_t maxMessageSize)
 
 }
 
+std::array<std::byte, MessageFramer::headerSize> MessageFramer::MakeHeader(std::size_t size)
+{
+	const std::uint32_t length = static_cast<std::uint32_t>(size);
+	std::array<std::byte, headerSize> header;
+	std::memcpy(header.data(), &length, sizeof(length));
+
+	return header;
+}
+
 void MessageFramer::Append(std::vector<std::byte>& stream, std::span<const std::byte> message)
 {
-	const std::uint32_t length = static_cast<std::uint32_t>(message.size());
-	std::array<std::byte, sizeof(length)> header;
-	std::memcpy(header.data(), &length, sizeof(length));
+	const std::array<std::byte, headerSize> header = MakeHeader(message.size());
 
 	stream.insert(stream.end(), header.begin(), header.end());
 	stream.insert(stream.end(), message.begin(), message.end());

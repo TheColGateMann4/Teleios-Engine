@@ -10,6 +10,10 @@ public:
 	explicit MessageFramer(std::size_t maxMessageSize);
 
 public:
+	static constexpr std::size_t headerSize = sizeof(std::uint32_t);
+
+	// what stands in front of a message of this size
+	static std::array<std::byte, headerSize> MakeHeader(std::size_t size);
 	static void Append(std::vector<std::byte>& stream, std::span<const std::byte> message);
 
 	void Push(std::span<const std::byte> data);

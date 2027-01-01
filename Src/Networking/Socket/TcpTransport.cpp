@@ -2,12 +2,14 @@
 #include "Networking/PacketReader.h"
 #include "Macros/ErrorMacros.h"
 
+#include <algorithm>
+
 namespace
 {
 	constexpr std::uint32_t protocolMagic = 0x4E4C4554; // "TELN"
-	constexpr std::uint16_t protocolVersion = 1;
+	constexpr std::uint16_t protocolVersion = 2;
 
-	constexpr std::size_t maxHandshakeSize = 64;
+	constexpr std::size_t maxHandshakeSize = 128; // Hello and Accept, which holds the keys of the server
 	constexpr std::size_t maxCloseTextSize = 256;
 	constexpr std::size_t maxPendingConnections = 64; // handshaking or closing ones on a server
 	constexpr float serverHandshakeTimeout = 5.0f;
@@ -19,6 +21,19 @@ namespace
 		PacketWriter writer;
 		writer.Write(type);
 		return writer;
+	}
+
+	// what both sides sent in clear before the accept. The key of the client is added by the handshake
+	std::vector<std::byte> MakeTranscript(std::uint32_t applicationVersion)
+	{
+		constexpr std::string_view label = "teleios tcp";
+
+		PacketWriter writer;
+		writer.WriteBytes(std::as_bytes(std::span(label)));
+		writer.Write(protocolVersion);
+		writer.Write(applicationVersion);
+
+		return writer.TakeData();
 	}
 }
 
@@ -58,6 +73,8 @@ TcpTransport::~TcpTransport()
 
 void TcpTransport::Listen(std::uint16_t port)
 {
+	THROW_OBJECT_STATE_ERROR_IF("Listening needs a key pair", !m_options.GetKeyPair());
+
 	m_listener = TcpSocket::Listen(port);
 	THROW_INTERNAL_ERROR_IF("Failed to listen on the port, it may be taken", !m_listener.IsValid());
 }
@@ -71,6 +88,8 @@ ConnectionId TcpTransport::Connect(const std::string& host, std::uint16_t port)
 {
 	THROW_INTERNAL_ERROR_IF("Host to connect to is empty", host.empty());
 	THROW_INTERNAL_ERROR_IF("Port to connect to is 0", port == 0);
+	THROW_OBJECT_STATE_ERROR_IF("Connecting needs the key of the server, or unknown servers have to be allowed",
+		!m_options.GetServerKey() && !m_options.AreUnknownServersAllowed());
 
 	auto connection = std::make_unique<Connection>(maxHandshakeSize);
 	connection->id = { ++m_lastConnectionId };
@@ -109,7 +128,7 @@ void TcpTransport::Send(ConnectionId connection, std::span<const std::byte> mess
 
 	const std::size_t queued = pConnection->output.size() - pConnection->outputOffset;
 
-	if (queued + message.size() + sizeof(std::uint32_t) > m_options.GetMaxQueuedBytes())
+	if (queued + MessageFramer::headerSize + message.size() + CryptoChannel::tagSize > m_options.GetMaxQueuedBytes())
 	{
 		pConnection->failure = Failure{ DisconnectReason::QueueFull, "too much data is waiting to be sent" };
 		return;
@@ -290,11 +309,13 @@ bool TcpTransport::UpdateConnecting(Connection& connection, float deltaTime, Net
 		if (status == SocketStatus::Ok)
 		{
 			connection.state = State::Handshake;
+			connection.handshake.emplace();
 
 			PacketWriter writer = StartMessage(NetworkMessageType::Hello);
 			writer.Write(protocolMagic);
 			writer.Write(protocolVersion);
 			writer.Write(m_options.GetApplicationVersion());
+			writer.WriteBytes(connection.handshake->GetOneTimeKey().bytes);
 			Queue(connection, writer.GetData());
 			Flush(connection);
 			return true;
@@ -338,7 +359,7 @@ bool TcpTransport::StartAttempt(Connection& connection)
 
 bool TcpTransport::Receive(Connection& connection, NetworkTransportListener& listener)
 {
-	std::vector<std::byte> message;
+	std::vector<std::byte> frame;
 
 	for (std::size_t received = 0; received < receiveBudget;)
 	{
@@ -355,8 +376,27 @@ bool TcpTransport::Receive(Connection& connection, NetworkTransportListener& lis
 		connection.silence = 0.0f;
 		connection.framer.Push(std::span(m_receiveBuffer).first(result.size));
 
-		while (connection.framer.Next(message))
+		while (connection.framer.Next(frame))
 		{
+			std::vector<std::byte> message;
+
+			if (!connection.channel)
+				message = std::move(frame);
+			else
+			{
+				bool isOpened = false;
+
+				// an empty message is never sent
+				if (frame.size() > CryptoChannel::tagSize)
+				{
+					message.reserve(frame.size() - CryptoChannel::tagSize);
+					isOpened = connection.channel->Open(connection.receivedFrames++, MessageFramer::MakeHeader(frame.size()), frame, message);
+				}
+
+				if (!isOpened)
+					return Drop(connection, DisconnectReason::ProtocolError, "received data which was changed on the way", listener);
+			}
+
 			if (!HandleMessage(connection, std::move(message), listener))
 				return false;
 
@@ -396,18 +436,7 @@ bool TcpTransport::HandleMessage(Connection& connection, std::vector<std::byte>&
 			return HandleHello(connection, content, listener);
 
 		if (connection.isOutgoing && type == NetworkMessageType::Accept)
-		{
-			const MachineId localMachine{ reader.Read<std::uint32_t>() };
-
-			if (!reader.IsValid() || !reader.IsAtEnd() || !localMachine)
-				return Drop(connection, DisconnectReason::ProtocolError, "bad accept message", listener);
-
-			connection.state = State::Established;
-			connection.machineId = serverMachineId;
-			connection.framer.SetMaxMessageSize(m_options.GetMaxMessageSize() + maxMessageHeaderSize);
-			listener.OnConnected(connection.id, localMachine, serverMachineId);
-			return true;
-		}
+			return HandleAccept(connection, content, listener);
 
 		if (connection.isOutgoing && type == NetworkMessageType::Refuse)
 		{
@@ -480,7 +509,8 @@ bool TcpTransport::HandleHello(Connection& connection, std::span<const std::byte
 
 	std::optional<DisconnectReason> refusal;
 
-	if (version != protocolVersion || applicationVersion != m_options.GetApplicationVersion() || !reader.IsAtEnd())
+	// the versions first: what follows them may look different in another one
+	if (version != protocolVersion || applicationVersion != m_options.GetApplicationVersion())
 		refusal = DisconnectReason::VersionMismatch;
 	else if (CountEstablished() >= m_options.GetMaxConnections())
 		refusal = DisconnectReason::ServerFull;
@@ -494,16 +524,66 @@ bool TcpTransport::HandleHello(Connection& connection, std::span<const std::byte
 		return true;
 	}
 
+	NetworkPublicKey clientKey;
+	const std::span<const std::byte> keyBytes = reader.ReadBytes(NetworkPublicKey::size);
+
+	if (!reader.IsValid() || !reader.IsAtEnd())
+		return false;
+
+	std::ranges::copy(keyBytes, clientKey.bytes.begin());
+
+	PacketWriter sealed;
+	sealed.Write(m_lastMachineId + 1);
+
+	const std::optional<ServerHandshake::Result> result = ServerHandshake::MakeAccept(*m_options.GetKeyPair(), clientKey,
+		MakeTranscript(m_options.GetApplicationVersion()), sealed.GetData());
+
+	// a key which can't be used
+	if (!result)
+		return false;
+
 	connection.state = State::Established;
 	connection.machineId = { ++m_lastMachineId };
-	connection.framer.SetMaxMessageSize(m_options.GetMaxMessageSize() + maxMessageHeaderSize);
+	connection.framer.SetMaxMessageSize(m_options.GetMaxMessageSize() + maxMessageHeaderSize + CryptoChannel::tagSize);
 
 	PacketWriter writer = StartMessage(NetworkMessageType::Accept);
-	writer.Write(connection.machineId.value);
+	writer.WriteBytes(result->accept);
 	Queue(connection, writer.GetData());
+	connection.channel.emplace(result->channel); // the accept is the last frame in clear
 	Flush(connection);
 
 	listener.OnConnected(connection.id, serverMachineId, connection.machineId);
+	return true;
+}
+
+bool TcpTransport::HandleAccept(Connection& connection, std::span<const std::byte> content, NetworkTransportListener& listener)
+{
+	const std::optional<NetworkPublicKey>& serverKey = m_options.GetServerKey();
+	const std::optional<ClientHandshake::Result> result = connection.handshake->OpenAccept(content, serverKey,
+		MakeTranscript(m_options.GetApplicationVersion()));
+
+	if (!result)
+	{
+		// it doesn't tell why, but the key of the server has its place behind the one-time key
+		const bool isOtherKey = serverKey && content.size() >= ServerHandshake::acceptOverhead
+			&& !std::ranges::equal(content.subspan(NetworkPublicKey::size, NetworkPublicKey::size), serverKey->bytes);
+
+		return Drop(connection, DisconnectReason::ConnectionFailed,
+			isOtherKey ? "the server has another key than expected" : "the answer of the server was changed on the way", listener);
+	}
+
+	PacketReader reader(result->content);
+	const MachineId localMachine{ reader.Read<std::uint32_t>() };
+
+	if (!reader.IsValid() || !reader.IsAtEnd() || !localMachine)
+		return Drop(connection, DisconnectReason::ProtocolError, "bad accept message", listener);
+
+	connection.channel.emplace(result->channel);
+	connection.handshake.reset(); // wipes the one-time key
+	connection.state = State::Established;
+	connection.machineId = serverMachineId;
+	connection.framer.SetMaxMessageSize(m_options.GetMaxMessageSize() + maxMessageHeaderSize + CryptoChannel::tagSize);
+	listener.OnConnected(connection.id, localMachine, serverMachineId);
 	return true;
 }
 
@@ -525,7 +605,15 @@ void TcpTransport::Queue(Connection& connection, std::span<const std::byte> mess
 		connection.outputOffset = 0;
 	}
 
-	MessageFramer::Append(connection.output, message);
+	if (!connection.channel)
+	{
+		MessageFramer::Append(connection.output, message);
+		return;
+	}
+
+	const auto header = MessageFramer::MakeHeader(message.size() + CryptoChannel::tagSize);
+	connection.output.insert(connection.output.end(), header.begin(), header.end());
+	connection.channel->Seal(connection.sentFrames++, header, message, connection.output);
 }
 
 void TcpTransport::QueueClose(Connection& connection, DisconnectReason reason, const std::string& text)

@@ -1,6 +1,7 @@
 #pragma once
 #include "Networking/Socket/MessageFramer.h"
 #include "Networking/Socket/NetworkTransport.h"
+#include "Networking/Socket/SecureHandshake.h"
 #include "Networking/Socket/Socket.h"
 
 class TcpTransport : public NetworkTransport
@@ -56,6 +57,10 @@ private:
 		bool isOutgoing = false;
 		TcpSocket socket;
 		MessageFramer framer;
+		std::optional<ClientHandshake> handshake; // of an outgoing one, until the accept opened
+		std::optional<CryptoChannel> channel; // with it, every frame in both directions is sealed
+		std::uint64_t sentFrames = 0; // sealed ones, the counter of the next one
+		std::uint64_t receivedFrames = 0;
 		std::vector<std::byte> output;
 		std::size_t outputOffset = 0;
 		MachineId machineId; // of the other side
@@ -84,6 +89,7 @@ private:
 	bool Receive(Connection& connection, NetworkTransportListener& listener);
 	bool HandleMessage(Connection& connection, std::vector<std::byte>&& message, NetworkTransportListener& listener);
 	bool HandleHello(Connection& connection, std::span<const std::byte> content, NetworkTransportListener& listener);
+	bool HandleAccept(Connection& connection, std::span<const std::byte> content, NetworkTransportListener& listener);
 	bool Drop(const Connection& connection, DisconnectReason reason, const std::string& text, NetworkTransportListener& listener) const;
 
 	bool StartAttempt(Connection& connection);
