@@ -13,6 +13,7 @@ class BoundingBox;
 class SceneIndexAllocator;
 class LodSelection;
 struct MeshComponent;
+struct SurfaceShapeComponent;
 
 namespace MeshSystem
 {
@@ -41,4 +42,7 @@ namespace MeshSystem
 
 	// a mesh of it is drawn into shadow maps
 	bool CastsShadow(MeshComponent& mesh);
+
+	// true if the surface shaders of the mesh may now cover other pixels than at the last call
+	bool HasSurfaceShapeChanged(SurfaceShapeComponent& shape);
 }

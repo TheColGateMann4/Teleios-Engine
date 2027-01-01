@@ -106,6 +106,8 @@
     <ResourceCompile Include="Sandbox.rc" />
   </ItemGroup>
   <ItemGroup>
+    <CopyFileToFolders Include="Shaders\Surface_Wave.hlsli" />
+    <CopyFileToFolders Include="Shaders\Surface_Dissolve.hlsli" />
     <CopyFileToFolders Include="Ui\ui.rcss" />
     <CopyFileToFolders Include="Ui\menu.rml" />
     <CopyFileToFolders Include="Ui\hud.rml" />

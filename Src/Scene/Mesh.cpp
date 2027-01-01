@@ -6,6 +6,7 @@
 #include "Includes/BindablesInclude.h"
 
 #include "Scene/Material.h"
+#include "Scene/SurfaceShader.h"
 
 #include <algorithm>
 
@@ -92,11 +93,100 @@ void Mesh::CreateImplicitTechniques(Graphics& graphics, Pipeline& pipeline)
 		return;
 	}
 
-	if (!HasTechnique(RenderJob::JobType::Depth))
+	if (!HasTechnique(RenderJob::JobType::Depth) && !CreateSurfaceTechnique(graphics, RenderJob::JobType::Depth))
 		CreateDepthTechnique(graphics, pipeline);
 
 	if (!HasTechnique(RenderJob::JobType::Velocity))
 		CreateVelocityTechnique(graphics, RenderJob::JobType::Velocity);
+
+	if (!HasTechnique(RenderJob::JobType::SurfaceEmissive))
+		CreateSurfaceTechnique(graphics, RenderJob::JobType::SurfaceEmissive);
+}
+
+bool Mesh::CreateSurfaceTechnique(Graphics& graphics, RenderJob::JobType type)
+{
+	const bool isVelocity = type == RenderJob::JobType::Velocity || type == RenderJob::JobType::ViewModelVelocity;
+	const RenderJob::JobType geometryType = type == RenderJob::JobType::ViewModelVelocity ? RenderJob::JobType::ViewModel : RenderJob::JobType::GBuffer;
+
+	RenderGraphicsGeometryStep& geometryStep = GetTechnique(geometryType).GetStep(0);
+	Material* material = geometryStep.GetMaterial();
+	const SurfaceShader* surface = material != nullptr ? material->GetSurfaceShader() : nullptr;
+
+	if (surface == nullptr)
+		return false;
+
+	const SurfaceShaderDescription& description = surface->GetDescription();
+
+	if ((type == RenderJob::JobType::Depth && !description.movesVertices && !description.clips)
+		|| (isVelocity && !description.movesVertices)
+		|| (type == RenderJob::JobType::SurfaceEmissive && !description.emissive))
+		return false;
+
+	const MeshBindableContainer& geometryBindables = geometryStep.GetBindableContainer();
+	const MaterialResources::SurfaceMacros& macros = material->GetSurfaceMacros();
+
+	RenderTechnique technique(type);
+
+	{
+		RenderGraphicsGeometryStep step(geometryStep.GetEntity());
+
+		step.SetInstancingAllowed(geometryStep.IsInstancingAllowed());
+
+		// MoveVertex and ShadeSurface may read every attribute
+		step.SetAttributeBufferEntry(geometryBindables.GetAttributeVertexBufferEntry());
+		step.SetIndexBufferEntry(geometryBindables.GetIndexBufferEntry());
+		step.AddBindable(geometryBindables.GetInputLayout());
+		step.AddBindable(PrimitiveTechnology::GetResource(graphics, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE));
+		step.SetRasterizerOptions(material->GetRasterizerOptions());
+
+		bool needsSurface = false; // the pixel shader calls ShadeSurface
+
+		if (isVelocity)
+		{
+			step.AddBindable(Shader::GetResource(graphics, L"PS_Velocity", ShaderType::PixelShader));
+			step.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader, macros.velocityVertex));
+		}
+		else if (type == RenderJob::JobType::Depth)
+		{
+			step.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader, macros.depthVertex));
+
+			if (description.clips)
+			{
+				step.AddBindable(Shader::GetResource(graphics, L"PS_GBuffer", ShaderType::PixelShader, macros.depthPixel));
+				needsSurface = true;
+			}
+		}
+		else
+		{
+			// the same variant as the G-buffer draw, so that the depth test passes
+			step.AddBindable(Shader::GetResource(graphics, L"VS", ShaderType::VertexShader, macros.vertex));
+			step.AddBindable(Shader::GetResource(graphics, L"PS_GBuffer", ShaderType::PixelShader, macros.emissivePixel));
+			needsSurface = true;
+		}
+
+		if (needsSurface)
+		{
+			// what PS_GBuffer reads of the standard surface
+			if (material->GetProperties().hasAnyMap)
+				step.AddBindable(StaticSampler::GetResource(graphics, material->GetProperties().renderTexture ? D3D12_FILTER_MIN_MAG_MIP_LINEAR : D3D12_FILTER_MIN_MAG_MIP_POINT));
+
+			step.AddBindable(material->GetPropertyConstants());
+
+			if (MaterialBindings* materialBindings = geometryStep.GetMaterialBindings())
+			{
+				step.AddBindable(materialBindings->GetTextureIndexesConstants());
+				step.AddBindable(materialBindings->GetDescriptorHeapBindable());
+			}
+		}
+
+		material->AddSurfaceBindables(graphics, step);
+
+		technique.AddStep(std::move(step));
+	}
+
+	AddTechnique(std::move(technique));
+
+	return true;
 }
 
 void Mesh::CreateDepthTechnique(Graphics& graphics, Pipeline& pipeline)
@@ -168,6 +258,9 @@ void Mesh::CreateDepthTechnique(Graphics& graphics, Pipeline& pipeline)
 
 void Mesh::CreateVelocityTechnique(Graphics& graphics, RenderJob::JobType type)
 {
+	if (CreateSurfaceTechnique(graphics, type))
+		return;
+
 	// a view model has no lit technique of the G-buffer type anymore
 	const bool isViewModel = type == RenderJob::JobType::ViewModelVelocity;
 	RenderGraphicsGeometryStep& geometryStep = GetTechnique(isViewModel ? RenderJob::JobType::ViewModel : RenderJob::JobType::GBuffer).GetStep(0);

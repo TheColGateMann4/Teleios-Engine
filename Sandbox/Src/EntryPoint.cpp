@@ -120,6 +120,10 @@ int WINAPI WinMain
 	// and the imported files where the importer writes them
 	ContentPaths::SetShaderFolder("../../Src/Shaders/");
 	ContentPaths::SetContentFolder("../Content/");
+	ContentPaths::AddShaderFolder("../../Sandbox/Shaders/");
+#else
+	// copied there by the build, apart from those of the engine so that names can't clash
+	ContentPaths::AddShaderFolder("SandboxShaders/");
 #endif
 
 	// without arguments, one picks the sample in a window. It has no console and no graphics device of the engine

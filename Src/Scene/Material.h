@@ -9,6 +9,8 @@
 
 class Bindable;
 class MaterialBindings;
+class SurfaceShader;
+class RenderGraphicsGeometryStep;
 
 // what a material is created from, without anything of the GPU
 struct MaterialData
@@ -34,8 +36,19 @@ struct MaterialResources
 		std::vector<ShaderMacro> macros;
 	};
 
+	// what meshes add to the shaders of a surface shader, for their other passes
+	struct SurfaceMacros
+	{
+		std::vector<ShaderMacro> vertex; // of the material's own vertex shader
+		std::vector<ShaderMacro> depthVertex;
+		std::vector<ShaderMacro> depthPixel;
+		std::vector<ShaderMacro> velocityVertex;
+		std::vector<ShaderMacro> emissivePixel;
+	};
+
 	std::vector<Texture> textures;
 	std::vector<Shader> shaders;
+	std::optional<SurfaceMacros> surface;
 };
 
 class Material
@@ -76,6 +89,33 @@ public:
 	// Created on first use, InitializeGraphicResources has to be called on it
 	std::shared_ptr<Material> GetViewModelVariant(Graphics& graphics);
 
+public: // surface shader
+	// nullptr for the standard surface
+	const SurfaceShader* GetSurfaceShader() const;
+
+	// of a surface shader, throws for names it doesn't have. Seen from the next update of the scene on
+	void SetParameter(std::string_view name, float value);
+	void SetParameter(std::string_view name, DirectX::XMFLOAT2 value);
+	void SetParameter(std::string_view name, DirectX::XMFLOAT3 value);
+	void SetParameter(std::string_view name, DirectX::XMFLOAT4 value);
+	// the value of a parameter, in as many components as it has
+	DirectX::XMFLOAT4 GetParameter(std::string_view name) const;
+	// path relative to the asset root
+	void SetSurfaceTexture(std::string_view name, std::string path);
+
+	// writes what changed, called by the scene. The time is that of the shaders
+	void UpdateSurface(Graphics& graphics, float time);
+
+	// grows when a written update had other values or textures
+	std::uint64_t GetSurfaceRevision() const;
+
+	// the constants, textures and shaders' macros of a surface shader, for the other passes of a mesh
+	void AddSurfaceBindables(Graphics& graphics, RenderGraphicsGeometryStep& step) const;
+	const MaterialResources::SurfaceMacros& GetSurfaceMacros() const;
+
+	// the constants of the standard surface, which passes need to leave out what ShadeSurface leaves out
+	std::shared_ptr<Bindable> GetPropertyConstants() const;
+
 	void Bind(Graphics& graphics, CommandList* commandList);
 
 	void Initialize(Graphics& graphics);
@@ -92,6 +132,12 @@ public:
 	std::shared_ptr<MaterialBindings> GetMaterialBindings();
 
 private:
+	void CreateSurface(Graphics& graphics);
+	void WriteSurfaceValues(float time);
+	void LoadSurfaceTextures(Graphics& graphics, Pipeline& pipeline);
+	void SetParameterValue(std::string_view name, DirectX::XMFLOAT4 value);
+
+private:
 	MeshBindableContainer m_bindableContainer;
 	std::shared_ptr<MaterialBindings> m_materialBindings;
 	MaterialProperties::MaterialProperties m_properties = {};
@@ -101,4 +147,18 @@ private:
 
 	ObjectRasterizerStateOptions m_rasterizerOptions = {};
 	bool m_initialized = false;
+
+	std::shared_ptr<Bindable> m_propertyConstants;
+
+	const SurfaceShader* m_surfaceShader = nullptr;
+	MaterialResources::SurfaceMacros m_surfaceMacros;
+	std::shared_ptr<CachedConstantBuffer> m_surfaceConstants;
+	std::shared_ptr<Bindable> m_surfaceSampler;
+	std::shared_ptr<Bindable> m_surfaceDescriptors;
+	std::vector<std::shared_ptr<Texture>> m_surfaceTextures; // in the order of the description
+	float m_surfaceTime = 0.0f;
+	std::uint64_t m_surfaceRevision = 0;
+	bool m_surfaceChanged = false;
+	bool m_surfaceTexturesChanged = false;
+	bool m_writePreviousSurface = false; // the last frame's values differ still
 };

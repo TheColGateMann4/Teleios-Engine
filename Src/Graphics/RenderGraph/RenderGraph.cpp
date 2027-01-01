@@ -6,6 +6,7 @@
 #include "RenderPass/Geometry/PreDepthPass.h"
 #include "RenderPass/Geometry/GBufferPass.h"
 #include "RenderPass/Geometry/EmissivePass.h"
+#include "RenderPass/Geometry/SurfaceEmissivePass.h"
 #include "RenderPass/Geometry/ShadowPass.h"
 #include "RenderPass/Geometry/TransparentPass.h"
 #include "RenderPass/Geometry/ViewModelPass.h"
@@ -155,6 +156,15 @@ void RenderGraph::Initialize(Graphics& graphics)
 		emissivePass->AddBindable(ViewPort::GetResource(graphics));
 
 		AddRenderPass(emissivePass);
+	}
+
+	{
+		std::shared_ptr<SurfaceEmissivePass> surfaceEmissivePass = std::make_shared<SurfaceEmissivePass>(graphics);
+		surfaceEmissivePass->AddRenderTarget(graphics.GetBackBuffer());
+		surfaceEmissivePass->SetDepthStencilView(graphics.GetDepthStencil());
+		surfaceEmissivePass->AddBindable(ViewPort::GetResource(graphics));
+
+		AddRenderPass(surfaceEmissivePass);
 	}
 
 	{

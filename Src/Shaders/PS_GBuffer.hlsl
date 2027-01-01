@@ -97,7 +97,17 @@ float GetFlagData(uint flags)
     return flags / 255.0f;
 }
 
-#ifdef FORWARD_LIT
+#ifdef SURFACE_SHADER
+#include "Surface.hlsli"
+#endif
+
+// SURFACE_DEPTH_ONLY only discards what is not drawn, SURFACE_EMISSIVE_ONLY writes the light the surface gives off
+#if defined(SURFACE_EMISSIVE_ONLY)
+struct PSOut
+{
+    float4 color : SV_TARGET;
+};
+#elif defined(FORWARD_LIT)
 #include "Lighting.hlsli"
 
 // premultiplied by the alpha, except the specular light
@@ -118,7 +128,11 @@ struct PSOut
 };
 #endif
 
+#ifdef SURFACE_DEPTH_ONLY
+void PSMain(
+#else
 PSOut PSMain(
+#endif
 #ifdef FORWARD_LIT
     float3 viewPosition : CAMERAPOSITION, // has to be in the order of VSOut
 #endif
@@ -137,6 +151,13 @@ PSOut PSMain(
 
 #ifdef INPUT_BITANGENT  
     float3 bitangent : BITANGENT,
+#endif
+
+#ifdef SURFACE_SHADER
+    float3 worldPosition : WORLDPOSITION,
+    float3 objectPosition : OBJECTPOSITION,
+    float4 vertexColor : SURFACECOLOR,
+    float4 screenPosition : SV_POSITION,
 #endif
 
     bool isFrontFace : SV_IsFrontFace
@@ -244,6 +265,86 @@ PSOut PSMain(
     float opacity = b_opacity;
 #endif
     
+    float3 emissive = 0.0f;
+
+#ifdef SURFACE_SHADER
+    {
+        SurfaceInput input;
+#ifdef INPUT_TEXCCORDS
+        input.textureCoords = textureCoords;
+#else
+        input.textureCoords = 0.0f;
+#endif
+        input.worldPosition = worldPosition;
+        input.objectPosition = objectPosition;
+#ifdef INPUT_NORMAL
+        input.viewNormal = normalize(normal);
+#else
+        input.viewNormal = 0.0f;
+#endif
+        input.color = vertexColor;
+        input.tint = 1.0f;
+        input.data = 0.0f;
+        input.screenPosition = screenPosition.xy;
+        input.time = b_surfaceTime;
+        input.parameters = GetSurfaceParameters(false);
+
+        SurfaceOutput surfaceOutput;
+        surfaceOutput.diffuse = diffuse;
+#ifdef FORWARD_LIT
+#if defined(TEXTURE_DIFFUSE) && !defined(IGNORE_DIFFUSE_ALPHA)
+        surfaceOutput.opacity = opacity * textureOpacity;
+#else
+        surfaceOutput.opacity = opacity;
+#endif
+#else
+        surfaceOutput.opacity = textureOpacity;
+#endif
+#if defined(METALNESS_PIPELINE)
+        surfaceOutput.metalness = metalness;
+        surfaceOutput.roughness = roughness;
+        surfaceOutput.reflectivity = reflectivity;
+#elif defined (SPECULAR_PIPELINE)
+        surfaceOutput.metalness = 0.0f;
+        surfaceOutput.roughness = 1.0f - saturate(glosiness);
+        surfaceOutput.reflectivity = specular;
+#else
+        surfaceOutput.metalness = 0.0f;
+        surfaceOutput.roughness = 1.0f;
+        surfaceOutput.reflectivity = 0.0f;
+#endif
+        surfaceOutput.normal = normal;
+        surfaceOutput.emissive = 0.0f;
+
+        ShadeSurface(input, surfaceOutput);
+
+        diffuse = surfaceOutput.diffuse;
+#if defined(METALNESS_PIPELINE)
+        metalness = saturate(surfaceOutput.metalness);
+        roughness = clamp(surfaceOutput.roughness, 0.04f, 1.0f);
+        reflectivity = surfaceOutput.reflectivity;
+#elif defined (SPECULAR_PIPELINE)
+        glosiness = 1.0f - saturate(surfaceOutput.roughness);
+        specular = surfaceOutput.reflectivity;
+#endif
+        normal = surfaceOutput.normal;
+        opacity = surfaceOutput.opacity;
+        textureOpacity = surfaceOutput.opacity;
+        emissive = surfaceOutput.emissive;
+    }
+#endif
+
+#ifdef SURFACE_DEPTH_ONLY
+    // of textures with alpha, and of shaders which leave parts out
+    clip(textureOpacity - 0.5f);
+#elif defined(SURFACE_EMISSIVE_ONLY)
+    clip(max(emissive.r, max(emissive.g, emissive.b)) - 0.001f);
+
+    PSOut psout;
+    psout.color = float4(emissive, 0.0f);
+
+    return psout;
+#else
     if (!isFrontFace)
         normal = -normal;
     
@@ -260,10 +361,18 @@ PSOut PSMain(
     PSOut psout;
     
 #ifdef FORWARD_LIT
-#if defined(TEXTURE_DIFFUSE) && !defined(IGNORE_DIFFUSE_ALPHA)
+#if defined(SURFACE_CLIPS_OPAQUE)
+    clip(textureOpacity - 0.5f);
+    const float alpha = 1.0f;
+#elif defined(TEXTURE_DIFFUSE) && !defined(IGNORE_DIFFUSE_ALPHA)
     // cut away texels keep no specular light either
     clip(textureOpacity - 0.5f / 255.0f);
+#ifdef SURFACE_SHADER
+    // holds the texture's alpha already
+    const float alpha = saturate(opacity);
+#else
     const float alpha = saturate(opacity * textureOpacity);
+#endif
 #else
     const float alpha = saturate(opacity);
 #endif
@@ -299,7 +408,7 @@ PSOut PSMain(
     const float3 color = light.diffuse * alpha + light.specular;
 #endif
     
-    psout.color = float4(ApplyFog(color, viewPosition, alpha), alpha);
+    psout.color = float4(ApplyFog(color + emissive * alpha, viewPosition, alpha), alpha);
 #else
 #if defined(METALNESS_PIPELINE)
     psout.rt0 = float4(diffuse, roughness);
@@ -317,4 +426,5 @@ PSOut PSMain(
 #endif
     
     return psout;
+#endif
 }

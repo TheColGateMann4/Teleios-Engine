@@ -55,6 +55,29 @@ StructuredBuffer<SkinMatrixData> previousSkinMatrices : register(t5);
 #endif
 #endif
 
+// after the skinning and velocity buffers, which Surface.hlsli knows nothing about
+#ifdef SURFACE_SHADER
+#define SURFACE_VERTEX_STAGE
+#include "Surface.hlsli"
+
+// where the vertex is moved, in the space of the mesh
+SurfaceVertex GetSurfaceVertex(SurfaceVertexInput input, bool isPrevious)
+{
+    SurfaceVertex vertex;
+    vertex.position = input.position;
+    vertex.normal = input.normal;
+
+    input.time = isPrevious ? b_surfacePreviousTime : b_surfaceTime;
+    input.parameters = GetSurfaceParameters(isPrevious);
+
+#ifdef SURFACE_HAS_VERTEX
+    MoveVertex(input, vertex);
+#endif
+
+    return vertex;
+}
+#endif
+
 struct VSOut
 {
 #ifdef OUTPUT_VELOCITY
@@ -66,6 +89,8 @@ struct VSOut
 	float3 cameraPosition : CAMERAPOSITION;
 #endif
 
+// some variants read the attributes only to move the vertex
+#ifndef SURFACE_NO_OUTPUTS
 #ifdef INPUT_TEXCCORDS  
 	float2 textureCoords : TEXCOORDS;
 #endif
@@ -81,6 +106,13 @@ struct VSOut
 #ifdef INPUT_BITANGENT  
      float3 bitangent : BITANGENT;
 #endif	
+
+#ifdef SURFACE_SHADER
+	float3 worldPosition : WORLDPOSITION;
+	float3 objectPosition : OBJECTPOSITION;
+	float4 color : SURFACECOLOR;
+#endif
+#endif
 
 	// precise, so that the velocity variant passes the depth test against the others
 	precise float4 position : SV_POSITION;
@@ -105,6 +137,10 @@ VSOut VSMain(
 #ifdef INPUT_BITANGENT  
      , float3 bitangent : BITANGENT
 #endif	
+
+#ifdef INPUT_COLOR
+     , float4 color : COLOR
+#endif
 
 #ifdef INPUT_SKINNING
      , uint4 blendIndices : BLENDINDICES
@@ -147,6 +183,32 @@ VSOut VSMain(
     
     row_major matrix transform = modelTransforms[instanceSceneIndices[firstInstance + instanceID]].transform;
     
+#ifdef SURFACE_SHADER
+    SurfaceVertexInput surfaceInput = (SurfaceVertexInput)0;
+    surfaceInput.position = position;
+#ifdef INPUT_NORMAL
+    surfaceInput.normal = normal;
+#endif
+#ifdef INPUT_TEXCCORDS
+    surfaceInput.textureCoords = textureCoords;
+#endif
+#ifdef INPUT_COLOR
+    surfaceInput.color = color;
+#else
+    surfaceInput.color = 1.0f;
+#endif
+    surfaceInput.tint = 1.0f;
+    surfaceInput.objectToWorld = transform;
+
+    {
+        const SurfaceVertex vertex = GetSurfaceVertex(surfaceInput, false);
+        position = vertex.position;
+#ifdef INPUT_NORMAL
+        normal = vertex.normal;
+#endif
+    }
+#endif
+
     matrix transformInCameraSpace = mul(transform, cameras[cameraTransformIndex].view);
     matrix transformInCameraView = mul(transformInCameraSpace, cameras[cameraTransformIndex].projection);
     
@@ -169,6 +231,16 @@ VSOut VSMain(
         previousPosition = mul(float4(localPosition, 1.0f), previousSkin).xyz;
 #endif
 
+#ifdef SURFACE_SHADER
+        {
+            SurfaceVertexInput previousInput = surfaceInput;
+            previousInput.position = previousPosition;
+            previousInput.objectToWorld = previousTransforms[sceneIndex].transform;
+
+            previousPosition = GetSurfaceVertex(previousInput, true).position;
+        }
+#endif
+
         const float4 worldPosition = mul(float4(position, 1.0f), transform);
         const float4 previousWorldPosition = mul(float4(previousPosition, 1.0f), previousTransforms[sceneIndex].transform);
         
@@ -186,6 +258,7 @@ VSOut VSMain(
 	vsout.cameraPosition = (float3)mul(float4(position, 1.0f), transformInCameraSpace);
 #endif
 
+#ifndef SURFACE_NO_OUTPUTS
 #ifdef INPUT_TEXCCORDS  
      vsout.textureCoords = textureCoords;
 #endif
@@ -202,6 +275,12 @@ VSOut VSMain(
      vsout.bitangent = mul(bitangent, (float3x3)transformInCameraSpace);
 #endif
 
+#ifdef SURFACE_SHADER
+    vsout.worldPosition = mul(float4(position, 1.0f), transform).xyz;
+    vsout.objectPosition = position;
+    vsout.color = surfaceInput.color;
+#endif
+#endif
 
 
     vsout.position = mul(float4(position, 1.0f), transformInCameraView);

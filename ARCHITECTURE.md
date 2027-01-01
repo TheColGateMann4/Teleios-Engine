@@ -41,6 +41,8 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | A pass that draws scene meshes | `Src/Graphics/RenderGraph/RenderPass/Geometry/` |
 | How one draw is recorded, PSO / root signature building | `Src/Graphics/RenderGraph/RenderJob/` |
 | Order of the scene update, runtime creation and destruction | `Src/Scene/Scene.cpp` |
+| Surface shaders of an application (materials with their own HLSL) | `Src/Scene/SurfaceShader.cpp` (registry), `Src/Shaders/Surface.hlsli`, `Material.cpp`, `Mesh::CreateSurfaceTechnique`, `SurfaceEmissivePass`, `Src/Scene/SceneSurfaceTable.cpp` (scene files), `Sandbox/Shaders/` |
+| Folders shaders are searched in | `Src/System/ContentPaths.cpp` |
 | Model loading and material properties | `Importer/ModelReader.cpp` (source file to plain data, `ModelData.h`), `Src/Assets/ModelContent.cpp` (imported file), `Src/Scene/ModelImporter.cpp` (data to entities), `Src/Scene/ModelMesh.cpp`, `Src/Scene/Material.cpp`, `Src/Scene/MaterialProperties.h` |
 | Texture indices passed to shaders | `Src/Graphics/Bindables/MaterialBindings.cpp` |
 | Texture mips and compression | `Importer/TextureProcessor.cpp` (source to pixels), `Importer/TextureImport.cpp` |
@@ -176,23 +178,24 @@ Sizes: "render" is what the scene is drawn at, "output" the window. They are equ
 | 7 | `AmbientOcclusionPass` | fullscreen | half size targets of its own | none (samples depth) |
 | 8 | `LightningPass` | fullscreen | scene | none (samples depth) |
 | 9 | `EmissivePass` | `Emissive` | scene | main |
-| 10 | `SkyboxPass` | fullscreen | scene | main, `Equal` at far plane |
-| 11 | `ParticleMeshPass` | none | scene | main |
-| 12 | `WaterPass` | none | scene | main |
-| 13 | `TransparentPass` | `Transparent` | scene | main |
-| 14 | `ParticlePass` | none | scene | none (samples depth) |
-| 15 | `ViewModelPass` | `ViewModel` | scene | its own |
-| 16 | `OutputDepthPass` | fullscreen, only while upscaled | none | output depth |
-| 17 | `CameraVelocityPass` | fullscreen, only while upscaled | velocity | none (samples depth) |
-| 18 | `VelocityPass`, `FoliageVelocityPass` | `Velocity`, none. Only while upscaled | velocity | main, `Equal` test |
-| 19 | `ViewModelVelocityPass` | `ViewModelVelocity`, only while upscaled | velocity | main, written |
-| 20 | `UpscalePass` | none, only while upscaled | output | none |
-| 21 | `BloomPass` | fullscreen | targets of its own | none |
-| 22 | `VisibleDebugPass` | `VisibleDebug` | output | output depth |
-| 23 | `OccludedDebugPass` | `OccludedDebug` | output | output depth, `Greater` test |
-| 24 | `PostProcessPass` | fullscreen | swap chain | none |
-| 25 | `UiPass` | none, only while the game UI draws | swap chain | a stencil of its own, for clip masks |
-| 26 | `GuiPass` | none | swap chain | none |
+| 10 | `SurfaceEmissivePass` | `SurfaceEmissive` | scene, added | main, `Equal` test |
+| 11 | `SkyboxPass` | fullscreen | scene | main, `Equal` at far plane |
+| 12 | `ParticleMeshPass` | none | scene | main |
+| 13 | `WaterPass` | none | scene | main |
+| 14 | `TransparentPass` | `Transparent` | scene | main |
+| 15 | `ParticlePass` | none | scene | none (samples depth) |
+| 16 | `ViewModelPass` | `ViewModel` | scene | its own |
+| 17 | `OutputDepthPass` | fullscreen, only while upscaled | none | output depth |
+| 18 | `CameraVelocityPass` | fullscreen, only while upscaled | velocity | none (samples depth) |
+| 19 | `VelocityPass`, `FoliageVelocityPass` | `Velocity`, none. Only while upscaled | velocity | main, `Equal` test |
+| 20 | `ViewModelVelocityPass` | `ViewModelVelocity`, only while upscaled | velocity | main, written |
+| 21 | `UpscalePass` | none, only while upscaled | output | none |
+| 22 | `BloomPass` | fullscreen | targets of its own | none |
+| 23 | `VisibleDebugPass` | `VisibleDebug` | output | output depth |
+| 24 | `OccludedDebugPass` | `OccludedDebug` | output | output depth, `Greater` test |
+| 25 | `PostProcessPass` | fullscreen | swap chain | none |
+| 26 | `UiPass` | none, only while the game UI draws | swap chain | a stencil of its own, for clip masks |
+| 27 | `GuiPass` | none | swap chain | none |
 
 "Scene" is `Graphics::GetBackBuffer()`, HDR (`R16G16B16A16_FLOAT`) at the render size. "Output" is `Graphics::GetOutputBuffer()`: a target of its own while upscaled, otherwise the scene itself.
 
@@ -200,6 +203,7 @@ Consequences:
 
 - The G-buffer tests depth with `Equal`, so **every G-buffer mesh needs a matching depth draw**. `Mesh::CreateDepthTechnique` creates it automatically. A change to vertex transforms in `VS.hlsl` must affect both.
 - New scene effects go before `OutputDepthPass` and use the render size, effects on the finished picture go after `UpscalePass` and use the output size. A pass which draws moving things into the scene also has to write their velocity.
+- A surface shader which moves vertices or clips gets depth, velocity and emissive draws of its own from `Mesh::CreateSurfaceTechnique`. All of them run the same `MoveVertex` and `ShadeSurface`, so the `Equal` tests pass. Entities with such a shader have a `SurfaceShapeComponent`: moving ones count as moved every frame (shadow maps, velocity) and their bounds are padded by `boundsPadding`. Clipping ones without `usesTime` are only drawn into the shadow maps again when a value or texture of the material changed.
 - A pass whose `RenderPass::IsActive` is false is left out of the frame.
 - `ShadowPass` draws a shadow view again only when it sees a change: its light, a mesh with a depth draw which moved, was added or removed, or the terrain in it (`TerrainPass::GetShadowStamp`). Terrain is drawn into the maps by `TerrainPass::DrawShadow`, which `ShadowPass` calls after its meshes.
 - `FogRenderPass` and `DepthOfFieldRenderPass` are **entirely commented out** and use an API that no longer exists. The README still lists them. Use `SkyboxPass` as a template, not these.
@@ -211,10 +215,10 @@ Consequences:
 | `RenderStage` | Runs between | Color target | Depth to draw against | Size |
 | --- | --- | --- | --- | --- |
 | `AfterGBuffer` | 6 and 7 | G-buffer, `GetColorTarget` is rt0 | main | render |
-| `AfterOpaque` | 11 and 12 | scene | main | render |
-| `AfterScene` | 15 and 16 | scene | main, without view models | render, jittered |
-| `AfterUpscaling` | 20 and 21 | output, HDR | none | output |
-| `AfterPostProcess` | 24 and 25 | swap chain, finished colors | none | output |
+| `AfterOpaque` | 12 and 13 | scene | main | render |
+| `AfterScene` | 16 and 17 | scene | main, without view models | render, jittered |
+| `AfterUpscaling` | 21 and 22 | output, HDR | none | output |
+| `AfterPostProcess` | 25 and 26 | swap chain, finished colors | none | output |
 
 - A pass gets what it may use from `GetStageResources()`: targets, depth, and views of depth and G-buffer at a register of its choice (`GetView`), which stay valid through resizes. `SetReadable` sets the state for reading. After each pass the states of all of these are put back, so the passes of the engine don't notice it.
 - It is initialized in `Scene::FinishInitialization` or, when added later, in the next `Scene::Update`, and draws only after that. It gets `Update`, `OnResize`, `IsActive` and a row of its own in the Performance window, under `GetName`.
@@ -279,6 +283,8 @@ These slots are shared between C++ and HLSL. Check here before choosing a new on
 | PS | `t0`-`t2`, space 1 | lighting settings, point lights, spot lights | `Lighting.hlsli` |
 | PS | `t3`-`t5`, space 1 | shadow maps of sun, spot and point lights | `Lighting.hlsli` |
 | PS | `s1`, space 1 | shadow comparison sampler | `Lighting.hlsli` |
+| VS, PS | `b0`, space 4 | time, parameters and texture indices of a surface shader | `Material` |
+| PS, with `movesVertices` also VS | `t0`, `s0`, space 4 | bindless `t_surfaceTextures[]` and their sampler | `Material` |
 
 Decals, terrain, foliage, water and particles draw without jobs. Their instance buffers are in space 2 and their bindless textures in space 3, see the `.hlsli` or `VS_` file of each.
 
@@ -752,7 +758,8 @@ Everything a texture or shader needs which takes long and no command list can ru
 - `ShaderCompiler::Compile` keeps bytecode, reflection and in Debug the PDB in `ContentPaths::GetShaderCacheFolder()`, "ShaderCache/" beside the executable by default. Every thread may call it, and needs no `Graphics`.
 - The key has the name, type, entry point, macros, arguments, shader model, path, version of DXC, configuration and `ShaderCache::version`. An entry also has the hash of every file it was compiled from, which the include handler notes, and is used only while all of them match. So `Shader::Reload` sees changed files and includes.
 - An entry is written to a temporary file and renamed. A damaged entry or a folder which can't be written only means compiling.
-- Old entries are never deleted: remove the folder to start again. A new include file which is found before the one used so far is not noticed.
+- Old entries are never deleted: remove the folder to start again.
+- Main files and `#include` are searched in the engine's folder and those added with `ContentPaths::AddShaderFolder`, in their order. An entry is not used once another of these folders has its own file of one of the names.
 
 ## 9. Known limits and traps
 
@@ -780,6 +787,7 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | Ragdolls | Bodies are not swept: a fast one can pass a thin or one-sided collider such as terrain. Limbs which are not near each other in the skeleton or at the start can still wedge into each other. Getting up is a blend, not a get-up animation, and takes the model's origin for its feet. | `Ragdolls.cpp` |
 | Prefabs | A scene which has a material of the prefab already keeps it, also if it shows another render texture than the one the cameras of the instance draw into. Making a prefab from an entity loses no shared objects inside of it, but its render textures are new ones. Basic shapes build their vertex data on the CPU for each instance, though the buffers are shared. | `Prefab` |
 | Scene files | Sleep, joints, playback positions and effects of audio sources, timers, coroutines and systems are not saved. Loaded cameras keep their aspect ratio until the window is resized. Textures of particle effects and of the sky are saved as paths only, without ids. | `SceneFile` |
+| Surface shaders | A mesh keeps the surface shader it was initialized with. The meshes need texture coordinates, and vertex colours with `usesVertexColor`. `MoveVertex` without `movesVertices` is only seen by the lit draw. Physics, ray casts and decals don't know of moved vertices, and transparent ones have no velocity of their own. Transparent materials blend with the opacity instead of leaving holes, and the velocity of view models is also written where they are clipped. Loading in the background doesn't prepare the depth, velocity and emissive shaders, they compile when the mesh is initialized. | `Material.cpp`, `Mesh::CreateSurfaceTechnique`, `AssetPreparation` |
 
 ## 10. Recipes
 
@@ -892,6 +900,14 @@ ComponentTypes::Register<DoorComponent>(); // throws if the name is taken
 ### Add a material texture
 
 Change all of these together: `TextureType` in `TextureSettings.h`, both macro lists in `MaterialBindings.cpp`, `MaterialProperties.h`, the shader macros in `Material.cpp`, the lookup in `Importer/ModelReader.cpp`, the textures and their usage in `Importer/ModelImport.cpp` (then raise the version of the model importer), and `textureIds` in `PS_GBuffer.hlsl`. **The order in `MaterialBindings.cpp` must equal the order in the HLSL cbuffer.** `PS_Depth.hlsl` assumes the diffuse index is first.
+
+### Add a material shader of the application
+
+1. Put `Surface_<Name>.hlsli` into a folder of the application and add it with `ContentPaths::AddShaderFolder` before the first material. The file writes `ShadeSurface`, and `MoveVertex` after `#define SURFACE_HAS_VERTEX`, see the top of `Surface.hlsli`. The whole file is also compiled into vertex shaders, so nothing of pixel shaders only (`clip`, `ddx`).
+2. Register it once at startup with `SurfaceShaders::Register`: parameters, textures with their defaults, and what the shader does (`movesVertices`, `clips`, `emissive`, `twoSided`, `boundsPadding`). Each of these has to be true for what the file does, and `usesTime` false where it doesn't read the time, so that clipping ones aren't drawn into the shadow maps in every frame.
+3. Set `MaterialProperties::surface.shader` to the name, for example on the properties of `Material::DescribeColored`, and change values with `Material::SetParameter` and `SetSurfaceTexture`.
+
+Scene files save the name, parameters and texture paths. Without the registration a loaded material takes the standard surface and an issue says so. `Sandbox/Shaders/` has two examples.
 
 ### Add a cached bindable
 

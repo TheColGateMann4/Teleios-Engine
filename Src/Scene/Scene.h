@@ -421,6 +421,7 @@ private:
 	std::map<std::string, MaterialData> m_materialData; // see AddMaterial
 	size_t m_initializedMaterialCount = 0;
 	double m_newMeshMilliseconds = 1.5; // see SetNewMeshBudget
+	float m_shaderTime = 0.0f; // input.time of surface shaders
 
 	float m_timeScale = 1.0f;
 	TimerScheduler m_timerScheduler;

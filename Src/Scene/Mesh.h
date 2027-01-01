@@ -47,6 +47,9 @@ private:
 	// draws the positions of this and of the last frame, for motion vectors of upscaling
 	void CreateVelocityTechnique(Graphics& graphics, RenderJob::JobType type);
 
+	// depth, velocity and emissive techniques of materials with surface shaders. False where the usual ones fit
+	bool CreateSurfaceTechnique(Graphics& graphics, RenderJob::JobType type);
+
 	// of the vertex shaders of the implicit techniques
 	static std::vector<ShaderMacro> GetDepthMacros(bool hasOpacity, bool isSkinned);
 	static std::vector<ShaderMacro> GetVelocityMacros(bool isSkinned, bool isViewModel);

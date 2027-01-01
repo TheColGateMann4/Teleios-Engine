@@ -51,7 +51,7 @@ A successful build does **not** check the shaders. They compile when the program
 ## Other builds
 
 - **Faster everyday build:** replace `/t:Rebuild` with `/t:Build` to compile only what changed.
-- **Release:** use `/p:Configuration=Release`. This also copies the imported assets and the shaders beside the executable. `Assets/` is not copied, a `Build\Release\Assets` folder of an older build can be deleted.
+- **Release:** use `/p:Configuration=Release`. This also copies the imported assets and the shaders beside the executable, those of the sample to `SandboxShaders/`. `Assets/` is not copied, a `Build\Release\Assets` folder of an older build can be deleted.
 
 Always build the solution, not a single `.vcxproj`, because include paths depend on the solution folder.
 

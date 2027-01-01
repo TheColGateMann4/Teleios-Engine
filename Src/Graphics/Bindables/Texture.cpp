@@ -118,7 +118,8 @@ Texture::Content Texture::Load(Graphics& graphics, const std::string& path, cons
 	content.originalFormat = texture.originalFormat;
 	content.isAlphaOpaque = texture.isAlphaOpaque;
 	content.dds = std::move(texture.dds);
-	content.gpuTexture = std::make_shared<GraphicsTexture>(graphics, GraphicsTextureDimensions(metadata.width, metadata.height, content.mipLevels), texture.format, GraphicsTexture::CPUAccess::notavailable, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_FLAG_NONE);
+	// vertex shaders sample too, see Surface.hlsli
+	content.gpuTexture = std::make_shared<GraphicsTexture>(graphics, GraphicsTextureDimensions(metadata.width, metadata.height, content.mipLevels), texture.format, GraphicsTexture::CPUAccess::notavailable, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, D3D12_RESOURCE_FLAG_NONE);
 
 	return content;
 }

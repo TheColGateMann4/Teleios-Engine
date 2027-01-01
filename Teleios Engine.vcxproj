@@ -228,6 +228,7 @@
     <ClCompile Include="Src\Graphics\Bindables\RenderTexture.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ShadowPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\EmissivePass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\SurfaceEmissivePass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\TransparentSorting.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\TransparentPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelPass.cpp" />
@@ -256,6 +257,8 @@
     <ClCompile Include="Src\Graphics\RenderGraph\RenderJob\RenderJob.cpp" />
     <ClCompile Include="Src\Scene\AssetPreparation.cpp" />
     <ClCompile Include="Src\Scene\Material.cpp" />
+    <ClCompile Include="Src\Scene\SceneSurfaceTable.cpp" />
+    <ClCompile Include="Src\Scene\SurfaceShader.cpp" />
     <ClCompile Include="Src\Scene\RenderTechnique.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsGeometryStep.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderGraph.cpp" />
@@ -530,6 +533,7 @@
     <ClInclude Include="Src\Graphics\Bindables\RenderTexture.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ShadowPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\EmissivePass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\SurfaceEmissivePass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\TransparentSorting.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\TransparentPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelPass.h" />
@@ -559,6 +563,8 @@
     <ClInclude Include="Src\Scene\AssetPreparation.h" />
     <ClInclude Include="Src\Scene\PreparationNeeds.h" />
     <ClInclude Include="Src\Scene\Material.h" />
+    <ClInclude Include="Src\Scene\SceneSurfaceTable.h" />
+    <ClInclude Include="Src\Scene\SurfaceShader.h" />
     <ClInclude Include="Src\Scene\RenderTechnique.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\Steps\RenderGraphicsGeometryStep.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderGraph.h" />
@@ -1158,6 +1164,18 @@
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="Src\Shaders\Lighting.hlsli">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">6.7</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">6.7</ShaderModel>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\Shaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Src\Shaders\Surface.hlsli">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>

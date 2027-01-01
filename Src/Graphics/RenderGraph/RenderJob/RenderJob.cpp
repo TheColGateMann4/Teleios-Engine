@@ -17,6 +17,7 @@ RenderJob::JobGroup RenderJob::GetJobGroup(JobType jobType)
 		case JobType::ViewModel:
 		case JobType::Velocity:
 		case JobType::ViewModelVelocity:
+		case JobType::SurfaceEmissive:
 			return JobGroup::Geometry;
 
 		default:

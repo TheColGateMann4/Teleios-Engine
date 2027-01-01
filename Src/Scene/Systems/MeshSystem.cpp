@@ -7,6 +7,7 @@
 #include "Scene/Material.h"
 #include "Scene/RenderTechnique.h"
 #include "Scene/SceneIndexAllocator.h"
+#include "Scene/SurfaceShader.h"
 #include "Scene/Components/HierarchyComponent.h"
 #include "Scene/Components/IdComponent.h"
 #include "Scene/Components/LodComponent.h"
@@ -24,6 +25,38 @@
 
 namespace
 {
+	// what surface shaders do to the shape of the mesh in the depth buffer and shadow maps, if anything
+	std::optional<SurfaceShapeComponent> GetSurfaceShape(MeshComponent& mesh)
+	{
+		std::optional<SurfaceShapeComponent> shape;
+
+		for (Mesh& part : mesh.meshes)
+			for (RenderTechnique& technique : part.GetTechniques())
+				for (RenderGraphicsGeometryStep& step : technique.GetSteps())
+				{
+					const Material* material = step.GetMaterial();
+
+					if (material == nullptr || material->GetSurfaceShader() == nullptr)
+						continue;
+
+					const SurfaceShaderDescription& description = material->GetSurfaceShader()->GetDescription();
+
+					if (!description.movesVertices && !description.clips)
+						continue;
+
+					if (!shape)
+						shape.emplace();
+
+					if (description.movesVertices)
+						shape->boundsPadding = std::max(shape->boundsPadding, description.boundsPadding);
+
+					shape->changesEachFrame |= description.movesVertices || description.usesTime;
+					shape->materials.push_back(material);
+				}
+
+		return shape;
+	}
+
 	void SetMaterials(Scene& scene, MeshComponent& mesh, const MaterialComponent& materials)
 	{
 		THROW_INTERNAL_ERROR_IF("Entity needs one material for each mesh", materials.materials.size() != mesh.meshes.size());
@@ -62,6 +95,20 @@ namespace
 
 		part.SetViewModel();
 	}
+}
+
+bool MeshSystem::HasSurfaceShapeChanged(SurfaceShapeComponent& shape)
+{
+	std::uint64_t revision = 0;
+
+	for (const Material* material : shape.materials)
+		revision += material->GetSurfaceRevision();
+
+	const bool hasChanged = shape.changesEachFrame || revision != shape.seenRevision;
+
+	shape.seenRevision = revision;
+
+	return hasChanged;
 }
 
 bool MeshSystem::CastsShadow(MeshComponent& mesh)
@@ -207,9 +254,18 @@ bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneInde
 		for (Mesh& part : mesh.meshes)
 			part.SubmitJobs(renderer);
 
+		std::optional<SurfaceShapeComponent> shape = GetSurfaceShape(mesh);
+
 		UpdateBoundingBox(mesh);
 
 		mesh.initialized = true;
+
+		// after the last use of the references to components
+		// also one of meshes which the entity had before, whose materials may be gone
+		registry.Remove<SurfaceShapeComponent>(entity);
+
+		if (shape)
+			registry.Add<SurfaceShapeComponent>(entity, std::move(*shape));
 
 		changed.push_back(entity);
 	}
@@ -240,13 +296,24 @@ void MeshSystem::CollectChanges(Registry& registry, const std::vector<Entity>& c
 		if (!mesh->boundingBoxChanged && IsEqual(transforms[mesh->sceneIndex], worldMatrix))
 			continue;
 
+		// here, since animation replaces the box of skinned meshes
+		BoundingBox box = mesh->boundingBox;
+
+		if (const SurfaceShapeComponent* shape = registry.TryGet<SurfaceShapeComponent>(entity); shape && box.min.x <= box.max.x)
+		{
+			const float padding = shape->boundsPadding;
+
+			box.min = { box.min.x - padding, box.min.y - padding, box.min.z - padding };
+			box.max = { box.max.x + padding, box.max.y + padding, box.max.z + padding };
+		}
+
 		transforms[mesh->sceneIndex] = worldMatrix;
-		bounds[mesh->sceneIndex] = mesh->boundingBox.GetTransformed(worldMatrix);
+		bounds[mesh->sceneIndex] = box.GetTransformed(worldMatrix);
 		changedIndices.push_back(mesh->sceneIndex);
 		mesh->boundingBoxChanged = false;
 
 		if (lods)
-			lods->SetBounds(mesh->sceneIndex, mesh->boundingBox, worldMatrix);
+			lods->SetBounds(mesh->sceneIndex, box, worldMatrix);
 
 		if (CastsShadow(*mesh))
 			changedCasters.push_back(mesh->sceneIndex);

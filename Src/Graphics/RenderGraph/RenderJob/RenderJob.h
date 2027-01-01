@@ -22,6 +22,7 @@ public:
 		ViewModel,
 		Velocity, // of what moved, while the scene is upscaled
 		ViewModelVelocity,
+		SurfaceEmissive,
 
 		Count
 	};

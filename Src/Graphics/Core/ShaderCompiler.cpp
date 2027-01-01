@@ -68,17 +68,21 @@ namespace
 
 		virtual HRESULT STDMETHODCALLTYPE LoadSource(LPCWSTR fileName, IDxcBlob** ppIncludeSource) override
 		{
+			// the compiler tries the including file's folder and then the -I folders. Which file of a name is taken
+			// has to follow the order of the shader folders instead
+			const std::wstring path = ContentPaths::ResolveShaderPath(fileName);
+
 			// read before the compiler does, so a change in between is noticed the next time
-			const std::optional<std::uint64_t> hash = ShaderCache::HashFile(fileName);
-			const HRESULT result = m_pDefaultHandler->LoadSource(fileName, ppIncludeSource);
+			const std::optional<std::uint64_t> hash = ShaderCache::HashFile(path);
+			const HRESULT result = m_pDefaultHandler->LoadSource(path.c_str(), ppIncludeSource);
 
 			if (result != S_OK)
 				return result;
 
 			if (!hash)
 				m_areSourcesKnown = false;
-			else if (std::ranges::none_of(m_sources, [fileName](const ShaderCacheSource& source) { return source.path == fileName; }))
-				m_sources.push_back({ fileName, *hash });
+			else if (std::ranges::none_of(m_sources, [&path](const ShaderCacheSource& source) { return source.path == path; }))
+				m_sources.push_back({ path, *hash });
 
 			return result;
 		}
@@ -166,12 +170,19 @@ namespace
 		HRESULT hr;
 		ComPtr<IDxcCompilerArgs> pCompilerArgs;
 
-		// includes are searched in the shader folder
-		const std::wstring shaderFolder = ContentPaths::ResolveShader(L"");
+		// includes are searched in the shader folders
+		std::vector<std::wstring> shaderFolders;
+
+		for (const std::string& folder : ContentPaths::GetShaderSearchFolders())
+			shaderFolders.push_back(std::filesystem::path(folder).wstring());
 
 		std::vector<const wchar_t*> args = extraArgs;
-		args.push_back(L"-I");
-		args.push_back(shaderFolder.c_str());
+
+		for (const std::wstring& folder : shaderFolders)
+		{
+			args.push_back(L"-I");
+			args.push_back(folder.c_str());
+		}
 
 		THROW_ERROR_NO_MSGS(call.pUtils->BuildArguments(
 			call.name,
@@ -301,7 +312,10 @@ CompiledShader ShaderCompiler::Compile(const std::wstring& name, ShaderType type
 
 	const ShaderCache cache(ContentPaths::GetShaderCacheFolder());
 
-	if (std::optional<ShaderCacheEntry> entry = cache.Load(name, key))
+	// an entry is also old when a shader folder now has its own file of one of the names
+	const auto isUsedStill = [](const ShaderCacheSource& source) { return ContentPaths::ResolveShaderPath(source.path) == source.path; };
+
+	if (std::optional<ShaderCacheEntry> entry = cache.Load(name, key); entry && std::ranges::all_of(entry->sources, isUsedStill))
 		return { std::move(entry->bytecode), std::move(entry->reflection), std::move(entry->debugData), true };
 
 	HRESULT hr;

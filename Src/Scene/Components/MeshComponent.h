@@ -4,6 +4,17 @@
 #include "Graphics/Core/OcclusionPrimitives.h"
 #include "Scene/Mesh.h"
 
+class Material;
+
+// runtime data, added to entities whose surface shaders move vertices or clip, so that their depth can change
+struct SurfaceShapeComponent
+{
+	float boundsPadding = 0.0f; // how far in units of the mesh, added to its box
+	bool changesEachFrame = false;
+	std::vector<const Material*> materials; // with such a shader, kept alive by the steps of the meshes
+	std::uint64_t seenRevision = 0; // of their values and textures
+};
+
 struct MeshComponent
 {
 	MeshComponent() = default;

@@ -3,6 +3,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 class RenderTexture;
 
@@ -15,8 +16,32 @@ namespace MaterialProperties
 		specularGlossiness
 	};
 
+	// a parameter of a surface shader which differs from its default
+	struct SurfaceValue
+	{
+		std::string name;
+		DirectX::XMFLOAT4 value = {};
+	};
+
+	struct SurfaceTexturePath
+	{
+		std::string name;
+		std::string path;
+	};
+
+	// the surface shader of an application which the material uses, see SurfaceShader.h
+	struct SurfaceSettings
+	{
+		std::string shader; // empty for the standard surface
+		std::vector<SurfaceValue> parameters;
+		std::vector<SurfaceTexturePath> textures;
+	};
+
 	struct MaterialProperties
 	{
+		// saved in a table of the scene file, the description of the properties leaves it out
+		SurfaceSettings surface;
+
 		bool hasAnyMap = false;
 
 		bool hasAlbedoMap = false;

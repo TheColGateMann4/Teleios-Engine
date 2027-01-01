@@ -1,4 +1,5 @@
 #include "SceneTableTypes.h"
+#include "SceneSurfaceTable.h"
 
 #include "Scene/PreparationNeeds.h"
 #include "Scene/SceneAssets.h"
@@ -923,6 +924,7 @@ std::vector<SceneTableType> CreateEngineSceneTables()
 		SceneTables::Create<FoliageFieldTable>(),
 		SceneTables::Create<RenderTextureTable>(),
 		SceneTables::Create<MaterialTextureTable>(),
+		SceneTables::Create<SurfaceMaterialTable>(),
 		SceneTables::Create<AudioClipTable>(),
 		SceneTables::Create<AudioMeshTable>(),
 		SceneTables::Create<TerrainTileTable>(),

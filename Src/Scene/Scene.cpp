@@ -905,6 +905,11 @@ void Scene::Update(Graphics& graphics, float deltaTime)
 		UploadCameraAndLightBuffers(graphics);
 
 		UpdateRenderTextureViews();
+
+		m_shaderTime += deltaTime;
+
+		for (const auto& [key, material] : m_materials)
+			material->UpdateSurface(graphics, m_shaderTime);
 	}
 
 	{
@@ -929,6 +934,18 @@ void Scene::Update(Graphics& graphics, float deltaTime)
 		CPUProfilerScope profilerScope(cpuProfiler, "Upload skins");
 
 		UpdateSkinBuffers(graphics);
+
+		// surface shaders may cover other pixels, though neither transform nor pose changed
+		m_registry.ForEach<SurfaceShapeComponent, MeshComponent>([&](Entity, SurfaceShapeComponent& shape, MeshComponent& mesh)
+			{
+				if (!mesh.initialized || !MeshSystem::HasSurfaceShapeChanged(shape))
+					return;
+
+				m_transformHistory.MarkMoved(mesh.sceneIndex);
+
+				if (MeshSystem::CastsShadow(mesh))
+					m_changedCasters.push_back(mesh.sceneIndex);
+			});
 	}
 
 	{

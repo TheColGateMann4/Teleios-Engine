@@ -16,6 +16,7 @@
 #include "Scene/SceneAssets.h"
 #include "Scene/SceneContent.h"
 #include "Scene/SceneTableTypes.h"
+#include "Scene/SceneSurfaceTable.h"
 #include "Scene/SceneTerrainTypes.h"
 #include "Terrain/TerrainAssets.h"
 
@@ -695,6 +696,11 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 			// which texture it shows is kept in a table, the description of the properties leaves it out
 			if (data.properties.renderTexture != nullptr)
 				tables.Add<MaterialTextureTable>(std::make_shared<const SceneMaterialTexture>(SceneMaterialTexture{ name, data.properties.renderTexture, {} }));
+
+			// its parameters may have been changed since the material was added
+			if (!data.properties.surface.shader.empty())
+				tables.Add<SurfaceMaterialTable>(std::make_shared<const SceneSurfaceMaterial>(SceneSurfaceMaterial{ name,
+					scene.m_materials.contains(name) ? scene.m_materials.at(name)->GetProperties().surface : data.properties.surface }));
 		}
 
 		values.Write(static_cast<std::uint32_t>(materials.size()));
@@ -1388,6 +1394,12 @@ void SceneContent::Builder::AddMaterials()
 			materialData.properties.renderTexture = found->second;
 
 		m_assets.ResolveTextures(material.textures, materialData);
+		ApplySurfaceMaterial(m_pTables->contents, material.name, materialData);
+
+		// without Graphics the data is only kept, so that saving it again doesn't lose the shader
+		if (m_load.graphics != nullptr)
+			if (std::string issue = RemoveMissingSurfaceShader(material.name, materialData); !issue.empty())
+				m_result.issues.push_back(std::move(issue));
 
 		m_scene.AddMaterialData(material.name, materialData);
 
@@ -1813,6 +1825,8 @@ SceneContent::PreparedTables SceneContent::PrepareTables(const SceneLoadContext&
 			materialData.properties.renderTexture = found->second;
 
 		assets.ResolveTextures(material.textures, materialData);
+		ApplySurfaceMaterial(tables.contents, material.name, materialData);
+		RemoveMissingSurfaceShader(material.name, materialData);
 	}
 
 	{

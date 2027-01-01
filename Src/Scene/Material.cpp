@@ -4,7 +4,18 @@
 #include "Graphics/Core/Graphics.h"
 #include "Graphics/Bindables/MaterialBindings.h"
 #include "Graphics/Bindables/RenderTexture.h"
+#include "Graphics/Bindables/DescriptorHeapBindable.h"
+#include "Graphics/RenderGraph/Steps/RenderGraphicsGeometryStep.h"
+#include "SurfaceShader.h"
 #include "Macros/ErrorMacros.h"
+
+#include <algorithm>
+
+namespace
+{
+	// of the registers of Surface.hlsli
+	constexpr UINT surfaceRegisterSpace = 4;
+}
 
 MaterialResources Material::GetResources(const std::string& filePath, const MaterialProperties::MaterialProperties& properties, bool isSkinned, bool isViewModel)
 {
@@ -102,12 +113,61 @@ MaterialResources Material::GetResources(const std::string& filePath, const Mate
 
 	const bool isForwardLit = properties.isTransparent || isViewModel;
 
+	const SurfaceShader* surfaceShader = SurfaceShaders::Find(properties.surface.shader);
+
+	if (surfaceShader != nullptr)
+	{
+		const SurfaceShaderDescription& description = surfaceShader->GetDescription();
+
+		// surface shaders may read texture coordinates, whatever maps the material has
+		if (!properties.hasAnyMap)
+			shaderMacros.push_back({ L"INPUT_TEXCCORDS" });
+
+		const std::vector<ShaderMacro> surfaceMacros = surfaceShader->GetMacros();
+		shaderMacros.insert(shaderMacros.end(), surfaceMacros.begin(), surfaceMacros.end());
+
+		for (const SurfaceTexture& texture : description.textures)
+		{
+			const auto found = std::ranges::find(properties.surface.textures, texture.name, &MaterialProperties::SurfaceTexturePath::name);
+
+			resources.textures.push_back({ found != properties.surface.textures.end() ? found->path : texture.defaultPath, texture.type });
+		}
+
+		MaterialResources::SurfaceMacros& surface = resources.surface.emplace();
+
+		surface.depthPixel = shaderMacros;
+		surface.depthPixel.push_back({ L"SURFACE_DEPTH_ONLY" });
+
+		surface.emissivePixel = shaderMacros;
+		surface.emissivePixel.push_back({ L"SURFACE_EMISSIVE_ONLY" });
+
+		surface.depthVertex = shaderMacros;
+
+		if (isSkinned)
+			surface.depthVertex.push_back({ L"INPUT_SKINNING" });
+
+		surface.velocityVertex = surface.depthVertex;
+		surface.velocityVertex.push_back({ L"OUTPUT_VELOCITY" });
+		surface.velocityVertex.push_back({ L"SURFACE_NO_OUTPUTS" });
+
+		if (isViewModel)
+			surface.velocityVertex.push_back({ L"VIEW_MODEL_VELOCITY" });
+
+		// only shaders which leave something out need the outputs in depth
+		if (!description.clips)
+			surface.depthVertex.push_back({ L"SURFACE_NO_OUTPUTS" });
+	}
+
 	// transparent surfaces and view models are shaded at once, by the lights of the pass
 	{
 		std::vector<ShaderMacro> pixelMacros = shaderMacros;
 
 		if (isForwardLit)
 			pixelMacros.push_back({ L"FORWARD_LIT" });
+
+		// view models have no depth draw which could leave the holes out
+		if (isViewModel && surfaceShader != nullptr && surfaceShader->GetDescription().clips)
+			pixelMacros.push_back({ L"SURFACE_CLIPS_OPAQUE" });
 
 		if (properties.isUnlit)
 			pixelMacros.push_back({ L"UNLIT" });
@@ -123,6 +183,9 @@ MaterialResources Material::GetResources(const std::string& filePath, const Mate
 
 	if (isSkinned)
 		shaderMacros.push_back({ L"INPUT_SKINNING" });
+
+	if (resources.surface)
+		resources.surface->vertex = shaderMacros;
 
 	resources.shaders.push_back({ L"VS", ShaderType::VertexShader, std::move(shaderMacros) });
 
@@ -140,6 +203,28 @@ PreparedHandle Material::Prepare(Graphics& graphics, JobSystem& jobs, const std:
 	for (MaterialResources::Shader& shader : resources.shaders)
 		handle.Add(Shader::Prepare(graphics, jobs, shader.name, shader.type, std::move(shader.macros), priority));
 
+	// those which meshes add, see Mesh::CreateSurfaceTechniques
+	if (resources.surface)
+	{
+		const SurfaceShaderDescription& description = SurfaceShaders::Find(properties.surface.shader)->GetDescription();
+		MaterialResources::SurfaceMacros& surface = *resources.surface;
+
+		if (!properties.isTransparent && !isViewModel)
+		{
+			if (description.movesVertices || description.clips)
+				handle.Add(Shader::Prepare(graphics, jobs, L"VS", ShaderType::VertexShader, std::move(surface.depthVertex), priority));
+
+			if (description.clips)
+				handle.Add(Shader::Prepare(graphics, jobs, L"PS_GBuffer", ShaderType::PixelShader, std::move(surface.depthPixel), priority));
+
+			if (description.emissive)
+				handle.Add(Shader::Prepare(graphics, jobs, L"PS_GBuffer", ShaderType::PixelShader, std::move(surface.emissivePixel), priority));
+		}
+
+		if (description.movesVertices && !properties.isTransparent)
+			handle.Add(Shader::Prepare(graphics, jobs, L"VS", ShaderType::VertexShader, std::move(surface.velocityVertex), priority));
+	}
+
 	return handle;
 }
 
@@ -149,7 +234,19 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 	m_filePath(filePath),
 	m_isSkinned(isSkinned)
 {
+	if (!m_properties.surface.shader.empty())
+	{
+		m_surfaceShader = SurfaceShaders::Find(m_properties.surface.shader);
+
+		THROW_INTERNAL_ERROR_IF("The surface shader of a material isn't registered", m_surfaceShader == nullptr);
+
+		m_properties.twoSided |= m_surfaceShader->GetDescription().twoSided;
+	}
+
 	MaterialResources resources = GetResources(filePath, m_properties, isSkinned, isViewModel);
+
+	if (resources.surface)
+		m_surfaceMacros = std::move(*resources.surface);
 
 	{
 		// textures
@@ -162,7 +259,10 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 			if (m_properties.renderTexture)
 				m_bindableContainer.AddBindable(m_properties.renderTexture);
 
-			for (const MaterialResources::Texture& resource : resources.textures)
+			// those of a surface shader come after, and are bound by CreateSurface
+			const size_t mapCount = resources.textures.size() - (m_surfaceShader != nullptr ? m_surfaceShader->GetDescription().textures.size() : 0);
+
+			for (const MaterialResources::Texture& resource : std::span(resources.textures).first(mapCount))
 			{
 				std::shared_ptr<Texture> texture = Texture::GetResource(graphics, resource.path.c_str(), resource.type);
 
@@ -230,7 +330,8 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 				*bufferData.Get<DynamicConstantBuffer::ElementType::Float>("opacity") = m_properties.opacity;
 			}
 
-			m_bindableContainer.AddBindable(std::make_shared<CachedConstantBuffer>(graphics, bufferData, ResourceTargets{{ShaderVisibilityGraphic::PixelShader, 1}}));
+			m_propertyConstants = std::make_shared<CachedConstantBuffer>(graphics, bufferData, ResourceTargets{{ShaderVisibilityGraphic::PixelShader, 1}});
+			m_bindableContainer.AddBindable(m_propertyConstants);
 		}
 
 		m_rasterizerOptions.SetCulling(m_properties.twoSided ? CullingMode::cull_none : CullingMode::cull_back);
@@ -238,6 +339,266 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 
 	for (MaterialResources::Shader& shader : resources.shaders)
 		m_bindableContainer.AddBindable(Shader::GetResource(graphics, shader.name, shader.type, std::move(shader.macros)));
+
+	if (m_surfaceShader != nullptr)
+		CreateSurface(graphics);
+}
+
+void Material::CreateSurface(Graphics& graphics)
+{
+	const SurfaceShaderDescription& description = m_surfaceShader->GetDescription();
+
+	// has to match surfaceConstants of Surface.hlsli
+	DynamicConstantBuffer::Layout layout;
+	{
+		const auto addParameters = [&]()
+			{
+				for (const SurfaceParameter& parameter : description.parameters)
+					switch (parameter.type)
+					{
+						case SurfaceParameterType::Float: layout.Add<DynamicConstantBuffer::ElementType::Float>(parameter.name.c_str()); break;
+						case SurfaceParameterType::Float2: layout.Add<DynamicConstantBuffer::ElementType::Float2>(parameter.name.c_str()); break;
+						case SurfaceParameterType::Float3: layout.Add<DynamicConstantBuffer::ElementType::Float3>(parameter.name.c_str()); break;
+						case SurfaceParameterType::Float4: layout.Add<DynamicConstantBuffer::ElementType::Float4>(parameter.name.c_str()); break;
+						case SurfaceParameterType::Int: layout.Add<DynamicConstantBuffer::ElementType::Int>(parameter.name.c_str()); break;
+						case SurfaceParameterType::Uint: layout.Add<DynamicConstantBuffer::ElementType::Uint>(parameter.name.c_str()); break;
+					}
+			};
+
+		layout.Add<DynamicConstantBuffer::ElementType::Float>("time");
+		layout.Add<DynamicConstantBuffer::ElementType::Float>("previousTime");
+		addParameters();
+		layout.Add<DynamicConstantBuffer::ElementType::Float4>("separator");
+		addParameters();
+
+		for (const SurfaceTexture& texture : description.textures)
+			layout.Add<DynamicConstantBuffer::ElementType::Uint>(texture.name.c_str());
+	}
+
+	DynamicConstantBuffer::Data data(layout);
+
+	m_surfaceConstants = std::make_shared<CachedConstantBuffer>(graphics, data, ResourceTargets{{ShaderVisibilityGraphic::VertexShader, 0, surfaceRegisterSpace}, {ShaderVisibilityGraphic::PixelShader, 0, surfaceRegisterSpace}});
+
+	// twice, so that the values of the last frame are those of this one
+	WriteSurfaceValues(0.0f);
+	WriteSurfaceValues(0.0f);
+
+	// MoveVertex may sample the textures too
+	ResourceTargets textureTargets = { {ShaderVisibilityGraphic::PixelShader, 0, surfaceRegisterSpace} };
+
+	if (description.movesVertices)
+		textureTargets.push_back({ ShaderVisibilityGraphic::VertexShader, 0, surfaceRegisterSpace });
+
+	m_surfaceSampler = StaticSampler::GetResource(graphics, D3D12_FILTER_MIN_MAG_MIP_LINEAR, D3D12_TEXTURE_ADDRESS_MODE_WRAP, textureTargets);
+	m_surfaceDescriptors = DescriptorHeapBindable::GetResource(textureTargets);
+
+	m_bindableContainer.AddBindable(m_surfaceConstants);
+	m_bindableContainer.AddBindable(m_surfaceSampler);
+	m_bindableContainer.AddBindable(m_surfaceDescriptors);
+
+	for (const SurfaceTexture& texture : description.textures)
+	{
+		const auto found = std::ranges::find(m_properties.surface.textures, texture.name, &MaterialProperties::SurfaceTexturePath::name);
+		const std::string& path = found != m_properties.surface.textures.end() ? found->path : texture.defaultPath;
+
+		m_surfaceTextures.push_back(Texture::GetResource(graphics, path.c_str(), texture.type));
+	}
+}
+
+// moves the current values to those of the last frame, and writes the current ones
+void Material::WriteSurfaceValues(float time)
+{
+	const SurfaceShaderDescription& description = m_surfaceShader->GetDescription();
+	DynamicConstantBuffer::Data& data = m_surfaceConstants->GetData();
+
+	const unsigned int count = static_cast<unsigned int>(description.parameters.size());
+	constexpr unsigned int firstCurrent = 2;
+	const unsigned int firstPrevious = firstCurrent + count + 1; // after the separator
+
+	*data.Get<DynamicConstantBuffer::ElementType::Float>(1u) = *data.Get<DynamicConstantBuffer::ElementType::Float>(0u);
+	*data.Get<DynamicConstantBuffer::ElementType::Float>(0u) = time;
+
+	for (unsigned int i = 0; i < count; i++)
+	{
+		const SurfaceParameter& parameter = description.parameters[i];
+		const auto found = std::ranges::find(m_properties.surface.parameters, parameter.name, &MaterialProperties::SurfaceValue::name);
+		const DirectX::XMFLOAT4 value = found != m_properties.surface.parameters.end() ? found->value : parameter.defaultValue;
+
+		const auto write = [&]<DynamicConstantBuffer::ElementType type>(const auto& converted)
+			{
+				using Type = std::remove_cvref_t<decltype(converted)>;
+
+				Type& current = *reinterpret_cast<Type*>(data.Get<type>(firstCurrent + i));
+
+				*reinterpret_cast<Type*>(data.Get<type>(firstPrevious + i)) = current;
+				current = converted;
+			};
+
+		switch (parameter.type)
+		{
+			case SurfaceParameterType::Float: write.template operator()<DynamicConstantBuffer::ElementType::Float>(value.x); break;
+			case SurfaceParameterType::Float2: write.template operator()<DynamicConstantBuffer::ElementType::Float2>(DirectX::XMFLOAT2{ value.x, value.y }); break;
+			case SurfaceParameterType::Float3: write.template operator()<DynamicConstantBuffer::ElementType::Float3>(DirectX::XMFLOAT3{ value.x, value.y, value.z }); break;
+			case SurfaceParameterType::Float4: write.template operator()<DynamicConstantBuffer::ElementType::Float4>(value); break;
+			case SurfaceParameterType::Int: write.template operator()<DynamicConstantBuffer::ElementType::Int>(static_cast<int>(value.x)); break;
+			case SurfaceParameterType::Uint: write.template operator()<DynamicConstantBuffer::ElementType::Uint>(static_cast<unsigned int>(value.x)); break;
+		}
+	}
+}
+
+void Material::LoadSurfaceTextures(Graphics& graphics, Pipeline& pipeline)
+{
+	const SurfaceShaderDescription& description = m_surfaceShader->GetDescription();
+	const unsigned int firstTexture = 3 + 2 * static_cast<unsigned int>(description.parameters.size());
+
+	graphics.GetDescriptorHeap().Update(graphics);
+
+	for (unsigned int i = 0; i < m_surfaceTextures.size(); i++)
+	{
+		// they are not among the bindables, which Material::Initialize creates the descriptors of
+		static_cast<DescriptorBindable&>(*m_surfaceTextures[i]).Initialize(graphics);
+		m_surfaceTextures[i]->InitializeGraphicResources(graphics, pipeline);
+
+		*m_surfaceConstants->GetData().Get<DynamicConstantBuffer::ElementType::Uint>(firstTexture + i) = m_surfaceTextures[i]->GetOffsetInDescriptor();
+	}
+}
+
+void Material::UpdateSurface(Graphics& graphics, float time)
+{
+	if (m_viewModelVariant)
+		m_viewModelVariant->UpdateSurface(graphics, time);
+
+	if (m_surfaceShader == nullptr || !m_initialized)
+		return;
+
+	if (m_surfaceTexturesChanged)
+	{
+		const SurfaceShaderDescription& description = m_surfaceShader->GetDescription();
+
+		for (size_t i = 0; i < m_surfaceTextures.size(); i++)
+		{
+			const auto found = std::ranges::find(m_properties.surface.textures, description.textures[i].name, &MaterialProperties::SurfaceTexturePath::name);
+
+			if (found != m_properties.surface.textures.end())
+				m_surfaceTextures[i] = Texture::GetResource(graphics, found->path.c_str(), description.textures[i].type);
+		}
+
+		LoadSurfaceTextures(graphics, graphics.GetRenderer().GetPipeline());
+	}
+
+	const bool isNewTime = m_surfaceShader->GetDescription().usesTime && time != m_surfaceTime;
+
+	if (!isNewTime && !m_surfaceChanged && !m_surfaceTexturesChanged && !m_writePreviousSurface)
+		return;
+
+	WriteSurfaceValues(time);
+	m_surfaceConstants->Update(graphics);
+
+	if (m_surfaceChanged || m_surfaceTexturesChanged)
+		m_surfaceRevision++;
+
+	m_writePreviousSurface = m_surfaceChanged || isNewTime;
+	m_surfaceChanged = false;
+	m_surfaceTexturesChanged = false;
+	m_surfaceTime = time;
+}
+
+std::uint64_t Material::GetSurfaceRevision() const
+{
+	return m_surfaceRevision;
+}
+
+const SurfaceShader* Material::GetSurfaceShader() const
+{
+	return m_surfaceShader;
+}
+
+void Material::SetParameterValue(std::string_view name, DirectX::XMFLOAT4 value)
+{
+	THROW_OBJECT_STATE_ERROR_IF("The material has no surface shader", m_surfaceShader == nullptr);
+	THROW_INTERNAL_ERROR_IF("The surface shader has no parameter of this name", m_surfaceShader->FindParameter(name) == nullptr);
+
+	const auto found = std::ranges::find(m_properties.surface.parameters, name, &MaterialProperties::SurfaceValue::name);
+
+	if (found == m_properties.surface.parameters.end())
+		m_properties.surface.parameters.push_back({ std::string(name), value });
+	else
+		found->value = value;
+
+	m_surfaceChanged = true;
+
+	if (m_viewModelVariant)
+		m_viewModelVariant->SetParameterValue(name, value);
+}
+
+void Material::SetParameter(std::string_view name, float value)
+{
+	SetParameterValue(name, { value, 0.0f, 0.0f, 0.0f });
+}
+
+void Material::SetParameter(std::string_view name, DirectX::XMFLOAT2 value)
+{
+	SetParameterValue(name, { value.x, value.y, 0.0f, 0.0f });
+}
+
+void Material::SetParameter(std::string_view name, DirectX::XMFLOAT3 value)
+{
+	SetParameterValue(name, { value.x, value.y, value.z, 0.0f });
+}
+
+void Material::SetParameter(std::string_view name, DirectX::XMFLOAT4 value)
+{
+	SetParameterValue(name, value);
+}
+
+DirectX::XMFLOAT4 Material::GetParameter(std::string_view name) const
+{
+	THROW_OBJECT_STATE_ERROR_IF("The material has no surface shader", m_surfaceShader == nullptr);
+
+	const SurfaceParameter* parameter = m_surfaceShader->FindParameter(name);
+
+	THROW_INTERNAL_ERROR_IF("The surface shader has no parameter of this name", parameter == nullptr);
+
+	const auto found = std::ranges::find(m_properties.surface.parameters, name, &MaterialProperties::SurfaceValue::name);
+
+	return found != m_properties.surface.parameters.end() ? found->value : parameter->defaultValue;
+}
+
+void Material::SetSurfaceTexture(std::string_view name, std::string path)
+{
+	THROW_OBJECT_STATE_ERROR_IF("The material has no surface shader", m_surfaceShader == nullptr);
+	THROW_INTERNAL_ERROR_IF("The surface shader has no texture of this name", m_surfaceShader->FindTexture(name) == nullptr);
+
+	if (m_viewModelVariant)
+		m_viewModelVariant->SetSurfaceTexture(name, path);
+
+	const auto found = std::ranges::find(m_properties.surface.textures, name, &MaterialProperties::SurfaceTexturePath::name);
+
+	if (found == m_properties.surface.textures.end())
+		m_properties.surface.textures.push_back({ std::string(name), std::move(path) });
+	else
+		found->path = std::move(path);
+
+	m_surfaceTexturesChanged = true;
+}
+
+void Material::AddSurfaceBindables(Graphics& graphics, RenderGraphicsGeometryStep& step) const
+{
+	THROW_OBJECT_STATE_ERROR_IF("The material has no surface shader", m_surfaceShader == nullptr);
+
+	step.AddBindable(m_surfaceConstants);
+	step.AddBindable(m_surfaceSampler);
+	step.AddBindable(m_surfaceDescriptors);
+}
+
+const MaterialResources::SurfaceMacros& Material::GetSurfaceMacros() const
+{
+	return m_surfaceMacros;
+}
+
+std::shared_ptr<Bindable> Material::GetPropertyConstants() const
+{
+	return m_propertyConstants;
 }
 
 MaterialData Material::DescribeColored(DirectX::XMFLOAT3 albedo, float roughness, float metalness, float opacity)
@@ -357,6 +718,12 @@ void Material::InitializeGraphicResources(Graphics& graphics, Pipeline& pipeline
 	m_bindableContainer.Initialize(graphics, pipeline);
 
 	Initialize(graphics);
+
+	if (m_surfaceShader != nullptr)
+	{
+		LoadSurfaceTextures(graphics, pipeline);
+		m_surfaceConstants->Update(graphics);
+	}
 
 	m_initialized = true;
 }

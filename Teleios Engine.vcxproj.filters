@@ -180,6 +180,7 @@
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\GBufferPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\LightningPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\EmissivePass.cpp" />
+    <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\SurfaceEmissivePass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\TransparentPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelPass.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelVelocityPass.cpp" />
@@ -197,6 +198,8 @@
     <ClCompile Include="Src\Graphics\Resources\QueryHeap.cpp" />
     <ClCompile Include="Src\Scene\AssetPreparation.cpp" />
     <ClCompile Include="Src\Scene\Material.cpp" />
+    <ClCompile Include="Src\Scene\SceneSurfaceTable.cpp" />
+    <ClCompile Include="Src\Scene\SurfaceShader.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\MaterialBindings.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\DescriptorHeapBindable.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ShadowPass.cpp" />
@@ -493,6 +496,7 @@
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\GBufferPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Fullscreen\LightningPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\EmissivePass.h" />
+    <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\SurfaceEmissivePass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\TransparentPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelPass.h" />
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\Geometry\ViewModelVelocityPass.h" />
@@ -512,6 +516,8 @@
     <ClInclude Include="Src\Scene\AssetPreparation.h" />
     <ClInclude Include="Src\Scene\PreparationNeeds.h" />
     <ClInclude Include="Src\Scene\Material.h" />
+    <ClInclude Include="Src\Scene\SceneSurfaceTable.h" />
+    <ClInclude Include="Src\Scene\SurfaceShader.h" />
     <ClInclude Include="Src\Graphics\Bindables\MaterialBindings.h" />
     <ClInclude Include="Src\Graphics\Bindables\DescriptorHeapBindable.h" />
     <ClInclude Include="Src\Graphics\Core\ResourceList.h" />
@@ -700,6 +706,7 @@
     <CopyFileToFolders Include="Src\Shaders\PS_GBuffer.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\PS_Lightning.hlsl" />
     <CopyFileToFolders Include="Src\Shaders\Lighting.hlsli" />
+    <CopyFileToFolders Include="Src\Shaders\Surface.hlsli" />
     <CopyFileToFolders Include="Src\Shaders\Bloom.hlsli" />
     <CopyFileToFolders Include="Src\Shaders\Decal.hlsli" />
     <CopyFileToFolders Include="Src\Shaders\Terrain.hlsli" />
