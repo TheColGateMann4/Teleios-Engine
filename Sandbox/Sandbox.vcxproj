@@ -83,6 +83,10 @@
     <ClCompile Include="Src\World\WorldSampleApplication.cpp" />
     <ClCompile Include="Src\World\WorldSession.cpp" />
     <ClCompile Include="Src\NavigationSampleApplication.cpp" />
+    <ClCompile Include="Src\RendererSampleApplication.cpp" />
+    <ClCompile Include="Src\RendererSampleScene.cpp" />
+    <ClCompile Include="Src\RendererSampleEffects.cpp" />
+    <ClCompile Include="Src\RendererEchoPass.cpp" />
     <ClCompile Include="Src\SampleReport.cpp" />
     <ClCompile Include="Src\UpscalingArguments.cpp" />
     <ClCompile Include="Src\UpscalerTestApplication.cpp" />
@@ -136,6 +140,9 @@
     <ClInclude Include="Src\World\WorldSampleApplication.h" />
     <ClInclude Include="Src\World\WorldSession.h" />
     <ClInclude Include="Src\NavigationSampleApplication.h" />
+    <ClInclude Include="Src\RendererSampleApplication.h" />
+    <ClInclude Include="Src\RendererSampleEffects.h" />
+    <ClInclude Include="Src\RendererEchoPass.h" />
     <ClInclude Include="Src\SampleReport.h" />
     <ClInclude Include="Src\UpscalingArguments.h" />
     <ClInclude Include="Src\UpscalerTestApplication.h" />
@@ -162,6 +169,61 @@
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\SandboxShaders</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="Shaders\Surface_Dissolve.hlsli">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\SandboxShaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Shaders\Surface_Flag.hlsli">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\SandboxShaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Shaders\Surface_Core.hlsli">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\SandboxShaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Shaders\Surface_Shield.hlsli">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\SandboxShaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Shaders\Surface_Scan.hlsli">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\SandboxShaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Shaders\PS_RendererSnow.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\SandboxShaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Shaders\PS_RendererOutline.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\SandboxShaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Shaders\PS_RendererSonar.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\SandboxShaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Shaders\PS_RendererShockwave.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\SandboxShaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Shaders\PS_RendererEcho.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\SandboxShaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Shaders\PS_RendererStreaks.hlsl">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <FileType>Document</FileType>
+      <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\SandboxShaders</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Shaders\PS_RendererScan.hlsl">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <FileType>Document</FileType>
       <DestinationFolders Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(OutDir)\SandboxShaders</DestinationFolders>
@@ -207,6 +269,7 @@
     <Image Include="Launcher\anim-layers.jpg" />
     <Image Include="Launcher\ecs.jpg" />
     <Image Include="Launcher\audio.jpg" />
+    <Image Include="Launcher\renderer.jpg" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Teleios Engine.vcxproj">

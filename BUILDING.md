@@ -96,6 +96,8 @@ The samples write their messages and those of the engine to `Logs\Sandbox.log` b
 
 `Sandbox.exe -navigation` shows a crowd which finds its way over terrain, steps, a ramp and around walls: **left click** sends it to a place, **B** drops a wall in front of it or takes it away, **G** sends it to the other side, **M**, **T** and **P** show the mesh, the tiles and paths, **R** and **F** raise and lower the ground under the cursor. `-agents <1..2000>` sets the crowd (300), `-demo` does it by itself and `-debug` shows the lines, for example `-navigation -demo -report 60 -exit`.
 
+`Sandbox.exe -renderer` extends the renderer without a change of the engine: surface shaders (`Sandbox/Shaders/Surface_*.hlsli`) on stations beside each other and passes of the application at all five stages. **1** to **7** turn the passes on and off, **-** and **=** change the last one, **0** turns all off, **V** shows a view model and **C** goes to the next view. `-effects all` or `-effects snow,outline,viewmodel` starts with them on (`snow`, `outline`, `sonar`, `shockwave`, `echo`, `streaks`, `scan`), `-view <0..5>` at a view, and `-demo` shows everything in turn, for example `-renderer -demo -report 45 -exit`.
+
 | Argument | Meaning |
 | --- | --- |
 | `-view <near\|far\|border\|hole\|spot\|high\|grazing>` | where the camera starts |

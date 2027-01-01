@@ -33,6 +33,10 @@
     <ClCompile Include="Src\World\WorldSampleApplication.cpp" />
     <ClCompile Include="Src\World\WorldSession.cpp" />
     <ClCompile Include="Src\NavigationSampleApplication.cpp" />
+    <ClCompile Include="Src\RendererSampleApplication.cpp" />
+    <ClCompile Include="Src\RendererSampleScene.cpp" />
+    <ClCompile Include="Src\RendererSampleEffects.cpp" />
+    <ClCompile Include="Src\RendererEchoPass.cpp" />
     <ClCompile Include="Src\SampleReport.cpp" />
     <ClCompile Include="Src\UpscalingArguments.cpp" />
     <ClCompile Include="Src\UpscalerTestApplication.cpp" />
@@ -86,6 +90,9 @@
     <ClInclude Include="Src\World\WorldSampleApplication.h" />
     <ClInclude Include="Src\World\WorldSession.h" />
     <ClInclude Include="Src\NavigationSampleApplication.h" />
+    <ClInclude Include="Src\RendererSampleApplication.h" />
+    <ClInclude Include="Src\RendererSampleEffects.h" />
+    <ClInclude Include="Src\RendererEchoPass.h" />
     <ClInclude Include="Src\SampleReport.h" />
     <ClInclude Include="Src\UpscalingArguments.h" />
     <ClInclude Include="Src\UpscalerTestApplication.h" />
@@ -108,6 +115,17 @@
   <ItemGroup>
     <CopyFileToFolders Include="Shaders\Surface_Wave.hlsli" />
     <CopyFileToFolders Include="Shaders\Surface_Dissolve.hlsli" />
+    <CopyFileToFolders Include="Shaders\Surface_Flag.hlsli" />
+    <CopyFileToFolders Include="Shaders\Surface_Core.hlsli" />
+    <CopyFileToFolders Include="Shaders\Surface_Shield.hlsli" />
+    <CopyFileToFolders Include="Shaders\Surface_Scan.hlsli" />
+    <CopyFileToFolders Include="Shaders\PS_RendererSnow.hlsl" />
+    <CopyFileToFolders Include="Shaders\PS_RendererOutline.hlsl" />
+    <CopyFileToFolders Include="Shaders\PS_RendererSonar.hlsl" />
+    <CopyFileToFolders Include="Shaders\PS_RendererShockwave.hlsl" />
+    <CopyFileToFolders Include="Shaders\PS_RendererEcho.hlsl" />
+    <CopyFileToFolders Include="Shaders\PS_RendererStreaks.hlsl" />
+    <CopyFileToFolders Include="Shaders\PS_RendererScan.hlsl" />
     <CopyFileToFolders Include="Ui\ui.rcss" />
     <CopyFileToFolders Include="Ui\menu.rml" />
     <CopyFileToFolders Include="Ui\hud.rml" />
@@ -129,5 +147,6 @@
     <Image Include="Launcher\anim-layers.jpg" />
     <Image Include="Launcher\ecs.jpg" />
     <Image Include="Launcher\audio.jpg" />
+    <Image Include="Launcher\renderer.jpg" />
   </ItemGroup>
 </Project>

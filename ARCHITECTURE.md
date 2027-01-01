@@ -957,7 +957,7 @@ Change all of these together: `TextureType` in `TextureSettings.h`, both macro l
 2. Register it once at startup with `SurfaceShaders::Register`: parameters, textures with their defaults, and what the shader does (`movesVertices`, `clips`, `emissive`, `twoSided`, `boundsPadding`). Each of these has to be true for what the file does, and `usesTime` false where it doesn't read the time, so that clipping ones aren't drawn into the shadow maps in every frame.
 3. Set `MaterialProperties::surface.shader` to the name, for example on the properties of `Material::DescribeColored`, and change values with `Material::SetParameter` and `SetSurfaceTexture`.
 
-Scene files save the name, parameters and texture paths. Without the registration a loaded material takes the standard surface and an issue says so. `Sandbox/Shaders/` has two examples.
+Scene files save the name, parameters and texture paths. Without the registration a loaded material takes the standard surface and an issue says so. `Sandbox/Shaders/` has examples, and `Sandbox.exe -renderer` (`RendererSample*.cpp`) uses them together with passes of the application.
 
 ### Add a cached bindable
 
