@@ -367,6 +367,7 @@ namespace
 		Insert(table, ComponentTypes::Create<ParticleEffectComponent>());
 		Insert(table, ComponentTypes::Create<PrimitiveComponent>());
 		Insert(table, ComponentTypes::Create<ViewModelComponent>());
+		Insert(table, ComponentTypes::Create<PrefabComponent>());
 		Insert(table, ComponentTypes::Create<LodComponent>(CheckLevelsOfDetail));
 		Insert(table, ComponentTypes::Create<MaterialComponent>());
 

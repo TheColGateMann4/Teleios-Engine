@@ -3,6 +3,7 @@
 #include "Includes/BindablesInclude.h"
 
 #include "Graphics/Core/OcclusionPrimitives.h"
+#include "Graphics/Core/ResourceList.h"
 #include "Graphics/Data/DynamicVertex.h"
 #include "Graphics/RenderGraph/Steps/RenderGraphicsGeometryStep.h"
 
@@ -64,7 +65,28 @@ namespace
 			}
 		}
 
+		const std::string vbName = geometryKey + "#AttributeBuffer";
+		const std::string positionName = geometryKey + "#PositionBuffer";
+
+		// position only buffer, which of skinned meshes also has the bones and the coordinates of the opacity test
+		DynamicVertex::DynamicVertexLayout positionOnlyVertexLayout;
+		positionOnlyVertexLayout.AddElement<DynamicVertex::ElementType::Position>();
+
+		if (isSkinned)
+		{
+			if (hasTextureCoords)
+				positionOnlyVertexLayout.AddElement<DynamicVertex::ElementType::TextureCoords>();
+
+			positionOnlyVertexLayout.AddElement<DynamicVertex::ElementType::BlendIndices>();
+			positionOnlyVertexLayout.AddElement<DynamicVertex::ElementType::BlendWeight>();
+		}
+
+		// the buffers of a mesh which was made before are there, so the vertices don't have to be put together again
+		std::shared_ptr<VertexBufferEntry> attributeBuffer = ResourceList::FindResourceByID<VertexBufferEntry>(vbName);
+		std::shared_ptr<VertexBufferEntry> positionBuffer = ResourceList::FindResourceByID<VertexBufferEntry>(positionName);
+
 		// pushing all the data to vertex buffer
+		if (attributeBuffer == nullptr)
 		{
 			DynamicVertex::DynamicVertex vertexBuffer(vertexLayout, numVertices);
 
@@ -98,36 +120,20 @@ namespace
 					SetInfluences(vertexBuffer, influences[vertexIndex]);
 			}
 
-			std::string vbName = geometryKey + "#AttributeBuffer";
-			step.SetAttributeBufferEntry(VertexBufferEntry::GetResource(graphics, vbName, vertexBuffer));
+			attributeBuffer = VertexBufferEntry::GetResource(graphics, vbName, vertexBuffer);
 		}
 
-		// creating position only vertex buffer, which of skinned meshes also has the bones and the coordinates of the opacity test
-		std::shared_ptr<InputLayout> depthInputLayout;
+		if (positionBuffer == nullptr)
 		{
-			DynamicVertex::DynamicVertexLayout positionOnlyVertexLayout;
-			positionOnlyVertexLayout.AddElement<DynamicVertex::ElementType::Position>();
-
-			if (isSkinned)
-			{
-				if (hasTextureCoords)
-					positionOnlyVertexLayout.AddElement<DynamicVertex::ElementType::TextureCoords>();
-
-				positionOnlyVertexLayout.AddElement<DynamicVertex::ElementType::BlendIndices>();
-				positionOnlyVertexLayout.AddElement<DynamicVertex::ElementType::BlendWeight>();
-			}
-
 			DynamicVertex::DynamicVertex positionOnlyVertexBuffer(positionOnlyVertexLayout, numVertices);
-			BoundingBox boundingBox;
 
 			for (size_t vertexIndex = 0; vertexIndex < numVertices; vertexIndex++)
 			{
 				positionOnlyVertexBuffer.EmplaceBack();
 
 				const DirectX::XMFLOAT3& source = mesh.positions[vertexIndex];
-				const DirectX::XMFLOAT3 position = { source.x * scale, source.y * scale, source.z * scale };
 
-				positionOnlyVertexBuffer.Back().GetPropety<DynamicVertex::ElementType::Position>() = position;
+				positionOnlyVertexBuffer.Back().GetPropety<DynamicVertex::ElementType::Position>() = { source.x * scale, source.y * scale, source.z * scale };
 
 				if (isSkinned)
 				{
@@ -135,19 +141,30 @@ namespace
 						positionOnlyVertexBuffer.Back().GetPropety<DynamicVertex::ElementType::TextureCoords>() = mesh.textureCoords[vertexIndex];
 
 					SetInfluences(positionOnlyVertexBuffer, influences[vertexIndex]);
-					boundingBox.Add(BoundingBox(position, position));
 				}
 			}
 
-			// box of the bind pose, replaced by the animation
-			step.SetBoundingBox(isSkinned ? boundingBox : BoundingBox(positionOnlyVertexBuffer));
-
-			std::string vbName = geometryKey + "#PositionBuffer";
-			step.SetPositionBufferEntry(VertexBufferEntry::GetResource(graphics, vbName, positionOnlyVertexBuffer));
-
-			if (isSkinned)
-				depthInputLayout = InputLayout::GetResource(graphics, positionOnlyVertexBuffer.GetLayout());
+			positionBuffer = VertexBufferEntry::GetResource(graphics, positionName, positionOnlyVertexBuffer);
 		}
+
+		step.SetAttributeBufferEntry(std::move(attributeBuffer));
+		step.SetPositionBufferEntry(std::move(positionBuffer));
+
+		// box of the bind pose, of skinned meshes replaced by the animation
+		BoundingBox boundingBox;
+
+		for (const DirectX::XMFLOAT3& source : mesh.positions)
+		{
+			const DirectX::XMFLOAT3 position = { source.x * scale, source.y * scale, source.z * scale };
+			boundingBox.Add(BoundingBox(position, position));
+		}
+
+		step.SetBoundingBox(boundingBox);
+
+		std::shared_ptr<InputLayout> depthInputLayout;
+
+		if (isSkinned)
+			depthInputLayout = InputLayout::GetResource(graphics, positionOnlyVertexLayout);
 
 		step.AddBindable(InputLayout::GetResource(graphics, vertexLayout));
 
@@ -158,10 +175,13 @@ namespace
 	{
 		THROW_INTERNAL_ERROR_IF("Mesh had no triangles", mesh.indices.empty());
 
-		std::vector<unsigned int> indices(mesh.indices.begin(), mesh.indices.end());
+		const std::string ibName = geometryKey + "#IndexBuffer";
+		std::shared_ptr<IndexBufferEntry> indexBuffer = ResourceList::FindResourceByID<IndexBufferEntry>(ibName);
 
-		std::string ibName = geometryKey + "#IndexBuffer";
-		step.SetIndexBufferEntry(IndexBufferEntry::GetResource(graphics, ibName, std::move(indices)));
+		if (indexBuffer == nullptr)
+			indexBuffer = IndexBufferEntry::GetResource(graphics, ibName, std::vector<unsigned int>(mesh.indices.begin(), mesh.indices.end()));
+
+		step.SetIndexBufferEntry(std::move(indexBuffer));
 	}
 }
 

@@ -196,6 +196,11 @@ void ObjectReader::Skip()
 	m_values.ReadBytes(size);
 }
 
+void ObjectReader::SetIdToEntity(IdToEntity idToEntity)
+{
+	m_idToEntity = std::move(idToEntity);
+}
+
 PacketReader& ObjectReader::GetValues()
 {
 	return m_values;

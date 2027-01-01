@@ -10,7 +10,9 @@
 #include "Scene/ModelShapes.h"
 #include "Scene/SceneModelLoad.h"
 #include "Scene/Scene.h"
+#include "Scene/Prefab.h"
 #include "Scene/SceneAssets.h"
+#include "Scene/SceneContent.h"
 #include "Scene/SceneTableTypes.h"
 
 #include "Components/AnimatorComponent.h"
@@ -21,12 +23,16 @@
 #include "Components/MeshSourceComponent.h"
 #include "Components/NameComponent.h"
 #include "Components/PhysicsComponent.h"
+#include "Components/PrefabComponent.h"
 #include "Components/SkinComponent.h"
+#include "Components/TransformComponent.h"
 
 #include <algorithm>
 #include <format>
+#include <unordered_set>
 
-// The content: settings, materials, shapes, entities with their hierarchy, then the components of each entity.
+// The content: whether it has settings and those, materials, shapes, entities with their hierarchy, then the components
+// of each entity, then the tables. Prefabs have no settings.
 
 void Describe(EnumBuilder<ModelShapeType>& type)
 {
@@ -468,10 +474,39 @@ namespace
 			path.clear();
 		}
 	}
+
+	void TurnVelocities(Scene& scene, Entity entity, const DirectX::XMFLOAT4& from, const DirectX::XMFLOAT4& to)
+	{
+		const PhysicsComponent* physics = scene.GetRegistry().TryGet<PhysicsComponent>(entity);
+
+		if (physics == nullptr || physics->body->GetMotionType() != PhysicsMotionType::Dynamic)
+			return;
+
+		PhysicsBody& body = *physics->body;
+
+		// back by the saved rotation, then by the new one
+		const DirectX::XMVECTOR turn = DirectX::XMQuaternionMultiply(DirectX::XMQuaternionConjugate(DirectX::XMLoadFloat4(&from)),
+			DirectX::XMLoadFloat4(&to));
+
+		DirectX::XMFLOAT3 linear = body.GetLinearVelocity();
+		DirectX::XMFLOAT3 angular = body.GetAngularVelocity();
+
+		DirectX::XMStoreFloat3(&linear, DirectX::XMVector3Rotate(DirectX::XMLoadFloat3(&linear), turn));
+		DirectX::XMStoreFloat3(&angular, DirectX::XMVector3Rotate(DirectX::XMLoadFloat3(&angular), turn));
+
+		body.SetLinearVelocity(linear);
+		body.SetAngularVelocity(angular);
+	}
 }
 
 SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* library)
 {
+	return Write(scene, Entity(), library);
+}
+
+SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const AssetLibrary* library)
+{
+	const bool isPrefab = !prefabRoot.IsNull();
 	const Registry& registry = scene.GetRegistry();
 
 	SceneSaveResult result;
@@ -479,25 +514,62 @@ SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* library)
 
 	std::vector<std::pair<std::uint64_t, Entity>> entities; // by id
 
-	registry.ForEach<IdComponent>([&](Entity entity, const IdComponent& id)
+	if (isPrefab)
+	{
+		std::vector<Entity> open = { prefabRoot };
+
+		while (!open.empty())
 		{
-			if (scene.IsAlive(entity))
-				entities.emplace_back(id.id, entity);
-		});
+			const Entity entity = open.back();
+			open.pop_back();
+
+			if (!scene.IsAlive(entity))
+				continue;
+
+			entities.emplace_back(registry.Get<IdComponent>(entity).id, entity);
+
+			const std::vector<Entity>& children = registry.Get<HierarchyComponent>(entity).children;
+			open.insert(open.end(), children.begin(), children.end());
+		}
+	}
+	else
+	{
+		registry.ForEach<IdComponent>([&](Entity entity, const IdComponent& id)
+			{
+				if (scene.IsAlive(entity))
+					entities.emplace_back(id.id, entity);
+			});
+	}
 
 	std::ranges::sort(entities, {}, [](const auto& entry) { return entry.first; });
+
+	// in a prefab only their order counts, so the same prefab comes out of each of its instances
+	if (isPrefab)
+		for (size_t i = 0; i < entities.size(); i++)
+			entities[i].first = i;
 
 	std::unordered_map<Entity, std::uint64_t> ids;
 
 	for (const auto& [id, entity] : entities)
 		ids.emplace(entity, id);
 
+	// what is being written, for the issues of references
+	Entity writtenEntity;
+	const std::string* writtenType = nullptr;
+
 	// references to entities which are not saved become null
-	const auto toId = [&ids](Entity entity)
+	const auto toId = [&](Entity entity)
 		{
 			const auto found = ids.find(entity);
 
-			return found == ids.end() ? ObjectWriter::nullEntityId : found->second;
+			if (found != ids.end())
+				return found->second;
+
+			if (isPrefab && writtenType != nullptr && scene.IsAlive(entity))
+				result.issues.push_back(std::format("Entity {}: {} refers to {}, which is not part of the prefab",
+					scene.GetDisplayName(writtenEntity), *writtenType, scene.GetDisplayName(entity)));
+
+			return ObjectWriter::nullEntityId;
 		};
 
 	ObjectWriter writer(toId);
@@ -506,8 +578,21 @@ SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* library)
 	SceneTableCollector tables(assets);
 
 	// settings
-	writer.Write(SavedSettings{ scene.m_environment, scene.m_postProcess, scene.m_timeScale });
-	values.Write(toId(scene.m_activeCamera));
+	values.Write(static_cast<std::uint8_t>(!isPrefab));
+
+	if (!isPrefab)
+	{
+		writer.Write(SavedSettings{ scene.m_environment, scene.m_postProcess, scene.m_timeScale });
+		values.Write(toId(scene.m_activeCamera));
+	}
+
+	// a prefab only has the materials of its entities
+	std::unordered_set<std::string> usedMaterials;
+
+	if (isPrefab)
+		for (const auto& [id, entity] : entities)
+			if (const MaterialComponent* component = registry.TryGet<MaterialComponent>(entity))
+				usedMaterials.insert(component->materials.begin(), component->materials.end());
 
 	// materials, the map is sorted by name
 	{
@@ -515,6 +600,9 @@ SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* library)
 
 		for (const auto& [name, data] : scene.GetMaterialData())
 		{
+			if (isPrefab && !usedMaterials.contains(name))
+				continue;
+
 			materials.push_back({ name, data.filePath, data.isSkinned, data.properties, assets.SaveTextures(data) });
 
 			// which texture it shows is kept in a table, the description of the properties leaves it out
@@ -549,7 +637,7 @@ SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* library)
 
 		values.Write(id);
 		values.WriteString(name.name);
-		values.Write(static_cast<std::uint32_t>(name.index));
+		values.Write(static_cast<std::uint32_t>(isPrefab ? 0 : name.index));
 
 		std::vector<std::uint64_t> children;
 
@@ -567,10 +655,13 @@ SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* library)
 		std::vector<std::uint32_t> nameIndices(table.size(), UINT32_MAX);
 
 		ComponentSaveContext context(scene, writer, shapes.indices, assets, tables, result.issues);
+		const std::string& prefabName = GetType<PrefabComponent>().GetName();
 
 		for (size_t i = 0; i < entities.size(); i++)
 			for (std::uint32_t type = 0; type < table.size(); type++)
-				if (table[type].has(registry, entities[i].second) && (!table[type].canWrite || table[type].canWrite(context, entities[i].second)))
+				// a prefab which is made from an instance doesn't become its own origin
+				if (table[type].has(registry, entities[i].second) && !(entities[i].second == prefabRoot && table[type].name == prefabName)
+					&& (!table[type].canWrite || table[type].canWrite(context, entities[i].second)))
 				{
 					used[i].push_back(type);
 					nameIndices[type] = 0;
@@ -599,7 +690,11 @@ SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* library)
 			for (const std::uint32_t type : used[i])
 			{
 				values.Write(nameIndices[type]);
+
+				writtenEntity = entity;
+				writtenType = &table[type].name;
 				table[type].write(context, entity);
+				writtenType = nullptr;
 			}
 
 			ReportUnsaved(scene, entity, result.issues);
@@ -614,35 +709,83 @@ SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* library)
 	return result;
 }
 
-void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneLoadContext& load, SceneLoadResult& result)
+struct SceneContent::Data
 {
-	std::unordered_map<std::uint64_t, Entity> created; // by the ids of the file
-	SceneAssets assets(load.assets);
-	SceneModelLoad models(assets);
+	// what depends on what a load has
+	struct Tables
+	{
+		const Graphics* graphics = nullptr;
+		std::uint64_t audio = 0; // instance of the audio system, 0 without one
+		const AssetLibrary* assets = nullptr;
+		SceneTableContents contents;
+		std::vector<std::string> materialIssues;
+		std::unordered_map<std::string, std::shared_ptr<RenderTexture>> materialTextures;
+		std::unordered_set<std::string> leftOutMaterials;
+	};
 
-	ObjectReader reader(data, [&created](std::uint64_t id)
-		{
-			const auto found = created.find(id);
+	// stands behind the values which were read so far, and has the names of the content
+	explicit Data(std::span<const std::byte> data)
+		:
+		components(data),
+		tableValues(components.GetValues())
+	{}
 
-			return found == created.end() ? Entity() : found->second;
-		});
+	Data(const Data&) = delete;
+	Data(Data&&) = delete;
+	Data& operator=(const Data&) = delete;
+	Data& operator=(Data&&) = delete;
+
+	bool hasSettings = false;
+	SavedSettings settings;
+	std::uint64_t activeCameraId = 0;
+	std::vector<SavedMaterial> materials;
+	std::vector<SavedShape> savedShapes;
+	std::vector<std::string> damagedShapes; // why a saved shape can't be used, empty for the others
+	std::vector<SavedEntity> entities;
+	std::vector<std::string> typeNames;
+	std::vector<std::uint32_t> usedTypes; // indices of the type names which a component has
+	size_t rootCount = 0;
+
+	ObjectReader components; // stands before the components
+	PacketReader tableValues; // stands behind them
+
+	// made by the first Create. A shape which is refused is null, with its reason
+	bool hasShapes = false;
+	std::vector<std::shared_ptr<const PhysicsShape>> shapes;
+	std::vector<std::string> shapeIssues;
+
+	SceneModelLoad models;
+	std::vector<std::unique_ptr<Tables>> tables;
+
+	void CreateShapes();
+	const Tables& GetTables(const SceneLoadContext& load, SceneAssets& assets);
+};
+
+SceneContent::SceneContent(std::span<const std::byte> data)
+	:
+	m_data(std::make_unique<Data>(data))
+{
+	ObjectReader& reader = m_data->components;
 
 	THROW_INTERNAL_ERROR_IF("The data is damaged or cut off", !reader.IsValid());
 
-	// everything which can be checked is read and checked before anything is created
-	SavedSettings settings;
-	ReadObject(reader, settings);
+	const std::uint8_t hasSettings = ReadValue<std::uint8_t>(reader);
 
-	const std::uint64_t activeCameraId = ReadValue<std::uint64_t>(reader);
+	THROW_INTERNAL_ERROR_IF("The data is damaged or cut off", hasSettings > 1);
 
-	std::vector<SavedMaterial> materials(ReadCount(reader, sizeof(std::uint32_t)));
+	m_data->hasSettings = hasSettings != 0;
 
-	for (SavedMaterial& material : materials)
+	if (m_data->hasSettings)
+	{
+		ReadObject(reader, m_data->settings);
+		m_data->activeCameraId = ReadValue<std::uint64_t>(reader);
+	}
+
+	m_data->materials.resize(ReadCount(reader, sizeof(std::uint32_t)));
+
+	for (SavedMaterial& material : m_data->materials)
 		ReadObject(reader, material);
 
-	// a shape which is refused is null, with its reason
-	std::vector<std::shared_ptr<const PhysicsShape>> shapes;
-	std::vector<std::string> shapeIssues;
 	{
 		const std::uint32_t count = ReadCount(reader, sizeof(std::uint32_t));
 
@@ -655,31 +798,20 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 
 			for (const SavedPart& part : shape.parts)
 			{
-				THROW_INTERNAL_ERROR_IF("Part of a compound shape doesn't come before it", part.shape >= shapes.size());
+				THROW_INTERNAL_ERROR_IF("Part of a compound shape doesn't come before it", part.shape >= m_data->savedShapes.size());
 			}
 
-			std::string reason;
-
 			// a shape with other values would be another one without anyone noticing
-			if (reader.GetIssues().size() != issueCount)
-				reason = "a physics shape is damaged";
-
-			for (const SavedPart& part : shape.parts)
-				if (reason.empty() && shapes[part.shape] == nullptr)
-					reason = shapeIssues[part.shape];
-
-			std::shared_ptr<const PhysicsShape> createdShape;
-
-			if (reason.empty())
-				createdShape = TryCreateShape(shape, shapes, models, reason);
-
-			shapes.push_back(std::move(createdShape));
-			shapeIssues.push_back(std::move(reason));
+			m_data->damagedShapes.emplace_back(reader.GetIssues().size() != issueCount ? "a physics shape is damaged" : "");
+			m_data->savedShapes.push_back(std::move(shape));
 		}
 	}
 
-	std::vector<SavedEntity> entities(ReadCount(reader, sizeof(std::uint64_t) + 3 * sizeof(std::uint32_t)));
+	std::vector<SavedEntity>& entities = m_data->entities;
+	entities.resize(ReadCount(reader, sizeof(std::uint64_t) + 3 * sizeof(std::uint32_t)));
+
 	std::unordered_map<std::uint64_t, size_t> entityIndices;
+	size_t childCount = 0;
 
 	for (size_t i = 0; i < entities.size(); i++)
 	{
@@ -689,6 +821,7 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 		entity.name = ReadString(reader);
 		entity.nameIndex = ReadValue<std::uint32_t>(reader);
 		entity.children.resize(ReadCount(reader, sizeof(std::uint64_t)));
+		childCount += entity.children.size();
 
 		for (std::uint64_t& child : entity.children)
 			child = ReadValue<std::uint64_t>(reader);
@@ -701,21 +834,17 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 	}
 
 	CheckHierarchy(entities, entityIndices);
+	m_data->rootCount = entities.size() - childCount;
 
-	std::vector<std::pair<std::string, const ComponentType*>> types(ReadCount(reader, sizeof(std::uint32_t)));
+	m_data->typeNames.resize(ReadCount(reader, sizeof(std::uint32_t)));
 
-	for (auto& [name, type] : types)
-	{
+	for (std::string& name : m_data->typeNames)
 		name = ReadString(reader);
-		type = ComponentTypes::Find(name);
-	}
 
-	SceneTableContents tables;
-	size_t tableSize = 0;
-
-	// a copy walks over the components, to check what they need and to get to the tables behind them
+	// a copy walks over the components, to check them and to get to the tables behind them
 	{
 		ObjectReader scan = reader;
+		std::vector<bool> isUsed(m_data->typeNames.size(), false);
 
 		for (size_t i = 0; i < entities.size(); i++)
 		{
@@ -725,28 +854,103 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 			{
 				const std::uint32_t index = ReadValue<std::uint32_t>(scan);
 
-				THROW_INTERNAL_ERROR_IF("A component has a type which doesn't exist", index >= types.size());
+				THROW_INTERNAL_ERROR_IF("A component has a type which doesn't exist", index >= m_data->typeNames.size());
 
 				scan.Skip();
 
 				THROW_INTERNAL_ERROR_IF("The data is damaged or cut off", !scan.IsValid());
 
-				const ComponentType* type = types[index].second;
-
-				THROW_OBJECT_STATE_ERROR_IF("Scene has physics bodies, which need a physics world", type != nullptr && type->needsPhysics && load.physics == nullptr);
-				THROW_OBJECT_STATE_ERROR_IF("Scene has sounds, audio geometry or reverb volumes, which need an audio system", type != nullptr && type->needsAudio && load.audio == nullptr);
+				if (!isUsed[index])
+				{
+					isUsed[index] = true;
+					m_data->usedTypes.push_back(index);
+				}
 			}
 		}
 
-		// before anything is created, since damaged tables throw
-		tableSize = scan.GetValues().GetRemaining();
-		tables = SceneTableContents::Read(scan.GetValues(), load, assets);
+		m_data->tableValues = scan.GetValues();
+	}
+}
+
+SceneContent::~SceneContent() = default;
+
+bool SceneContent::HasSettings() const
+{
+	return m_data->hasSettings;
+}
+
+size_t SceneContent::GetRootCount() const
+{
+	return m_data->rootCount;
+}
+
+std::string SceneContent::GetExceptionReason()
+{
+	try
+	{
+		throw;
+	}
+	catch (const ErrorHandler::InternalException& exception)
+	{
+		return exception.GetErrorString();
+	}
+	catch (const ErrorHandler::Exception& exception)
+	{
+		return exception.what();
+	}
+	catch (const std::exception& exception)
+	{
+		return exception.what();
+	}
+}
+
+void SceneContent::Data::CreateShapes()
+{
+	if (hasShapes)
+		return;
+
+	shapes.clear();
+	shapeIssues.clear();
+
+	for (size_t i = 0; i < savedShapes.size(); i++)
+	{
+		const SavedShape& shape = savedShapes[i];
+		std::string reason = damagedShapes[i];
+
+		for (const SavedPart& part : shape.parts)
+			if (reason.empty() && shapes[part.shape] == nullptr)
+				reason = shapeIssues[part.shape];
+
+		std::shared_ptr<const PhysicsShape> createdShape;
+
+		if (reason.empty())
+			createdShape = TryCreateShape(shape, shapes, models, reason);
+
+		shapes.push_back(std::move(createdShape));
+		shapeIssues.push_back(std::move(reason));
 	}
 
-	std::vector<std::string> materialIssues;
+	hasShapes = true;
+}
 
-	// materials which show a render texture get it now, so that it is there when they are created
-	for (const SceneTableEntry& entry : tables.GetEntries<MaterialTextureTable>())
+const SceneContent::Data::Tables& SceneContent::Data::GetTables(const SceneLoadContext& load, SceneAssets& assets)
+{
+	const std::uint64_t audio = load.audio != nullptr ? load.audio->GetInstanceId() : 0;
+
+	for (const std::unique_ptr<Tables>& entry : tables)
+		if (entry->graphics == load.graphics && entry->audio == audio && entry->assets == load.assets)
+			return *entry;
+
+	std::unique_ptr<Tables> result = std::make_unique<Tables>();
+	result->graphics = load.graphics;
+	result->audio = audio;
+	result->assets = load.assets;
+
+	PacketReader values = tableValues;
+	result->contents = SceneTableContents::Read(values, load, assets);
+
+	// materials which show a render texture
+	for (const SceneTableEntry& entry : result->contents.GetEntries<MaterialTextureTable>())
 	{
 		THROW_INTERNAL_ERROR_IF("A table of the scene is damaged", entry.object == nullptr);
 
@@ -756,26 +960,69 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 		THROW_INTERNAL_ERROR_IF("A material which shows a render texture doesn't exist", found == materials.end());
 
 		if (link.texture != nullptr)
-			found->properties.renderTexture = link.texture;
+			result->materialTextures.emplace(link.material, link.texture);
 		else
 		{
-			materialIssues.push_back(std::format("Material {} was left out: {}", link.material, link.problem));
-			materials.erase(found);
+			result->materialIssues.push_back(std::format("Material {} was left out: {}", link.material, link.problem));
+			result->leftOutMaterials.insert(link.material);
 		}
 	}
 
-	const bool isEmpty = scene.GetRegistry().GetEntityCount() == 0;
+	tables.push_back(std::move(result));
+
+	return *tables.back();
+}
+
+void SceneContent::Create(Scene& scene, const SceneLoadContext& load, const PrefabPlacement* placement, SceneLoadResult& result)
+{
+	Data& data = *m_data;
+
+	SceneAssets assets(load.assets);
+	data.models.Begin(assets);
+
+	// everything which can be checked is checked before anything is created
+	std::vector<std::pair<const std::string*, const ComponentType*>> types(data.typeNames.size());
+
+	for (size_t i = 0; i < types.size(); i++)
+		types[i] = { &data.typeNames[i], ComponentTypes::Find(data.typeNames[i]) };
+
+	for (const std::uint32_t index : data.usedTypes)
+	{
+		const ComponentType* type = types[index].second;
+
+		THROW_OBJECT_STATE_ERROR_IF("Scene has physics bodies, which need a physics world", type != nullptr && type->needsPhysics && load.physics == nullptr);
+		THROW_OBJECT_STATE_ERROR_IF("Scene has sounds, audio geometry or reverb volumes, which need an audio system", type != nullptr && type->needsAudio && load.audio == nullptr);
+	}
+
+	data.CreateShapes();
+
+	// before anything is created, since damaged tables throw
+	const Data::Tables& tables = data.GetTables(load, assets);
+
+	const bool isRestored = placement == nullptr && data.hasSettings && scene.GetRegistry().GetEntityCount() == 0;
+
+	std::unordered_map<std::uint64_t, Entity> created; // by the ids of the content
+
+	ObjectReader reader = data.components;
+	reader.SetIdToEntity([&created](std::uint64_t id)
+		{
+			const auto found = created.find(id);
+
+			return found == created.end() ? Entity() : found->second;
+		});
 
 	// entities and hierarchy
-	for (const SavedEntity& saved : entities)
+	result.entities.reserve(data.entities.size());
+
+	for (const SavedEntity& saved : data.entities)
 	{
-		const Entity entity = isEmpty ? scene.AddEntity(saved.name, saved.id, saved.nameIndex) : scene.CreateEntity(saved.name);
+		const Entity entity = isRestored ? scene.AddEntity(saved.name, saved.id, saved.nameIndex) : scene.CreateEntity(saved.name);
 
 		result.entities.push_back(entity);
 		created.emplace(saved.id, entity);
 	}
 
-	for (const SavedEntity& saved : entities)
+	for (const SavedEntity& saved : data.entities)
 		for (const std::uint64_t child : saved.children)
 			scene.SetParent(created.at(child), created.at(saved.id));
 
@@ -786,10 +1033,10 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 	// components
 	// issues of the settings, materials and shapes
 	result.issues = reader.GetIssues();
-	result.issues.insert(result.issues.end(), materialIssues.begin(), materialIssues.end());
+	result.issues.insert(result.issues.end(), tables.materialIssues.begin(), tables.materialIssues.end());
 	size_t issueCount = reader.GetIssues().size();
 
-	ComponentLoadContext context(scene, reader, load, shapes, shapeIssues, models, tables, result.issues);
+	ComponentLoadContext context(scene, reader, load, data.shapes, data.shapeIssues, data.models, tables.contents, result.issues);
 
 	for (const Entity entity : result.entities)
 	{
@@ -802,7 +1049,7 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 			if (type == nullptr)
 			{
 				reader.Skip();
-				result.issues.push_back(std::format("Entity {}: component {} is not known", scene.GetDisplayName(entity), name));
+				result.issues.push_back(std::format("Entity {}: component {} is not known", scene.GetDisplayName(entity), *name));
 			}
 			else
 				type->read(context, entity);
@@ -815,35 +1062,67 @@ void SceneFile::Read(Scene& scene, std::span<const std::byte> data, const SceneL
 	}
 
 	// what is left are the tables
-	THROW_INTERNAL_ERROR_IF("There is data after the end of the scene", reader.GetValues().GetRemaining() != tableSize);
+	THROW_INTERNAL_ERROR_IF("There is data after the end of the scene", reader.GetValues().GetRemaining() != data.tableValues.GetRemaining());
+
+	// an instance is put at its place before bodies and sounds are made there
+	DirectX::XMFLOAT4 savedRotation = {};
+
+	if (placement != nullptr)
+	{
+		const Entity root = result.roots.front();
+		TransformComponent& transform = scene.GetRegistry().Get<TransformComponent>(root);
+		DirectX::XMStoreFloat4(&savedRotation, transform.GetQuaternionRotation());
+
+		if (placement->position)
+			transform.SetPosition(*placement->position);
+
+		if (placement->rotation)
+			transform.SetQuaternionRotation(DirectX::XMLoadFloat4(&*placement->rotation));
+
+		if (!placement->parent.IsNull())
+			scene.SetParent(root, placement->parent);
+	}
 
 	for (const std::function<void()>& function : context.afterComponents)
 		function();
 
+	// velocities turn with the root, which alone can have a body
+	if (placement != nullptr && placement->rotation)
+		TurnVelocities(scene, result.roots.front(), savedRotation, *placement->rotation);
+
 	// settings and materials last, so that a failed load doesn't change them. Nothing from here on throws for bad content
-	for (SavedMaterial& material : materials)
+	for (const SavedMaterial& material : data.materials)
 	{
-		MaterialData materialData{ std::move(material.filePath), std::move(material.properties), material.isSkinned };
+		// materials which are there are never changed
+		if (scene.HasMaterial(material.name) || (load.graphics == nullptr && scene.GetMaterialData().contains(material.name))
+			|| tables.leftOutMaterials.contains(material.name))
+			continue;
+
+		MaterialData materialData{ material.filePath, material.properties, material.isSkinned };
+
+		if (const auto found = tables.materialTextures.find(material.name); found != tables.materialTextures.end())
+			materialData.properties.renderTexture = found->second;
+
 		assets.ResolveTextures(material.textures, materialData);
 
 		scene.AddMaterialData(material.name, materialData);
 
 		if (load.graphics != nullptr)
-			CreateMaterial(*load.graphics, scene, material.name, materialData, result.issues);
+			CreateMaterial(*load.graphics, scene, material.name, scene.GetMaterialData().at(material.name), result.issues);
 	}
 
 	// after the materials which the meshes refer to
 	if (load.graphics != nullptr)
-		models.CreateMeshes(*load.graphics, context, result.entities);
+		data.models.CreateMeshes(*load.graphics, context, result.entities);
 
-	if (!isEmpty)
+	if (!isRestored)
 		return;
 
-	scene.m_environment = settings.environment;
-	scene.m_postProcess = settings.postProcess;
-	scene.SetTimeScale(settings.timeScale);
+	scene.m_environment = data.settings.environment;
+	scene.m_postProcess = data.settings.postProcess;
+	scene.SetTimeScale(data.settings.timeScale);
 
-	if (const auto found = created.find(activeCameraId); found != created.end())
+	if (const auto found = created.find(data.activeCameraId); found != created.end())
 	{
 		if (scene.GetRegistry().Has<CameraComponent>(found->second))
 			scene.SetActiveCamera(found->second);
@@ -859,21 +1138,13 @@ SceneLoadResult SceneFile::LoadNamed(Scene& scene, std::span<const std::byte> da
 
 	try
 	{
-		Read(scene, data, context, result);
+		SceneContent(data).Create(scene, context, nullptr, result);
 
 		return result;
 	}
-	catch (const ErrorHandler::InternalException& exception)
+	catch (...)
 	{
-		reason = exception.GetErrorString();
-	}
-	catch (const ErrorHandler::Exception& exception)
-	{
-		reason = exception.what();
-	}
-	catch (const std::exception& exception)
-	{
-		reason = exception.what();
+		reason = SceneContent::GetExceptionReason();
 	}
 
 	// children go with their parents, the others are destroyed on their own

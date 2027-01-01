@@ -100,7 +100,7 @@ AssetImporter.exe add Assets/Images/brickwall.jpg usage=data
 AssetImporter.exe list
 ```
 
-`add` puts a model (`.gltf`, `.obj`, `.fbx`), a texture (`.png`, `.jpg`, `.bmp`, `.gif`, `.tif`, `.tga`, `.hdr`), a sound (`.wav`, `.flac`, `.mp3`, `.ogg` with Vorbis), a definition (`.data`, saved by `DataFile::Save`) or a scene (`.scene`, saved by `SceneFile::SaveToFile`) into the list, relative to the root of the repository or the working directory. Only textures have settings. `--force` imports everything again, `--root <folder>` and `--content <folder>` use other folders. The exit code is 1 if an asset failed.
+`add` puts a model (`.gltf`, `.obj`, `.fbx`), a texture (`.png`, `.jpg`, `.bmp`, `.gif`, `.tif`, `.tga`, `.hdr`), a sound (`.wav`, `.flac`, `.mp3`, `.ogg` with Vorbis), a definition (`.data`, saved by `DataFile::Save`), a scene (`.scene`, saved by `SceneFile::SaveToFile`) or a prefab (`.prefab`, saved by `Prefab::SaveToFile`) into the list, relative to the root of the repository or the working directory. Only textures have settings. `--force` imports everything again, `--root <folder>` and `--content <folder>` use other folders. The exit code is 1 if an asset failed.
 
 ## Networking playground
 

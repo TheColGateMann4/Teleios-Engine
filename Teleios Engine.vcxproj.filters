@@ -95,6 +95,7 @@
     <ClCompile Include="Src\Scene\Scene.cpp" />
     <ClCompile Include="Src\Scene\SceneFile.cpp" />
     <ClCompile Include="Src\Scene\SceneFileContent.cpp" />
+    <ClCompile Include="Src\Scene\Prefab.cpp" />
     <ClCompile Include="Src\Scene\SceneTables.cpp" />
     <ClCompile Include="Src\Scene\SceneTableTypes.cpp" />
     <ClCompile Include="Src\Scene\SceneAssets.cpp" />
@@ -358,6 +359,8 @@
     <ClInclude Include="Src\Graphics\Bindables\Sampler.h" />
     <ClInclude Include="Src\Scene\Scene.h" />
     <ClInclude Include="Src\Scene\SceneFile.h" />
+    <ClInclude Include="Src\Scene\SceneContent.h" />
+    <ClInclude Include="Src\Scene\Prefab.h" />
     <ClInclude Include="Src\Scene\SceneTables.h" />
     <ClInclude Include="Src\Scene\SceneTableTypes.h" />
     <ClInclude Include="Src\Scene\SceneAssets.h" />
@@ -477,6 +480,7 @@
     <ClInclude Include="Src\Scene\Components\NameComponent.h" />
     <ClInclude Include="Src\Scene\Components\PhysicsComponent.h" />
     <ClInclude Include="Src\Scene\Components\PointLightComponent.h" />
+    <ClInclude Include="Src\Scene\Components\PrefabComponent.h" />
     <ClInclude Include="Src\Scene\Components\SpotLightComponent.h" />
     <ClInclude Include="Src\Scene\Components\DirectionalLightComponent.h" />
     <ClInclude Include="Src\Scene\Components\PrimitiveComponent.h" />

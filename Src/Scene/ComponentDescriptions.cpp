@@ -509,6 +509,12 @@ void Describe(TypeBuilder<ModelComponent>& type)
 	type.Field("nodeName", &ModelComponent::nodeName);
 }
 
+void Describe(TypeBuilder<PrefabComponent>& type)
+{
+	type.SetName("PrefabComponent");
+	type.Field("prefab", &PrefabComponent::prefab);
+}
+
 void Describe(TypeBuilder<ViewModelComponent>& type)
 {
 	type.SetName("ViewModel");

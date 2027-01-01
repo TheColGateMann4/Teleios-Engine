@@ -19,6 +19,15 @@ public:
 		return GetResourceByID<T>(identifier, std::forward<Params>(creationParams)...);
 	}
 
+	// null if there is none, for what is costly to prepare
+	template<class T>
+	static std::shared_ptr<T> FindResourceByID(const std::string& identifier)
+	{
+		const auto found = GetMap().find(ResourceKey{typeid(T), identifier});
+
+		return found == GetMap().end() ? nullptr : std::static_pointer_cast<T>(found->second);
+	}
+
 	template<class T, class ...Params>
 	static std::shared_ptr<T> GetResourceByID(const std::string& identifier, Params&& ...creationParams)
 	{

@@ -73,6 +73,10 @@ public:
 	AudioSystem& operator=(const AudioSystem&) = delete;
 	virtual ~AudioSystem() = default;
 
+public:
+	// unlike the address never that of a later system, for what is cached per system. Never 0
+	std::uint64_t GetInstanceId() const;
+
 public: // once per frame, after objects moved
 	virtual void Update(float deltaTime) = 0;
 	virtual void SetListener(const AudioPose& pose) = 0;
@@ -108,4 +112,10 @@ public:
 
 	// offline mode only, writes interleaved stereo
 	virtual void Render(std::span<float> stereoSamples) = 0;
+
+private:
+	static std::uint64_t CreateInstanceId();
+
+private:
+	const std::uint64_t m_instanceId = CreateInstanceId();
 };

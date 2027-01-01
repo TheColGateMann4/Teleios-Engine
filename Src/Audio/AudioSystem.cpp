@@ -2,9 +2,23 @@
 #include "Audio/SteamAudio/SteamAudioSystem.h"
 #include "Macros/ErrorMacros.h"
 
+#include <atomic>
+
 std::unique_ptr<AudioSystem> AudioSystem::Create(const AudioSystemOptions& options)
 {
 	return std::make_unique<SteamAudioSystem>(options);
+}
+
+std::uint64_t AudioSystem::GetInstanceId() const
+{
+	return m_instanceId;
+}
+
+std::uint64_t AudioSystem::CreateInstanceId()
+{
+	static std::atomic<std::uint64_t> previous = 0;
+
+	return ++previous;
 }
 
 unsigned int AudioSystemOptions::GetSampleRate() const

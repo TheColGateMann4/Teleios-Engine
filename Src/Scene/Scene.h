@@ -49,6 +49,7 @@ class LightBuffer;
 class Scene
 {
 	friend class SceneFile;
+	friend class SceneContent;
 
 public: // entities
 	Registry& GetRegistry();

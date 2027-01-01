@@ -9,17 +9,19 @@
 class Graphics;
 struct ComponentLoadContext;
 
-// what one load of a scene file knows about models: each is read once, however many entities use it
+// what the loads of one content know about models: each is read once, however many entities use it
 class SceneModelLoad
 {
 public:
-	// the assets of the load, which have to outlive this
-	explicit SceneModelLoad(SceneAssets& assets);
+	SceneModelLoad() = default;
 
 	SceneModelLoad(const SceneModelLoad&) = delete;
 	SceneModelLoad& operator=(const SceneModelLoad&) = delete;
 
 public:
+	// before each load, with its assets, which have to outlive it
+	void Begin(SceneAssets& assets);
+
 	// the current path of a saved model. Remembers a renamed file, since the names of materials start with the name of the file
 	std::string ResolveModel(const AssetPath& model);
 
@@ -37,7 +39,7 @@ private:
 		std::string error; // why there is no data
 		std::map<std::uint32_t, SkinData> skins; // scaled, by node and import scale
 		float skinScale = 0.0f;
-		bool hasMaterials = false;
+		bool hasMaterials = false; // of the scene of this load
 	};
 
 private:
@@ -45,7 +47,7 @@ private:
 	void CreateEntityMeshes(Graphics& graphics, ComponentLoadContext& context, Entity entity);
 
 private:
-	SceneAssets& m_assets;
+	SceneAssets* m_pAssets = nullptr;
 	std::map<std::string, Model> m_models; // by the key of the path
 	std::map<std::string, std::string> m_renamedModels; // saved file name to the current one
 };

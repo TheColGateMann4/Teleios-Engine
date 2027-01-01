@@ -24,6 +24,9 @@ public:
 
 	bool Read(const TypeDescription& type, void* object);
 
+	// for copies which read the same data for other entities
+	void SetIdToEntity(IdToEntity idToEntity);
+
 	// past an object whose type isn't known
 	void Skip();
 

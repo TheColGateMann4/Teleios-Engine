@@ -81,16 +81,18 @@ namespace
 	}
 }
 
-SceneModelLoad::SceneModelLoad(SceneAssets& assets)
-	:
-	m_assets(assets)
+void SceneModelLoad::Begin(SceneAssets& assets)
 {
+	m_pAssets = &assets;
 
+	// another load may go into another scene
+	for (auto& [key, model] : m_models)
+		model.hasMaterials = false;
 }
 
 std::string SceneModelLoad::ResolveModel(const AssetPath& model)
 {
-	std::string path = m_assets.Resolve(model, AssetType::Model);
+	std::string path = m_pAssets->Resolve(model, AssetType::Model);
 
 	if (path != model.path)
 	{

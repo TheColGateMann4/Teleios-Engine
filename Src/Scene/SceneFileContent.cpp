@@ -1,4 +1,4 @@
-// the check of the content of scene files by itself, so that the importer doesn't link the scene and its systems
+// the check of the content of scene and prefab files by itself, so that the importer doesn't link the scene and its systems
 #include "SceneFile.h"
 
 #include "Macros/ErrorMacros.h"
@@ -28,27 +28,38 @@ namespace
 	}
 }
 
-void SceneFile::CheckContent(std::span<const std::byte> data)
+bool SceneFile::CheckContent(std::span<const std::byte> data)
 {
 	ObjectReader reader(data);
 	PacketReader& values = reader.GetValues();
 	Check(reader, values);
 
-	SkipObjects(reader, 1); // settings
-	values.Read<std::uint64_t>(); // active camera
+	const std::uint8_t hasSettings = values.Read<std::uint8_t>();
+	THROW_INTERNAL_ERROR_IF("Scene content: it is damaged or cut off", !values.IsValid() || hasSettings > 1);
+
+	if (hasSettings != 0)
+	{
+		SkipObjects(reader, 1); // settings
+		values.Read<std::uint64_t>(); // active camera
+	}
+
 	SkipObjects(reader, ReadCount(reader)); // materials
 	SkipObjects(reader, ReadCount(reader)); // shapes
 
 	const std::uint32_t entityCount = ReadCount(reader);
+
+	size_t childCount = 0;
 
 	for (std::uint32_t i = 0; i < entityCount; i++)
 	{
 		values.Read<std::uint64_t>(); // id
 		values.ReadString();
 		values.Read<std::uint32_t>(); // name index
-		values.ReadArray<std::uint64_t>(); // children
+		childCount += values.ReadArray<std::uint64_t>().size();
 		Check(reader, values);
 	}
+
+	THROW_INTERNAL_ERROR_IF("Scene content: a prefab needs exactly one entity without a parent", hasSettings == 0 && childCount + 1 != entityCount);
 
 	const std::uint32_t typeCount = ReadCount(reader);
 
@@ -85,4 +96,6 @@ void SceneFile::CheckContent(std::span<const std::byte> data)
 	}
 
 	THROW_INTERNAL_ERROR_IF("Scene content: there is data after its end", !values.IsValid() || !values.IsAtEnd());
+
+	return hasSettings != 0;
 }

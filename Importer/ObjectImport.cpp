@@ -43,10 +43,21 @@ namespace
 		(void)DataFile::ReadTypeName(content);
 	}
 
+	void CheckScene(std::span<const std::byte> content)
+	{
+		THROW_INTERNAL_ERROR_IF("The file holds a prefab, not a scene", !SceneFile::CheckContent(content));
+	}
+
+	void CheckPrefab(std::span<const std::byte> content)
+	{
+		THROW_INTERNAL_ERROR_IF("The file holds a scene, not a prefab", SceneFile::CheckContent(content));
+	}
+
 	constexpr ObjectSource sources[] =
 	{
 		MakeSource<AssetType::Data, DataFile::version, CheckData>(".data"),
-		MakeSource<AssetType::Scene, SceneFile::version, SceneFile::CheckContent>(".scene")
+		MakeSource<AssetType::Scene, SceneFile::version, CheckScene>(".scene"),
+		MakeSource<AssetType::Prefab, SceneFile::version, CheckPrefab>(".prefab")
 	};
 }
 

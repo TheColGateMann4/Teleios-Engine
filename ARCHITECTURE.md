@@ -18,6 +18,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Networking | `Src/Networking/` (interface), `Src/Networking/Socket/` (implementation), `Src/Scene/Replication/` (entity sync) |
 | Animation | `Src/Animation/` (data, sampling, sharing of sets), `Src/Scene/Systems/AnimationSystem.cpp` (playback on entities), `Src/Scene/SkinMatrixStorage.cpp` and `Src/Graphics/Bindables/SkinBuffers.cpp` (matrices for the GPU) |
 | Describing types, saving and loading objects | `Src/Serialization/` |
+| Prefabs: saving an entity with its children and adding copies | `Src/Scene/Prefab.cpp` |
 | Saving and loading scenes, which components can be saved | `Src/Scene/SceneFile.cpp`, `Src/Scene/ComponentTypes.cpp`, `Src/Scene/ComponentDescriptions.cpp` |
 | Objects which components of scene files share, such as decal materials and audio clips | `Src/Scene/SceneTables.cpp`, `Src/Scene/SceneTableTypes.cpp` |
 | Asset ids, the asset list, imported files | `Src/Assets/` |
@@ -325,8 +326,8 @@ Decals, foliage, water and particles draw without jobs. Their instance buffers a
 - It holds everything which reads sources: `ModelReader`, `AnimationImporter` (assimp), `FbxImporter` (ufbx), the glTF readers (rapidjson) and `TextureProcessor` (WIC). Nothing in `Src/` may include these libraries.
 - Audio (`AudioImport.cpp`) is decoded completely with miniaudio of the engine, which checks it and counts the frames at the rate of the file. A file which starts like OGG has to be Vorbis. Audio has no settings, and more than 8 channels or no samples are errors.
 - Models come first, since the textures of their materials are added to the list: albedo as a color image, all others with `usage=data`. The choice follows `Material.cpp`: change both together. Then all other assets, one job each.
-- Settings of textures are `usage=data`, `mips=no` and `compression=no`, without any it is a color image. Models, audio, data and scenes have none. Prefab entries are errors.
-- `.data` and `.scene` files are already in the form of imported files (`ObjectImport.cpp`): the importer doesn't know the types of a game, so it checks the container with its hash and that the content can be read to its end, and passes the content on. Values which don't fit the type are only found when the game loads it. Another format of this kind needs one entry in the table of `ObjectImport.cpp`.
+- Settings of textures are `usage=data`, `mips=no` and `compression=no`, without any it is a color image. Models, audio, data, scenes and prefabs have none.
+- `.data`, `.scene` and `.prefab` files are already in the form of imported files (`ObjectImport.cpp`): the importer doesn't know the types of a game, so it checks the container with its hash and that the content can be read to its end, and passes the content on. Values which don't fit the type are only found when the game loads it. Another format of this kind needs one entry in the table of `ObjectImport.cpp`.
 - An asset is imported again if its entry, one of the versions, its imported file or a file it depends on changed (buffers of glTF, `.mtl` of OBJ, a `.dds` beside an image). The same size and write time count as unchanged, another time with the same hash too. Textures of FBX models are not watched.
 - **Raise the version of a `TypeImporter` when the same source gives another content**, also after changes of `ModelReader` or `TextureProcessor`, and `ModelContent::version` or `TextureFile::version` when the layout changes. Otherwise nothing is imported again.
 - An entry whose source is gone is removed from the list. If none of the listed files exist, the import throws and leaves the list alone. Only files which are named like imported ones are ever deleted from the content folder.
@@ -359,9 +360,9 @@ void Describe(TypeBuilder<DoorComponent>& type)
 
 ## Scene files (`Src/Scene/SceneFile.cpp`)
 
-- `SceneFile` saves a scene to bytes or a file of `AssetType::Scene` and loads it again. Saving a loaded scene gives the same bytes. `.scene` files are sources of assets, and `LoadAsset` loads the imported one by source path or id.
+- `SceneFile` saves a scene to bytes or a file of `AssetType::Scene` and loads it again. Reading is done by `SceneContent`, which [prefabs](#prefabs-srcsceneprefabcpp) use too. Saving a loaded scene gives the same bytes. `.scene` files are sources of assets, and `LoadAsset` loads the imported one by source path or id.
 - **`SceneLoadContext`** holds what a load needs: a `Graphics` for meshes, materials and render textures, a `PhysicsWorld` for bodies, an `AudioSystem` for sources, geometry and reverb volumes, an `AssetLibrary` (the shared one if null) and `findBus` for the buses of sources. With `graphics` the load works in `InitializeScene` and while the application runs, like `AddModelFromFile`. Without it, such as on a server, the same file gives the same entities, ids and colliders, no meshes and no render textures.
-- Saved: settings (environment, post process, time scale, active camera), materials made in code, physics shapes (each once, sharing stays), entities with id, name and hierarchy, and their components in `ComponentTypes`: transform, lights, camera, free camera, water, particle effect, primitive, light sphere, view model tag, levels of detail, material names, model component, mesh sources, animator, skin, joint attachment, reverb volume, physics body, decal, foliage, render target of a camera, audio source and audio geometry, and materials which show a render texture.
+- Saved: a flag whether there are settings, settings (environment, post process, time scale, active camera), materials made in code, physics shapes (each once, sharing stays), entities with id, name and hierarchy, and their components in `ComponentTypes`: transform, lights, camera, free camera, water, particle effect, primitive, light sphere, view model tag, levels of detail, material names, model component, mesh sources, prefab origin, animator, skin, joint attachment, reverb volume, physics body, decal, foliage, render target of a camera, audio source and audio geometry, and materials which show a render texture.
 - `SceneSaveResult::issues` names what can't be saved: a `MeshComponent` without a fitting `MeshSourceComponent`, an animator whose animation set doesn't come from `AnimationSets`, a skin of an entity without a mesh of a model, and what of the other components is left out. **Components of a game which are not registered are left out without an issue**, the registry can't list them.
 - **Meshes are never saved, their sources are.** `MeshSourceComponent` holds for each mesh of `MeshComponent`, in its order, what it was made from: a basic shape, a mesh of a node of a model, the ball of a light or the lines of a camera. `EntityFactory` and `ModelImporter` fill it. **Whoever creates or moves meshes has to keep it in step**, as `CreateModelWithLevels` does.
 - `SceneModelLoad` builds the meshes after all components and materials. Each model is read once per load, and geometry is shared with models added in the usual way (`ModelImporter::GetGeometryKey`). A mesh which can't be made is reported and removed together with its source, its material name and its place in `LodComponent`.
@@ -379,6 +380,27 @@ void Describe(TypeBuilder<DoorComponent>& type)
 - Refused are: shape sizes outside of 0.0001 to 1e6 metres and shapes with unusable fields (the bodies which use them are left out), masses of moving bodies outside of 1e-6 to 1e12 kg, moving bodies further out than 1e9, cameras with near and far plane at the same place or a projection which DirectXMath asserts on, levels of detail which don't fall, values which a decal, foliage, render target or audio component doesn't accept, and what the check of a registered component throws for. Saving does not check this. Other unknown fields and values outside of their limits are handled as by `ObjectReader`.
 - **Physics**: velocities, mass, center of mass, damping, locks and gravity are read from the body, friction, restitution and `reportsContacts` from the description. Moving bodies are saved at their pose, not at the interpolated transform. The center of mass is only set if the shapes give another one, so that the inertia is the same. A pose which the body gives back with rounding errors only is saved as it was, so the bytes don't change.
 - **Not saved**: sleeping (a loaded body is awake), targets of kinematic bodies which are pending, contacts and impulses of earlier steps (a resting stack settles again), joints, `userData`, layer collisions and world options, timers, coroutines and systems.
+
+### Prefabs (`Src/Scene/Prefab.cpp`)
+
+A prefab is an entity with everything below it, to be added to scenes any number of times. Its content has the format of scene files without settings, and it is saved in files of `AssetType::Prefab` (`.prefab`, imported like `.scene`). `Replication::RegisterPrefab` of networking is something else: there a function of the game makes the entities.
+
+```cpp
+// once, Prefab::GetShared shares one object while someone holds it: keep it while instances are spawned
+m_crate = Prefab::GetShared("Assets/Prefabs/Crate.prefab");
+// or from an entity: Prefab::CreateFromEntity(scene, entity).prefab, then SaveToFile
+
+PrefabPlacement placement;
+placement.position = { 0.0f, 5.0f, 0.0f };
+const PrefabInstance crate = m_crate->Instantiate(scene, { &graphics, physics.get(), audio.get() }, placement);
+```
+
+- `CreateFromEntity` takes only the materials, shapes and table entries which the entities use. Materials are those named by a `MaterialComponent`: one which only a component of a game names is left out. References to entities outside become null, which the issues tell. Ids become 0, 1, 2 and so on and name indices 0, so a prefab made from its instance has the same bytes.
+- `Instantiate` works like a load of a scene file into a scene with entities: new ids, references point into the instance, settings, active camera and existing materials stay. Its context has to hold what the components need. Throws leave nothing behind.
+- `PrefabPlacement`: position and rotation of the root, relative to the optional parent. What isn't given is the saved one, the scale always is. Bodies, sounds and volumes are made at the place, and a moving body keeps its velocities relative to its rotation. **Below a parent the root gets no physics body**, which the issues tell. Foliage stays where it was scattered, since its component doesn't use the transform.
+- The root of an instance of a prefab which comes from a file has a `PrefabComponent` with its asset, which scene files keep. A prefab made from an instance leaves the one of the root out. Instances are complete copies: changing a prefab changes no scene.
+- **Further instances are cheap**: the `Prefab` reads its content once and keeps models, physics shapes with their cooked meshes, table objects, animation sets and geometry buffers. In Release a new one of 5 entities takes about 0.01 ms headless, and one with two meshes about 0.15 ms with graphics. Materials are made once per scene.
+- **Shared between instances** is what is shared between components: shapes, decal materials, foliage fields, clips and **render textures**, so all instances of a camera with a render texture draw into the same one.
 
 ## Jobs (`Src/System/JobSystem.h`)
 
@@ -553,6 +575,7 @@ Verified in the source. Do not build on the assumption that these work, and do n
 | UDP server with several addresses | Windows picks the address of a reply. If it is not the one the client connected to, the client ignores it. | `UdpSocket` |
 | Meeting server and player on one machine | A player who joins through `localhost` can't be reached by players from the internet. Join through the LAN or public address. | `SocketPeer::HandleJoin` |
 | Host leaves a peer session | Connections stay, but nobody can join anymore. | `SocketPeer` |
+| Prefabs | A scene which has a material of the prefab already keeps it, also if it shows another render texture than the one the cameras of the instance draw into. Making a prefab from an entity loses no shared objects inside of it, but its render textures are new ones. Basic shapes build their vertex data on the CPU for each instance, though the buffers are shared. | `Prefab` |
 | Scene files | Sleep, joints, playback positions and effects of audio sources, timers, coroutines and systems are not saved. Loaded cameras keep their aspect ratio until the window is resized. Textures of particle effects and of the sky are saved as paths only, without ids. | `SceneFile` |
 
 ## 10. Recipes

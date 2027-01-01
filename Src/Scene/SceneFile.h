@@ -9,6 +9,7 @@
 #include <span>
 
 class AssetLibrary;
+class Prefab;
 class Scene;
 
 struct SceneSaveResult
@@ -24,8 +25,8 @@ struct SceneLoadResult
 	std::vector<std::string> issues; // what was left out or changed
 };
 
-// saves and loads whole scenes, also without a GPU. What can be saved is told by ComponentTypes. Meshes and materials
-// are only made if the context has Graphics, in Scene initialization or while the application runs
+// saves and loads whole scenes, also without a GPU. Prefab files have the same content, see Prefab.h.
+// What can be saved is told by ComponentTypes. Meshes and materials are only made if the context has Graphics, in Scene initialization or while the application runs
 // Into a scene without entities ids, name indices and settings are those of the file. Into one with entities everything
 // gets new ids and the settings of the scene stay
 class SceneFile
@@ -49,10 +50,14 @@ public: // imported scenes, from the library of the context or the shared one
 	static SceneLoadResult LoadAsset(Scene& scene, std::string_view path, const SceneLoadContext& context = {}); // path of the source
 	static SceneLoadResult LoadAsset(Scene& scene, AssetId id, const SceneLoadContext& context = {});
 
-	// throws unless the content can be read to its end, which needs no component types. For the importer
-	static void CheckContent(std::span<const std::byte> data);
+	// throws unless the content can be read to its end, which needs no component types. For the importer.
+	// True for the content of a scene, false for that of a prefab, which has to have one root
+	static bool CheckContent(std::span<const std::byte> data);
 
 private:
-	static void Read(Scene& scene, std::span<const std::byte> data, const SceneLoadContext& context, SceneLoadResult& result);
+	friend class Prefab;
+
+	// the whole scene, or with an entity the content of a prefab of it and its children
+	static SceneSaveResult Write(const Scene& scene, Entity prefabRoot, const AssetLibrary* library);
 	static SceneLoadResult LoadNamed(Scene& scene, std::span<const std::byte> data, const SceneLoadContext& context, const std::string& name);
 };

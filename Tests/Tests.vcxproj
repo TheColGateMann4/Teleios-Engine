@@ -91,6 +91,7 @@
     <ClCompile Include="Src\DecalTests.cpp" />
     <ClCompile Include="Src\WaterTests.cpp" />
     <ClCompile Include="Src\PostProcessTests.cpp" />
+    <ClCompile Include="Src\PrefabTests.cpp" />
     <ClCompile Include="Src\ViewModelTests.cpp" />
     <ClCompile Include="Src\TemporalHistoryTests.cpp" />
     <ClCompile Include="Src\UpscalingTests.cpp" />

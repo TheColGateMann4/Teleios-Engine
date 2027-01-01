@@ -15,6 +15,7 @@
 #include "Scene/Components/ModelComponent.h"
 #include "Scene/Components/ParticleEffectComponent.h"
 #include "Scene/Components/PointLightComponent.h"
+#include "Scene/Components/PrefabComponent.h"
 #include "Scene/Components/PrimitiveComponent.h"
 #include "Scene/Components/SpotLightComponent.h"
 #include "Scene/Components/ViewModelComponent.h"
@@ -82,3 +83,4 @@ void Describe(TypeBuilder<LodComponent>& type);
 void Describe(TypeBuilder<MaterialComponent>& type);
 void Describe(TypeBuilder<ModelComponent>& type);
 void Describe(TypeBuilder<ViewModelComponent>& type);
+void Describe(TypeBuilder<PrefabComponent>& type);
