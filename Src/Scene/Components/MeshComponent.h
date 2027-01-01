@@ -20,4 +20,5 @@ struct MeshComponent
 	unsigned int sceneIndex = UINT_MAX; // index into the transform buffer, stable from initialization to removal
 	bool boundingBoxChanged = false; // until the new box is collected for culling
 	bool initialized = false;
+	bool canWait = false; // for its initialization, which is spread over updates then
 };

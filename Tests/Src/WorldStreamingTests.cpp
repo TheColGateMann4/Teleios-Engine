@@ -8,10 +8,12 @@
 #include "Scene/Scene.h"
 #include "Scene/SceneFile.h"
 #include "Scene/WorldStreaming.h"
+#include "Scene/ComponentTypes.h"
 #include "Scene/Components/CameraComponent.h"
 #include "Scene/Components/DirectionalLightComponent.h"
 #include "Scene/Components/HierarchyComponent.h"
 #include "Scene/Components/IdComponent.h"
+#include "Scene/Components/JointAttachmentComponent.h"
 #include "Scene/Components/MaterialComponent.h"
 #include "Scene/Components/PhysicsComponent.h"
 #include "Scene/Components/TransformComponent.h"
@@ -30,6 +32,26 @@ namespace
 	constexpr int firstRegion = -4;
 
 	constexpr std::uint64_t damagedScene = 0x99u;
+	constexpr std::uint64_t stepsScene = 0x9Au;
+	constexpr std::uint64_t throwingScene = 0x9Bu;
+
+	// a component whose reading throws, as one of a damaged file does
+	struct ThrowingTag {};
+
+	void RegisterThrowingType()
+	{
+		static const bool isRegistered = []()
+			{
+				ComponentType type;
+				type.name = "WorldStreamingTestThrowing";
+				type.has = [](const Registry& registry, Entity entity) { return registry.Has<ThrowingTag>(entity); };
+				type.write = [](ComponentSaveContext& context, Entity) { context.writer.Write(MaterialComponent{}); };
+				type.read = [](ComponentLoadContext&, Entity) { throw std::runtime_error("thrown by the test"); };
+				ComponentTypes::Register(std::move(type));
+
+				return true;
+			}();
+	}
 
 	std::uint64_t GetSceneId(int x, int z)
 	{
@@ -90,6 +112,63 @@ namespace
 		return result.data;
 	}
 
+	// in this order of ids: a dynamic box, an entity which is attached to one further back, a parent with a child,
+	// the attachment target, and the ground which the box rests on
+	std::vector<std::byte> MakeStepsScene()
+	{
+		std::unique_ptr<PhysicsWorld> physics = PhysicsWorld::Create();
+		Scene scene;
+
+		scene.AddMaterialData("stone", Material::DescribeColored({ 0.5f, 0.5f, 0.5f }, 0.9f, 0.0f));
+
+		const Entity falling = scene.CreateEntity("falling");
+		scene.GetRegistry().Get<TransformComponent>(falling).SetPosition({ 5.0f, 1.0f, 5.0f });
+		scene.GetRegistry().Add<MaterialComponent>(falling).materials = { "stone" };
+
+		PhysicsBodyDescription body;
+		body.shape = std::make_shared<PhysicsBoxShape>(DirectX::XMFLOAT3{ 0.5f, 0.5f, 0.5f });
+		body.motionType = PhysicsMotionType::Dynamic;
+		scene.AddPhysicsBody(falling, *physics, body);
+
+		const Entity attached = scene.CreateEntity("attached");
+		const Entity parent = scene.CreateEntity("parent");
+		const Entity child = scene.CreateEntity("child");
+		scene.SetParent(child, parent);
+
+		const Entity target = scene.CreateEntity("target");
+		scene.GetRegistry().Add<JointAttachmentComponent>(attached).animator = target;
+
+		AddBody(scene, *physics, "ground", { 5.0f, 0.0f, 5.0f });
+
+		scene.UpdateHeadless();
+
+		const SceneSaveResult result = SceneFile::Save(scene);
+		REQUIRE(result.issues.empty());
+
+		return result.data;
+	}
+
+	std::vector<std::byte> MakeThrowingScene()
+	{
+		RegisterThrowingType();
+
+		std::unique_ptr<PhysicsWorld> physics = PhysicsWorld::Create();
+		Scene scene;
+
+		scene.AddMaterialData("brittle", Material::DescribeColored({ 1.0f, 1.0f, 1.0f }, 0.5f, 0.0f));
+
+		for (int i = 0; i < 3; i++)
+		{
+			const Entity box = AddBody(scene, *physics, "box", { static_cast<float>(i) * 2.0f, 0.0f, 0.0f });
+			scene.GetRegistry().Add<MaterialComponent>(box).materials = { "brittle" };
+		}
+
+		scene.GetRegistry().Add<ThrowingTag>(scene.CreateEntity("broken"));
+		scene.UpdateHeadless();
+
+		return SceneFile::Save(scene).data;
+	}
+
 	// a folder with the scenes of all regions and a damaged one, made once
 	struct Content
 	{
@@ -119,6 +198,8 @@ namespace
 
 			const std::vector<std::byte> whole = MakeRegionScene(1, 1);
 			add(damagedScene, "Assets/Scenes/damaged.scene", std::span(whole).first(whole.size() / 2));
+			add(stepsScene, "Assets/Scenes/steps.scene", MakeStepsScene());
+			add(throwingScene, "Assets/Scenes/throwing.scene", MakeThrowingScene());
 
 			AssetIndex::Save(path, infos);
 		}
@@ -238,6 +319,73 @@ namespace
 
 	// only the region under the point
 	const WorldStreamingOptions onlyOne = { 0.0f, 2.0f, 2 };
+
+	// one group of entities in each Update
+	const WorldStreamingOptions inSteps = { 0.0f, 2.0f, 2, 0.0f };
+
+	WorldDescription MakeSingle(std::uint64_t scene)
+	{
+		WorldDescription description;
+		description.regionSize = regionSize;
+		description.regions.push_back({ 0, 0, { scene } });
+
+		return description;
+	}
+
+	// those which anything can see
+	size_t Visible(const World& world)
+	{
+		return world.scene.GetRegistry().Count<IdComponent>();
+	}
+
+	Entity FindVisible(const World& world, const std::string& name)
+	{
+		return world.scene.FindEntity(name);
+	}
+
+	// frames until the first entities are there
+	void StartCreating(World& world, WorldStreaming& streaming)
+	{
+		const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+
+		while (Visible(world) == 0)
+		{
+			world.Frame(streaming);
+			REQUIRE(std::chrono::steady_clock::now() < end);
+			std::this_thread::sleep_for(std::chrono::microseconds(200));
+		}
+	}
+
+	std::vector<std::string> Describe(const Scene& scene, std::span<const Entity> entities)
+	{
+		std::vector<std::string> lines;
+		const Registry& registry = scene.GetRegistry();
+
+		for (const Entity entity : entities)
+		{
+			const HierarchyComponent& hierarchy = registry.Get<HierarchyComponent>(entity);
+			const DirectX::XMFLOAT3 position = registry.Get<TransformComponent>(entity).GetPosition();
+
+			std::string line = std::format("{} {} at {} {} {}", registry.Get<IdComponent>(entity).id, scene.GetDisplayName(entity), position.x, position.y, position.z);
+
+			if (!hierarchy.parent.IsNull())
+				line += ", below " + scene.GetDisplayName(hierarchy.parent);
+
+			if (const MaterialComponent* materials = registry.TryGet<MaterialComponent>(entity))
+				for (const std::string& name : materials->materials)
+					line += ", " + name;
+
+			if (const PhysicsComponent* physics = registry.TryGet<PhysicsComponent>(entity))
+				line += std::format(", body {} {}", static_cast<int>(physics->body->GetMotionType()), physics->body->GetGravityEnabled());
+
+			if (const JointAttachmentComponent* attachment = registry.TryGet<JointAttachmentComponent>(entity))
+				line += ", attached to " + scene.GetDisplayName(attachment->animator);
+
+			lines.push_back(std::move(line));
+		}
+
+		return lines;
+	}
 }
 
 TEST_SUITE("WorldStreaming")
@@ -714,7 +862,8 @@ TEST_SUITE("WorldStreaming")
 				std::this_thread::sleep_for(std::chrono::microseconds(100 * (frames % 4)));
 			}
 
-			const size_t entities = world.Entities();
+			// a half created region goes with it
+			const size_t entities = streaming->GetCounts().entities;
 			streaming.reset();
 
 			for (int i = 0; i < 5; i++)
@@ -726,5 +875,258 @@ TEST_SUITE("WorldStreaming")
 			CHECK(world.Entities() == entities);
 			world.scene.RemoveAllEntities(nullptr);
 		}
+	}
+
+	TEST_CASE("In steps a region gets the same as at once")
+	{
+		const auto load = [](float milliseconds, std::vector<std::string>& visible)
+			{
+				World world;
+				world.scene.CreateEntity("of the game");
+
+				const auto streaming = world.Stream({ 0.0f, 2.0f, 2, milliseconds }, MakeSingle(stepsScene));
+				SetPoint(*streaming, Center(0, 0));
+				world.Settle(*streaming);
+
+				const std::vector<Entity> entities = streaming->GetEntities({ 0, 0 });
+				visible = Describe(world.scene, world.scene.GetRootEntities());
+
+				return Describe(world.scene, entities);
+			};
+
+		std::vector<std::string> rootsAtOnce;
+		std::vector<std::string> rootsInSteps;
+
+		const std::vector<std::string> atOnce = load(1.0e9f, rootsAtOnce);
+		const std::vector<std::string> steps = load(0.0f, rootsInSteps);
+
+		CHECK(atOnce.size() == 6);
+		CHECK(steps == atOnce);
+		CHECK(rootsInSteps == rootsAtOnce);
+	}
+
+	TEST_CASE("While a region is created only whole groups are there")
+	{
+		World world;
+		const auto streaming = world.Stream(inSteps, MakeSingle(stepsScene));
+
+		bool wasLoaded = false;
+		streaming->SetLoadedCallback([&](WorldRegionCoordinates, std::span<const Entity> entities, std::span<const std::string>)
+			{
+				wasLoaded = true;
+				CHECK(entities.size() == 6);
+			});
+
+		SetPoint(*streaming, Center(0, 0));
+		StartCreating(world, *streaming);
+
+		// the dynamic box comes first, without gravity as long as the ground is missing
+		CHECK(Visible(world) == 1);
+		const Entity falling = FindVisible(world, "falling");
+		REQUIRE_FALSE(falling.IsNull());
+		CHECK_FALSE(world.scene.GetRegistry().Get<PhysicsComponent>(falling).body->GetGravityEnabled());
+		CHECK((streaming->GetState({ 0, 0 }) == WorldRegionState::Preparing));
+		CHECK(streaming->GetEntities({ 0, 0 }).empty());
+		CHECK(streaming->GetCounts().entities == 0);
+		CHECK_FALSE(wasLoaded);
+
+		// the entity of the game gets an id after those of the region, which are reserved
+		const Entity own = world.scene.CreateEntity("of the game");
+		CHECK(world.scene.GetRegistry().Get<IdComponent>(own).id == 6);
+
+		// what is attached, its target and what is between them come at once
+		world.Frame(*streaming);
+		CHECK(Visible(world) == 6 - 1 + 1);
+		const Entity attached = FindVisible(world, "attached");
+		REQUIRE_FALSE(attached.IsNull());
+		CHECK((world.scene.GetRegistry().Get<JointAttachmentComponent>(attached).animator == FindVisible(world, "target")));
+		CHECK_FALSE(wasLoaded);
+
+		world.Frame(*streaming);
+		CHECK(wasLoaded);
+		CHECK((streaming->GetState({ 0, 0 }) == WorldRegionState::Loaded));
+		CHECK(world.scene.GetRegistry().Get<PhysicsComponent>(falling).body->GetGravityEnabled());
+
+		const std::vector<Entity>& roots = world.scene.GetRootEntities();
+		CHECK(roots.size() == 6);
+		CHECK(std::ranges::is_sorted(roots, {}, [&](Entity entity) { return world.scene.GetRegistry().Get<IdComponent>(entity).id; }));
+	}
+
+	TEST_CASE("Cancelling at every step leaves nothing behind")
+	{
+		for (int way = 0; way < 3; way++)
+			for (int steps = 1; steps <= 2; steps++)
+			{
+				CAPTURE(way);
+				CAPTURE(steps);
+
+				World world;
+				auto streaming = world.Stream(inSteps, MakeSingle(stepsScene));
+
+				SetPoint(*streaming, Center(0, 0));
+				StartCreating(world, *streaming);
+
+				for (int i = 1; i < steps; i++)
+					world.Frame(*streaming);
+
+				CHECK((streaming->GetState({ 0, 0 }) == WorldRegionState::Preparing));
+
+				if (way == 0)
+					streaming->UnloadAll();
+				else if (way == 1)
+				{
+					SetPoint(*streaming, Center(20, 20));
+					streaming->Update();
+				}
+				else
+					streaming.reset();
+
+				world.scene.UpdateHeadless();
+
+				CHECK(world.Entities() == 0);
+				CHECK(world.Bodies() == 0);
+				CHECK(world.scene.GetMaterialNames().empty());
+			}
+	}
+
+	TEST_CASE("A region which throws while it is created leaves nothing behind")
+	{
+		World world;
+		const auto streaming = world.Stream(inSteps, MakeSingle(throwingScene));
+
+		SetPoint(*streaming, Center(0, 0));
+		StartCreating(world, *streaming);
+		world.Settle(*streaming);
+
+		CHECK((streaming->GetState({ 0, 0 }) == WorldRegionState::Failed));
+		CHECK(streaming->GetError({ 0, 0 }).find("thrown by the test") != std::string::npos);
+		CHECK(world.Entities() == 0);
+		CHECK(world.Bodies() == 0);
+		CHECK(world.scene.GetMaterialNames().empty());
+	}
+
+	TEST_CASE("Entities which are destroyed or released while their region is created")
+	{
+		World world;
+		const auto streaming = world.Stream(inSteps, MakeSingle(stepsScene));
+
+		SetPoint(*streaming, Center(0, 0));
+		StartCreating(world, *streaming);
+
+		const Entity falling = FindVisible(world, "falling");
+
+		SUBCASE("destroyed")
+		{
+			world.scene.DestroyEntity(falling);
+			world.Settle(*streaming);
+
+			CHECK(streaming->GetEntities({ 0, 0 }).size() == 5);
+
+			streaming->UnloadAll();
+			world.scene.UpdateHeadless();
+			CHECK(world.Entities() == 0);
+		}
+
+		SUBCASE("released and loaded")
+		{
+			CHECK(streaming->Release(falling));
+			world.Settle(*streaming);
+
+			CHECK(streaming->GetEntities({ 0, 0 }).size() == 5);
+			CHECK(world.scene.GetRegistry().Get<PhysicsComponent>(falling).body->GetGravityEnabled());
+
+			streaming->UnloadAll();
+			world.scene.UpdateHeadless();
+			CHECK(world.Entities() == 1);
+		}
+
+		SUBCASE("released and cancelled")
+		{
+			CHECK(streaming->Release(falling));
+			streaming->UnloadAll();
+			world.scene.UpdateHeadless();
+
+			CHECK(world.Entities() == 1);
+			CHECK(world.scene.IsAlive(falling));
+			CHECK(world.scene.GetMaterialNames().contains("stone"));
+			CHECK(world.scene.GetRegistry().Get<PhysicsComponent>(falling).body->GetGravityEnabled());
+		}
+	}
+
+	TEST_CASE("Regions are created one after the other, and unloading doesn't take their materials")
+	{
+		World world;
+		const auto streaming = world.Stream({ 2.0f, 3.0f, 2, 0.0f });
+
+		SetPoint(*streaming, Center(-3, 0));
+		world.Settle(*streaming);
+
+		// the new one is created while the old one, which alone had the shared material, is unloaded
+		SetPoint(*streaming, Center(2, 0));
+
+		const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+
+		while (streaming->GetState({ 2, 0 }) != WorldRegionState::Loaded || streaming->GetCounts().loaded != 1)
+		{
+			const size_t before = streaming->GetCounts().loaded;
+			world.Frame(*streaming);
+			CHECK(streaming->GetCounts().loaded <= before + 1);
+
+			REQUIRE(std::chrono::steady_clock::now() < end);
+			std::this_thread::sleep_for(std::chrono::microseconds(200));
+		}
+
+		CHECK(world.scene.GetMaterialNames() == std::unordered_set<std::string>{ "bark", "ground 2 0" });
+
+		// two which wait
+		std::vector<DirectX::XMFLOAT3> points = { Center(-3, -3), Center(3, 3) };
+		streaming->SetPoints(points);
+		world.Settle(*streaming);
+
+		CHECK((streaming->GetState({ -3, -3 }) == WorldRegionState::Loaded));
+		CHECK((streaming->GetState({ 3, 3 }) == WorldRegionState::Loaded));
+		CHECK(streaming->GetCounts().entities == 6);
+		CHECK(world.Bodies() == 4);
+	}
+
+	TEST_CASE("Loading at once finishes a half created region")
+	{
+		World world;
+		const auto streaming = world.Stream(inSteps, MakeSingle(stepsScene));
+
+		SetPoint(*streaming, Center(0, 0));
+		StartCreating(world, *streaming);
+		streaming->LoadNow();
+
+		CHECK((streaming->GetState({ 0, 0 }) == WorldRegionState::Loaded));
+		CHECK(streaming->GetEntities({ 0, 0 }).size() == 6);
+		CHECK(Visible(world) == 6);
+	}
+
+	TEST_CASE("Steps don't depend on the time")
+	{
+		const auto run = []()
+			{
+				World world;
+				const auto streaming = world.Stream(inSteps, MakeSingle(stepsScene));
+				std::vector<size_t> counts;
+
+				SetPoint(*streaming, Center(0, 0));
+				StartCreating(world, *streaming);
+
+				while (streaming->GetState({ 0, 0 }) != WorldRegionState::Loaded)
+				{
+					counts.push_back(Visible(world));
+					world.Frame(*streaming);
+					REQUIRE(counts.size() < 20);
+				}
+
+				return counts;
+			};
+
+		const std::vector<size_t> counts = run();
+
+		CHECK(counts == std::vector<size_t>{ 1, 5 });
+		CHECK(run() == counts);
 	}
 }

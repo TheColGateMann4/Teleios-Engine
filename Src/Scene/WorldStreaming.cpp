@@ -69,6 +69,8 @@ WorldStreaming::WorldStreaming(const WorldDescription& description, JobSystem& j
 	THROW_INTERNAL_ERROR_IF("World streaming: the unload radius has to be larger than the load radius",
 		!std::isfinite(options.unloadRadius) || options.unloadRadius <= options.loadRadius);
 	THROW_INTERNAL_ERROR_IF("World streaming: at least one region has to be prepared at once", options.preparedAtOnce == 0);
+	THROW_INTERNAL_ERROR_IF("World streaming: the time for creating has to be a number of at least 0",
+		!(options.createMilliseconds >= 0.0f));
 
 	m_context.isAdditive = true;
 
@@ -82,6 +84,17 @@ WorldStreaming::WorldStreaming(const WorldDescription& description, JobSystem& j
 		added.coordinates = { region.x, region.z };
 		added.scene = region.scene.GetId();
 	}
+}
+
+WorldStreaming::~WorldStreaming()
+{
+	if (m_creating == SIZE_MAX)
+		return;
+
+	Region& region = m_regions[m_creating];
+
+	region.creation.reset();
+	EndCreation(region);
 }
 
 void WorldStreaming::SetPoints(std::span<const DirectX::XMFLOAT3> points)
@@ -101,12 +114,13 @@ void WorldStreaming::Update()
 	DropUnwanted();
 
 	const size_t unload = FindRegionToUnload();
-	const size_t create = FindRegionToCreate();
+	// one region after the other, so that a half created one isn't left waiting
+	const size_t create = m_creating != SIZE_MAX ? m_creating : FindRegionToCreate();
 
 	if (create != SIZE_MAX && (unload == SIZE_MAX || !m_wasCreatedLast))
 	{
 		m_wasCreatedLast = true;
-		Create(create);
+		Create(create, m_options.createMilliseconds);
 	}
 	else if (unload != SIZE_MAX)
 	{
@@ -142,6 +156,11 @@ void WorldStreaming::LoadNow()
 		Unload(index);
 
 	const std::vector<NearRegion> wanted = FindNear(m_options.loadRadius);
+	constexpr double noLimit = std::numeric_limits<double>::infinity();
+
+	// there is only one creation at a time
+	if (m_creating != SIZE_MAX)
+		Create(m_creating, noLimit);
 
 	// all at once, so that their jobs run side by side
 	for (const NearRegion& candidate : wanted)
@@ -152,8 +171,11 @@ void WorldStreaming::LoadNow()
 		if (m_regions[candidate.index].state == WorldRegionState::Preparing)
 		{
 			m_regions[candidate.index].preparation.Wait();
-			Create(candidate.index);
+			Create(candidate.index, noLimit);
 		}
+
+	// meshes of regions which were created before can still be waiting
+	m_scene.InitializeAllNewMeshesAtOnce();
 }
 
 void WorldStreaming::UnloadAll()
@@ -186,6 +208,15 @@ bool WorldStreaming::Release(Entity entity)
 				std::ranges::contains(entities, entity) && std::ranges::contains(entities, parent));
 		}
 
+	// also the region which is being created, whose entities the game can see already
+	if (m_creating != SIZE_MAX && !registry.Get<HierarchyComponent>(entity).parent.IsNull())
+	{
+		const std::vector<Entity>& entities = m_regions[m_creating].creation->GetResult().entities;
+
+		THROW_INTERNAL_ERROR_IF("World streaming: a child of an entity of its region has to be detached before it is released",
+			std::ranges::contains(entities, entity) && std::ranges::contains(entities, registry.Get<HierarchyComponent>(entity).parent));
+	}
+
 	std::unordered_set<Entity> released;
 	std::vector<Entity> open = { entity };
 
@@ -204,6 +235,15 @@ bool WorldStreaming::Release(Entity entity)
 
 	for (const size_t index : m_active)
 		count += std::erase_if(m_regions[index].entities, [&released](Entity owned) { return released.contains(owned); });
+
+	if (m_creating != SIZE_MAX)
+	{
+		SceneCreation& creation = *m_regions[m_creating].creation;
+
+		count += static_cast<size_t>(std::ranges::count_if(creation.GetResult().entities,
+			[&released](Entity owned) { return released.contains(owned); }));
+		creation.Release(released);
+	}
 
 	return count != 0;
 }
@@ -291,7 +331,10 @@ float WorldStreaming::GetProgress() const
 		if (region.state == WorldRegionState::Loaded || region.state == WorldRegionState::Failed)
 			done += 1.0f;
 		else if (region.state == WorldRegionState::Preparing)
-			done += region.preparation.GetProgress() * 0.9f; // the rest is for creating it
+		{
+			// the last part is for creating it
+			done += region.creation != nullptr ? 0.9f + region.creation->GetProgress() * 0.1f : region.preparation.GetProgress() * 0.9f;
+		}
 	}
 
 	return done / static_cast<float>(wanted.size());
@@ -378,6 +421,12 @@ void WorldStreaming::SetState(size_t index, WorldRegionState state)
 {
 	Region& region = m_regions[index];
 
+	// cancelled, which removes what was created of it
+	const bool isCancelled = region.creation != nullptr && state != WorldRegionState::Preparing;
+
+	if (isCancelled)
+		region.creation.reset();
+
 	if (region.state == WorldRegionState::Unloaded && state != WorldRegionState::Unloaded)
 		m_active.push_back(index);
 	else if (region.state != WorldRegionState::Unloaded && state == WorldRegionState::Unloaded)
@@ -390,6 +439,9 @@ void WorldStreaming::SetState(size_t index, WorldRegionState state)
 
 	if (state != WorldRegionState::Failed)
 		region.error.clear();
+
+	if (isCancelled)
+		EndCreation(region);
 }
 
 void WorldStreaming::StartPreparation(size_t index, JobPriority priority)
@@ -453,42 +505,73 @@ size_t WorldStreaming::FindRegionToCreate() const
 	return found;
 }
 
-void WorldStreaming::Create(size_t index)
+void WorldStreaming::Create(size_t index, double milliseconds)
 {
 	Region& region = m_regions[index];
 
 	const std::unordered_set<std::string> before = m_scene.GetMaterialNames();
 
-	SceneLoadResult result;
+	bool isDone = false;
 	std::string error;
 
 	try
 	{
-		result = SceneFile::LoadAsset(m_scene, region.scene, m_context);
+		if (region.creation == nullptr)
+		{
+			region.creation = SceneCreation::FromAsset(m_scene, region.scene, m_context);
+			m_creating = index;
+		}
+
+		isDone = region.creation->Step(milliseconds);
 	}
 	catch (...)
 	{
 		error = SceneContent::GetExceptionReason();
 	}
 
+	// only of this step, so that those which the game adds meanwhile are not counted
 	for (const std::string& name : m_scene.GetMaterialNames())
 		if (!before.contains(name))
-			m_materials.insert(name);
+			region.materials.insert(name);
 
 	if (!error.empty())
 	{
+		region.creation.reset();
 		SetState(index, WorldRegionState::Failed);
 		region.error = std::move(error);
-		m_scene.ReleaseUnusedMaterials(m_context.graphics, m_materials);
+		EndCreation(region);
 
 		return;
 	}
 
+	if (!isDone)
+		return;
+
+	const SceneLoadResult result = region.creation->GetResult();
+
+	region.creation.reset();
 	SetState(index, WorldRegionState::Loaded);
 	region.entities = result.entities;
+	EndCreation(region);
 
 	if (m_onLoaded)
 		m_onLoaded(region.coordinates, result.entities, result.issues);
+}
+
+void WorldStreaming::EndCreation(Region& region)
+{
+	m_creating = SIZE_MAX;
+	m_materials.merge(region.materials);
+	region.materials.clear();
+
+	ReleaseMaterials();
+}
+
+void WorldStreaming::ReleaseMaterials()
+{
+	// a half created region can need materials which no entity has yet
+	if (m_creating == SIZE_MAX)
+		m_scene.ReleaseUnusedMaterials(m_context.graphics, m_materials);
 }
 
 void WorldStreaming::Unload(size_t index)
@@ -510,5 +593,5 @@ void WorldStreaming::Unload(size_t index)
 	region.entities = {};
 	SetState(index, WorldRegionState::Unloaded);
 
-	m_scene.ReleaseUnusedMaterials(m_context.graphics, m_materials);
+	ReleaseMaterials();
 }

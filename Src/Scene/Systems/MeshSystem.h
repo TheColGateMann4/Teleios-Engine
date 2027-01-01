@@ -4,6 +4,8 @@
 
 #include "Ecs/Entity.h"
 
+#include <limits>
+
 class Graphics;
 class Registry;
 class Scene;
@@ -27,7 +29,8 @@ namespace MeshSystem
 
 	// resolves materials, initializes meshes which are new, assigns their scene indices and submits their jobs. True if there were any
 	// new meshes and ones whose bounding box changed are appended to 'changed'
-	bool InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneIndexAllocator& sceneIndices, std::vector<Entity>& changed, LodSelection& lods);
+	bool InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneIndexAllocator& sceneIndices, std::vector<Entity>& changed, LodSelection& lods,
+		double milliseconds = std::numeric_limits<double>::infinity());
 
 	// for each changed entity whose world matrix or bounding box differs, writes matrix and world space bounds at its scene index
 	// and appends the index to 'changedIndices'. Unused indices keep any value

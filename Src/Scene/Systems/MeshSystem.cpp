@@ -20,6 +20,8 @@
 
 #include <algorithm>
 
+#include <chrono>
+
 namespace
 {
 	void SetMaterials(Scene& scene, MeshComponent& mesh, const MaterialComponent& materials)
@@ -125,7 +127,8 @@ void MeshSystem::CheckLevelsOfDetail(Registry& registry)
 		});
 }
 
-bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneIndexAllocator& sceneIndices, std::vector<Entity>& changed, LodSelection& lods)
+bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneIndexAllocator& sceneIndices, std::vector<Entity>& changed, LodSelection& lods,
+	double milliseconds)
 {
 	Registry& registry = scene.GetRegistry();
 	Renderer& renderer = graphics.GetRenderer();
@@ -147,9 +150,23 @@ bool MeshSystem::InitializeNewMeshes(Graphics& graphics, Scene& scene, SceneInde
 	// oldest first, so jobs are drawn in creation order
 	std::ranges::sort(newEntities, {}, [](const auto& newEntity) { return newEntity.first; });
 
+	const auto start = std::chrono::steady_clock::now();
+	unsigned int waitingCount = 0; // initialized of those which can wait
+
 	for (const auto& [id, entity] : newEntities)
 	{
 		MeshComponent& mesh = registry.Get<MeshComponent>(entity);
+
+		if (mesh.canWait)
+		{
+			// a handful in any case, so that every update gets further
+			constexpr unsigned int minimum = 8;
+
+			if (waitingCount >= minimum && std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() >= milliseconds)
+				continue;
+
+			waitingCount++;
+		}
 
 		if (const MaterialComponent* materials = registry.TryGet<MaterialComponent>(entity))
 			SetMaterials(scene, mesh, *materials);

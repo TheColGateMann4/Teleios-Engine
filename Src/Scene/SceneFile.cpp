@@ -33,6 +33,8 @@
 #include "Components/TransformComponent.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <format>
 #include <unordered_set>
 
@@ -823,6 +825,8 @@ struct SceneContent::Data
 	std::vector<std::shared_ptr<const SavedShape>> savedShapes; // shared with the jobs which make shapes
 	std::vector<std::string> damagedShapes; // why a saved shape can't be used, empty for the others
 	std::vector<SavedEntity> entities;
+	// for each entity the last one which has to be created with it: of its hierarchy, and what its components refer to
+	std::vector<size_t> reach;
 	std::vector<std::string> typeNames;
 	std::vector<std::uint32_t> usedTypes; // indices of the type names which a component has
 	size_t rootCount = 0;
@@ -927,9 +931,13 @@ SceneContent::SceneContent(std::span<const std::byte> data)
 	{
 		ObjectReader scan = reader;
 		std::vector<bool> isUsed(m_data->typeNames.size(), false);
+		std::vector<std::uint64_t> referenced;
+		std::vector<size_t>& reach = m_data->reach;
+		reach.resize(entities.size());
 
 		for (size_t i = 0; i < entities.size(); i++)
 		{
+			reach[i] = i;
 			const std::uint32_t count = ReadCount(scan, 2 * sizeof(std::uint32_t));
 
 			for (std::uint32_t j = 0; j < count; j++)
@@ -938,9 +946,14 @@ SceneContent::SceneContent(std::span<const std::byte> data)
 
 				THROW_INTERNAL_ERROR_IF("A component has a type which doesn't exist", index >= m_data->typeNames.size());
 
-				scan.Skip();
+				referenced.clear();
+				scan.Skip(referenced);
 
 				THROW_INTERNAL_ERROR_IF("The data is damaged or cut off", !scan.IsValid());
+
+				for (const std::uint64_t id : referenced)
+					if (const auto found = entityIndices.find(id); found != entityIndices.end())
+						reach[i] = (std::max)(reach[i], found->second);
 
 				if (!isUsed[index])
 				{
@@ -951,6 +964,32 @@ SceneContent::SceneContent(std::span<const std::byte> data)
 		}
 
 		m_data->tableValues = scan.GetValues();
+	}
+
+	// a hierarchy is created as a whole
+	{
+		std::vector<size_t> parents(entities.size(), SIZE_MAX);
+
+		for (size_t i = 0; i < entities.size(); i++)
+			for (const std::uint64_t child : entities[i].children)
+				parents[entityIndices.at(child)] = i;
+
+		std::vector<size_t> roots(entities.size());
+		std::vector<size_t> lastOfTree(entities.size(), 0);
+
+		for (size_t i = 0; i < entities.size(); i++)
+		{
+			size_t root = i;
+
+			while (parents[root] != SIZE_MAX)
+				root = parents[root];
+
+			roots[i] = root;
+			lastOfTree[root] = i;
+		}
+
+		for (size_t i = 0; i < entities.size(); i++)
+			m_data->reach[i] = (std::max)(m_data->reach[i], lastOfTree[roots[i]]);
 	}
 }
 
@@ -1058,176 +1097,525 @@ const SceneContent::Data::Tables& SceneContent::Data::GetTables(const SceneLoadC
 	return *tables.back();
 }
 
-void SceneContent::Create(Scene& scene, const SceneLoadContext& load, const PrefabPlacement* placement, SceneLoadResult& result)
+// creates the entities of a content in one go, or in steps of groups of entities which belong together
+class SceneContent::Builder
 {
-	Data& data = *m_data;
+public:
+	// in steps it is always added to the scene, and there is no placement
+	Builder(SceneContent& content, Scene& scene, const SceneLoadContext& load, const PrefabPlacement* placement, SceneLoadResult& result, bool isStepped);
 
-	SceneAssets assets(load.assets);
-	data.models.Begin(assets);
+	Builder(const Builder&) = delete;
+	Builder& operator=(const Builder&) = delete;
+
+public:
+	// checks what can be checked before anything is created, then creates the entities. In steps only their handles
+	void Start();
+
+	// the next group of entities which are whole together, or all without steps. The last one finishes
+	void CreateNext(bool canMeshesWait);
+
+	bool IsStarted() const;
+	bool IsDone() const;
+	float GetProgress() const;
+
+	// these are not removed by Cancel and not part of the result
+	void Release(const std::unordered_set<Entity>& entities);
+
+	// removes what was created, unless it is done
+	void Cancel();
+
+private:
+	void Activate(size_t index);
+	void ReadComponents(size_t index);
+	void AddMaterials();
+	void RestoreGravity();
+	void Finish();
+
+private:
+	Data& m_data;
+	Scene& m_scene;
+	const SceneLoadContext m_load;
+	const PrefabPlacement* m_pPlacement;
+	SceneLoadResult& m_result;
+	const bool m_isStepped;
+
+	SceneAssets m_assets;
+	std::vector<std::pair<const std::string*, const ComponentType*>> m_types;
+	const Data::Tables* m_pTables = nullptr;
+	bool m_isRestored = false;
+
+	std::unordered_map<std::uint64_t, Entity> m_created; // by the ids of the content
+	std::vector<std::pair<std::uint64_t, unsigned int>> m_ids; // in steps: id and name index of each entity
+	ObjectReader m_reader;
+	size_t m_issueCount = 0;
+	std::optional<ComponentLoadContext> m_context;
+	std::vector<std::uint32_t> m_silenced; // components which were left out for a missing audio system, by type
+
+	std::vector<Entity> m_withoutGravity; // dynamic bodies, until everything they may rest on is there
+	std::unordered_set<Entity> m_released;
+
+	size_t m_next = 0;
+	bool m_isStarted = false;
+	bool m_isDone = false;
+};
+
+SceneContent::Builder::Builder(SceneContent& content, Scene& scene, const SceneLoadContext& load, const PrefabPlacement* placement,
+	SceneLoadResult& result, bool isStepped)
+	:
+	m_data(*content.m_data),
+	m_scene(scene),
+	m_load(load),
+	m_pPlacement(placement),
+	m_result(result),
+	m_isStepped(isStepped),
+	m_assets(load.assets),
+	m_reader(content.m_data->components)
+{
+
+}
+
+void SceneContent::Builder::Start()
+{
+	Data& data = m_data;
+
+	data.models.Begin(m_assets);
 
 	// everything which can be checked is checked before anything is created
-	std::vector<std::pair<const std::string*, const ComponentType*>> types(data.typeNames.size());
+	m_types.resize(data.typeNames.size());
 
-	for (size_t i = 0; i < types.size(); i++)
-		types[i] = { &data.typeNames[i], ComponentTypes::Find(data.typeNames[i]) };
+	for (size_t i = 0; i < m_types.size(); i++)
+		m_types[i] = { &data.typeNames[i], ComponentTypes::Find(data.typeNames[i]) };
 
 	for (const std::uint32_t index : data.usedTypes)
 	{
-		const ComponentType* type = types[index].second;
+		const ComponentType* type = m_types[index].second;
 
-		THROW_OBJECT_STATE_ERROR_IF(missingPhysics, type != nullptr && type->needsPhysics && load.physics == nullptr);
+		THROW_OBJECT_STATE_ERROR_IF(missingPhysics, type != nullptr && type->needsPhysics && m_load.physics == nullptr);
 	}
 
 	// before anything is created, since damaged tables throw
-	const Data::Tables& tables = data.GetTables(load, assets);
+	m_pTables = &data.GetTables(m_load, m_assets);
 
 	// height fields take their data from the tables
-	data.CreateShapes(tables.contents);
+	data.CreateShapes(m_pTables->contents);
 
-	const bool isRestored = placement == nullptr && !load.isAdditive && data.hasSettings && scene.GetRegistry().GetEntityCount() == 0;
+	m_isRestored = m_pPlacement == nullptr && !m_load.isAdditive && data.hasSettings && m_scene.GetRegistry().GetEntityCount() == 0;
 
-	std::unordered_map<std::uint64_t, Entity> created; // by the ids of the content
-
-	ObjectReader reader = data.components;
-	reader.SetIdToEntity([&created](std::uint64_t id)
+	m_reader.SetIdToEntity([this](std::uint64_t id)
 		{
-			const auto found = created.find(id);
+			const auto found = m_created.find(id);
 
-			return found == created.end() ? Entity() : found->second;
+			return found == m_created.end() ? Entity() : found->second;
 		});
 
 	// entities and hierarchy
-	result.entities.reserve(data.entities.size());
+	m_result.entities.reserve(data.entities.size());
 
 	for (const SavedEntity& saved : data.entities)
 	{
-		const Entity entity = isRestored ? scene.AddEntity(saved.name, saved.id, saved.nameIndex) : scene.CreateEntity(saved.name);
+		Entity entity;
 
-		result.entities.push_back(entity);
-		created.emplace(saved.id, entity);
+		if (m_isStepped)
+		{
+			// ids and names as if they were all created now. The handles are nothing to anyone until they are activated
+			m_ids.emplace_back(m_scene.m_nextId++, m_scene.m_nameCounters[saved.name]++);
+			entity = m_scene.m_registry.Create();
+		}
+		else
+			entity = m_isRestored ? m_scene.AddEntity(saved.name, saved.id, saved.nameIndex) : m_scene.CreateEntity(saved.name);
+
+		m_result.entities.push_back(entity);
+		m_created.emplace(saved.id, entity);
 	}
 
-	for (const SavedEntity& saved : data.entities)
-		for (const std::uint64_t child : saved.children)
-			scene.SetParent(created.at(child), created.at(saved.id));
-
-	for (const Entity entity : result.entities)
-		if (scene.GetRegistry().Get<HierarchyComponent>(entity).parent.IsNull())
-			result.roots.push_back(entity);
+	if (!m_isStepped)
+		for (const SavedEntity& saved : data.entities)
+			for (const std::uint64_t child : saved.children)
+				m_scene.SetParent(m_created.at(child), m_created.at(saved.id));
 
 	// components
 	// issues of the settings, materials and shapes
-	result.issues = reader.GetIssues();
-	result.issues.insert(result.issues.end(), tables.materialIssues.begin(), tables.materialIssues.end());
-	size_t issueCount = reader.GetIssues().size();
+	m_result.issues = m_reader.GetIssues();
+	m_result.issues.insert(m_result.issues.end(), m_pTables->materialIssues.begin(), m_pTables->materialIssues.end());
+	m_issueCount = m_reader.GetIssues().size();
 
-	ComponentLoadContext context(scene, reader, load, data.shapes, data.shapeIssues, data.models, tables.contents, result.issues);
+	m_context.emplace(m_scene, m_reader, m_load, data.shapes, data.shapeIssues, data.models, m_pTables->contents, m_result.issues);
+	m_silenced.resize(m_types.size(), 0);
 
-	// components which were left out for a missing audio system, by type
-	std::vector<std::uint32_t> silenced(types.size(), 0);
+	// before the meshes which refer to them are drawn
+	if (m_isStepped)
+		AddMaterials();
 
-	for (const Entity entity : result.entities)
+	m_isStarted = true;
+}
+
+void SceneContent::Builder::Activate(size_t index)
+{
+	const Entity entity = m_result.entities[index];
+
+	// the game can have destroyed it, through a component of another entity which refers to it
+	if (m_scene.IsAlive(entity))
+		m_scene.SetUpEntity(entity, m_data.entities[index].name, m_ids[index].first, m_ids[index].second);
+}
+
+void SceneContent::Builder::ReadComponents(size_t index)
+{
+	const Entity entity = m_result.entities[index];
+	ComponentLoadContext& context = *m_context;
+
+	const bool isThere = m_scene.IsAlive(entity);
+
+	const std::uint32_t count = ReadCount(m_reader, 2 * sizeof(std::uint32_t));
+
+	for (std::uint32_t j = 0; j < count; j++)
 	{
-		const std::uint32_t count = ReadCount(reader, 2 * sizeof(std::uint32_t));
+		const std::uint32_t typeIndex = ReadValue<std::uint32_t>(m_reader);
+		const auto& [name, type] = m_types[typeIndex];
 
-		for (std::uint32_t j = 0; j < count; j++)
+		if (!isThere)
+			m_reader.Skip();
+		else if (type != nullptr && type->needsAudio && m_load.audio == nullptr)
 		{
-			const std::uint32_t index = ReadValue<std::uint32_t>(reader);
-			const auto& [name, type] = types[index];
-
-			if (type != nullptr && type->needsAudio && load.audio == nullptr)
-			{
-				reader.Skip();
-				silenced[index]++;
-			}
-			else if (type == nullptr)
-			{
-				reader.Skip();
-				result.issues.push_back(std::format("Entity {}: component {} is not known", scene.GetDisplayName(entity), *name));
-			}
-			else
-				type->read(context, entity);
-
-			THROW_INTERNAL_ERROR_IF("The data is damaged or cut off", !reader.IsValid());
-
-			for (; issueCount < reader.GetIssues().size(); issueCount++)
-				result.issues.push_back(std::format("Entity {}: {}", scene.GetDisplayName(entity), reader.GetIssues()[issueCount]));
+			m_reader.Skip();
+			m_silenced[typeIndex]++;
 		}
+		else if (type == nullptr)
+		{
+			m_reader.Skip();
+			m_result.issues.push_back(std::format("Entity {}: component {} is not known", m_scene.GetDisplayName(entity), *name));
+		}
+		else
+			type->read(context, entity);
+
+		THROW_INTERNAL_ERROR_IF("The data is damaged or cut off", !m_reader.IsValid());
+
+		for (; m_issueCount < m_reader.GetIssues().size(); m_issueCount++)
+			m_result.issues.push_back(std::format("Entity {}: {}", m_scene.GetDisplayName(entity), m_reader.GetIssues()[m_issueCount]));
+	}
+}
+
+void SceneContent::Builder::CreateNext(bool canMeshesWait)
+{
+	const size_t count = m_data.entities.size();
+	const size_t first = m_next;
+	size_t end = count;
+
+	if (m_isStepped && first < count)
+	{
+		// up to the entity which nothing before it reaches past
+		size_t reach = first;
+
+		for (end = first; end <= reach; end++)
+			reach = (std::max)(reach, m_data.reach[end]);
 	}
 
-	// once for each type, a level can have many sounds
-	for (size_t i = 0; i < silenced.size(); i++)
-		if (silenced[i] != 0)
-			result.issues.push_back(std::format("{} components of type {} were left out, there is no audio system", silenced[i], *types[i].first));
+	const std::span<const Entity> group = std::span<const Entity>(m_result.entities).subspan(first, end - first);
 
-	// what is left are the tables
-	THROW_INTERNAL_ERROR_IF("There is data after the end of the scene", reader.GetValues().GetRemaining() != data.tableValues.GetRemaining());
-
-	// an instance is put at its place before bodies and sounds are made there
-	DirectX::XMFLOAT4 savedRotation = {};
-
-	if (placement != nullptr)
+	if (m_isStepped)
 	{
-		const Entity root = result.roots.front();
-		TransformComponent& transform = scene.GetRegistry().Get<TransformComponent>(root);
-		DirectX::XMStoreFloat4(&savedRotation, transform.GetQuaternionRotation());
+		for (size_t i = first; i < end; i++)
+			Activate(i);
 
-		if (placement->position)
-			transform.SetPosition(*placement->position);
-
-		if (placement->rotation)
-			transform.SetQuaternionRotation(DirectX::XMLoadFloat4(&*placement->rotation));
-
-		if (!placement->parent.IsNull())
-			scene.SetParent(root, placement->parent);
+		for (size_t i = first; i < end; i++)
+			for (const std::uint64_t child : m_data.entities[i].children)
+				if (const Entity parent = m_result.entities[i], entity = m_created.at(child); m_scene.IsAlive(parent) && m_scene.IsAlive(entity))
+					m_scene.SetParent(entity, parent);
 	}
 
-	for (const std::function<void()>& function : context.afterComponents)
-		function();
+	for (size_t i = first; i < end; i++)
+		ReadComponents(i);
 
-	// velocities turn with the root, which alone can have a body
-	if (placement != nullptr && placement->rotation)
-		TurnVelocities(scene, result.roots.front(), savedRotation, *placement->rotation);
+	m_next = end;
 
-	// settings and materials last, so that a failed load doesn't change them. Nothing from here on throws for bad content
-	for (const SavedMaterial& material : data.materials)
+	if (m_isStepped)
 	{
-		// materials which are there are never changed
-		if (scene.HasMaterial(material.name) || (load.graphics == nullptr && scene.GetMaterialData().contains(material.name))
-			|| tables.leftOutMaterials.contains(material.name))
+		for (const std::function<void()>& function : m_context->afterComponents)
+			function();
+
+		m_context->afterComponents.clear();
+
+		Registry& registry = m_scene.GetRegistry();
+
+		if (m_load.graphics != nullptr)
+		{
+			std::vector<Entity> alive;
+
+			for (const Entity entity : group)
+				if (m_scene.IsAlive(entity))
+					alive.push_back(entity);
+
+			m_data.models.CreateMeshes(*m_load.graphics, *m_context, alive);
+
+			for (const Entity entity : alive)
+				if (MeshComponent* mesh = registry.TryGet<MeshComponent>(entity))
+					mesh->canWait = canMeshesWait;
+		}
+
+		// what a body rests on may only come with a later step
+		for (const Entity entity : group)
+			if (PhysicsComponent* physics = registry.TryGet<PhysicsComponent>(entity);
+				physics != nullptr && physics->body->GetMotionType() == PhysicsMotionType::Dynamic && physics->body->GetGravityEnabled() && end < count)
+			{
+				physics->body->SetGravityEnabled(false);
+				m_withoutGravity.push_back(entity);
+			}
+	}
+
+	if (m_next == count)
+		Finish();
+}
+
+void SceneContent::Builder::AddMaterials()
+{
+	// materials which are there are never changed
+	for (const SavedMaterial& material : m_data.materials)
+	{
+		if (m_scene.HasMaterial(material.name) || (m_load.graphics == nullptr && m_scene.GetMaterialData().contains(material.name))
+			|| m_pTables->leftOutMaterials.contains(material.name))
 			continue;
 
 		MaterialData materialData{ material.filePath, material.properties, material.isSkinned };
 
-		if (const auto found = tables.materialTextures.find(material.name); found != tables.materialTextures.end())
+		if (const auto found = m_pTables->materialTextures.find(material.name); found != m_pTables->materialTextures.end())
 			materialData.properties.renderTexture = found->second;
 
-		assets.ResolveTextures(material.textures, materialData);
+		m_assets.ResolveTextures(material.textures, materialData);
 
-		scene.AddMaterialData(material.name, materialData);
+		m_scene.AddMaterialData(material.name, materialData);
 
-		if (load.graphics != nullptr)
-			CreateMaterial(*load.graphics, scene, material.name, scene.GetMaterialData().at(material.name), result.issues);
+		if (m_load.graphics != nullptr)
+			CreateMaterial(*m_load.graphics, m_scene, material.name, m_scene.GetMaterialData().at(material.name), m_result.issues);
+	}
+}
+
+void SceneContent::Builder::RestoreGravity()
+{
+	Registry& registry = m_scene.GetRegistry();
+
+	for (const Entity entity : m_withoutGravity)
+		if (registry.IsValid(entity))
+			if (PhysicsComponent* physics = registry.TryGet<PhysicsComponent>(entity))
+			{
+				physics->body->SetGravityEnabled(true);
+				physics->body->WakeUp(); // it can have fallen asleep meanwhile
+			}
+
+	m_withoutGravity.clear();
+}
+
+void SceneContent::Builder::Finish()
+{
+	const Data& data = m_data;
+
+	// once for each type, a level can have many sounds
+	for (size_t i = 0; i < m_silenced.size(); i++)
+		if (m_silenced[i] != 0)
+			m_result.issues.push_back(std::format("{} components of type {} were left out, there is no audio system", m_silenced[i], *m_types[i].first));
+
+	// what is left are the tables
+	THROW_INTERNAL_ERROR_IF("There is data after the end of the scene", m_reader.GetValues().GetRemaining() != m_data.tableValues.GetRemaining());
+
+	if (!m_isStepped)
+	{
+		// an instance is put at its place before bodies and sounds are made there
+		DirectX::XMFLOAT4 savedRotation = {};
+
+		if (m_pPlacement != nullptr)
+		{
+			const auto isRoot = [this](Entity entity) { return m_scene.GetRegistry().Get<HierarchyComponent>(entity).parent.IsNull(); };
+			const Entity root = *std::ranges::find_if(m_result.entities, isRoot);
+			TransformComponent& transform = m_scene.GetRegistry().Get<TransformComponent>(root);
+			DirectX::XMStoreFloat4(&savedRotation, transform.GetQuaternionRotation());
+
+			if (m_pPlacement->position)
+				transform.SetPosition(*m_pPlacement->position);
+
+			if (m_pPlacement->rotation)
+				transform.SetQuaternionRotation(DirectX::XMLoadFloat4(&*m_pPlacement->rotation));
+
+			if (!m_pPlacement->parent.IsNull())
+				m_scene.SetParent(root, m_pPlacement->parent);
+
+			m_result.roots.push_back(root);
+		}
+
+		for (const std::function<void()>& function : m_context->afterComponents)
+			function();
+
+		// velocities turn with the root, which alone can have a body
+		if (m_pPlacement != nullptr && m_pPlacement->rotation)
+			TurnVelocities(m_scene, m_result.roots.front(), savedRotation, *m_pPlacement->rotation);
+
+		// settings and materials last, so that a failed load doesn't change them. Nothing from here on throws for bad content
+		AddMaterials();
+
+		// after the materials which the meshes refer to
+		if (m_load.graphics != nullptr)
+			m_data.models.CreateMeshes(*m_load.graphics, *m_context, m_result.entities);
 	}
 
-	// after the materials which the meshes refer to
-	if (load.graphics != nullptr)
-		data.models.CreateMeshes(*load.graphics, context, result.entities);
+	// without what was given away or destroyed since
+	if (m_isStepped)
+		std::erase_if(m_result.entities, [this](Entity entity) { return m_released.contains(entity) || !m_scene.IsAlive(entity); });
 
-	if (!isRestored)
+	if (m_pPlacement == nullptr)
+		for (const Entity entity : m_result.entities)
+			if (m_scene.GetRegistry().Get<HierarchyComponent>(entity).parent.IsNull())
+				m_result.roots.push_back(entity);
+
+	RestoreGravity();
+
+	m_isDone = true;
+
+	if (!m_isRestored)
 		return;
 
-	scene.m_environment = data.settings.environment;
-	scene.m_postProcess = data.settings.postProcess;
-	scene.SetTimeScale(data.settings.timeScale);
+	m_scene.m_environment = data.settings.environment;
+	m_scene.m_postProcess = data.settings.postProcess;
+	m_scene.SetTimeScale(data.settings.timeScale);
 
-	if (const auto found = created.find(data.activeCameraId); found != created.end())
+	if (const auto found = m_created.find(data.activeCameraId); found != m_created.end())
 	{
-		if (scene.GetRegistry().Has<CameraComponent>(found->second))
-			scene.SetActiveCamera(found->second);
+		if (m_scene.GetRegistry().Has<CameraComponent>(found->second))
+			m_scene.SetActiveCamera(found->second);
 		else
-			result.issues.push_back("The active camera of the file is no camera");
+			m_result.issues.push_back("The active camera of the file is no camera");
 	}
+}
+
+bool SceneContent::Builder::IsStarted() const
+{
+	return m_isStarted;
+}
+
+bool SceneContent::Builder::IsDone() const
+{
+	return m_isDone;
+}
+
+float SceneContent::Builder::GetProgress() const
+{
+	return m_data.entities.empty() ? 0.0f : static_cast<float>(m_next) / static_cast<float>(m_data.entities.size());
+}
+
+void SceneContent::Builder::Release(const std::unordered_set<Entity>& entities)
+{
+	m_released.insert(entities.begin(), entities.end());
+}
+
+void SceneContent::Builder::Cancel()
+{
+	if (m_isDone)
+		return;
+
+	// what was released stays
+	RestoreGravity();
+
+	Registry& registry = m_scene.GetRegistry();
+
+	for (const Entity entity : m_result.entities)
+	{
+		if (!registry.IsValid(entity) || m_released.contains(entity))
+			continue;
+
+		// a handle which was never activated is nothing to the scene. Everything below a root goes with it
+		if (const HierarchyComponent* hierarchy = registry.TryGet<HierarchyComponent>(entity); hierarchy == nullptr)
+			registry.Destroy(entity);
+		else if (hierarchy->parent.IsNull())
+			m_scene.DestroyEntity(entity);
+	}
+
+	m_result.entities.clear();
+}
+
+void SceneContent::Create(Scene& scene, const SceneLoadContext& load, const PrefabPlacement* placement, SceneLoadResult& result)
+{
+	Builder builder(*this, scene, load, placement, result, false);
+
+	builder.Start();
+	builder.CreateNext(false);
+}
+
+SceneCreation::SceneCreation(std::shared_ptr<SceneContentAsset> asset, Scene& scene, const SceneLoadContext& context)
+	:
+	m_asset(std::move(asset)),
+	m_context(context),
+	m_builder(std::make_unique<SceneContent::Builder>(m_asset->content, scene, context, nullptr, m_result, true))
+{
+	m_pScene = &scene;
+}
+
+SceneCreation::~SceneCreation()
+{
+	m_builder->Cancel();
+}
+
+std::unique_ptr<SceneCreation> SceneCreation::FromAsset(Scene& scene, AssetId id, const SceneLoadContext& context)
+{
+	const AssetLibrary& library = context.assets != nullptr ? *context.assets : AssetLibrary::GetShared();
+	std::shared_ptr<SceneContentAsset> asset = SceneContentAsset::Take(library, id);
+
+	if (asset == nullptr)
+	{
+		try
+		{
+			asset = std::make_shared<SceneContentAsset>(library, id);
+		}
+		catch (...)
+		{
+			const AssetInfo* info = library.GetInfo(id);
+
+			THROW_INTERNAL_ERROR(std::format("{}: {}", info != nullptr ? info->path : id.ToString(), SceneContent::GetExceptionReason()).c_str());
+		}
+	}
+
+	return std::unique_ptr<SceneCreation>(new SceneCreation(std::move(asset), scene, context));
+}
+
+bool SceneCreation::Step(double milliseconds)
+{
+	const auto start = std::chrono::steady_clock::now();
+	const auto isOutOfTime = [&]()
+		{
+			return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() >= milliseconds;
+		};
+
+	if (m_builder->IsDone())
+		return true;
+
+	if (!m_builder->IsStarted())
+	{
+		// what takes long is done by jobs and waited for
+		if (JobSystem* jobs = m_pScene->GetJobSystem())
+		{
+			AssetPreparation preparation = AssetPreparation::PrepareContent(*jobs, m_context, m_asset->content);
+			preparation.Wait();
+		}
+
+		m_builder->Start();
+	}
+
+	// at least one group, so that every call gets further
+	do
+		m_builder->CreateNext(std::isfinite(milliseconds));
+	while (!m_builder->IsDone() && !isOutOfTime());
+
+	return m_builder->IsDone();
+}
+
+float SceneCreation::GetProgress() const
+{
+	return m_builder->GetProgress();
+}
+
+void SceneCreation::Release(const std::unordered_set<Entity>& entities)
+{
+	m_builder->Release(entities);
+}
+
+const SceneLoadResult& SceneCreation::GetResult() const
+{
+	return m_result;
 }
 
 SceneLoadResult SceneFile::LoadNamed(Scene& scene, std::span<const std::byte> data, const SceneLoadContext& context, const std::string& name)

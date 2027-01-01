@@ -141,6 +141,13 @@ public: // assets
 	// Who holds one of them keeps it. graphics is nullptr without a GPU
 	void ReleaseUnusedMaterials(Graphics* graphics, std::unordered_set<std::string>& names);
 
+	// time which an update takes at most for the meshes which can wait, such as those of regions which are created in
+	// steps. The others are initialized in the update after their creation, however many there are
+	void SetNewMeshBudget(double milliseconds);
+
+	// also those which can wait are initialized in the next update, such as for the end of a loading screen
+	void InitializeAllNewMeshesAtOnce();
+
 	// returns the root entity of the model, null for .fbx files
 	Entity AddModelFromFile(Graphics& graphics, const char* path, float scale = 1.0f);
 
@@ -327,6 +334,9 @@ private: // helpers
 	// ids have to grow, the counters move past them
 	Entity AddEntity(std::string name, std::uint64_t id, unsigned int nameIndex);
 
+	// gives a handle of the registry what every entity has. The id may be older than those of entities which are there
+	void SetUpEntity(Entity entity, std::string name, std::uint64_t id, unsigned int nameIndex);
+
 	// without graphics no camera is created, so there may be none afterwards
 	void SetValidActiveCamera(Graphics* graphics);
 
@@ -398,6 +408,7 @@ private:
 	JobSystem* m_pJobs = nullptr;
 	std::map<std::string, MaterialData> m_materialData; // see AddMaterial
 	size_t m_initializedMaterialCount = 0;
+	double m_newMeshMilliseconds = 1.5; // see SetNewMeshBudget
 
 	float m_timeScale = 1.0f;
 	TimerScheduler m_timerScheduler;

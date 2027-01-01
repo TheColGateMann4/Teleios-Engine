@@ -1,10 +1,12 @@
 #pragma once
 #include "Includes/CppIncludes.h"
 #include "Scene/SceneFile.h"
+#include "Scene/ComponentTypes.h"
 
 #include <functional>
 #include <memory>
 #include <span>
+#include <unordered_set>
 
 class AssetLibrary;
 struct TerrainTileData;
@@ -64,7 +66,10 @@ public: // for preparing in the background, see AssetPreparation
 	PreparedTables PrepareTables(const SceneLoadContext& context);
 
 private:
+	friend class SceneCreation;
+
 	struct Data;
+	class Builder; // creates the entities
 
 private:
 	std::unique_ptr<Data> m_data;
@@ -89,4 +94,46 @@ struct SceneContentAsset
 	const AssetId id;
 	const std::vector<std::byte> data;
 	SceneContent content; // reads data
+};
+
+// the creation of an imported scene in steps, such as a region of a world: its entities are added to the scene, never as a
+// scene of its own. Groups of entities which belong together, which is a hierarchy and what its components refer to, appear
+// complete one after the other, so that no one sees half of them. Nothing else of the content is visible until then.
+// The scene has to outlive this. Only for the main thread
+class SceneCreation
+{
+public:
+	// takes the content which was prepared, or reads it. Creates nothing yet, throws like a load of the asset
+	static std::unique_ptr<SceneCreation> FromAsset(Scene& scene, AssetId id, const SceneLoadContext& context);
+
+	// removes what was created, unless it is complete
+	~SceneCreation();
+
+	SceneCreation(const SceneCreation&) = delete;
+	SceneCreation& operator=(const SceneCreation&) = delete;
+
+public:
+	// creates groups until the time is used, at least one. True once everything is there. With a finite time the meshes
+	// may also take several updates of the scene to be drawn. Throws like a load, after which this has to be destroyed
+	bool Step(double milliseconds);
+
+	// between 0 and 1
+	float GetProgress() const;
+
+	// gives entities to the caller: they stay if this is destroyed, and the result doesn't list them
+	void Release(const std::unordered_set<Entity>& entities);
+
+	// entities, roots and issues are complete once Step returned true. Before that the entities have handles of all, also
+	// of those which are not there yet
+	const SceneLoadResult& GetResult() const;
+
+private:
+	SceneCreation(std::shared_ptr<SceneContentAsset> asset, Scene& scene, const SceneLoadContext& context);
+
+private:
+	std::shared_ptr<SceneContentAsset> m_asset;
+	SceneLoadContext m_context;
+	Scene* m_pScene = nullptr;
+	SceneLoadResult m_result;
+	std::unique_ptr<SceneContent::Builder> m_builder; // refers to the members above
 };

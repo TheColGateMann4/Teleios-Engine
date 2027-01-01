@@ -196,6 +196,65 @@ void ObjectReader::Skip()
 	m_values.ReadBytes(size);
 }
 
+void ObjectReader::Skip(std::vector<std::uint64_t>& entityIds)
+{
+	const std::uint32_t size = m_values.Read<std::uint32_t>();
+	PacketReader fields(m_values.ReadBytes(size));
+
+	if (!m_values.IsValid())
+		return;
+
+	// an object is stored like the value of a struct
+	CollectEntities(fields, ValueKind::Struct, entityIds, 0);
+
+	if (!fields.IsValid())
+		m_values.Invalidate();
+}
+
+void ObjectReader::CollectEntities(PacketReader& reader, ValueKind kind, std::vector<std::uint64_t>& entityIds, unsigned int depth)
+{
+	if (depth > maxDepth)
+	{
+		reader.Invalidate();
+		return;
+	}
+
+	if (kind == ValueKind::Entity)
+	{
+		const std::uint64_t id = reader.Read<std::uint64_t>();
+
+		if (reader.IsValid() && id != ObjectWriter::nullEntityId)
+			entityIds.push_back(id);
+	}
+	else if (kind == ValueKind::Struct)
+	{
+		const std::uint16_t fieldCount = reader.Read<std::uint16_t>();
+
+		for (std::uint16_t i = 0; i < fieldCount && reader.IsValid(); i++)
+		{
+			reader.Read<std::uint16_t>(); // name
+			const ValueKind fieldKind = reader.Read<ValueKind>();
+			PacketReader value(reader.ReadBytes(reader.Read<std::uint32_t>()));
+
+			if (reader.IsValid())
+				CollectEntities(value, fieldKind, entityIds, depth + 1);
+
+			if (!value.IsValid())
+				reader.Invalidate();
+		}
+	}
+	else if (kind == ValueKind::Array)
+	{
+		const ValueKind elementKind = reader.Read<ValueKind>();
+		const std::uint32_t count = reader.ReadCount(GetMinSize(elementKind));
+
+		// only these can hold entities
+		if (elementKind == ValueKind::Entity || elementKind == ValueKind::Struct || elementKind == ValueKind::Array)
+			for (std::uint32_t i = 0; i < count && reader.IsValid(); i++)
+				CollectEntities(reader, elementKind, entityIds, depth + 1);
+	}
+}
+
 void ObjectReader::SetIdToEntity(IdToEntity idToEntity)
 {
 	m_idToEntity = std::move(idToEntity);

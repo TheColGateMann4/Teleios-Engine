@@ -13,6 +13,7 @@
 
 class JobSystem;
 class Scene;
+class SceneCreation;
 
 struct WorldRegionCoordinates
 {
@@ -25,7 +26,7 @@ struct WorldRegionCoordinates
 enum class WorldRegionState
 {
 	Unloaded, // also where the world has no region
-	Preparing, // in jobs, or prepared and waiting for its frame
+	Preparing, // in jobs, prepared and waiting for its frame, or being created over several frames
 	Loaded,
 	Failed
 };
@@ -35,6 +36,9 @@ struct WorldStreamingOptions
 	float loadRadius = 256.0f; // metres from a point to the square of a region, on x and z
 	float unloadRadius = 384.0f; // larger, so that a point at the edge of the load radius doesn't load and unload in turns
 	unsigned int preparedAtOnce = 2; // regions
+	// of one Update for creating a region, which takes as many calls as it needs. At least one group of entities which
+	// belong together is created by each, so 0 means one group, and a large group can take longer
+	float createMilliseconds = 1.5f;
 };
 
 struct WorldStreamingCounts
@@ -47,7 +51,8 @@ struct WorldStreamingCounts
 };
 
 // keeps the regions of a world loaded which are near some points, such as the cameras or the players of a server.
-// Regions are prepared in jobs (AssetPreparation) and then created in one frame each. What the context points to,
+// Regions are prepared in jobs (AssetPreparation) and then created over a few frames (SceneCreation): complete groups of
+// entities appear one after the other, and the region is Loaded once all are there. What the context points to,
 // the scene and the jobs have to outlive this. Only for the main thread.
 //
 // A region owns the entities of its file until they are destroyed or released. Unloading destroys those of them
@@ -68,6 +73,9 @@ public:
 	WorldStreaming(const WorldDescription& description, JobSystem& jobs, Scene& scene, const SceneLoadContext& context,
 		const WorldStreamingOptions& options = {});
 
+	// cancels the preparations and removes a region which is half created
+	~WorldStreaming();
+
 	WorldStreaming(const WorldStreaming&) = delete;
 	WorldStreaming& operator=(const WorldStreaming&) = delete;
 
@@ -75,7 +83,7 @@ public:
 	// where regions are needed, only x and z count. Without points everything gets unloaded
 	void SetPoints(std::span<const DirectX::XMFLOAT3> points);
 
-	// once a frame: starts preparations nearest first, then either creates one prepared region or unloads one
+	// once a frame: starts preparations nearest first, then either goes on with creating a region or unloads one
 	void Update();
 
 	// blocks until everything within the load radius is loaded or has failed, for the start of a level or a teleport.
@@ -119,6 +127,8 @@ private:
 		AssetPreparation preparation;
 		std::vector<Entity> entities;
 		std::string error;
+		std::unique_ptr<SceneCreation> creation; // while it is being created, the state stays Preparing
+		std::unordered_set<std::string> materials; // which the creation has added
 	};
 
 	struct NearRegion
@@ -146,8 +156,13 @@ private: // helpers
 	size_t FindRegionToUnload() const;
 	size_t FindRegionToCreate() const;
 
-	void Create(size_t index);
+	// goes on with creating the region, for at least one group of entities
+	void Create(size_t index, double milliseconds);
 	void Unload(size_t index);
+
+	// after a creation has ended, in whichever way
+	void EndCreation(Region& region);
+	void ReleaseMaterials();
 
 private:
 	JobSystem& m_jobs;
@@ -163,6 +178,7 @@ private:
 	std::vector<DirectX::XMFLOAT3> m_points;
 
 	std::unordered_set<std::string> m_materials; // which regions have added to the scene
+	size_t m_creating = SIZE_MAX; // the one region which is being created
 
 	LoadedCallback m_onLoaded;
 	UnloadCallback m_onUnload;

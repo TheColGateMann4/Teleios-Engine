@@ -68,7 +68,13 @@ Entity Scene::CreateEntity(std::string name)
 Entity Scene::AddEntity(std::string name, std::uint64_t id, unsigned int nameIndex)
 {
 	const Entity entity = m_registry.Create();
+	SetUpEntity(entity, std::move(name), id, nameIndex);
 
+	return entity;
+}
+
+void Scene::SetUpEntity(Entity entity, std::string name, std::uint64_t id, unsigned int nameIndex)
+{
 	m_registry.Add<IdComponent>(entity).id = id;
 	m_nextId = (std::max)(m_nextId, id + 1);
 
@@ -82,11 +88,12 @@ Entity Scene::AddEntity(std::string name, std::uint64_t id, unsigned int nameInd
 	m_registry.Add<TransformComponent>(entity);
 	m_registry.Add<HierarchyComponent>(entity);
 
-	// ids only grow, so the roots stay sorted
+	// the roots are sorted by id. Only an entity of a load in steps can be older than the last one
+	if (!m_rootEntities.empty() && m_registry.IsValid(m_rootEntities.back()) && m_registry.Get<IdComponent>(m_rootEntities.back()).id > id)
+		m_rootOrderOutdated = true;
+
 	m_rootEntities.push_back(entity);
 	m_hierarchyRevision++;
-
-	return entity;
 }
 
 void Scene::DestroyEntity(Entity entity)
@@ -99,8 +106,10 @@ void Scene::DestroyEntity(Entity entity)
 	m_timerScheduler.CancelAll(entity);
 	m_coroutineScheduler.StopAll(entity);
 
-	for (const Entity child : m_registry.Get<HierarchyComponent>(entity).children)
-		DestroyEntity(child);
+	// a load in steps reserves handles, which have nothing yet
+	if (const HierarchyComponent* hierarchy = m_registry.TryGet<HierarchyComponent>(entity))
+		for (const Entity child : hierarchy->children)
+			DestroyEntity(child);
 }
 
 bool Scene::IsAlive(Entity entity) const
@@ -421,6 +430,19 @@ void Scene::ReleaseUnusedMaterials(Graphics* graphics, std::unordered_set<std::s
 			}
 
 			return true;
+		});
+}
+
+void Scene::SetNewMeshBudget(double milliseconds)
+{
+	m_newMeshMilliseconds = milliseconds;
+}
+
+void Scene::InitializeAllNewMeshesAtOnce()
+{
+	m_registry.ForEach<MeshComponent>([](Entity, MeshComponent& mesh)
+		{
+			mesh.canWait = false;
 		});
 }
 
@@ -1086,24 +1108,17 @@ void Scene::RemoveDestroyedEntities(Graphics* graphics)
 		}
 	}
 
-	// GPU may still be using resources of the meshes
-	{
-		std::vector<MeshComponent> removedMeshes;
-		removedMeshes.reserve(destroyed.size());
-
-		for (const Entity entity : destroyed)
-			if (MeshComponent* mesh = m_registry.TryGet<MeshComponent>(entity))
-				removedMeshes.push_back(std::move(*mesh));
-
-		if (!removedMeshes.empty())
-			graphics->GetFrameResourceDeleter()->DeleteResource(*graphics, std::move(removedMeshes));
-	}
+	// GPU may still be using resources of the meshes. One at a time, so that releasing those of many entities spreads over frames
+	for (const Entity entity : destroyed)
+		if (MeshComponent* mesh = m_registry.TryGet<MeshComponent>(entity))
+			graphics->GetFrameResourceDeleter()->DeleteResource(*graphics, std::move(*mesh));
 
 	bool removesRoot = false;
 
 	for (const Entity entity : destroyed)
 	{
-		const Entity parent = m_registry.Get<HierarchyComponent>(entity).parent;
+		const HierarchyComponent* hierarchy = m_registry.TryGet<HierarchyComponent>(entity);
+		const Entity parent = hierarchy != nullptr ? hierarchy->parent : Entity();
 
 		if (parent.IsNull())
 			removesRoot = true;
@@ -1267,7 +1282,7 @@ void Scene::InitializeNewMeshes(Graphics& graphics)
 		m_lodCount = lods;
 	}
 
-	if (!MeshSystem::InitializeNewMeshes(graphics, *this, m_sceneIndices, m_changedEntities, m_lods))
+	if (!MeshSystem::InitializeNewMeshes(graphics, *this, m_sceneIndices, m_changedEntities, m_lods, m_newMeshMilliseconds))
 		return;
 
 	renderer.AssignNewJobsToPasses();

@@ -36,9 +36,15 @@ State: 1 to 4 are on `master` (last `7497975`), built and tested together: 652 t
 4 is committed on `master`. A world is a `.data` definition with regions, whose scenes hold world positions. `Release` gives an entity of a region to the game. Textures, constant buffers of materials and textures of decals now give their GPU space back when a region goes.
 Measured in 4 (Release, regions of about 985 entities with 317 bodies): creating one takes 9 to 16 ms in a single frame and its new meshes up to 9 ms, unloading 0.3 ms plus 2.4 ms. Counts and memory stay the same over 19 loads and unloads. Twice a frame took about 30 ms to release GPU resources, cause unknown.
 
-4b. [ ] Creating a region spread over frames with a budget of time, since the goal is a steady frame rate.
+4b. [x] Creating a region spread over frames with a budget of time, since the goal is a steady frame rate.
 
-Next: 4b, and 5 measured again with it, then 6.
+Decided in 4b: groups of entities which belong together are created as a whole, with 1.5 ms of each frame for it. New meshes wait for a budget of their own, unless they have to show at once.
+Measured in 4b (Release): a region takes 10 to 18 frames, the work of streaming 2 to 4 ms in a frame instead of up to 18, new meshes about 2.5 ms instead of 12. The picture is the same. Tested with everything on `master`: 670 tests in Debug, 668 in Release.
+Open from 4b: one huge hierarchy is still one long frame. Two measured runs had spikes everywhere while other builds ran, so the longest whole frame is not proven.
+
+4c. [ ] Releasing GPU resources without waiting on the main thread. A single buffer took 6, 22 and 30 ms.
+
+Next: 4c, and 5 measured again with 4b and 4c, then 6.
 
 On 2027-01-01 at 9:30 the user asked for more agents at once. Streams, each in `C:\Projects\worktrees`:
 

@@ -30,6 +30,9 @@ public:
 	// past an object whose type isn't known
 	void Skip();
 
+	// the same, and adds the ids of the entities which the object refers to
+	void Skip(std::vector<std::uint64_t>& entityIds);
+
 	// for values between the objects
 	PacketReader& GetValues();
 
@@ -49,6 +52,8 @@ private:
 
 private:
 	void ReadFields(PacketReader& reader, const TypeDescription& type, void* object, const Path& path, unsigned int depth);
+
+	void CollectEntities(PacketReader& reader, ValueKind kind, std::vector<std::uint64_t>& entityIds, unsigned int depth);
 
 	// true if the value was used, an unusable one is not always read to its end
 	bool ReadValue(PacketReader& reader, ValueKind storedKind, const ValueDescription& description, const FieldDescription& field,
