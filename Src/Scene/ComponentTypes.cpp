@@ -370,6 +370,8 @@ namespace
 		Insert(table, ComponentTypes::Create<DirectionalLightComponent>());
 		Insert(table, ComponentTypes::Create<LightSphereComponent>());
 		Insert(table, ComponentTypes::Create<WaterComponent>());
+		Insert(table, ComponentTypes::Create<NavigationAgentComponent>());
+		Insert(table, ComponentTypes::Create<NavigationAreaComponent>());
 		Insert(table, ComponentTypes::Create<ParticleEffectComponent>());
 		Insert(table, ComponentTypes::Create<PrimitiveComponent>());
 		Insert(table, ComponentTypes::Create<ViewModelComponent>());

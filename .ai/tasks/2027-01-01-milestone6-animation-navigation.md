@@ -7,8 +7,8 @@ Started 2027-01-01 from `ROADMAP.md`, in two streams. Rules of the night are in 
 ## Parts
 
 1. [x] Poses from code, events of clips, ragdolls (`stream/animation`)
-2. [ ] Navigation mesh from colliders and terrain, paths, crowds, with Recast/Detour (`stream/navigation`)
-3. [ ] Docs, roadmap
+2. [x] Navigation mesh from colliders and terrain, paths, crowds, with Recast/Detour (`stream/navigation`)
+3. [x] Docs, roadmap
 
 ## Part 1
 
@@ -26,3 +26,17 @@ Not checked: the keys of the sample by hand, its panel, ragdolls on terrain.
 Open:
 - 1000 foxes took 2.0 ms while other builds ran, the documented value is 1.4 ms. Measure again on a quiet machine.
 - Ragdoll bodies are not swept. Scene files don't save `sleepThreshold` and `maxDepenetrationVelocity` of bodies.
+
+## Part 2
+
+Decided:
+- Jobs never read a height field. The main thread copies the cells of a tile, since `TerrainEditing` changes the samples in place.
+- The first edit gives a body a new shape. The old and the new samples are compared, so that one edit still builds one tile and not the whole terrain.
+- An outdated tile is taken on the fourth in a row, so that a brush which is held down shows its work.
+- A goal in a region which is not loaded is unreachable. The game gives goals within what is loaded.
+
+Measured (Release, quiet machine, `-navigation -demo`, 300 agents, ground edited for 2 x 3 s, VSync at 143 Hz): frame 6.95 ms on average, longest 10.22 ms. Navigation 0.99 ms on average, longest 3.73 ms, of which looking for changes 0.003 ms. A tile of 48 m takes up to 25 ms in a job. The single updates of 48 and 59 ms seen earlier under load did not come back.
+
+Not checked: the keys of the sample by hand, edited height fields which are rotated or inside of a compound, ground which rises right under an agent.
+
+Limits: no jumps or ladders, agents are entities without a parent, `maxTiles` 4096 is about 9.4 km² loaded at once.

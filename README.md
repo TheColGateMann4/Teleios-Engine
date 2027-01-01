@@ -12,7 +12,7 @@
 It started as a place to learn how DirectX 12 really works. Now it is growing towards one goal: everything an open-world multiplayer survival game needs, in a library that a game simply links.
 
 - The low-level parts are ours: render graph, memory, descriptors, frame sync, shaders.
-- Where a great library exists, it does the work behind our own interface: PhysX, Steam Audio, EnTT, DLSS.
+- Where a great library exists, it does the work behind our own interface: PhysX, Steam Audio, Recast, EnTT, DLSS.
 - A game never sees any of them, only Teleios headers.
 
 What comes next is in the [roadmap](ROADMAP.md).
@@ -34,6 +34,7 @@ Each one also starts directly, for example `Sandbox.exe -outdoor`:
 | `-world-gfx` | 200 000 blades of grass in the wind, a lake, decals and levels of detail |
 | `-terrain` | Hills, rock and a path with levels of detail, a hole in the ground. **F** drops a ball, **R**/**T** raise and lower the ground |
 | `-ui` | Menus, a HUD and an inventory with drag and drop, at any resolution |
+| `-navigation` | A crowd finds its way. **B** drops a wall in front of it, **R** and **F** change the ground, left click sends it somewhere |
 | `-models` | glTF, FBX and OBJ models |
 | `-world` | A map of 2 x 2 km which is streamed around the camera and a car: **V** drives, **T** teleports |
 | `-level` | A level from a file: **F** drops a crate, **L** saves it and loads it again |
@@ -133,6 +134,7 @@ Got an RTX card? Add `-upscaler dlss -quality performance` to any of them but ne
 ### Everything else
 
 - **Physics** - PhysX 5 with fixed steps and interpolation, so movement is smooth at any frame rate. Joints, events, and queries with any shape.
+- **Navigation** - Recast and Detour: tiled meshes from colliders and terrain, rebuilt while the game runs, and crowds which avoid each other.
 - **Input** - Keyboard, mouse and Xbox gamepads, with actions which can be rebound.
 - **Audio** - Steam Audio with HRTF: walls muffle a sound, open doors let it through, rooms echo.
 - **Animation** - Skinning, blending, layers, bone masks, clip events, ragdolls and things held in hands. 1000 animated foxes take 1.4 ms of CPU time.
@@ -169,6 +171,7 @@ Src/               # Engine source code, built as TeleiosEngine.lib
 ├─ Ecs/            # Registry, built on EnTT
 ├─ Physics/        # Physics, built on NVIDIA PhysX
 ├─ Audio/          # Audio, built on Steam Audio and miniaudio
+├─ Navigation/     # Navigation meshes and crowds, built on Recast and Detour
 ├─ Animation/      # Skeletons, clips and blending
 ├─ Particles/      # Particle simulation
 ├─ Networking/     # TCP, UDP and peer to peer

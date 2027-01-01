@@ -16,6 +16,7 @@
 		"directx-dxc",
 		"winpixevent",
 		"physx",
+		"recastnavigation",
 		"steam-audio",
 		"nvidia-dlss",
 		"miniaudio",

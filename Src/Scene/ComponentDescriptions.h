@@ -13,6 +13,8 @@
 #include "Scene/Components/LodComponent.h"
 #include "Scene/Components/MaterialComponent.h"
 #include "Scene/Components/ModelComponent.h"
+#include "Scene/Components/NavigationAgentComponent.h"
+#include "Scene/Components/NavigationAreaComponent.h"
 #include "Scene/Components/ParticleEffectComponent.h"
 #include "Scene/Components/PointLightComponent.h"
 #include "Scene/Components/PrefabComponent.h"
@@ -77,6 +79,8 @@ void Describe(TypeBuilder<SpotLightComponent>& type);
 void Describe(TypeBuilder<DirectionalLightComponent>& type);
 void Describe(TypeBuilder<LightSphereComponent>& type);
 void Describe(TypeBuilder<WaterComponent>& type);
+void Describe(TypeBuilder<NavigationAgentComponent>& type);
+void Describe(TypeBuilder<NavigationAreaComponent>& type);
 void Describe(TypeBuilder<ParticleEffectComponent>& type);
 void Describe(TypeBuilder<LodLevel>& type);
 void Describe(TypeBuilder<LodComponent>& type);

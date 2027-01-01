@@ -34,7 +34,7 @@ None open. Decided:
 
 ## Milestones
 
-In order of work. Each ends with something that can be run and checked. Milestones 1, physics and input, and 2, scenes and assets, are finished.
+In order of work. Each ends with something that can be run and checked. Milestones 1, physics and input, 2, scenes and assets, and 6, animation and navigation, are finished.
 
 ### 3. Large worlds
 - Terrain in tiles: heightmap, several texture layers, holes, level of detail, heightfield collider
@@ -58,13 +58,6 @@ Today passes, `JobType` and material shaders are fixed in the engine.
 - Lines and shapes for debugging, drawn with one call
 
 **Done when:** a sample adds a material shader, a pass and a generated mesh without a change in `Src/`.
-
-### 6. Animation and navigation
-- Whole poses set from code, for ragdolls. Overrides can only turn joints today
-- Events at times of a clip, such as footsteps
-- Navigation mesh built from colliders and terrain, also in parts at runtime, with path finding and avoidance (Recast/Detour is a candidate)
-
-**Done when:** a crowd finds its way around an obstacle which appears at runtime, and an animated character falls as a ragdoll.
 
 ### 7. Networking and voice
 - A filter which decides for each connection which entities it gets. Today everyone gets all of them

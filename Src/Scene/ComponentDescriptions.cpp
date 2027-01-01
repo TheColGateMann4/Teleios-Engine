@@ -463,6 +463,28 @@ void Describe(TypeBuilder<LightSphereComponent>& type)
 	type.Field("tesselation", &LightSphereComponent::tesselation).SetLimits(3.0, 180.0);
 }
 
+void Describe(TypeBuilder<NavigationAgentComponent>& type)
+{
+	type.SetName("NavigationAgent");
+	type.Field("radius", &NavigationAgentComponent::radius).SetLimits(0.01, largest);
+	type.Field("height", &NavigationAgentComponent::height).SetLimits(0.01, largest);
+	type.Field("speed", &NavigationAgentComponent::speed).SetLimits(0.0, largest);
+	type.Field("acceleration", &NavigationAgentComponent::acceleration).SetLimits(0.0, largest);
+	type.Field("separation", &NavigationAgentComponent::separation).SetLimits(0.0, largest);
+	Finite(type, "baseOffset", &NavigationAgentComponent::baseOffset);
+	type.Field("turnSpeed", &NavigationAgentComponent::turnSpeed).SetLimits(0.0, largest);
+	type.Field("movesTransform", &NavigationAgentComponent::movesTransform);
+	type.Field("agentType", &NavigationAgentComponent::agentType);
+}
+
+void Describe(TypeBuilder<NavigationAreaComponent>& type)
+{
+	type.SetName("NavigationArea");
+	type.Field("area", &NavigationAreaComponent::area).SetLimits(0.0, static_cast<double>(NavigationAreas::count - 1));
+	type.Field("isBox", &NavigationAreaComponent::isBox);
+	type.Field("halfExtents", &NavigationAreaComponent::halfExtents).SetLimits(0.0, largest);
+}
+
 void Describe(TypeBuilder<WaterComponent>& type)
 {
 	type.SetName("Water");

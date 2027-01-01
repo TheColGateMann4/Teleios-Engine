@@ -82,6 +82,7 @@
     <ClCompile Include="Src\World\WorldMap.cpp" />
     <ClCompile Include="Src\World\WorldSampleApplication.cpp" />
     <ClCompile Include="Src\World\WorldSession.cpp" />
+    <ClCompile Include="Src\NavigationSampleApplication.cpp" />
     <ClCompile Include="Src\SampleReport.cpp" />
     <ClCompile Include="Src\UpscalingArguments.cpp" />
     <ClCompile Include="Src\UpscalerTestApplication.cpp" />
@@ -134,6 +135,7 @@
     <ClInclude Include="Src\World\WorldMap.h" />
     <ClInclude Include="Src\World\WorldSampleApplication.h" />
     <ClInclude Include="Src\World\WorldSession.h" />
+    <ClInclude Include="Src\NavigationSampleApplication.h" />
     <ClInclude Include="Src\SampleReport.h" />
     <ClInclude Include="Src\UpscalingArguments.h" />
     <ClInclude Include="Src\UpscalerTestApplication.h" />

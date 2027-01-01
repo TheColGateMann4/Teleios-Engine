@@ -14,6 +14,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Window, fullscreen, window messages | `Src/System/Window.cpp` |
 | Physics | `Src/Physics/` (interface), `Src/Physics/PhysX/` (implementation), `Src/Scene/Systems/PhysicsSystem.cpp` (link to entities) |
 | User interface of a game (menus, HUD) | `Src/Ui/` (interface), `Src/Ui/RmlUi/` (RmlUi behind it), `Src/Graphics/Ui/` and `RenderPass/UiPass.cpp` (drawing), `Sandbox/Ui/` (documents of the sample) |
+| Path finding, crowds, navigation meshes | `Src/Navigation/` (mesh, crowd), `Src/Scene/Systems/NavigationSystem.cpp` (link to entities) |
 | Terrain | `Src/Terrain/` (tiles, queries, levels of detail, `.terrain` files, colliders), `RenderPass/TerrainPass.cpp` and `Terrain*.hlsl*` (drawing), `Importer/TerrainImport.cpp` (from heightmap pictures) |
 | Audio | `Src/Audio/` (interface), `Src/Audio/SteamAudio/` (implementation), `Src/Scene/Systems/AudioSceneSystem.cpp` (link to entities) |
 | Imported audio files | `Src/Assets/AudioFile.cpp`, `Importer/AudioImport.cpp`, `Src/Audio/SteamAudio/SteamAudioVfs.cpp` (streams) |
@@ -615,6 +616,36 @@ Menus and HUDs of a game: RmlUi documents (`.rml`, `.rcss`, sizes in `dp`). ImGu
 - `PhysX_64.dll` delay-loads `PhysXCommon_64.dll`, so vcpkg does not copy that DLL by itself. A call in the `PhysXFoundation` constructor makes the application import it: do not remove it.
 - `PxFoundation` is one per process and is shared by all worlds through `PhysXFoundation::GetShared`.
 - Character controllers and vehicles belong to the game: `PlayerCharacter` and `Vehicle` of the playground sample show how to build them from queries and forces. See [ROADMAP.md](ROADMAP.md).
+
+## Navigation (`Src/Navigation/`)
+
+Recast builds a tiled navigation mesh from physics shapes, Detour finds paths on it and DetourCrowd moves agents with avoidance. None of the library is visible outside of the `.cpp` files of `Src/Navigation/`, whose `NavigationInternal.h` only they include. Nothing needs `Graphics`.
+
+```cpp
+// in the application. Both outlive the updates of the scene
+m_mesh = std::make_unique<NavigationMesh>(NavigationSettings{}, &jobs);
+m_navigation = std::make_unique<NavigationSystem>(*m_mesh);
+m_mesh->AddBounds({ { -256.0f, -50.0f, -256.0f }, { 256.0f, 50.0f, 256.0f } }); // where tiles exist, only x and z count
+
+m_navigation->Synchronize(scene); // at the start: take the bodies and build at once
+m_mesh->BuildAll();
+m_navigation->Register(scene); // a Normal system, so before OnUpdate and the animations
+
+scene.GetRegistry().Add<NavigationAgentComponent>(zombie).goal = target;
+```
+
+- **Input** are shapes of static bodies (every `PhysicsShapeType`, height fields are read cell by cell for the area of a tile), chosen by `NavigationSettings::layerMask`, without triggers. Kinematic bodies only block. Dynamic bodies and bodies of entities with an agent don't count. Convex shapes are solid, triangle meshes are surfaces, so one can walk inside of a closed mesh.
+- `NavigationAreaComponent` is a box which gives the ground in it another area (`forbidden`, `road`, `water`, own ids up to 15), or, without box, the surface of the body. Costs and exclusion are in `NavigationFilter`, costs are at least 1.
+- **Changes**: `NavigationSystem` compares the static and kinematic bodies and the areas of the scene in every `Update` (about 0.1 ms for 1000 bodies, off with `synchronizes`). Moves of less than 2 cm are ignored. A change marks the tiles it touches, jobs build them and `Update` swaps them in, at most 16 in a frame. An outdated result is thrown away, the fourth in a row is taken so that a door which keeps moving and a brush which is held down show up. Without a `JobSystem` one tile is built in each `Update`.
+- **Changing terrain**: height fields keep their shape when samples change, so `NavigationSystem` also looks at their revision and builds only the tiles at the changed rectangle. `TerrainEditing` hands changes to colliders in `ApplyChanges`, after `OnFixedUpdate`, so what `Fixed` code changes is noticed in the same frame and what `OnUpdate` changes in the next frame with a fixed step. Jobs never see a height field: the main thread copies the cells of a tile when it starts the job (for a 48 m tile about 1 µs with 1 m cells, 5 to 18 µs with holes). Without the system, call `NavigationMesh::MarkChanged` after `SetSamples`.
+- **Bounds** say where tiles exist, counted for each tile, so neighbouring ones may share it. With `WorldStreaming` add bounds of a region in the loaded callback and remove them in the unload callback: bodies which come or go change the tiles at the border by themselves. A goal has to be on the mesh: an agent whose goal is in a region which is not loaded is `Unreachable` and stands, so give it goals within what is loaded.
+- **Saved tiles** (`SaveTiles`, `LoadTiles`) are bytes with a checksum of the settings and one of the content, and the same for the same tiles. A game which ships them calls `LoadTiles` and then `NavigationSystem::Adopt`, which takes the bodies without building the tiles again. A body which comes later builds its tiles again.
+- **Threads**: everything which changes the mesh belongs to the main thread. Queries may run in jobs: they hold a shared lock which a swap of a tile waits for, and no polygon reference leaves the mesh.
+- **Crowd**: paths are searched by the crowd itself, `searchIterations` in each update over all agents, not by the small planner of the library. Agents with the same goal take the rest of each other's paths. A mesh change searches again only for agents whose corridor lost a polygon, and for those which could not reach their goal. States are `Idle`, `Planning`, `Moving`, `Arrived` (also by touching one which arrived at the same goal), `Unreachable` and `OffMesh`.
+- With `movesTransform` off the game moves the entity, for example with a character controller, by `desiredVelocity`, and the system reads the transform. Agents have to be entities without parent.
+- One mesh is for one agent size: other sizes need another mesh and another system with its own `agentType`. Crowds of different systems don't avoid each other.
+- Debug lines of the mesh and paths are drawn by `NavigationDebugDraw` (`Src/Scene/`) with ImGui over the picture. `Sandbox.exe -navigation` is the sample.
+- Limits: tiles have no layers of their own for off-mesh links (no jumps, ladders or doors to open), a tile can be at most `8191 * cellHeight` high, and `maxTiles` (4096, which is 9 km² of 48 m tiles) shares the 22 bits of a polygon reference with the polygons of a tile.
 
 ## Audio (`Src/Audio/`)
 

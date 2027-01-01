@@ -92,6 +92,8 @@ This opens a window to pick a sample. It hides while the sample runs and comes b
 
 `Sandbox.exe -ragdoll` shows walking characters which fall and get up: a click or **F** pushes the one in the middle of the view, **H** only its arm or head, **G** gets them up. A mark is left for each footstep event. `-auto` does all of it by itself, `-pictures <start of a path>` saves pictures of it and exits.
 
+`Sandbox.exe -navigation` shows a crowd which finds its way over terrain, steps, a ramp and around walls: **left click** sends it to a place, **B** drops a wall in front of it or takes it away, **G** sends it to the other side, **M**, **T** and **P** show the mesh, the tiles and paths, **R** and **F** raise and lower the ground under the cursor. `-agents <1..2000>` sets the crowd (300), `-demo` does it by itself and `-debug` shows the lines, for example `-navigation -demo -report 60 -exit`.
+
 | Argument | Meaning |
 | --- | --- |
 | `-view <near\|far\|border\|hole\|spot\|high\|grazing>` | where the camera starts |
