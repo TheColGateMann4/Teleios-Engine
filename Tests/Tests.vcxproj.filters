@@ -73,6 +73,10 @@
     <ClCompile Include="..\Editor\Src\EditorCamera.cpp" />
     <ClCompile Include="..\Editor\Src\EditorEndpoints.cpp" />
     <ClCompile Include="..\Editor\Src\EditorGrid.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorWorldDocument.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorRegions.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorNeighbours.cpp" />
+    <ClCompile Include="Src\EditorWorldTests.cpp" />
     <ClCompile Include="..\Editor\Src\EditorSceneSettings.cpp" />
     <ClCompile Include="..\Editor\Src\EditorTerrain.cpp" />
     <ClCompile Include="..\Editor\Src\EditorTerrainCommands.cpp" />

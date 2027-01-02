@@ -76,6 +76,17 @@ void Scene::ResetNameCounters()
 	m_nameCounters.clear();
 }
 
+SceneNumbering Scene::GetNumbering() const
+{
+	return { m_nextId, m_nameCounters };
+}
+
+void Scene::SetNumbering(SceneNumbering numbering)
+{
+	m_nextId = numbering.nextId;
+	m_nameCounters = std::move(numbering.names);
+}
+
 Entity Scene::AddEntity(std::string name, std::uint64_t id, unsigned int nameIndex)
 {
 	const Entity entity = m_registry.Create();

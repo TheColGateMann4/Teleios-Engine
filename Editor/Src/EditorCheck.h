@@ -9,6 +9,10 @@
 
 class EditorApplication;
 struct EditorAssetCheckState;
+struct EditorWorldCheckState;
+
+// pixels which differ between two pictures of one size, nothing if they can't be compared
+std::optional<size_t> CountPictureDifferences(const std::filesystem::path& first, const std::filesystem::path& second, size_t* litPixels = nullptr);
 
 // "Editor.exe -check": edits, undoes and saves by itself, compares the bytes of the saves and the pictures before a
 // delete and after its undo, and ends the program. One step at a time, as frames go by
@@ -43,6 +47,9 @@ private:
 	void ShowPicker();
 	// materials, assets and imports, see EditorAssetCheck.cpp. False after its last step
 	bool UpdateAssets(unsigned int step);
+	// large worlds, see EditorWorldCheck.cpp: a small world in the folder of the check, or only a look at an opened one
+	void CheckWorld();
+	void CheckOpenWorld();
 	// false once the check ended
 	void Finish();
 
@@ -78,4 +85,5 @@ private:
 	std::uint64_t m_dragged = 0; // the object of the handles
 	std::deque<std::function<bool()>> m_actions; // true once one is done
 	std::shared_ptr<EditorAssetCheckState> m_assets;
+	std::shared_ptr<EditorWorldCheckState> m_worldCheck;
 };

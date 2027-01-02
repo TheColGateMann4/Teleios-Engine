@@ -38,46 +38,46 @@ namespace
 
 		return std::string(text.begin(), text.end());
 	}
+}
 
-	// pixels which differ between two pictures of one size, nothing if they can't be compared
-	std::optional<size_t> CountDifferences(const std::filesystem::path& first, const std::filesystem::path& second, size_t* litPixels = nullptr)
-	{
-		DirectX::ScratchImage images[2];
-		const std::filesystem::path* paths[2] = { &first, &second };
+// pixels which differ between two pictures of one size, nothing if they can't be compared
+std::optional<size_t> CountPictureDifferences(const std::filesystem::path& first, const std::filesystem::path& second, size_t* litPixels)
+{
+	DirectX::ScratchImage images[2];
+	const std::filesystem::path* paths[2] = { &first, &second };
 
-		for (size_t i = 0; i < 2; i++)
-			if (FAILED(DirectX::LoadFromWICFile(paths[i]->c_str(), DirectX::WIC_FLAGS_FORCE_RGB, nullptr, images[i])))
-				return std::nullopt;
-
-		const DirectX::Image& left = *images[0].GetImage(0, 0, 0);
-		const DirectX::Image& right = *images[1].GetImage(0, 0, 0);
-
-		if (left.width != right.width || left.height != right.height || left.format != right.format)
+	for (size_t i = 0; i < 2; i++)
+		if (FAILED(DirectX::LoadFromWICFile(paths[i]->c_str(), DirectX::WIC_FLAGS_FORCE_RGB, nullptr, images[i])))
 			return std::nullopt;
 
-		size_t count = 0;
-		size_t lit = 0;
+	const DirectX::Image& left = *images[0].GetImage(0, 0, 0);
+	const DirectX::Image& right = *images[1].GetImage(0, 0, 0);
 
-		for (size_t y = 0; y < left.height; y++)
+	if (left.width != right.width || left.height != right.height || left.format != right.format)
+		return std::nullopt;
+
+	size_t count = 0;
+	size_t lit = 0;
+
+	for (size_t y = 0; y < left.height; y++)
+	{
+		const std::uint8_t* a = left.pixels + y * left.rowPitch;
+		const std::uint8_t* b = right.pixels + y * right.rowPitch;
+
+		for (size_t x = 0; x < left.width; x++)
 		{
-			const std::uint8_t* a = left.pixels + y * left.rowPitch;
-			const std::uint8_t* b = right.pixels + y * right.rowPitch;
+			if (std::memcmp(a + x * 4, b + x * 4, 4) != 0)
+				count++;
 
-			for (size_t x = 0; x < left.width; x++)
-			{
-				if (std::memcmp(a + x * 4, b + x * 4, 4) != 0)
-					count++;
-
-				if (a[x * 4] > 16 || a[x * 4 + 1] > 16 || a[x * 4 + 2] > 16)
-					lit++;
-			}
+			if (a[x * 4] > 16 || a[x * 4 + 1] > 16 || a[x * 4 + 2] > 16)
+				lit++;
 		}
-
-		if (litPixels != nullptr)
-			*litPixels = lit;
-
-		return count;
 	}
+
+	if (litPixels != nullptr)
+		*litPixels = lit;
+
+	return count;
 }
 
 EditorCheck::EditorCheck(EditorApplication& application, std::filesystem::path pictures, bool hasScene)
@@ -146,6 +146,13 @@ void EditorCheck::Update()
 		return;
 
 	m_waitedFrames = 0;
+
+	// a world which was opened is only looked at, its scenes are not changed
+	if (m_application.m_world->GetWorld().IsOpen() && m_worldCheck == nullptr)
+	{
+		CheckOpenWorld();
+		return;
+	}
 
 	switch (m_step++)
 	{
@@ -291,8 +298,11 @@ void EditorCheck::Update()
 			break;
 
 		default:
-			if (!m_hasScene && !UpdateAssets(m_step - 26))
+			if (m_hasScene || m_worldCheck != nullptr)
 				Finish();
+			else if (!UpdateAssets(m_step - 26))
+				CheckWorld();
+
 			break;
 	}
 }
@@ -705,8 +715,8 @@ void EditorCheck::Delete()
 void EditorCheck::ComparePictures()
 {
 	size_t lit = 0;
-	const std::optional<size_t> restored = CountDifferences(m_pictures / "before.png", m_pictures / "restored.png", &lit);
-	const std::optional<size_t> deleted = CountDifferences(m_pictures / "before.png", m_pictures / "deleted.png");
+	const std::optional<size_t> restored = CountPictureDifferences(m_pictures / "before.png", m_pictures / "restored.png", &lit);
+	const std::optional<size_t> deleted = CountPictureDifferences(m_pictures / "before.png", m_pictures / "deleted.png");
 
 	Expect(lit > 1000, std::format("the picture is not black, {} lit pixels", lit));
 	Expect(deleted && *deleted > 0, std::format("the delete changed {} pixels", deleted.value_or(0)));

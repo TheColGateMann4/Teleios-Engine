@@ -26,17 +26,32 @@ Goal: `Editor.exe`, a program in this repository, makes scene files and UI files
 
 Each is committed by itself.
 
-| # | Part | Needs | State |
-| --- | --- | --- | --- |
-| 1 | Engine: entities as bytes which keep their ids, duplicate | | stream `Teleios-renderer`, `stream/editor-entities` |
-| 2 | Engine: types of components from a file, components kept as data | | done, on `master` as `2f83854`. Debug 798 of 798, Release 796 of 796 |
-| 3 | Engine: update without simulation, ray from the mouse, picking, docking | | stream `Teleios-debugdraw`, `stream/editor-view` |
-| 4 | Engine: endpoints of triggers and UI elements, sample which listens | 2 | stream `Teleios-endpoints`, `stream/editor-endpoints` |
-| 4b | Engine: bodies, triggers, sounds and decals which the inspector can edit, objects from a menu | 2 | stream `Teleios-animation`, `stream/editor-objects` |
-| 5 | `Editor.exe`: window, object tree, inspector, add and remove components, undo, open and save | 1, 2, 3 | |
-| 6 | Editor: gizmos, create, duplicate, delete, icons of what has no mesh, endpoints. **First usable version** | 4, 4b, 5 | |
-| 7 | Editor: UI documents, preview, then texts, classes, styles and elements, endpoints | 4, 5 | |
-| 8 | Materials: replaced by name while the scene runs, and edited | 5 | |
-| 9 | Assets: list with search, dragging into the scene, importing | 5 | |
-| 10 | Terrain and foliage brushes with undo | 6 | |
-| 11 | Regions of large worlds | 6 | |
+| # | Part | State |
+| --- | --- | --- |
+| 1 | Engine: entities as bytes which keep their ids, duplicate | `928c90a` |
+| 2 | Engine: types of components from a file, components kept as data | `2f83854` |
+| 3 | Engine: update without simulation, ray from the mouse, picking, docking | `686cc42` |
+| 4 | Engine: endpoints of triggers and UI elements, sample which listens | `1ed41a5` |
+| 4b | Engine: bodies, triggers, sounds and decals which the inspector can edit, objects from a menu | `da1a1f2` |
+| 5 | `Editor.exe`: window, object tree, inspector, components, undo, open and save | `6748592` |
+| 6 | Editor: gizmos, create, duplicate, delete, copy, icons. First usable version | `257ab06` |
+| 6b | Editor: endpoints, scene settings, camera, grid, autosave | `9f71c94` |
+| 7 | Engine: changing `.rml` and `.rcss` as text. Editor: UI documents | `672f412`, `1f5647f` |
+| 7b | UI screens in scene files, endpoints for hover, focus, show and hide. Decided by the user: the engine plays no UI sounds, games do from endpoints | `3733cb8` |
+| 8 | Materials: replaced by name while the scene runs, and edited | `21ce5f0`, `aa09f01` |
+| 9 | Assets: list with search, dragging into the scene, importing, prefabs | `aa09f01` |
+| 10 | Terrain and foliage brushes with undo | stream `Teleios-debugdraw`, `stream/editor-brushes` |
+| 11 | Regions of large worlds | stream `Teleios-endpoints`, `stream/editor-regions` |
+
+## Found on the way
+
+- Pictures have to be looked at as a level designer would. Textures were almost black in new scenes, which comparing names and even pixels didn't show: `srgbOutput` was off.
+- `quiet.sh` and `gpu.sh` must never be nested: both take the graphics slot, and the queue of all sessions stood still for 50 minutes.
+- The real mouse disturbed checks which post mouse messages: posted ones carry a mark now.
+- A worktree counts as free only after `git status`, its branch and the owner were looked at, not by an older note.
+
+## Left open
+
+- UI: shadows, gradients and blur, which the drawing of the engine lacks. A switch to hide elements in the preview.
+- A preview ball for materials. Loaded textures and models stay as they were after an import until the editor starts again.
+- Not operated by hand: see the reports of the parts in the commits of 2027-01-02.

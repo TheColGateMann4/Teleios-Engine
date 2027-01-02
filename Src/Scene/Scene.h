@@ -59,6 +59,13 @@ class LightBuffer;
 
 class JobSystem;
 
+// what the next new entities get as their id and as the number behind their name
+struct SceneNumbering
+{
+	std::uint64_t nextId = 0;
+	std::unordered_map<std::string, unsigned int> names; // entities ever created with the name
+};
+
 class Scene
 {
 	friend class SceneFile;
@@ -92,6 +99,10 @@ public: // entities
 	void SetName(Entity entity, std::string name, std::optional<unsigned int> nameIndex = std::nullopt);
 	// new names are counted from the start again, for a scene without entities such as a new one of an editor
 	void ResetNameCounters();
+	// for tools which add entities beside those of the scene, such as an editor which shows neighbour regions: set back
+	// afterwards, so that the entities of the scene are numbered as if those were never there. Ids have to stay unique
+	SceneNumbering GetNumbering() const;
+	void SetNumbering(SceneNumbering numbering);
 
 	// oldest entity with the display name, null if there is none
 	Entity FindEntity(const std::string& name) const;

@@ -188,6 +188,16 @@ At a start without an argument the editor offers to open the last scene. While a
 
 The layout of the panels and the recent files are in `%LOCALAPPDATA%\Teleios Editor\`, the log in `Logs\Editor.log` beside the executable.
 
+### Large worlds (`.data`)
+
+A world is a grid of square regions, each with a scene of its own, which `WorldStreaming` loads around the players. **File > New world** makes one, **Open world** (or `Editor.exe <world>.data`) opens one. The **Map** panel shows it from above: wheel zooms, right or middle drag moves. A double click opens a region, on a free place it offers a new region, or a copy of another one moved there. Dragging a region to a free place moves it. **Remove from the world** only takes it out of the list, the scene file stays. The size of regions and the origin can be changed while there are none. The map has its own undo and **Save world**, **Ctrl+S** saves both.
+
+The open region is edited like any scene, its border is drawn on the ground. Around it the neighbours are shown as they were saved last (**View > Neighbour regions** and the distance below); they can't be selected. Objects which stand outside of the region are marked in the tree and listed in **Issues**, where **Move to the region where it is** writes the selected ones into that region, after a question. Where the terrain doesn't fit a neighbour, the edge is drawn red, and **Issues** offers to take over the neighbour's heights.
+
+A new region has no sun, a game has one for the whole world; the editor shows it with a sun of its own. A game loads imported files: after saving, **Import for the game** in the map panel imports what changed.
+
+`Editor.exe -check <world>.data` opens the region with the most neighbours, prints how long that took and takes pictures, without changing a file. `-check` without a scene also builds a small world, and loads it as a game does.
+
 ### Screens of a game (`.rml`)
 
 A scene names its screens: **Create > UI screen** and pick the `.rml` in the inspector; **Open** there or a double click in the Scene panel opens it. The viewport doesn't show them.

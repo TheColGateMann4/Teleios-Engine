@@ -80,6 +80,16 @@ void EditorApplication::Restore(const EditorRecovery& recovery)
 	if (!recovery.project.empty() && !UseProject(recovery.project, true, recovery.copy))
 		return;
 
+	if (!recovery.world.empty())
+	{
+		const std::filesystem::path root = m_project.root.empty() ? EditorProjects::FindRoot(recovery.world) : m_project.root;
+
+		EditorWorldDocument& world = m_world->GetWorld();
+
+		if (recovery.worldCopy.empty() || !world.Restore(root, recovery.worldCopy, recovery.world))
+			m_world->Open(root, recovery.world);
+	}
+
 	m_document->ClearIssues();
 
 	if (!m_document->Restore(recovery.copy, recovery.original, recovery.losses))
@@ -88,7 +98,7 @@ void EditorApplication::Restore(const EditorRecovery& recovery)
 	// the work is not only in memory before the old copy goes
 	if (m_autosave)
 	{
-		m_autosave->Write(*m_document, m_project.root);
+		m_autosave->Write(*m_document, m_project.root, &m_world->GetWorld());
 		m_autosave->Wait();
 
 		std::error_code error;

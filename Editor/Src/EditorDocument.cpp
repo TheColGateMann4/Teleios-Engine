@@ -57,21 +57,7 @@ void EditorDocument::New()
 		: EntityFactory::CreateCamera(m_scene, position, rotation);
 	const Entity sun = EntityFactory::CreateDirectionalLight(m_scene, { 0.9f, 0.5f, 0.0f }, { 2.6f, 2.45f, 2.2f });
 
-	// a calm look in which everything can be seen: a sky of two colours and light from all sides. Saved with the scene.
-	// The picture is encoded to sRGB, so that textures look as their files do: the colours here are linear
-	{
-		SceneEnvironment& environment = m_scene.GetEnvironment();
-		environment.sky.mode = SkyMode::Gradient;
-		environment.sky.zenith = { 0.022f, 0.075f, 0.26f };
-		environment.sky.horizon = { 0.27f, 0.39f, 0.55f };
-		environment.sky.ground = { 0.05f, 0.046f, 0.04f };
-		environment.ambientSky = { 0.2f, 0.25f, 0.33f };
-		environment.ambientGround = { 0.1f, 0.088f, 0.075f };
-
-		PostProcessSettings& postProcess = m_scene.GetPostProcess();
-		postProcess.srgbOutput = true;
-		postProcess.toneMapping = ToneMapping::Neutral;
-	}
+	SetNewSceneLook(m_scene.GetEnvironment(), m_scene.GetPostProcess());
 
 	// the names of a new scene, whatever was there before
 	m_scene.SetName(camera, "Camera", 0);
@@ -80,6 +66,23 @@ void EditorDocument::New()
 
 	m_path.clear();
 	FinishNewScene();
+}
+
+void EditorDocument::SetNewSceneLook(SceneEnvironment& environment, PostProcessSettings& postProcess)
+{
+	// a calm look in which everything can be seen: a sky of two colours and light from all sides. Saved with the scene.
+	// The picture is encoded to sRGB, so that textures look as their files do: the colours here are linear
+	{
+		environment.sky.mode = SkyMode::Gradient;
+		environment.sky.zenith = { 0.022f, 0.075f, 0.26f };
+		environment.sky.horizon = { 0.27f, 0.39f, 0.55f };
+		environment.sky.ground = { 0.05f, 0.046f, 0.04f };
+		environment.ambientSky = { 0.2f, 0.25f, 0.33f };
+		environment.ambientGround = { 0.1f, 0.088f, 0.075f };
+
+		postProcess.srgbOutput = true;
+		postProcess.toneMapping = ToneMapping::Neutral;
+	}
 }
 
 bool EditorDocument::Open(const std::filesystem::path& path)
@@ -300,7 +303,8 @@ std::unordered_set<std::string> EditorDocument::GetUnusedAddedMaterials() const
 
 	m_scene.GetRegistry().ForEach<MaterialComponent>([&](Entity entity, const MaterialComponent& component)
 		{
-			if (m_scene.IsAlive(entity))
+			// what only an unsaved one uses, such as an object of a neighbour region, is not for the file
+			if (IsListed(entity))
 				for (const std::string& name : component.materials)
 					unused.erase(name);
 		});
@@ -571,6 +575,16 @@ bool EditorDocument::Execute(std::unique_ptr<EditorCommand> command, std::uint64
 
 	EditorContext context = MakeContext();
 
+	const bool savesAtOnce = added->SavesAtOnce();
+
+	// such a command writes other files, which only fits to a scene which can be saved over its own
+	if (savesAtOnce && (m_path.empty() || LosesOnSaveTo(m_path)))
+	{
+		Report("This needs a scene which is saved, and which can be saved without losing a part of it");
+
+		return false;
+	}
+
 	const bool mayAddMaterials = added->MayAddMaterials();
 	const std::unordered_set<std::string> materials = mayAddMaterials ? m_scene.GetMaterialNames() : std::unordered_set<std::string>();
 
@@ -586,6 +600,9 @@ bool EditorDocument::Execute(std::unique_ptr<EditorCommand> command, std::uint64
 
 	if (changesTree)
 		m_treeRevision++;
+
+	if (savesAtOnce)
+		SaveAs(m_path);
 
 	return true;
 }
@@ -604,6 +621,9 @@ bool EditorDocument::Undo()
 	if (std::ranges::any_of(command->selection, [this](std::uint64_t id) { return !Find(id).IsNull(); }))
 		SetSelection(command->selection);
 
+	if (command->SavesAtOnce())
+		SaveAs(m_path);
+
 	return true;
 }
 
@@ -616,6 +636,9 @@ bool EditorDocument::Redo()
 		return false;
 
 	Changed(*command);
+
+	if (command->SavesAtOnce())
+		SaveAs(m_path);
 
 	return true;
 }
@@ -645,8 +668,50 @@ std::uint64_t EditorDocument::GetLoadCount() const
 	return m_loadCount;
 }
 
+void EditorDocument::SetBeforeClear(std::function<void()> action)
+{
+	m_beforeClear = std::move(action);
+}
+
+void EditorDocument::LeaveOutMaterials(const std::vector<std::string>& names)
+{
+	m_addedMaterials.insert(names.begin(), names.end());
+	m_otherMaterials.insert(names.begin(), names.end());
+}
+
+void EditorDocument::ForgetLeftOutMaterials(const std::vector<std::string>& names)
+{
+	for (const std::string& name : names)
+	{
+		m_addedMaterials.erase(name);
+		m_otherMaterials.erase(name);
+	}
+}
+
+std::vector<MaterialAccess::Info> EditorDocument::GetMaterials() const
+{
+	std::vector<MaterialAccess::Info> materials = MaterialAccess::GetMaterials(m_scene);
+
+	if (m_otherMaterials.empty())
+		return materials;
+
+	for (MaterialAccess::Info& material : materials)
+		material.userCount = static_cast<size_t>(std::ranges::count_if(MaterialAccess::GetUsers(m_scene, material.name),
+			[this](Entity entity) { return IsListed(entity); }));
+
+	std::erase_if(materials, [this](const MaterialAccess::Info& material)
+		{
+			return material.userCount == 0 && m_otherMaterials.contains(material.name);
+		});
+
+	return materials;
+}
+
 void EditorDocument::ClearScene()
 {
+	if (m_beforeClear)
+		m_beforeClear();
+
 	// the history holds shared objects of the scene, so it goes first
 	m_history.Clear();
 	m_saveLosses.clear();
@@ -659,6 +724,7 @@ void EditorDocument::ClearScene()
 	std::unordered_set<std::string> materials = m_scene.GetMaterialNames();
 	m_scene.ReleaseUnusedMaterials(m_context.graphics, materials);
 	m_addedMaterials.clear();
+	m_otherMaterials.clear();
 
 	// names are counted per scene, not on from the one before
 	m_scene.ResetNameCounters();

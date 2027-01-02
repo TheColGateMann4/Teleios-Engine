@@ -164,7 +164,15 @@ void EditorTreePanel::DrawRow(EditorDocument& document, const std::vector<Editor
 		if (!row.isMatch)
 			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
 
-		ImGui::TreeNodeEx("##node", flags, "%s", text.c_str());
+		const bool marked = isMarked && isMarked(row.id);
+
+		if (marked)
+			ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.55f, 0.25f, 1.0f));
+
+		ImGui::TreeNodeEx("##node", flags, marked ? "%s  (outside of the region)" : "%s", text.c_str());
+
+		if (marked)
+			ImGui::PopStyleColor();
 
 		if (m_open && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 			m_open(row.id);

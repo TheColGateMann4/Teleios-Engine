@@ -11,7 +11,8 @@ namespace
 		Folder,
 		Scenes,
 		UiDocuments,
-		Both // to open
+		Both, // to open
+		Worlds
 	};
 
 	std::optional<std::filesystem::path> Show(IFileDialog* dialog, HWND owner, const std::filesystem::path& folder, DWORD addedOptions, Files files)
@@ -34,8 +35,14 @@ namespace
 		}
 		else if (files == Files::Both)
 		{
-			const COMDLG_FILTERSPEC filter[] = { { L"Scenes and UI documents", L"*.scene;*.rml" }, { L"All files", L"*.*" } };
+			const COMDLG_FILTERSPEC filter[] = { { L"Scenes, worlds and UI documents", L"*.scene;*.data;*.rml" }, { L"All files", L"*.*" } };
 			dialog->SetFileTypes(2, filter);
+		}
+		else if (files == Files::Worlds)
+		{
+			const COMDLG_FILTERSPEC filter[] = { { L"Worlds", L"*.data" }, { L"All files", L"*.*" } };
+			dialog->SetFileTypes(2, filter);
+			dialog->SetDefaultExtension(L"data");
 		}
 
 		if (!folder.empty())
@@ -83,6 +90,16 @@ std::optional<std::filesystem::path> EditorDialogs::SaveScene(HWND owner, const 
 std::optional<std::filesystem::path> EditorDialogs::SaveDocument(HWND owner, const std::filesystem::path& folder)
 {
 	return ShowDialog(CLSID_FileSaveDialog, owner, folder, FOS_OVERWRITEPROMPT, Files::UiDocuments);
+}
+
+std::optional<std::filesystem::path> EditorDialogs::OpenWorld(HWND owner, const std::filesystem::path& folder)
+{
+	return ShowDialog(CLSID_FileOpenDialog, owner, folder, FOS_FILEMUSTEXIST, Files::Worlds);
+}
+
+std::optional<std::filesystem::path> EditorDialogs::SaveWorld(HWND owner, const std::filesystem::path& folder)
+{
+	return ShowDialog(CLSID_FileSaveDialog, owner, folder, FOS_OVERWRITEPROMPT, Files::Worlds);
 }
 
 std::optional<std::filesystem::path> EditorDialogs::OpenFolder(HWND owner, const std::filesystem::path& folder)

@@ -110,6 +110,9 @@ struct SceneContentAsset
 	// reads and checks the file, may run on a worker. Throws like a load of the asset
 	SceneContentAsset(const AssetLibrary& library_, AssetId id_);
 
+	// of a content which is no imported asset, such as one read from a source file. Never shared, library is null
+	explicit SceneContentAsset(std::vector<std::byte> data_);
+
 	SceneContentAsset(const SceneContentAsset&) = delete;
 	SceneContentAsset& operator=(const SceneContentAsset&) = delete;
 
@@ -134,6 +137,8 @@ class SceneCreation
 public:
 	// takes the content which was prepared, or reads it. Creates nothing yet, throws like a load of the asset
 	static std::unique_ptr<SceneCreation> FromAsset(Scene& scene, AssetId id, const SceneLoadContext& context);
+	// of a content which the caller made, such as for an editor which shows a scene file which isn't imported
+	static std::unique_ptr<SceneCreation> FromContent(Scene& scene, std::shared_ptr<SceneContentAsset> content, const SceneLoadContext& context);
 
 	// removes what was created, unless it is complete
 	~SceneCreation();

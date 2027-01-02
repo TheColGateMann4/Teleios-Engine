@@ -1,5 +1,6 @@
 #pragma once
 #include "EditorCommands.h"
+#include "Scene/MaterialAccess.h"
 
 #include <filesystem>
 #include <span>
@@ -27,7 +28,18 @@ public:
 	EditorDocument(Scene& scene, SceneLoadContext context, size_t historyLimit = EditorHistory::defaultByteLimit);
 
 public: // files
+	// sky, light from all sides and post process of a new scene
+	static void SetNewSceneLook(SceneEnvironment& environment, PostProcessSettings& postProcess);
+
 	void SetViewCamera(CreateViewCamera create);
+	// before the entities of the scene are removed, for who keeps some of its own in it
+	void SetBeforeClear(std::function<void()> action);
+	// materials which someone else added to the scene, left out of saves unless a listed entity uses them
+	void LeaveOutMaterials(const std::vector<std::string>& names);
+	// after they were taken out of the scene again
+	void ForgetLeftOutMaterials(const std::vector<std::string>& names);
+	// what a list of materials shows: without those of others which no listed entity uses, which the counts are of
+	std::vector<MaterialAccess::Info> GetMaterials() const;
 
 	// a camera and a sun
 	void New();
@@ -145,12 +157,14 @@ private:
 	Scene& m_scene;
 	SceneLoadContext m_context;
 	CreateViewCamera m_createViewCamera;
+	std::function<void()> m_beforeClear;
 	EditorHistory m_history;
 
 	std::filesystem::path m_path;
 	std::vector<std::string> m_issues;
 	std::vector<std::string> m_saveLosses; // of m_path
 	std::unordered_set<std::string> m_addedMaterials; // by commands since the scene was opened
+	std::unordered_set<std::string> m_otherMaterials; // see LeaveOutMaterials
 
 	Entity m_viewCamera;
 	std::optional<std::uint64_t> m_sceneCamera; // the active one of the saved scene

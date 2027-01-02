@@ -1,6 +1,7 @@
 #include "EditorAutosave.h"
 
 #include "Assets/AssetFile.h"
+#include "Assets/DataFile.h"
 #include "Scene/SceneFile.h"
 #include "System/Log.h"
 
@@ -13,6 +14,8 @@ namespace
 	constexpr const wchar_t* copyExtension = L".autosave";
 	constexpr const wchar_t* aboutExtension = L".txt";
 	constexpr const wchar_t* lockExtension = L".lock";
+	constexpr const wchar_t* worldExtension = L".world";
+	constexpr std::string_view worldLine = "world\t"; // of the file about the copy
 
 	std::string ToText(const std::filesystem::path& path)
 	{
@@ -43,7 +46,7 @@ namespace
 	{
 		std::error_code error;
 
-		for (const wchar_t* extension : { copyExtension, aboutExtension, lockExtension })
+		for (const wchar_t* extension : { copyExtension, aboutExtension, lockExtension, worldExtension })
 			std::filesystem::remove(With(base, extension), error);
 	}
 }
@@ -84,7 +87,8 @@ bool EditorAutosave::Lock()
 	return true;
 }
 
-void EditorAutosave::Update(EditorDocument& document, const std::filesystem::path& project, float seconds, bool canWrite)
+void EditorAutosave::Update(EditorDocument& document, const std::filesystem::path& project, float seconds, bool canWrite,
+	const EditorWorldDocument* world)
 {
 	// a new or opened scene: what was unsaved before was saved or thrown away
 	if (document.GetLoadCount() != m_loadCount)
@@ -94,7 +98,9 @@ void EditorAutosave::Update(EditorDocument& document, const std::filesystem::pat
 		m_seconds = 0.0f;
 	}
 
-	if (!document.IsModified())
+	const bool isWorldModified = world != nullptr && world->IsModified();
+
+	if (!document.IsModified() && !isWorldModified)
 	{
 		if (m_hasCopy)
 			Discard();
@@ -110,13 +116,13 @@ void EditorAutosave::Update(EditorDocument& document, const std::filesystem::pat
 
 	m_seconds = 0.0f;
 
-	if (m_hasCopy && m_state == document.GetHistory().GetState())
+	if (m_hasCopy && m_state == document.GetHistory().GetState() && (world == nullptr || m_worldRevision == world->GetRevision()))
 		return;
 
-	Write(document, project);
+	Write(document, project, world);
 }
 
-void EditorAutosave::Write(EditorDocument& document, const std::filesystem::path& project)
+void EditorAutosave::Write(EditorDocument& document, const std::filesystem::path& project, const EditorWorldDocument* world)
 {
 	Wait();
 
@@ -153,15 +159,34 @@ void EditorAutosave::Write(EditorDocument& document, const std::filesystem::path
 		about += line + '\n';
 	}
 
+	std::vector<std::byte> description;
+
+	if (world != nullptr && world->IsOpen())
+	{
+		about += std::string(worldLine) + ToText(world->GetPath()) + '\n';
+		m_worldRevision = world->GetRevision();
+
+		if (world->IsModified())
+			description = DataFile::Write(world->GetDescription());
+	}
+
 	m_hasCopy = true;
 	m_state = document.GetHistory().GetState();
 
-	m_writer = std::jthread([base = m_base, data = std::move(saved.data), about = std::move(about)]()
+	m_writer = std::jthread([base = m_base, data = std::move(saved.data), about = std::move(about), description = std::move(description)]()
 		{
 			try
 			{
 				// the copy last, it is what is looked for
 				AssetFile::WriteAtomically(With(base, aboutExtension), std::as_bytes(std::span(about)));
+
+				if (!description.empty())
+					AssetFile::Write(With(base, worldExtension), AssetType::Data, DataFile::version, description);
+				else
+				{
+					std::error_code error;
+					std::filesystem::remove(With(base, worldExtension), error);
+				}
 				AssetFile::Write(With(base, copyExtension), AssetType::Scene, SceneFile::version, data);
 			}
 			catch (const ErrorHandler::Exception& exception)
@@ -182,6 +207,7 @@ void EditorAutosave::Discard()
 	std::error_code error;
 	std::filesystem::remove(With(m_base, copyExtension), error);
 	std::filesystem::remove(With(m_base, aboutExtension), error);
+	std::filesystem::remove(With(m_base, worldExtension), error);
 
 	if (m_lock != nullptr)
 	{
@@ -248,8 +274,13 @@ std::vector<EditorRecovery> EditorAutosave::FindRecoveries(const std::filesystem
 			recovery.project = FromText(line);
 
 		while (std::getline(about, line))
-			if (!line.empty())
+			if (line.starts_with(worldLine))
+				recovery.world = FromText(line.substr(worldLine.size()));
+			else if (!line.empty())
 				recovery.losses.push_back(line);
+
+		if (const std::filesystem::path copy = With(base, worldExtension); std::filesystem::exists(copy, error))
+			recovery.worldCopy = copy;
 
 		result.push_back(std::move(recovery));
 	}

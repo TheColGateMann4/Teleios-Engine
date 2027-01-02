@@ -20,6 +20,9 @@ public:
 	// of a double click on a row
 	void SetOpenAction(std::function<void(std::uint64_t id)> open) { m_open = std::move(open); }
 
+	// rows which are shown in another colour, as something is wrong with them
+	std::function<bool(std::uint64_t id)> isMarked;
+
 	// for further things which can be dropped onto a row
 	std::function<void(std::uint64_t id)> acceptDrop;
 

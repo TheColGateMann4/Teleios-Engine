@@ -1,5 +1,6 @@
 #pragma once
 #include "EditorDocument.h"
+#include "EditorWorldDocument.h"
 
 #include <filesystem>
 #include <thread>
@@ -13,6 +14,8 @@ struct EditorRecovery
 	std::filesystem::path original; // the file of the scene, empty for one which was never saved
 	std::filesystem::path project;
 	std::vector<std::string> losses; // what a save over the original would lose, see EditorDocument::GetSaveLosses
+	std::filesystem::path world; // the world which was open, empty without one
+	std::filesystem::path worldCopy; // of its description, empty if it had no unsaved changes
 	std::filesystem::file_time_type time;
 };
 
@@ -33,10 +36,11 @@ public:
 public:
 	// every frame. Writes a copy once the interval went by and there is something unsaved which the last one doesn't
 	// have, and removes the copy once there is nothing unsaved. 'canWrite' false while something is dragged
-	void Update(EditorDocument& document, const std::filesystem::path& project, float seconds, bool canWrite = true);
+	void Update(EditorDocument& document, const std::filesystem::path& project, float seconds, bool canWrite = true,
+		const EditorWorldDocument* world = nullptr);
 
 	// the copy is made at once, the file is written by a thread of its own
-	void Write(EditorDocument& document, const std::filesystem::path& project);
+	void Write(EditorDocument& document, const std::filesystem::path& project, const EditorWorldDocument* world = nullptr);
 
 	void Discard();
 	void Wait();
@@ -61,4 +65,5 @@ private:
 	bool m_hasCopy = false;
 	std::uint64_t m_state = 0; // of the history at the last copy
 	std::uint64_t m_loadCount = 0;
+	std::uint64_t m_worldRevision = 0; // at the last copy
 };

@@ -451,6 +451,7 @@
     <ClCompile Include="Src\Scene\NavigationDebugDraw.cpp" />
     <ClCompile Include="Src\Scene\Systems\NavigationSystem.cpp" />
     <ClCompile Include="Src\Scene\WorldDescription.cpp" />
+    <ClCompile Include="Src\Scene\SceneCreationFromContent.cpp" />
     <ClCompile Include="Src\Scene\WorldStreaming.cpp" />
     <ClCompile Include="Src\Scene\WorldInspector.cpp" />
     <ClCompile Include="Src\Scene\Systems\RenderViewSelection.cpp" />
@@ -835,6 +836,7 @@
     <ClInclude Include="Src\Scene\Components\MeshReplacementComponent.h" />
     <ClInclude Include="Src\Scene\Components\TransformComponent.h" />
     <ClInclude Include="Src\Scene\Components\UnsavedComponent.h" />
+    <ClInclude Include="Src\Scene\Components\TerrainLockedComponent.h" />
     <ClInclude Include="Src\Scene\Components\InstancePropertiesComponent.h" />
     <ClInclude Include="Src\Scene\Systems\CameraSystem.h" />
     <ClInclude Include="Src\Scene\Systems\EntityOrder.h" />

@@ -28,7 +28,7 @@ struct TerrainBrush
 //
 // Heights are clamped to the range of each tile. The brushes keep the samples which neighbouring tiles share equal, also
 // where four tiles meet; tiles with different ranges agree within a step of the coarser one and are clamped to what all
-// of them can hold. Neighbours need the same size and number of samples. Functions which throw change nothing
+// of them can hold. Tiles with TerrainLockedComponent are left as they are. Neighbours need the same size and number of samples. Functions which throw change nothing
 namespace TerrainEditing
 {
 	// of the tile of one entity, row after row along X. Heights are those of the tile, without the position of the entity.

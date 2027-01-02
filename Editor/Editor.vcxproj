@@ -66,6 +66,7 @@
     <ClCompile Include="Src\EditorThumbnails.cpp" />
     <ClCompile Include="Src\EditorCheck.cpp" />
     <ClCompile Include="Src\EditorCheckInput.cpp" />
+    <ClCompile Include="Src\EditorWorldCheck.cpp" />
     <ClCompile Include="Src\EditorCommands.cpp" />
     <ClCompile Include="Src\EditorDialogs.cpp" />
     <ClCompile Include="Src\EditorDocument.cpp" />
@@ -96,6 +97,11 @@
     <ClCompile Include="Src\EditorEndpointsPanel.cpp" />
     <ClCompile Include="Src\EditorUiScreen.cpp" />
     <ClCompile Include="Src\EditorGrid.cpp" />
+    <ClCompile Include="Src\EditorWorldDocument.cpp" />
+    <ClCompile Include="Src\EditorRegions.cpp" />
+    <ClCompile Include="Src\EditorNeighbours.cpp" />
+    <ClCompile Include="Src\EditorWorldWorkspace.cpp" />
+    <ClCompile Include="Src\EditorWorldPanel.cpp" />
     <ClCompile Include="Src\EditorNavigation.cpp" />
     <ClCompile Include="Src\EditorSceneSettings.cpp" />
     <ClCompile Include="Src\EditorSettingsPanel.cpp" />
@@ -145,6 +151,10 @@
     <ClInclude Include="Src\EditorEndpointsPanel.h" />
     <ClInclude Include="Src\EditorUiScreen.h" />
     <ClInclude Include="Src\EditorGrid.h" />
+    <ClInclude Include="Src\EditorWorldDocument.h" />
+    <ClInclude Include="Src\EditorRegions.h" />
+    <ClInclude Include="Src\EditorNeighbours.h" />
+    <ClInclude Include="Src\EditorWorldWorkspace.h" />
     <ClInclude Include="Src\EditorSceneSettings.h" />
     <ClInclude Include="Src\EditorSettingsPanel.h" />
     <ClInclude Include="Src\EditorTerrain.h" />

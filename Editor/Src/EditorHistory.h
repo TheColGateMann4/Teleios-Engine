@@ -39,6 +39,9 @@ public:
 	// nothing uses them. Not for commands which make materials of the user
 	virtual bool MayAddMaterials() const;
 
+	// whether it writes files besides the scene, so that the scene has to be saved with it, also with its undo
+	virtual bool SavesAtOnce() const { return false; }
+
 	// ids which were selected when it ran, which undo selects again
 	std::vector<std::uint64_t> selection;
 };

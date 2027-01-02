@@ -30,6 +30,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Scene editor (`Editor.exe`) | `Editor/Src/`, see "Editor" |
 | Loading models, prefabs and scenes in the background | `Src/Scene/AssetPreparation.cpp` |
 | Large maps: loading and unloading regions around points | `Src/Scene/WorldStreaming.cpp`, `Src/Scene/WorldDescription.cpp` |
+| Large maps in the editor: map, regions, neighbours | `Editor/Src/EditorWorld*`, `EditorRegions.cpp`, `EditorNeighbours.cpp`, see "Editor" |
 | Saving and loading scenes, which components can be saved | `Src/Scene/SceneFile.cpp`, `Src/Scene/ComponentTypes.cpp`, `Src/Scene/ComponentDescriptions.cpp` |
 | Components of games in an editor: kept as data, edited without their types | `Src/Scene/Components/DataComponents.cpp`, `Src/Scene/ComponentAccess.cpp` |
 | Editing bodies, meshes, decals and audio sources, the object menu of an editor | `Src/Scene/PhysicsBodyEditing.cpp`, `Src/Scene/LiveMeshes.cpp`, `Src/Scene/AssetComponentEditing.cpp`, `Src/Scene/SceneObjects.cpp` |
@@ -612,6 +613,7 @@ m_streaming->Release(car); // it was driven out of its region and stays
 - `SetRadii` changes the radii for the following updates.
 - `Sandbox.exe -world` (`Sandbox/Src/World/`) is the example: a world made from code into a content folder of its own (`SceneLoadContext::assets`), streamed around a camera and a car which is released once it leaves its region, with a check without a GPU (`-headless`) and a measured drive (`-cross`).
 - Destroying the object cancels preparations and leaves what is loaded. `UnloadAll` removes it, and the next `Update` loads again unless the points are gone.
+- A scene which is not imported can be created in steps too: `SceneCreation::FromContent` with a `SceneContentAsset` made from its bytes, as the editor does for neighbour regions.
 
 ## Jobs (`Src/System/JobSystem.h`)
 
@@ -685,6 +687,14 @@ m_streaming->Release(car); // it was driven out of its region and stays
 - **Materials** are changed by a command of `EditorMaterials` which keeps every material and list of materials it touches before and after (`MaterialAccess::Save`), so an operation which fails half way leaves nothing behind.
 - **Imports** run `AssetImporter.exe` as a process of its own, without waiting. Afterwards `AssetLibrary::ReopenShared` takes the new files without a restart. Textures and models which are loaded already stay as they were until the editor starts again.
 - Tests compile the files without ImGui: list a new one in `Tests.vcxproj` too.
+
+Large worlds (`EditorWorldWorkspace`, the map is `EditorWorldPanel.cpp`):
+
+- `EditorWorldDocument` is the `.data` file of a `WorldDescription`, with its own undo. Scenes of regions are entries of the asset list of the project, added when a region is made, and are never deleted. **One region is edited at a time**: it is an ordinary scene with world positions, opened as any other, and the open region is the one whose file is the open scene.
+- A new region has settings and no entities: **no sun and no camera**, since a game streams many regions at once (two directional lights at most). `EditorNeighbours` adds an unsaved "Editor sun" while the scene has none of its own.
+- `EditorNeighbours` creates the neighbour files in steps (`SceneCreation::FromContent`) into the open scene. Their entities have `UnsavedComponent`, so they are not listed, picked or saved, and `TerrainLockedComponent`, so brushes of `TerrainEditing` leave them. Lights, cameras, bodies, sounds, particles, navigation and endpoints are taken off. `Scene::GetNumbering` / `SetNumbering` keep ids and name numbers of the open scene as they were, and the materials they bring are left out of saves unless an own object uses them. Whatever walks all entities has to ask `EditorDocument::IsListed`.
+- `EditorMoveToRegionCommand` writes the other region's file and saves the open one at once (`EditorCommand::SavesAtOnce`), also on undo, so objects are never twice or nowhere. A file which can't be loaded and saved without a difference is refused (`EditorRegions`), also for copies of regions.
+- `EditorRegions::FindSeams` compares the edges of open and neighbour tiles, `EditorTakeEdgeCommand` takes over their heights.
 
 UI documents are a second kind of document (`EditorUiWorkspace`), open behind or before the scene:
 

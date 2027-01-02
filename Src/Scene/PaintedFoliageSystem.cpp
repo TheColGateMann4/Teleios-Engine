@@ -10,6 +10,7 @@
 #include "Components/IdComponent.h"
 #include "Components/PaintedFoliageComponent.h"
 #include "Components/TerrainComponent.h"
+#include "Components/TerrainLockedComponent.h"
 #include "Components/TransformComponent.h"
 
 #include <algorithm>
@@ -281,7 +282,8 @@ size_t PaintedFoliageSystem::Paint(Scene& scene, const TerrainBrush& brush, cons
 
 	scene.GetRegistry().ForEach<PaintedFoliageComponent, TerrainComponent>([&](Entity entity, PaintedFoliageComponent& component, const TerrainComponent& terrain)
 		{
-			if (!scene.IsAlive(entity) || component.paint == nullptr || terrain.tile == nullptr)
+			if (!scene.IsAlive(entity) || component.paint == nullptr || terrain.tile == nullptr
+				|| scene.GetRegistry().Has<TerrainLockedComponent>(entity))
 				return;
 
 			const PaintedFoliage& paint = *component.paint;

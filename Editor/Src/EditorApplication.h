@@ -12,6 +12,7 @@
 #include "EditorSettingsPanel.h"
 #include "EditorTerrainPanel.h"
 #include "EditorTreePanel.h"
+#include "EditorWorldWorkspace.h"
 #include "Audio/AudioBus.h"
 #include "Scene/ScenePicking.h"
 
@@ -50,6 +51,11 @@ private: // files
 	void LoadProjectTypes();
 	void LoadAssetList();
 	void CreateAssetTools();
+	void CreateWorld();
+	void AskForWorld(bool isNew);
+	// into a new file, of the open game or of the one whose folder it is in
+	void NewWorld(const std::filesystem::path& file);
+	void OpenWorld(const std::filesystem::path& file);
 	// a scene, or a folder with a new scene. Starts the program again for a project with other assets
 	void OpenPath(const std::filesystem::path& path);
 	void AskForScene();
@@ -155,6 +161,7 @@ private:
 	std::vector<EditorRecovery> m_recoveries; // asked about at the start
 	std::filesystem::path m_lastScene; // offered at the start
 	std::unique_ptr<EditorAssetTools> m_assetTools;
+	std::unique_ptr<EditorWorldWorkspace> m_world;
 
 	ScenePicker m_picker;
 	Entity m_viewCamera;

@@ -103,6 +103,14 @@ EditorApplication::~EditorApplication()
 	m_uiCheck.reset();
 	m_uiEditor.reset();
 	m_assetTools.reset();
+	// the neighbours go with their entities
+	if (m_world)
+	{
+		m_world->Close();
+		m_document->SetBeforeClear({});
+		m_world.reset();
+	}
+
 	m_document.reset();
 
 	// the buses are gone before the scene is
@@ -126,6 +134,7 @@ void EditorApplication::InitializeScene()
 
 	LoadProjectTypes();
 	CreateAssetTools();
+	CreateWorld();
 
 	EditorUiWorkspace::Services services;
 	services.window = window.GetHWnd();
@@ -159,7 +168,8 @@ void EditorApplication::InitializeScene()
 
 	std::error_code error;
 	const bool isDocument = EditorUiWorkspace::IsUiFile(m_options.open);
-	const bool isScene = !isDocument && !m_options.open.empty() && !std::filesystem::is_directory(m_options.open, error);
+	const bool isWorld = m_options.open.extension() == ".data";
+	const bool isScene = !isDocument && !isWorld && !m_options.open.empty() && !std::filesystem::is_directory(m_options.open, error);
 
 	const bool isOpened = isScene ? m_document->Open(m_options.open) : (m_document->New(), true);
 
@@ -168,6 +178,9 @@ void EditorApplication::InitializeScene()
 
 	if (isDocument && !m_options.isUiCheck)
 		m_uiEditor->Open(m_options.open);
+
+	if (isWorld)
+		OpenWorld(m_options.open);
 
 	PrepareStart();
 
@@ -214,6 +227,91 @@ void EditorApplication::CreateAssetTools()
 	m_inspectorPanel.drawHeader = [this]() { m_assetTools->DrawInspectorHeader(); };
 	m_inspectorPanel.drawOwnField = [this](const std::string& component, const EditorField& field) { return m_assetTools->DrawField(component, field); };
 	m_treePanel.acceptDrop = [this](std::uint64_t id) { m_assetTools->AcceptTreeDrop(id); };
+}
+
+void EditorApplication::CreateWorld()
+{
+	EditorWorldWorkspace::Services services;
+	services.defer = [this](std::function<void()> action) { Defer(std::move(action)); };
+	services.openScene = [this](const std::filesystem::path& path) { RequestOpen(path); };
+	services.setCamera = [this](DirectX::XMFLOAT3 position, float pitch) { SetCameraPose({ position, pitch, 0.0f }); };
+	services.importFiles = [this]() { m_assetTools->Import(m_world->GetWorld().GetRoot(), {}); };
+	services.isImporting = [this]() { return m_assetTools->IsImporting(); };
+	services.getContentFolder = [this]()
+		{
+			// as the imports of the asset tools choose it
+			const std::filesystem::path& root = m_world->GetWorld().GetRoot();
+
+			return root == m_project.root && !m_project.contentFolder.empty() ? m_project.contentFolder : root / "Build" / "Content";
+		};
+
+	m_world = std::make_unique<EditorWorldWorkspace>(*m_document, jobs, std::move(services));
+	m_treePanel.isMarked = [this](std::uint64_t id) { return m_world->IsOutside(id); };
+}
+
+void EditorApplication::AskForWorld(bool isNew)
+{
+	const std::optional<std::filesystem::path> path = isNew ? EditorDialogs::SaveWorld(window.GetHWnd(), m_project.root)
+		: EditorDialogs::OpenWorld(window.GetHWnd(), m_project.root);
+
+	if (!path)
+		return;
+
+	std::error_code error;
+
+	// the dialog asked about a file which is there
+	if (!isNew || std::filesystem::exists(*path, error))
+		m_world->RequestDiscard([this, path = *path]() { OpenWorld(path); });
+	else
+		m_world->RequestDiscard([this, path = *path]() { RequestDiscard([this, path]() { NewWorld(path); }); });
+}
+
+void EditorApplication::NewWorld(const std::filesystem::path& file)
+{
+	std::error_code error;
+	const std::filesystem::path absolute = std::filesystem::absolute(file, error).lexically_normal();
+
+	const std::filesystem::path inside = m_project.root.empty() ? std::filesystem::path() : absolute.lexically_relative(m_project.root);
+
+	// scenes of regions can only be opened in the project of the world, which a new one may not have yet
+	if (inside.empty() || *inside.begin() == "..")
+	{
+		std::filesystem::path root = EditorProjects::FindRoot(absolute.parent_path() / "new.scene");
+
+		// a folder of assets belongs to the one above it
+		for (std::filesystem::path folder = absolute.parent_path(); folder.has_relative_path(); folder = folder.parent_path())
+			if (folder.filename() == "Assets")
+			{
+				root = folder.parent_path();
+				break;
+			}
+
+		std::filesystem::create_directories(root, error);
+
+		if (!UseProject(root, true))
+			return;
+	}
+
+	if (m_world->New(m_project.root, absolute) && !m_options.isCheck)
+		m_settings.AddRecent(absolute);
+}
+
+void EditorApplication::OpenWorld(const std::filesystem::path& file)
+{
+	std::error_code error;
+	const std::filesystem::path absolute = std::filesystem::absolute(file, error).lexically_normal();
+
+	// a world of another game needs that game
+	const std::filesystem::path inside = m_project.root.empty() ? std::filesystem::path() : absolute.lexically_relative(m_project.root);
+	const bool isInside = !inside.empty() && *inside.begin() != "..";
+
+	if (!isInside && !UseProject(absolute, false))
+		return;
+
+	m_uiEditor->SetActive(false);
+
+	if (m_world->Open(m_project.root.empty() ? EditorProjects::FindRoot(absolute) : m_project.root, absolute) && !m_options.isCheck)
+		m_settings.AddRecent(absolute);
 }
 
 void EditorApplication::LoadAssetList()
@@ -316,6 +414,12 @@ void EditorApplication::OpenPath(const std::filesystem::path& path)
 
 	const std::filesystem::path absolute = std::filesystem::absolute(path, error).lexically_normal();
 
+	if (absolute.extension() == ".data")
+	{
+		m_world->RequestDiscard([this, absolute]() { OpenWorld(absolute); });
+		return;
+	}
+
 	// it needs nothing of the project of the scene
 	if (EditorUiWorkspace::IsUiFile(absolute))
 	{
@@ -358,6 +462,9 @@ bool EditorApplication::UseProject(const std::filesystem::path& absolute, bool i
 		m_uiEditor->RequestDiscard([this, absolute, restore]() { Restart(absolute, restore); });
 		return false;
 	}
+
+	// the world of the other game
+	m_world->Close();
 
 	m_project = std::move(project);
 	ContentPaths::SetAssetRoot(ToText(m_project.root));
@@ -405,7 +512,8 @@ void EditorApplication::AskForScene()
 
 void EditorApplication::RequestOpen(const std::filesystem::path& path)
 {
-	if (EditorUiWorkspace::IsUiFile(path))
+	// a world stays beside the scene, and asks about its own changes
+	if (EditorUiWorkspace::IsUiFile(path) || path.extension() == ".data")
 		Defer([this, path]() { OpenPath(path); });
 	else
 		RequestDiscard([this, path]() { OpenPath(path); });
@@ -414,7 +522,7 @@ void EditorApplication::RequestOpen(const std::filesystem::path& path)
 void EditorApplication::RequestExitAsking()
 {
 	// one question after the other
-	m_uiEditor->RequestDiscard([this]() { RequestDiscard([this]() { Exit(); }); });
+	m_uiEditor->RequestDiscard([this]() { RequestDiscard([this]() { m_world->RequestDiscard([this]() { Exit(); }); }); });
 }
 
 void EditorApplication::AskForFolder()
@@ -432,6 +540,17 @@ void EditorApplication::NewScene()
 
 void EditorApplication::Save(std::function<void()> then)
 {
+	m_world->Save();
+
+	// nothing of the scene to save, and no file to ask for
+	if (m_document->GetPath().empty() && !m_document->IsModified() && m_world->GetWorld().IsOpen())
+	{
+		if (then)
+			Defer(std::move(then));
+
+		return;
+	}
+
 	if (m_document->GetPath().empty())
 	{
 		SaveAs(std::move(then));
@@ -468,6 +587,7 @@ void EditorApplication::SaveTo(const std::filesystem::path& path)
 		return;
 
 	m_settings.AddRecent(path);
+	m_world->NotifyFilesChanged();
 
 	// the list of scenes
 	if (!m_project.root.empty())
@@ -554,7 +674,7 @@ void EditorApplication::Defer(std::function<void()> action)
 
 bool EditorApplication::HandleClose()
 {
-	if (!m_document || (!m_document->IsModified() && !m_uiEditor->IsModified()) || m_options.isCheck)
+	if (!m_document || (!m_document->IsModified() && !m_uiEditor->IsModified() && !m_world->GetWorld().IsModified()) || m_options.isCheck)
 	{
 		if (m_autosave)
 			m_autosave->Discard();
@@ -598,6 +718,9 @@ void EditorApplication::OnUpdate(float deltaTime)
 		m_navigation = Navigation::None;
 	}
 
+	// neighbours come and go before the scene is updated
+	m_world->Update();
+
 	// after the scene was updated with what was made, so that its boxes are where it is
 	if (m_framesToLook > 0 && !m_settling && --m_framesToLook == 0)
 		LookAtNew();
@@ -640,6 +763,7 @@ void EditorApplication::OnUpdate(float deltaTime)
 			m_settingsPanel.Draw(*m_document);
 			m_assetTools->Draw();
 			m_terrain.Draw(*m_document, m_assets);
+			m_world->Draw();
 		}
 
 		m_uiEditor->Draw(m_assets);
@@ -661,7 +785,7 @@ void EditorApplication::OnUpdate(float deltaTime)
 	}
 
 	if (m_autosave)
-		m_autosave->Update(*m_document, m_project.root, deltaTime, !m_gizmo.IsDragging() && !m_terrain.tool.IsStroking() && !ImGui::IsAnyItemActive());
+		m_autosave->Update(*m_document, m_project.root, deltaTime, !m_gizmo.IsDragging() && !m_terrain.tool.IsStroking() && !ImGui::IsAnyItemActive(), &m_world->GetWorld());
 
 	UpdateTitle();
 
@@ -914,7 +1038,7 @@ void EditorApplication::HandleKeys()
 
 	// not while text is typed, a question is open or something is dragged
 	if (input.IsKeyboardCaptured() || m_isAsking || m_isLooking || m_gizmo.IsDragging() || m_terrain.tool.IsStroking() || m_terrain.IsAsking() || !m_deleteLosses.empty() || m_lossPath || m_choice
-		|| !m_recoveries.empty() || !m_lastScene.empty())
+		|| !m_recoveries.empty() || !m_lastScene.empty() || m_world->IsAsking())
 		return;
 
 	if (m_uiEditor->IsActive())
@@ -987,6 +1111,15 @@ void EditorApplication::DrawMenu()
 
 		if (ImGui::MenuItem("Open...", "Ctrl+O"))
 			Defer([this]() { AskForScene(); });
+
+		if (ImGui::MenuItem("New world..."))
+			Defer([this]() { AskForWorld(true); });
+
+		if (ImGui::MenuItem("Open world..."))
+			Defer([this]() { AskForWorld(false); });
+
+		if (ImGui::MenuItem("Close world", nullptr, false, m_world->GetWorld().IsOpen()))
+			m_world->RequestDiscard([this]() { m_world->Close(); });
 
 		if (ImGui::MenuItem("Open folder..."))
 			RequestDiscard([this]() { AskForFolder(); });
@@ -1073,6 +1206,8 @@ void EditorApplication::DrawMenu()
 		if (ImGui::MenuItem("Reset layout"))
 			m_isLayoutReset = true;
 
+		m_world->DrawViewItems();
+
 		ImGui::EndMenu();
 	}
 
@@ -1107,19 +1242,23 @@ void EditorApplication::MakeLayout()
 		ImGuiID rest = dockSpace;
 		const ImGuiID left = ImGui::DockBuilderSplitNode(rest, ImGuiDir_Left, 0.18f, nullptr, &rest);
 		const ImGuiID right = ImGui::DockBuilderSplitNode(rest, ImGuiDir_Right, 0.31f, nullptr, &rest);
-		const ImGuiID bottom = ImGui::DockBuilderSplitNode(rest, ImGuiDir_Down, 0.22f, nullptr, &rest);
+		ImGuiID bottom = ImGui::DockBuilderSplitNode(rest, ImGuiDir_Down, 0.22f, nullptr, &rest);
+		// the map is tall, so it shares the column of the inspector
+		ImGuiID upper = right;
+		const ImGuiID bottomRight = ImGui::DockBuilderSplitNode(upper, ImGuiDir_Down, 0.4f, nullptr, &upper);
 
 		ImGui::DockBuilderDockWindow(EditorTreePanel::name, left);
 		ImGui::DockBuilderDockWindow(EditorEndpointsPanel::name, left);
-		ImGui::DockBuilderDockWindow(EditorInspectorPanel::name, right);
-		ImGui::DockBuilderDockWindow(EditorSettingsPanel::name, right);
-		ImGui::DockBuilderDockWindow(EditorAssetTools::materialsName, right);
+		ImGui::DockBuilderDockWindow(EditorInspectorPanel::name, upper);
+		ImGui::DockBuilderDockWindow(EditorSettingsPanel::name, upper);
+		ImGui::DockBuilderDockWindow(EditorAssetTools::materialsName, upper);
 		ImGui::DockBuilderDockWindow(EditorAssetTools::assetsName, bottom);
-		ImGui::DockBuilderDockWindow(EditorTerrainPanel::name, right);
+		ImGui::DockBuilderDockWindow(EditorTerrainPanel::name, upper);
 		ImGui::DockBuilderDockWindow(issuesName, bottom);
 		ImGui::DockBuilderDockWindow(projectName, bottom);
+		ImGui::DockBuilderDockWindow(EditorWorldWorkspace::mapName, bottomRight);
 		ImGui::DockBuilderDockWindow(EditorUiWorkspace::treeName, left);
-		ImGui::DockBuilderDockWindow(EditorUiWorkspace::inspectorName, right);
+		ImGui::DockBuilderDockWindow(EditorUiWorkspace::inspectorName, upper);
 		ImGui::DockBuilderDockWindow(EditorUiWorkspace::samplesName, bottom);
 		ImGui::DockBuilderFinish(dockSpace);
 	}
@@ -1183,6 +1322,8 @@ void EditorApplication::DrawIssues()
 
 	if (ImGui::Begin(issuesName))
 	{
+		m_world->DrawIssues();
+
 		if (issues.empty())
 			ImGui::TextDisabled("No issues");
 		else if (ImGui::SmallButton("Clear"))
@@ -1256,6 +1397,9 @@ void EditorApplication::UpdateTitle()
 		const std::filesystem::path& document = m_uiEditor->GetDocument().GetPath();
 		title = (document.empty() ? std::wstring(L"Untitled.rml") : document.filename().wstring()) + (m_uiEditor->IsModified() ? L"*" : L"");
 	}
+
+	if (const EditorWorldDocument& world = m_world->GetWorld(); world.IsOpen())
+		title += L" - " + world.GetPath().stem().wstring() + (world.IsModified() ? L"*" : L"");
 
 	if (!m_project.root.empty())
 		title += L" - " + m_project.root.filename().wstring();

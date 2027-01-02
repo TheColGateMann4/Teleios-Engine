@@ -6,6 +6,7 @@
 #include "Scene/Components/IdComponent.h"
 #include "Scene/Components/PhysicsComponent.h"
 #include "Scene/Components/TerrainComponent.h"
+#include "Scene/Components/TerrainLockedComponent.h"
 #include "Scene/Components/TransformComponent.h"
 #include "Terrain/TerrainAssets.h"
 
@@ -153,7 +154,7 @@ namespace
 
 		scene.GetRegistry().ForEach<TerrainComponent, IdComponent>([&](Entity entity, const TerrainComponent& terrain, const IdComponent& id)
 			{
-				if (!scene.IsAlive(entity) || terrain.tile == nullptr)
+				if (!scene.IsAlive(entity) || terrain.tile == nullptr || scene.GetRegistry().Has<TerrainLockedComponent>(entity))
 					return;
 
 				const DirectX::XMFLOAT3 position = GetTilePosition(scene, entity);

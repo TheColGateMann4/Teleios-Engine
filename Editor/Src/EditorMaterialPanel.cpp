@@ -37,7 +37,7 @@ void EditorAssetTools::DrawMaterials()
 		// counting the users passes over all entities
 		if (m_materialsRevision != document.GetRevision())
 		{
-			m_materials = MaterialAccess::GetMaterials(document.GetScene());
+			m_materials = document.GetMaterials();
 			m_materialsRevision = document.GetRevision();
 		}
 
