@@ -115,6 +115,8 @@ struct UiSystem::Impl : public Rml::TextInputHandler
 
 	// where a file is, empty if it is in none of the folders
 	std::string FindFile(const std::string& path) const;
+	// one name for all ways to write the path of a file
+	std::string GetContentKey(const std::string& path) const;
 
 	Rml::ElementDocument* GetFrontModalDocument() const;
 	bool IsTextFieldFocused() const;
@@ -144,6 +146,7 @@ struct UiSystem::Impl : public Rml::TextInputHandler
 	std::string contextName;
 
 	std::vector<std::string> folders; // last added is searched first
+	std::map<std::string, std::string> fileContents; // read instead of the files, by GetContentKey
 	std::map<std::string, UiImage> images;
 	struct PendingFont
 	{

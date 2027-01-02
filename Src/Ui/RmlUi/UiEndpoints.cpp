@@ -1,6 +1,7 @@
 // elements of documents which name endpoints, see UiSystem::ConnectEndpoints
 #include "RmlUiInternal.h"
 #include "Macros/ErrorMacros.h"
+#include "Ui/UiSource.h"
 
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/EventListener.h>
@@ -57,18 +58,12 @@ namespace
 	// the data- attributes which the data bindings of the library don't use
 	void AddAttributes(const Rml::Element& element, EndpointEvent& event)
 	{
-		constexpr std::string_view bindings[] = { "alias", "attr", "attrif", "checked", "class", "event", "for", "if", "model", "rml", "style",
-			"text", "value", "visible" };
-
 		for (const auto& [name, value] : element.GetAttributes())
 		{
-			if (!name.starts_with("data-"))
+			if (!name.starts_with("data-") || name.size() == 5 || UiSource::IsBindingAttribute(name))
 				continue;
 
 			const std::string_view rest = std::string_view(name).substr(5);
-
-			if (rest.empty() || std::ranges::find(bindings, rest.substr(0, rest.find('-'))) != std::end(bindings))
-				continue;
 
 			event.Set(rest, std::string(value.Get<Rml::String>()));
 		}

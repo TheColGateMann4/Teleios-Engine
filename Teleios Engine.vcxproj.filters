@@ -184,10 +184,14 @@
     <ClCompile Include="Src\Graphics\RenderGraph\RenderPass\UiPass.cpp" />
     <ClCompile Include="Src\Graphics\Ui\UiGraphicsBackend.cpp" />
     <ClCompile Include="Src\Ui\UiImeWin32.cpp" />
+    <ClCompile Include="Src\Ui\UiPreviewModel.cpp" />
+    <ClCompile Include="Src\Ui\UiSource.cpp" />
+    <ClCompile Include="Src\Ui\UiStyleSource.cpp" />
     <ClCompile Include="Src\Ui\RmlUi\RmlUiKeys.cpp" />
     <ClCompile Include="Src\Ui\RmlUi\RmlUiLibrary.cpp" />
     <ClCompile Include="Src\Ui\RmlUi\RmlUiRenderer.cpp" />
     <ClCompile Include="Src\Ui\RmlUi\UiDataModel.cpp" />
+    <ClCompile Include="Src\Ui\RmlUi\UiEditing.cpp" />
     <ClCompile Include="Src\Ui\RmlUi\UiElement.cpp" />
     <ClCompile Include="Src\Ui\RmlUi\UiEndpoints.cpp" />
     <ClCompile Include="Src\Ui\RmlUi\UiSystem.cpp" />
@@ -537,6 +541,11 @@
     <ClInclude Include="Src\Graphics\RenderGraph\RenderPass\UiPass.h" />
     <ClInclude Include="Src\Graphics\Ui\UiGraphicsBackend.h" />
     <ClInclude Include="Src\Ui\UiImeWin32.h" />
+    <ClInclude Include="Src\Ui\UiPreviewModel.h" />
+    <ClInclude Include="Src\Ui\UiSource.h" />
+    <ClInclude Include="Src\Ui\UiStyleSource.h" />
+    <ClInclude Include="Src\Ui\UiTextEdit.h" />
+    <ClInclude Include="Src\Ui\UiTextTools.h" />
     <ClInclude Include="Src\Ui\RmlUi\RmlUiInternal.h" />
     <ClInclude Include="Src\Ui\UiDataModel.h" />
     <ClInclude Include="Src\Ui\UiElement.h" />

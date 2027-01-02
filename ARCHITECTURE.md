@@ -15,6 +15,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Physics | `Src/Physics/` (interface), `Src/Physics/PhysX/` (implementation), `Src/Scene/Systems/PhysicsSystem.cpp` (link to entities) |
 | Endpoints: names in scene files and UI files which a game listens to | `Src/System/EventHub.cpp`, `Src/Scene/SceneEndpoints.cpp`, `Src/Scene/Components/EndpointComponent.h`, `Src/Ui/RmlUi/UiEndpoints.cpp` |
 | User interface of a game (menus, HUD) | `Src/Ui/` (interface), `Src/Ui/RmlUi/` (RmlUi behind it), `Src/Graphics/Ui/` and `RenderPass/UiPass.cpp` (drawing), `Sandbox/Ui/` (documents of the sample) |
+| Changing `.rml` and `.rcss` files, previews of documents (editors) | `Src/Ui/UiSource.cpp`, `UiStyleSource.cpp`, `UiPreviewModel.cpp`, `Src/Ui/RmlUi/UiEditing.cpp` |
 | Path finding, crowds, navigation meshes | `Src/Navigation/` (mesh, crowd), `Src/Scene/Systems/NavigationSystem.cpp` (link to entities) |
 | Terrain | `Src/Terrain/` (tiles, queries, levels of detail, `.terrain` files, colliders), `RenderPass/TerrainPass.cpp` and `Terrain*.hlsl*` (drawing), `Importer/TerrainImport.cpp` (from heightmap pictures) |
 | Audio | `Src/Audio/` (interface), `Src/Audio/SteamAudio/` (implementation), `Src/Scene/Systems/AudioSceneSystem.cpp` (link to entities) |
@@ -634,6 +635,13 @@ Menus and HUDs of a game: RmlUi documents (`.rml`, `.rcss`, sizes in `dp`). ImGu
 - Images are imported textures (by path), `image:<name>` for `CreateImage` (pixels) and `SetImage` (a texture or `RenderTexture`).
 - `UiPass` draws at output size with premultiplied alpha. The library is `VcpkgPorts/rmlui`, which also breaks Japanese and Chinese lines between characters.
 - Not there: `box-shadow`, `filter`, `backdrop-filter`, `mask-image` and gradients (they need layers and shaders in the render interface), and sounds.
+
+For editors (tests in `UiSourceTests.cpp`):
+
+- The text of a file is changed, never written from a loaded document. `UiSource` reads an `.rml` as `BaseXMLParser` of RmlUi does (no void elements, `data-for` keeps its content as text, comments don't divide text), `UiStyleSource` an `.rcss` or the content of `<style>` as its `StyleSheetParser`. Each change returns a `UiTextEdit` for undo. Elements are named by `GetPath`, which a new sibling of the same tag before them changes.
+- Load `GetMarkedText`, never the file: its `editor-source` attributes lead from `GetElementAt` back to the source (`GetSourceNode`), rows of `data-for` to their template. Marks are indices of the text which was loaded, so reload after each change.
+- `UiPreviewModel` makes the data models with sample values; update it before loading. Lists inside of rows and lists of plain values stay empty.
+- `ReloadDocument` loads in place of a shown document and keeps scroll and focus; `SetFileContent` stands in for an unsaved file. Lines in messages and `GetComputedStyle` can be off where a tag has its attributes on several lines.
 
 ## Endpoints (`Src/System/EventHub.h`)
 

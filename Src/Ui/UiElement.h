@@ -34,6 +34,25 @@ enum class UiEventType
 
 using UiEventCallback = std::function<void(UiEvent& event)>;
 
+// where the value of a style property comes from
+enum class UiStyleOrigin
+{
+	Default, // of the library
+	Inherited, // from an element around it
+	Rule, // of a style sheet
+	Inline // the style attribute, or set by code or a data binding
+};
+
+struct UiStyleValue
+{
+	std::string value; // empty for an unknown property
+	UiStyleOrigin origin = UiStyleOrigin::Default;
+	// of a rule, also for a value inherited from one. The file, which is the document for a <style> element
+	std::string sheet;
+	size_t line = 0; // of the '{' of the rule
+	std::string selector;
+};
+
 // where an element is in the window, in pixels
 struct UiBounds
 {
@@ -102,6 +121,17 @@ public: // content and look
 	// height of the part which is visible, without scrollbars
 	float GetClientHeight() const;
 
+public: // for editors, of documents loaded from UiSource::GetMarkedText
+	static constexpr size_t noSourceNode = static_cast<size_t>(-1);
+
+	// the index in UiSource::GetElements of the element, or of the closest one around it which has one: rows of
+	// data-for give their template, parts which the library made the element they belong to
+	size_t GetSourceNode() const;
+
+	// the value which is used of a property such as "width", as far as the library tells it
+	UiStyleValue GetComputedStyle(std::string_view name) const;
+
+public:
 	UiElement AppendChild(std::string_view tag);
 	// removes the element from its document, the handle becomes invalid
 	void Remove();
@@ -148,6 +178,12 @@ public:
 
 	// those of its elements now, in the order of the document. For tools
 	std::vector<UiEndpoint> GetEndpoints() const;
+
+	// for editors: the element which is on top at a point of the window, in pixels, also one which takes no
+	// pointer events. Invalid if only the body is there or nothing
+	UiElement GetElementAt(float x, float y) const;
+	// the elements which come from one of the source, several for the rows of a data-for, without hidden ones
+	std::vector<UiElement> FindBySourceNode(size_t node) const;
 
 	// Escape or B of a gamepad while the document is the front most modal one. The key is used up
 	void SetBackHandler(std::function<void()> handler);

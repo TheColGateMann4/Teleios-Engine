@@ -568,7 +568,13 @@ UiDocument UiSystem::LoadDocumentFromMemory(std::string_view rml, const std::str
 	const UiRml::ActiveSystem active(m_impl.get());
 	const size_t firstMessage = UiRml::GetMessageCount();
 
-	Rml::ElementDocument* document = m_impl->context->LoadDocumentFromMemory(Rml::String(rml), sourceName);
+	// the library takes the ':' of a drive for the one of a protocol, it writes '|' there too
+	std::string url = sourceName;
+
+	if (url.size() > 1 && url[1] == ':')
+		url[1] = '|';
+
+	Rml::ElementDocument* document = m_impl->context->LoadDocumentFromMemory(Rml::String(rml), url);
 
 	m_impl->ThrowPendingException();
 

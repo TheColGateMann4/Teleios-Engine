@@ -35,6 +35,8 @@ public:
 
 	// a list of rows with named columns, shown with data-for="row : name" and {{row.column}}
 	void CreateList(std::string_view name, std::initializer_list<std::string_view> columns);
+	// a column which is added later, for previews of editors. Nothing if the list has it
+	void AddListColumn(std::string_view name, std::string_view column);
 	void SetListSize(std::string_view name, size_t rows);
 	size_t GetListSize(std::string_view name) const;
 	void SetCell(std::string_view name, size_t row, std::string_view column, UiValue value);

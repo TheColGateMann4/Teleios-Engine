@@ -220,6 +220,22 @@ void UiDataModel::CreateList(std::string_view name, std::initializer_list<std::s
 	model.constructor.BindCustomDataVariable(entry->first, Rml::DataVariable(&s_listDefinition, &entry->second));
 }
 
+void UiDataModel::AddListColumn(std::string_view name, std::string_view column)
+{
+	Model& model = GetModel(m_model);
+	List& list = model.GetList(name);
+
+	if (std::find(list.columns.begin(), list.columns.end(), column) != list.columns.end())
+		return;
+
+	list.columns.emplace_back(column);
+
+	for (Row& row : list.rows)
+		row.cells.emplace_back(std::string());
+
+	model.Dirty(name);
+}
+
 void UiDataModel::SetListSize(std::string_view name, size_t rows)
 {
 	Model& model = GetModel(m_model);

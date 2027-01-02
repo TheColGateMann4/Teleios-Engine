@@ -218,9 +218,20 @@ scrollbarhorizontal sliderbar { height: 12dp; min-width: 30dp; background-color:
 		{
 			auto file = std::make_unique<File>();
 
+			// content which an editor set stands in for the file
+			const std::string* content = nullptr;
+
+			if (s_active && !s_active->fileContents.empty())
+				if (const auto found = s_active->fileContents.find(s_active->GetContentKey(path)); found != s_active->fileContents.end())
+					content = &found->second;
+
 			if (const char* embedded = FindEngineFile(path))
 			{
 				file->data = embedded;
+			}
+			else if (content)
+			{
+				file->data = *content;
 			}
 			else
 			{

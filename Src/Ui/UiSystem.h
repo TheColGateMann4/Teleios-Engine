@@ -45,6 +45,14 @@ public: // documents
 	UiDocument LoadDocument(const std::string& path);
 	// 'sourceName' is the name which messages and relative paths use
 	UiDocument LoadDocumentFromMemory(std::string_view rml, const std::string& sourceName = "memory.rml");
+	// for editors: loads the changed text in place of 'previous', which is closed. What it showed stays: whether it
+	// is shown and modal, scroll positions and focus, by id or place. An invalid 'previous' only loads.
+	// Style sheets are read again. Listeners of UiElement::On are not carried over
+	UiDocument ReloadDocument(const UiDocument& previous, std::string_view rml, const std::string& sourceName = "memory.rml");
+	// for editors: this content is read instead of the file, such as a style sheet which is not saved yet.
+	// Documents see it when they are loaded again
+	void SetFileContent(const std::string& path, std::string content);
+	void RemoveFileContent(const std::string& path);
 
 	// searched before those added earlier
 	void AddFolder(const std::string& folder);
