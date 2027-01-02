@@ -294,6 +294,19 @@ namespace
 			THROW_INTERNAL_ERROR(exception.what());
 		}
 
+		// another clip starts from the beginning
+		if (component.source != nullptr && edited.clip == before.clip)
+		{
+			try
+			{
+				source->SetPosition(component.source->GetPosition());
+			}
+			catch (const ErrorHandler::ObjectStateException&)
+			{
+				// the source lost its audio system
+			}
+		}
+
 		if (edited.isPlaying)
 			source->Play();
 

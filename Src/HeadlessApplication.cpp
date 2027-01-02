@@ -108,11 +108,11 @@ void HeadlessApplication::SetSimulating(bool isSimulating)
 		return;
 
 	if (isSimulating)
-		audio->GetMasterBus().SetMuted(m_wasAudioMuted);
+		audio->SetPaused(m_wasAudioPaused);
 	else
 	{
-		m_wasAudioMuted = audio->GetMasterBus().IsMuted();
-		audio->GetMasterBus().SetMuted(true);
+		m_wasAudioPaused = audio->IsPaused();
+		audio->SetPaused(true);
 	}
 }
 

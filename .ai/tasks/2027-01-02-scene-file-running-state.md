@@ -1,6 +1,6 @@
 # Running state in scene files
 
-Status: in work since 2027-01-02
+Status: done on 2027-01-02, apart from the open points
 
 Goal: a loaded scene or prefab goes on without code of the game which makes things again. Before, `SceneFile` left out joints, sleep, timers, coroutines and playback positions.
 
@@ -17,15 +17,20 @@ Goal: a loaded scene or prefab goes on without code of the game which makes thin
 - **The audio system pauses while nothing is simulated** (`AudioSystem::SetPaused`, called by `SetSimulating` of both applications instead of muting the master bus): positions stand still, so reopening a scene gives the same bytes, and a short sound doesn't run out while the editor is open. A position which was set is given back exactly until the voice has played on from it.
 - `master.sh`: this session is A, milestone 8 is B.
 
-## Streams
+## Result
 
-| Part | Worktree, branch | State |
+| Part | Branch | State |
 | --- | --- | --- |
-| Joints, then sleep | `Teleios-joints`, `stream/joints` | joints written and reviewed, builds and tests run. Sleep is next, as a component type of its own |
-| Timers and coroutines, then playback position | `Teleios-timers`, `stream/timers` | timers and coroutines written and reviewed, builds and tests run. Playback position is next, as a component type of its own |
-| Facts: bodies on child entities | | done, [report](../research/bodies-on-child-entities.md) |
+| Joints | `stream/joints` | done |
+| Timers and coroutines | `stream/timers` | done |
+| Sleep | `stream/joints` | done. A loaded body is awake for one step, since PhysX wakes a sleeping one only from touches it has found |
+| Playback position | `stream/audio-position` | done |
+| Facts: bodies on child entities | | [report](../research/bodies-on-child-entities.md) |
 
 ## Open
 
 - Only entities without a parent can have a body, so a prefab has at most one, on its root. A door which hangs on the world works, a prop of two jointed bodies doesn't fit into a prefab.
 - Recommended for that, the user decides: prefabs with several roots, which are placed together, as scene files and fragments have them already. Bodies on children would change the physics system, editor, navigation, ragdolls and replication, which all take the local transform of a body for its place in the world.
+- A game has to use `PhysicsJoints::Add` and `SceneActions`. The playground of the Sandbox still makes its joints with `PhysicsWorld`.
+- Undoing a change of the clip of a source in the editor brings the clip back at position 0.
+- Not heard with a real device: pausing and resuming, and a stream which is still decoding after a seek.

@@ -92,6 +92,9 @@ public: // game thread
 	void Stop();
 	bool IsPlaying() const;
 
+	double GetPosition() const; // in seconds, see AudioSource
+	void SetPosition(double seconds);
+
 	// true when an ended sound and all of its tails are over
 	bool IsFinished() const;
 
@@ -122,8 +125,12 @@ private:
 	void CreateEffects();
 
 	void UpdateVolume(unsigned int frameCount) noexcept;
+	// goes to m_start
 	void Rewind() noexcept;
 	void ResetProcessing() noexcept;
+
+	// what is heard now, for GetPosition
+	void PublishPosition() noexcept;
 
 	// reads at the given pitch into m_frames, channels of the clip. Sets m_isEnded at the end
 	void ReadClip(unsigned int frameCount, float ratioStart, float ratioEnd) noexcept;
@@ -158,10 +165,14 @@ private:
 
 	SteamAudioEffectChain m_effects;
 
+	// as set by the game thread, which gives it back until the voice has played on from it. Used by the game thread only
+	double m_setSeconds = 0.0;
+
 	// written by the game thread
 	std::atomic<bool> m_playRequested = false;
 	std::atomic<unsigned int> m_restart = 1; // changes whenever playback has to start over
 	std::atomic<unsigned int> m_stops = 0;
+	std::atomic<double> m_startFrames = 0.0; // where m_restart starts, written before it
 	std::atomic<VolumeCommand> m_volumeCommand = VolumeCommand{ 1.0f, 0.0f };
 	std::atomic<unsigned int> m_volumeRevision = 0;
 	std::atomic<float> m_pitch = 1.0f;
@@ -172,6 +183,8 @@ private:
 	std::atomic<unsigned int> m_ended = 0; // value of m_restart whose playback reached the end
 	std::atomic<unsigned int> m_finished = 0; // the same, after all tails
 	std::atomic<bool> m_isSounding = false;
+	std::atomic<double> m_heardFrames = 0.0; // written before m_positionRestart
+	std::atomic<unsigned int> m_positionRestart = 0; // the value of m_restart which m_heardFrames belongs to
 
 private: // used by the audio thread only
 	// clip
@@ -179,7 +192,9 @@ private: // used by the audio thread only
 	ma_resource_manager_data_source m_stream = {};
 	bool m_isStreamLooping = false;
 	ma_uint64 m_cursor = 0; // for decoded clips
-	bool m_isAtStart = true;
+	bool m_isAtStart = true; // nothing was read since the last rewind
+	double m_start = 0.0; // frame of the clip which was rewound to
+	bool m_hasRun = false; // a block was processed with parameters
 
 	std::vector<float> m_window; // input of the pitch interpolation, one old frame stays in front
 	unsigned int m_windowFrames = 1;

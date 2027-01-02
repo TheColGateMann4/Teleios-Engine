@@ -265,10 +265,64 @@ void SteamAudioSystem::OnDeviceData(ma_device* pDevice, void* pOutput, const voi
 
 	pSystem->m_clock.BeginBlock();
 	const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
-	ma_engine_read_pcm_frames(&pSystem->m_mixer.engine, pOutput, frameCount, nullptr);
+	pSystem->MixDevice(static_cast<float*>(pOutput), frameCount);
 	const float elapsedMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
 	pSystem->m_clock.EndBlock();
 	pSystem->RecordAudioThreadTime(elapsedMs);
+}
+
+void SteamAudioSystem::MixDevice(float* output, unsigned int frameCount) noexcept
+{
+	constexpr unsigned int rampFrames = 128;
+	const unsigned int ramp = (std::min)(rampFrames, frameCount);
+
+	if (m_isPaused)
+	{
+		// what was heard last goes to zero instead of breaking off, without anything being rendered for it
+		for (unsigned int frame = 0; frame < frameCount; frame++)
+		{
+			const float gain = !m_wasDevicePaused && frame < ramp ? 1.0f - static_cast<float>(frame + 1) / static_cast<float>(ramp) : 0.0f;
+
+			output[frame * 2] = m_lastDeviceFrame[0] * gain;
+			output[frame * 2 + 1] = m_lastDeviceFrame[1] * gain;
+		}
+
+		m_wasDevicePaused = true;
+		return;
+	}
+
+	ma_engine_read_pcm_frames(&m_mixer.engine, output, frameCount, nullptr);
+
+	if (m_wasDevicePaused)
+		for (unsigned int frame = 0; frame < ramp; frame++)
+		{
+			const float gain = static_cast<float>(frame + 1) / static_cast<float>(ramp);
+
+			output[frame * 2] *= gain;
+			output[frame * 2 + 1] *= gain;
+		}
+
+	m_wasDevicePaused = false;
+
+	if (frameCount > 0)
+	{
+		m_lastDeviceFrame[0] = output[frameCount * 2 - 2];
+		m_lastDeviceFrame[1] = output[frameCount * 2 - 1];
+	}
+}
+
+void SteamAudioSystem::SetPaused(bool isPaused)
+{
+	m_isPaused = isPaused;
+
+	// so that nothing moves any more once this returns
+	if (isPaused)
+		m_clock.Wait();
+}
+
+bool SteamAudioSystem::IsPaused() const
+{
+	return m_isPaused;
 }
 
 void SteamAudioSystem::Update(float deltaTime)
@@ -648,6 +702,9 @@ void SteamAudioSystem::Render(std::span<float> stereoSamples)
 		return;
 
 	std::fill(stereoSamples.begin(), stereoSamples.end(), 0.0f);
+
+	if (m_isPaused)
+		return;
 
 	const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
 	const ma_result result = ma_engine_read_pcm_frames(&m_mixer.engine, stereoSamples.data(), stereoSamples.size() / 2, nullptr);

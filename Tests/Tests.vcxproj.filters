@@ -16,6 +16,7 @@
     <ClCompile Include="Src\AudioBalanceTests.cpp" />
     <ClCompile Include="Src\AudioEffectTests.cpp" />
     <ClCompile Include="Src\AudioSceneTests.cpp" />
+    <ClCompile Include="Src\AudioPositionTests.cpp" />
     <ClCompile Include="Src\EcsTests.cpp" />
     <ClCompile Include="Src\EndpointTests.cpp" />
     <ClCompile Include="Src\SceneUiTests.cpp" />

@@ -333,10 +333,10 @@ TEST_SUITE("EditorView")
 		app.Initialize();
 		app.scene.SetTimeout(0.5f, [&]() { timers++; });
 
-		app.audio->GetMasterBus().SetMuted(false);
+		app.audio->SetPaused(false);
 		app.SetSimulating(false);
 		CHECK_FALSE(app.IsSimulating());
-		CHECK(app.audio->GetMasterBus().IsMuted());
+		CHECK(app.audio->IsPaused());
 
 		for (int i = 0; i < 120; i++)
 			app.Step(frame);
@@ -349,7 +349,7 @@ TEST_SUITE("EditorView")
 		CHECK(lateUpdates == 120);
 
 		app.SetSimulating(true);
-		CHECK_FALSE(app.audio->GetMasterBus().IsMuted());
+		CHECK_FALSE(app.audio->IsPaused());
 
 		app.Step(frame);
 
@@ -358,11 +358,11 @@ TEST_SUITE("EditorView")
 		CHECK(lateSystems == 1);
 		CHECK(timers == 0);
 
-		// what was muted before stays so
-		app.audio->GetMasterBus().SetMuted(true);
+		// what was paused before stays so
+		app.audio->SetPaused(true);
 		app.SetSimulating(false);
 		app.SetSimulating(true);
-		CHECK(app.audio->GetMasterBus().IsMuted());
+		CHECK(app.audio->IsPaused());
 	}
 
 	TEST_CASE("bodies follow entities which are moved without simulation and keep their velocities")

@@ -87,6 +87,10 @@ public: // once per frame, after objects moved
 	virtual void SetReflectionsVolume(float volume) = 0; // live, also for what is ringing
 	virtual float GetReflectionsVolume() const = 0;
 
+	// nothing sounds and nothing advances until it is turned off again, sources stay as they are
+	virtual void SetPaused(bool isPaused) = 0;
+	virtual bool IsPaused() const = 0;
+
 public: // clips
 	// path of the source, like "Assets/Audio/Melody.wav", which has to be imported (WAV, FLAC, MP3 or OGG Vorbis).
 	// Throws if it isn't. A streamed clip is read from the imported file while it plays

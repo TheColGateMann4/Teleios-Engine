@@ -44,6 +44,12 @@ public: // playback
 	virtual void Stop() = 0; // rewinds and cuts tails
 	virtual bool IsPlaying() const = 0;
 
+	// seconds into the clip of what is heard, also of paused and virtualized sources. An ended one is at the end
+	virtual double GetPosition() const = 0;
+	// goes on from there, given back exactly until it does. Past the end loops wrap and others are clamped, and Play
+	// starts one which is at the end from the beginning. An ended source is paused then. Heard sounds fade out and in
+	virtual void SetPosition(double seconds) = 0;
+
 	virtual void FadeTo(float volume, float seconds) = 0;
 
 	virtual void SetVolume(float volume) = 0;

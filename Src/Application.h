@@ -99,5 +99,5 @@ protected:
 private:
 	bool m_isCursorFreedByUi = false;
 	bool m_isSimulating = true;
-	bool m_wasAudioMuted = false; // before the simulation was stopped
+	bool m_wasAudioPaused = false; // before the simulation was stopped
 };

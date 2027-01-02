@@ -10,6 +10,14 @@ namespace
 	constexpr unsigned int windowCapacity = 2048;
 	constexpr unsigned int stopRampFrames = 128;
 
+	// positions in a clip are multiples of this, which doubles add and turn into seconds and back without rounding
+	constexpr double positionSteps = 65536.0;
+
+	double Quantize(double frames) noexcept
+	{
+		return std::round(frames * positionSteps) / positionSteps;
+	}
+
 	constexpr float reflectionsWaitTime = 0.5f; // longest wait for the first reflections after the input ended
 	constexpr unsigned int historyMarginBlocks = 8; // so a short sound is still whole at the end of the wait
 	constexpr float reflectionsLevelTime = 0.15f; // a change from silent to full takes this long, so a pillar does not click
@@ -175,8 +183,15 @@ void SteamAudioVoice::Release() noexcept
 
 void SteamAudioVoice::Play()
 {
-	if (m_ended == m_restart)
+	// also one which was set to the end and has not played on from there
+	const double length = static_cast<double>(m_clip->GetDataLength()) / m_clip->GetDataSampleRate();
+
+	if (m_ended == m_restart || (!m_isLooping && m_positionRestart != m_restart && m_setSeconds >= length))
+	{
+		m_setSeconds = 0.0;
+		m_startFrames = 0.0;
 		m_restart++;
+	}
 
 	m_playRequested = true;
 }
@@ -189,6 +204,8 @@ void SteamAudioVoice::Pause()
 void SteamAudioVoice::Stop()
 {
 	m_playRequested = false;
+	m_setSeconds = 0.0;
+	m_startFrames = 0.0;
 	m_stops++; // before the restart, so both are seen together
 	m_restart++;
 }
@@ -196,6 +213,31 @@ void SteamAudioVoice::Stop()
 bool SteamAudioVoice::IsPlaying() const
 {
 	return m_playRequested && m_ended != m_restart;
+}
+
+double SteamAudioVoice::GetPosition() const
+{
+	if (m_positionRestart != m_restart)
+		return m_setSeconds;
+
+	return m_heardFrames / m_clip->GetDataSampleRate();
+}
+
+void SteamAudioVoice::SetPosition(double seconds)
+{
+	const double rate = m_clip->GetDataSampleRate();
+	const double length = static_cast<double>(m_clip->GetDataLength()) / rate;
+
+	if (seconds > length)
+		seconds = m_isLooping ? std::fmod(seconds, length) : length;
+
+	// it would otherwise start to play again
+	if (m_ended == m_restart)
+		m_playRequested = false;
+
+	m_setSeconds = seconds;
+	m_startFrames = Quantize(seconds * rate);
+	m_restart++;
 }
 
 bool SteamAudioVoice::IsFinished() const
@@ -262,6 +304,7 @@ void SteamAudioVoice::ProcessMultiOutput(const float* input, float** outputs, un
 	const bool playRequested = m_playRequested;
 	const unsigned int restart = m_restart;
 	const unsigned int stops = m_stops;
+	const double start = m_startFrames; // after m_restart, a newer one is rewound to again in the next block
 	bool isRestarting = restart != m_currentRestart;
 
 	// pages of a stream which has not started yet are decoded again when looping changes
@@ -269,8 +312,9 @@ void SteamAudioVoice::ProcessMultiOutput(const float* input, float** outputs, un
 		Rewind();
 
 	// an ended sound which is played again keeps what still rings of it, only Stop cuts that
-	if (isRestarting && stops == m_currentStops && (m_tail > 0 || m_historyCount > 0))
+	if (isRestarting && m_isEnded && stops == m_currentStops && (m_tail > 0 || m_historyCount > 0))
 	{
+		m_start = start;
 		Rewind();
 		m_currentRestart = restart;
 		isRestarting = false;
@@ -280,6 +324,7 @@ void SteamAudioVoice::ProcessMultiOutput(const float* input, float** outputs, un
 	if (isRestarting && ((m_appliedGain <= 0.0f && m_tail <= 0) || m_virtualGain <= 0.0f))
 	{
 		ResetProcessing();
+		m_start = start;
 		Rewind();
 		m_currentRestart = restart;
 		m_currentStops = stops;
@@ -288,6 +333,8 @@ void SteamAudioVoice::ProcessMultiOutput(const float* input, float** outputs, un
 	}
 
 	const bool isPlaying = playRequested && !isRestarting && m_ended != m_currentRestart && parameters.isReady;
+	const bool hasRun = m_hasRun;
+	m_hasRun = m_hasRun || parameters.isReady;
 
 	UpdateVolume(frameCount);
 
@@ -311,6 +358,7 @@ void SteamAudioVoice::ProcessMultiOutput(const float* input, float** outputs, un
 			const float ratio = std::clamp(m_pitch * parameters.doppler * rate, 1.0f / 16.0f, 16.0f);
 
 			AdvanceClip(frameCount, ratio);
+			PublishPosition();
 			m_ratio = ratio;
 		}
 
@@ -333,8 +381,9 @@ void SteamAudioVoice::ProcessMultiOutput(const float* input, float** outputs, un
 
 	if (isFeeding)
 	{
-		// a sound starting from its beginning keeps its attack, a resumed one is faded in
-		if (m_isAtStart && isPlaying)
+		// a sound starting from its beginning keeps its attack, a resumed one is faded in. A new source which was set
+		// into its clip goes on as one which was never interrupted
+		if (isPlaying && m_isAtStart && (m_start <= 0.0 || !hasRun))
 			m_appliedGain = m_volume;
 
 		gainStart = m_appliedGain;
@@ -347,12 +396,17 @@ void SteamAudioVoice::ProcessMultiOutput(const float* input, float** outputs, un
 			m_ratio = ratio;
 
 		ReadClip(frameCount, m_ratio, ratio);
+		PublishPosition();
 		m_ratio = ratio;
 
 		isFed = true;
 	}
 
 	m_appliedGain = m_isEnded ? 0.0f : gainEnd;
+
+	// a stream which is still decoded after a seek starts mid sound once it is there, which has to be faded in
+	if (m_start > 0.0 && m_isAtStart)
+		m_appliedGain = 0.0f;
 
 	if (m_isEnded)
 	{
@@ -475,6 +529,7 @@ void SteamAudioVoice::ProcessMultiOutput(const float* input, float** outputs, un
 		}
 
 		ResetProcessing();
+		m_start = start;
 		Rewind();
 		m_currentRestart = restart;
 		m_currentStops = stops;
@@ -531,6 +586,19 @@ void SteamAudioVoice::Rewind() noexcept
 {
 	const bool isLooping = m_isLooping;
 	const bool isLoopingChanged = m_isStreamInitialized && isLooping != m_isStreamLooping;
+	const ma_uint64 length = m_clip->GetDataLength();
+
+	// looping can have been turned on since the position was set
+	double start = std::min(m_start, static_cast<double>(length));
+
+	if (isLooping && start >= static_cast<double>(length))
+		start = 0.0;
+
+	const ma_uint64 frame = static_cast<ma_uint64>(start);
+
+	// the interpolation needs the frame before, which is read first. At the start of the clip it is silence
+	const bool hasPrevious = frame > 0 || (isLooping && start > 0.0);
+	const ma_uint64 cursor = !hasPrevious ? 0 : frame > 0 ? frame - 1 : length - 1;
 
 	// pages are decoded with the looping of that moment, so it has to be set before the seek
 	if (isLoopingChanged)
@@ -539,25 +607,61 @@ void SteamAudioVoice::Rewind() noexcept
 		m_isStreamLooping = isLooping;
 
 		// seeking to the current position does nothing, moving away first makes the pages be decoded again
-		ma_data_source_seek_to_pcm_frame(&m_stream, 1);
+		ma_data_source_seek_to_pcm_frame(&m_stream, cursor + 1);
 	}
 
-	if (m_isStreamInitialized && (!m_isAtStart || isLoopingChanged))
+	if (m_isStreamInitialized)
 	{
-		ma_data_source_seek_to_pcm_frame(&m_stream, 0);
+		// does nothing for a stream which is there already, such as one which has not been read
+		ma_data_source_seek_to_pcm_frame(&m_stream, cursor);
 
 		if (m_context.isOffline)
 			ProcessJobs(m_context.pResourceManager);
 	}
 
 	std::fill(m_window.begin(), m_window.end(), 0.0f);
-	m_windowFrames = 1;
-	m_position = 1.0;
+	m_windowFrames = hasPrevious ? 0 : 1;
+	m_position = 1.0 + (start - static_cast<double>(frame));
 	m_endFrame = -1;
-	m_cursor = 0;
+	m_cursor = cursor;
 	m_ratio = 0.0f;
 	m_isEnded = false;
 	m_isAtStart = true;
+}
+
+void SteamAudioVoice::PublishPosition() noexcept
+{
+	// nothing is there yet, such as a stream which is still decoded after a seek
+	if (m_isAtStart)
+		return;
+
+	const double length = static_cast<double>(m_clip->GetDataLength());
+	double position = length;
+
+	if (!m_isEnded)
+	{
+		ma_uint64 cursor = m_cursor;
+
+		// the stream knows where it wraps, which can differ by a frame from what the file says
+		if (m_isStreamInitialized && ma_data_source_get_cursor_in_pcm_frames(&m_stream, &cursor) != MA_SUCCESS)
+			return;
+
+		// without the look ahead of the window, which can reach back over the end of a loop
+		position = static_cast<double>(cursor) - static_cast<double>(m_windowFrames) + m_position;
+
+		if (m_isLooping)
+		{
+			position = std::fmod(position, length);
+
+			if (position < 0.0)
+				position += length;
+		}
+		else
+			position = std::clamp(position, 0.0, length);
+	}
+
+	m_heardFrames = position;
+	m_positionRestart = m_currentRestart;
 }
 
 void SteamAudioVoice::ResetProcessing() noexcept
@@ -638,7 +742,7 @@ void SteamAudioVoice::ReadClip(unsigned int frameCount, float ratioStart, float 
 		for (unsigned int channel = 0; channel < channelCount; channel++)
 			output[channel] = Interpolate(window[channel], window[channelCount + channel], window[2 * channelCount + channel], window[3 * channelCount + channel], fraction);
 
-		m_position += ratioStart + ratioStep * static_cast<float>(frame + 1);
+		m_position += Quantize(ratioStart + ratioStep * static_cast<float>(frame + 1));
 		m_isAtStart = false;
 	}
 

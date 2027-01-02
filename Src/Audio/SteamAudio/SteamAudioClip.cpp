@@ -51,6 +51,7 @@ std::shared_ptr<SteamAudioClip> SteamAudioClip::Load(const std::string& path, Au
 
 		// the stored length, miniaudio doesn't know the length of a Vorbis stream
 		clip->m_duration = static_cast<float>(static_cast<double>(format.frameCount) / format.sampleRate);
+		clip->m_dataLength = static_cast<std::uint64_t>(format.frameCount) * engineSampleRate / format.sampleRate;
 
 		return clip;
 	}
@@ -91,6 +92,7 @@ std::shared_ptr<SteamAudioClip> SteamAudioClip::Load(const std::string& path, Au
 	clip->m_samples.resize(frameCount * channelCount);
 	clip->m_samples.shrink_to_fit();
 	clip->m_duration = static_cast<float>(static_cast<double>(frameCount) / engineSampleRate);
+	clip->m_dataLength = frameCount;
 
 	return clip;
 }
@@ -118,6 +120,7 @@ std::shared_ptr<SteamAudioClip> SteamAudioClip::Create(std::span<const float> sa
 	if (sampleRate == engineSampleRate)
 	{
 		clip->m_samples.assign(samples.begin(), samples.end());
+		clip->m_dataLength = inputFrames;
 		return clip;
 	}
 
@@ -130,6 +133,7 @@ std::shared_ptr<SteamAudioClip> SteamAudioClip::Create(std::span<const float> sa
 	THROW_INTERNAL_ERROR_IF("Failed to resample audio clip", frameCount == 0);
 
 	clip->m_samples.resize(static_cast<size_t>(frameCount) * channelCount);
+	clip->m_dataLength = frameCount;
 
 	return clip;
 }
@@ -177,4 +181,9 @@ const std::vector<float>& SteamAudioClip::GetSamples() const
 unsigned int SteamAudioClip::GetDataSampleRate() const
 {
 	return m_dataSampleRate;
+}
+
+std::uint64_t SteamAudioClip::GetDataLength() const
+{
+	return m_dataLength;
 }

@@ -112,6 +112,21 @@ bool SteamAudioSource::IsPlaying() const
 	return m_voice->IsPlaying();
 }
 
+double SteamAudioSource::GetPosition() const
+{
+	CheckAttached();
+
+	return m_voice->GetPosition();
+}
+
+void SteamAudioSource::SetPosition(double seconds)
+{
+	CheckAttached();
+	THROW_INTERNAL_ERROR_IF("Audio position has to be zero or positive", !(seconds >= 0.0) || !std::isfinite(seconds));
+
+	m_voice->SetPosition(seconds);
+}
+
 void SteamAudioSource::FadeTo(float volume, float seconds)
 {
 	CheckAttached();

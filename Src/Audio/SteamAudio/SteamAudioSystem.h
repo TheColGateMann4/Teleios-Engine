@@ -25,6 +25,8 @@ public:
 	virtual AudioOutputMode GetOutputMode() const override;
 	virtual void SetReflectionsVolume(float volume) override;
 	virtual float GetReflectionsVolume() const override;
+	virtual void SetPaused(bool isPaused) override;
+	virtual bool IsPaused() const override;
 
 	virtual std::shared_ptr<AudioClip> LoadClip(const std::string& path, AudioLoadMode mode) override;
 	virtual PreparedHandle PrepareClip(JobSystem& jobs, const std::string& path, AudioLoadMode mode, JobPriority priority) override;
@@ -105,6 +107,9 @@ private:
 	SteamAudioBus& GetBus(AudioBus* bus) const;
 	SteamAudioSource::Listener GetListener() const;
 
+	// audio thread. Fills silence while paused, without the graph moving on
+	void MixDevice(float* output, unsigned int frameCount) noexcept;
+
 	static void OnDeviceData(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount);
 
 private:
@@ -112,6 +117,11 @@ private:
 	PreparedResources m_preparedClips;
 	std::atomic<AudioOutputMode> m_outputMode;
 	float m_reflectionsVolume; // reaches the audio thread with the parameters of the voices
+	std::atomic<bool> m_isPaused = false;
+
+	// of the device, for the ramps into and out of a pause. Used by the audio thread only
+	float m_lastDeviceFrame[2] = {};
+	bool m_wasDevicePaused = false;
 
 	// order of declaration is order of creation, members are destroyed in reverse
 	SteamAudioRenderClock m_clock;

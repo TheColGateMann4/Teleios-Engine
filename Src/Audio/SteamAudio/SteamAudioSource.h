@@ -29,6 +29,8 @@ public: // playback
 	virtual void Pause() override;
 	virtual void Stop() override;
 	virtual bool IsPlaying() const override;
+	virtual double GetPosition() const override;
+	virtual void SetPosition(double seconds) override;
 
 	virtual void FadeTo(float volume, float seconds) override;
 

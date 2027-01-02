@@ -57,7 +57,7 @@ protected: // hooks for derived applications
 private:
 	bool m_isInitialized = false;
 	bool m_isSimulating = true;
-	bool m_wasAudioMuted = false; // before the simulation was stopped
+	bool m_wasAudioPaused = false; // before the simulation was stopped
 	std::atomic<bool> m_isExitRequested = false;
 
 protected:

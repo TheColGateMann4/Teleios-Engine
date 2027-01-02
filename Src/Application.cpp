@@ -107,12 +107,12 @@ void Application::SetSimulating(bool isSimulating)
 	{
 		// otherwise the next step would put back what was moved in this frame
 		scene.MoveBodiesToEntities();
-		audio->GetMasterBus().SetMuted(m_wasAudioMuted);
+		audio->SetPaused(m_wasAudioPaused);
 	}
 	else
 	{
-		m_wasAudioMuted = audio->GetMasterBus().IsMuted();
-		audio->GetMasterBus().SetMuted(true);
+		m_wasAudioPaused = audio->IsPaused();
+		audio->SetPaused(true);
 	}
 }
 

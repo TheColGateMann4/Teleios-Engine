@@ -2,6 +2,7 @@
 #include "Audio/AudioSystem.h"
 #include "Error/ErrorHandler.h"
 #include "Physics/PhysicsWorld.h"
+#include "Scene/AudioPosition.h"
 #include "Scene/LiveMeshes.h"
 #include "Scene/PhysicsBodyEditing.h"
 #include "Scene/PhysicsJoints.h"
@@ -479,6 +480,7 @@ namespace
 		Insert(table, PhysicsSleep::CreateComponentType());
 		Insert(table, CreateReverbVolumeType());
 		Insert(table, SceneActionTypes::Create());
+		Insert(table, AudioPosition::CreateComponentType());
 
 		Insert(table, ComponentTypes::Create<CameraComponent>(CheckCamera));
 		Insert(table, ComponentTypes::Create<FreeCameraComponent>());
