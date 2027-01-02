@@ -190,6 +190,9 @@ public:
 	// nothing at all if there are no objects, so that such a file has no tables
 	void Write(PacketWriter& writer);
 
+	// the objects themselves as a load would have them, to be asked after Write, which adds more of them
+	SceneTableContents GetContents() const;
+
 private:
 	struct Objects
 	{
@@ -214,6 +217,8 @@ struct SceneTableEntry
 // the tables of a loaded file
 class SceneTableContents
 {
+	friend class SceneTableCollector;
+
 public:
 	// why the first refused entry can't be used, empty if there is none
 	std::string FindProblem() const;
@@ -231,6 +236,15 @@ public:
 		THROW_INTERNAL_ERROR_IF("An entry of a table of the scene doesn't exist", index >= entries.size());
 
 		return entries[index];
+	}
+
+	// to put other objects in place of some
+	template<class Table>
+	std::span<SceneTableEntry> ChangeEntries()
+	{
+		const auto found = m_tables.find(std::string_view(Table::name));
+
+		return found == m_tables.end() ? std::span<SceneTableEntry>() : std::span<SceneTableEntry>(found->second);
 	}
 
 	template<class Table>

@@ -12,6 +12,7 @@ class AssetLibrary;
 class Prefab;
 class Scene;
 class SceneContent;
+struct FragmentContent;
 
 struct SceneSaveResult
 {
@@ -58,9 +59,10 @@ public: // imported scenes, from the library of the context or the shared one
 
 private:
 	friend class Prefab;
+	friend class SceneFragment;
 
-	// the whole scene, or with an entity the content of a prefab of it and its children
-	static SceneSaveResult Write(const Scene& scene, Entity prefabRoot, const AssetLibrary* library);
+	// the whole scene, with an entity the content of a prefab of it and its children, or some entities for a SceneFragment
+	static SceneSaveResult Write(const Scene& scene, Entity prefabRoot, const AssetLibrary* library, FragmentContent* fragment = nullptr);
 	static SceneLoadResult LoadNamed(Scene& scene, std::span<const std::byte> data, const SceneLoadContext& context, const std::string& name);
 	static SceneLoadResult LoadContent(Scene& scene, SceneContent& content, const SceneLoadContext& context, const std::string& name);
 };

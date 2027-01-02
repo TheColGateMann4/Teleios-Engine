@@ -79,6 +79,7 @@
     <ClCompile Include="Src\SerializationTests.cpp" />
     <ClCompile Include="Src\ComponentDataTests.cpp" />
     <ClCompile Include="Src\SceneFileTests.cpp" />
+    <ClCompile Include="Src\SceneFragmentTests.cpp" />
     <ClCompile Include="Src\SceneTableTests.cpp" />
     <ClCompile Include="Src\SceneModelFileTests.cpp" />
     <ClCompile Include="Src\AssetTests.cpp" />

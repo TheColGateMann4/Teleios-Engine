@@ -183,6 +183,7 @@ namespace
 
 		std::unordered_map<const PhysicsShape*, HeightField> heightFields;
 		std::vector<std::shared_ptr<const TerrainTileData>> tiles; // of the saved entities
+		std::vector<std::shared_ptr<const PhysicsShape>> owners; // of the shapes, by index
 
 		void Add(const std::shared_ptr<const PhysicsShape>& added, const TerrainComponent* terrain)
 		{
@@ -218,6 +219,7 @@ namespace
 
 			indices.emplace(&shape, static_cast<std::uint32_t>(shapes.size()));
 			shapes.push_back(&shape);
+			owners.push_back(added);
 		}
 	};
 
@@ -593,9 +595,10 @@ SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* library)
 	return Write(scene, Entity(), library);
 }
 
-SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const AssetLibrary* library)
+SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const AssetLibrary* library, FragmentContent* fragment)
 {
 	const bool isPrefab = !prefabRoot.IsNull();
+	const bool isPart = isPrefab || fragment != nullptr; // without settings, and only with what its entities use
 	const Registry& registry = scene.GetRegistry();
 
 	SceneSaveResult result;
@@ -603,7 +606,12 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 
 	std::vector<std::pair<std::uint64_t, Entity>> entities; // by id
 
-	if (isPrefab)
+	if (fragment != nullptr)
+	{
+		for (const Entity entity : fragment->entities)
+			entities.emplace_back(registry.Get<IdComponent>(entity).id, entity);
+	}
+	else if (isPrefab)
 	{
 		std::vector<Entity> open = { prefabRoot };
 
@@ -654,6 +662,10 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 			if (found != ids.end())
 				return found->second;
 
+			// a fragment keeps the id, so that the reference is there again when it comes back
+			if (fragment != nullptr && scene.IsAlive(entity))
+				return registry.Get<IdComponent>(entity).id;
+
 			if (isPrefab && writtenType != nullptr && scene.IsAlive(entity))
 				result.issues.push_back(std::format("Entity {}: {} refers to {}, which is not part of the prefab",
 					scene.GetDisplayName(writtenEntity), *writtenType, scene.GetDisplayName(entity)));
@@ -667,18 +679,18 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 	SceneTableCollector tables(assets);
 
 	// settings
-	values.Write(static_cast<std::uint8_t>(!isPrefab));
+	values.Write(static_cast<std::uint8_t>(!isPart));
 
-	if (!isPrefab)
+	if (!isPart)
 	{
 		writer.Write(SavedSettings{ scene.m_environment, scene.m_postProcess, scene.m_timeScale });
 		values.Write(toId(scene.m_activeCamera));
 	}
 
-	// a prefab only has the materials of its entities
+	// a prefab or fragment only has the materials of its entities
 	std::unordered_set<std::string> usedMaterials;
 
-	if (isPrefab)
+	if (isPart)
 		for (const auto& [id, entity] : entities)
 			if (const MaterialComponent* component = registry.TryGet<MaterialComponent>(entity))
 				usedMaterials.insert(component->materials.begin(), component->materials.end());
@@ -689,7 +701,7 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 
 		for (const auto& [name, data] : scene.GetMaterialData())
 		{
-			if (isPrefab && !usedMaterials.contains(name))
+			if (isPart && !usedMaterials.contains(name))
 				continue;
 
 			materials.push_back({ name, data.filePath, data.isSkinned, data.properties, assets.SaveTextures(data) });
@@ -802,6 +814,31 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 	// last, as the components fill them
 	tables.Write(values);
 
+	if (fragment != nullptr)
+	{
+		fragment->tables = tables.GetContents();
+
+		// a changed tile changes on with its entity, so the fragment keeps how it is now
+		for (SceneTableEntry& entry : fragment->tables.ChangeEntries<TerrainTileTable>())
+		{
+			const auto tile = std::static_pointer_cast<TerrainTileData>(entry.object);
+
+			if (tile->changes.GetRevision() == 0)
+				continue;
+
+			const auto copy = std::make_shared<TerrainTileData>(*tile);
+			copy->changes = {};
+			entry.object = copy;
+		}
+
+		fragment->shapes = std::move(shapes.owners);
+
+		// these follow their tiles
+		for (std::shared_ptr<const PhysicsShape>& shape : fragment->shapes)
+			if (shape->GetType() == PhysicsShapeType::HeightField)
+				shape = nullptr;
+	}
+
 	result.data = writer.Finish();
 
 	return result;
@@ -855,6 +892,7 @@ struct SceneContent::Data
 	std::vector<std::string> shapeIssues;
 
 	std::vector<std::shared_ptr<const PhysicsShape>> preparedShapes; // by index, null where none was made ahead
+	std::optional<SceneTableContents> keptTables; // of a fragment, instead of reading them
 	SceneModelLoad models;
 	std::vector<std::unique_ptr<Tables>> tables;
 
@@ -1085,8 +1123,13 @@ const SceneContent::Data::Tables& SceneContent::Data::GetTables(const SceneLoadC
 	result->audio = audio;
 	result->assets = load.assets;
 
-	PacketReader values = tableValues;
-	result->contents = SceneTableContents::Read(values, load, assets);
+	if (keptTables)
+		result->contents = *keptTables;
+	else
+	{
+		PacketReader values = tableValues;
+		result->contents = SceneTableContents::Read(values, load, assets);
+	}
 
 	// materials which show a render texture
 	for (const SceneTableEntry& entry : result->contents.GetEntries<MaterialTextureTable>())
@@ -1117,7 +1160,8 @@ class SceneContent::Builder
 {
 public:
 	// in steps it is always added to the scene, and there is no placement
-	Builder(SceneContent& content, Scene& scene, const SceneLoadContext& load, const PrefabPlacement* placement, SceneLoadResult& result, bool isStepped);
+	Builder(SceneContent& content, Scene& scene, const SceneLoadContext& load, const PrefabPlacement* placement, SceneLoadResult& result, bool isStepped,
+		const FragmentPlacement* fragment = nullptr);
 
 	Builder(const Builder&) = delete;
 	Builder& operator=(const Builder&) = delete;
@@ -1141,6 +1185,7 @@ public:
 
 private:
 	void Activate(size_t index);
+	void AttachToParents();
 	void ReadComponents(size_t index);
 	void AddMaterials();
 	void RestoreGravity();
@@ -1153,6 +1198,7 @@ private:
 	const PrefabPlacement* m_pPlacement;
 	SceneLoadResult& m_result;
 	const bool m_isStepped;
+	const FragmentPlacement* m_pFragment;
 
 	SceneAssets m_assets;
 	std::vector<std::pair<const std::string*, const ComponentType*>> m_types;
@@ -1175,7 +1221,7 @@ private:
 };
 
 SceneContent::Builder::Builder(SceneContent& content, Scene& scene, const SceneLoadContext& load, const PrefabPlacement* placement,
-	SceneLoadResult& result, bool isStepped)
+	SceneLoadResult& result, bool isStepped, const FragmentPlacement* fragment)
 	:
 	m_data(*content.m_data),
 	m_scene(scene),
@@ -1183,6 +1229,7 @@ SceneContent::Builder::Builder(SceneContent& content, Scene& scene, const SceneL
 	m_pPlacement(placement),
 	m_result(result),
 	m_isStepped(isStepped),
+	m_pFragment(fragment),
 	m_assets(load.assets),
 	m_reader(content.m_data->components)
 {
@@ -1220,7 +1267,15 @@ void SceneContent::Builder::Start()
 		{
 			const auto found = m_created.find(id);
 
-			return found == m_created.end() ? Entity() : found->second;
+			if (found != m_created.end())
+				return found->second;
+
+			// what the fragment refers to outside of itself
+			if (m_pFragment != nullptr)
+				if (const auto outside = m_pFragment->living->find(id); outside != m_pFragment->living->end())
+					return outside->second;
+
+			return Entity();
 		});
 
 	// entities and hierarchy
@@ -1237,7 +1292,8 @@ void SceneContent::Builder::Start()
 			entity = m_scene.m_registry.Create();
 		}
 		else
-			entity = m_isRestored ? m_scene.AddEntity(saved.name, saved.id, saved.nameIndex) : m_scene.CreateEntity(saved.name);
+			entity = m_isRestored || (m_pFragment != nullptr && m_pFragment->keepsIds)
+				? m_scene.AddEntity(saved.name, saved.id, saved.nameIndex) : m_scene.CreateEntity(saved.name);
 
 		m_result.entities.push_back(entity);
 		m_created.emplace(saved.id, entity);
@@ -1254,6 +1310,10 @@ void SceneContent::Builder::Start()
 	m_result.issues.insert(m_result.issues.end(), m_pTables->materialIssues.begin(), m_pTables->materialIssues.end());
 	m_issueCount = m_reader.GetIssues().size();
 
+	// before the components, since some of them need the place of the entity in the world
+	if (m_pFragment != nullptr)
+		AttachToParents();
+
 	m_context.emplace(m_scene, m_reader, m_load, data.shapes, data.shapeIssues, data.models, m_pTables->contents, m_result.issues);
 	m_silenced.resize(m_types.size(), 0);
 
@@ -1262,6 +1322,42 @@ void SceneContent::Builder::Start()
 		AddMaterials();
 
 	m_isStarted = true;
+}
+
+void SceneContent::Builder::AttachToParents()
+{
+	for (const FragmentPlacement::Root& root : m_pFragment->roots)
+	{
+		if (root.parent == ObjectWriter::nullEntityId)
+			continue;
+
+		const Entity entity = m_created.at(root.id);
+		const auto parent = m_pFragment->living->find(root.parent);
+
+		if (parent == m_pFragment->living->end())
+		{
+			m_result.issues.push_back(std::format("Entity {}: its parent is missing, it has none now", m_scene.GetDisplayName(entity)));
+			continue;
+		}
+
+		m_scene.SetParent(entity, parent->second);
+
+		// a copy stays at the end
+		if (!m_pFragment->keepsIds)
+			continue;
+
+		std::vector<Entity>& children = m_scene.GetRegistry().Get<HierarchyComponent>(parent->second).children;
+		children.pop_back();
+
+		auto position = children.begin();
+
+		// without those which are destroyed, but not removed yet
+		for (size_t place = 0; position != children.end() && place < root.place; ++position)
+			if (m_scene.IsAlive(*position))
+				place++;
+
+		children.insert(position, entity);
+	}
 }
 
 void SceneContent::Builder::Activate(size_t index)
@@ -1301,7 +1397,9 @@ void SceneContent::Builder::ReadComponents(size_t index)
 			else
 				m_reader.Skip();
 
-			m_result.issues.push_back(std::format("Entity {}: component {} is not known", m_scene.GetDisplayName(entity), *name));
+			// a fragment keeps all of them, so nothing is lost
+			if (m_pFragment == nullptr)
+				m_result.issues.push_back(std::format("Entity {}: component {} is not known", m_scene.GetDisplayName(entity), *name));
 		}
 		else
 			type->read(context, entity);
@@ -1483,7 +1581,15 @@ void SceneContent::Builder::Finish()
 	if (m_isStepped)
 		std::erase_if(m_result.entities, [this](Entity entity) { return m_released.contains(entity) || !m_scene.IsAlive(entity); });
 
-	if (m_pPlacement == nullptr)
+	// also those which are below a parent again
+	if (m_pFragment != nullptr)
+	{
+		for (const FragmentPlacement::Root& root : m_pFragment->roots)
+			m_result.roots.push_back(m_created.at(root.id));
+
+		std::ranges::sort(m_result.roots, {}, [this](Entity entity) { return m_scene.GetRegistry().Get<IdComponent>(entity).id; });
+	}
+	else if (m_pPlacement == nullptr)
 		for (const Entity entity : m_result.entities)
 			if (m_scene.GetRegistry().Get<HierarchyComponent>(entity).parent.IsNull())
 				m_result.roots.push_back(entity);
@@ -1553,9 +1659,16 @@ void SceneContent::Builder::Cancel()
 	m_result.entities.clear();
 }
 
-void SceneContent::Create(Scene& scene, const SceneLoadContext& load, const PrefabPlacement* placement, SceneLoadResult& result)
+void SceneContent::SetObjects(SceneTableContents tables, std::vector<std::shared_ptr<const PhysicsShape>> shapes)
 {
-	Builder builder(*this, scene, load, placement, result, false);
+	m_data->keptTables = std::move(tables);
+	m_data->preparedShapes = std::move(shapes);
+}
+
+void SceneContent::Create(Scene& scene, const SceneLoadContext& load, const PrefabPlacement* placement, SceneLoadResult& result,
+	const FragmentPlacement* fragment)
+{
+	Builder builder(*this, scene, load, placement, result, false, fragment);
 
 	builder.Start();
 	builder.CreateNext(false);

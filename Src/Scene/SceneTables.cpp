@@ -102,6 +102,17 @@ void SceneTableCollector::Write(PacketWriter& writer)
 	}
 }
 
+SceneTableContents SceneTableCollector::GetContents() const
+{
+	SceneTableContents contents;
+
+	for (const auto& [name, objects] : m_tables)
+		for (const std::shared_ptr<const void>& object : objects.list)
+			contents.m_tables[name].push_back({ std::const_pointer_cast<void>(object), {} });
+
+	return contents;
+}
+
 namespace
 {
 	// the data of each table by its name

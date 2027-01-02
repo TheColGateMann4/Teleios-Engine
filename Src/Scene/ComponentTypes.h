@@ -131,6 +131,10 @@ public: // for editing through ComponentAccess, all optional
 	const TypeDescription* description = nullptr; // of the object which save and apply read and write
 	std::shared_ptr<const TypeSchema> schema; // instead of a description for the types of a schema
 
+	// only of components which are their description, see Create: the component of an entity, nullptr without one.
+	// SceneFragment finds references between entities with it
+	std::function<const void*(const Registry&, Entity)> get;
+
 	// writes the object as it would be saved
 	std::function<void(const Scene&, Entity, ObjectWriter&)> save;
 
@@ -180,6 +184,10 @@ namespace ComponentTypes
 		type.has = [](const Registry& registry, Entity entity) { return registry.Has<T>(entity); };
 
 		type.description = &GetType<T>();
+
+		// tags have no fields
+		if constexpr (!std::is_empty_v<T>)
+			type.get = [](const Registry& registry, Entity entity) -> const void* { return registry.TryGet<T>(entity); };
 
 		type.save = [](const Scene& scene, Entity entity, ObjectWriter& writer)
 			{

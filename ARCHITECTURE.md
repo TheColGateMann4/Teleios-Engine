@@ -22,6 +22,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Animation | `Src/Animation/` (data, sampling, sharing of sets), `Src/Scene/Systems/AnimationSystem.cpp` (playback on entities), `Src/Scene/Ragdolls.cpp` (falling characters), `Src/Scene/SkinMatrixStorage.cpp` and `Src/Graphics/Bindables/SkinBuffers.cpp` (matrices for the GPU) |
 | Describing types, saving and loading objects, also without their C++ types (`DynamicObject`, `TypeSchema`) | `Src/Serialization/` |
 | Prefabs: saving an entity with its children and adding copies | `Src/Scene/Prefab.cpp` |
+| Entities as bytes which keep their ids (undo, duplicate) | `Src/Scene/SceneFragment.cpp` |
 | Loading models, prefabs and scenes in the background | `Src/Scene/AssetPreparation.cpp` |
 | Large maps: loading and unloading regions around points | `Src/Scene/WorldStreaming.cpp`, `Src/Scene/WorldDescription.cpp` |
 | Saving and loading scenes, which components can be saved | `Src/Scene/SceneFile.cpp`, `Src/Scene/ComponentTypes.cpp`, `Src/Scene/ComponentDescriptions.cpp` |
@@ -504,6 +505,17 @@ const PrefabInstance crate = m_crate->Instantiate(scene, { &graphics, physics.ge
 - The root of an instance of a prefab which comes from a file has a `PrefabComponent` with its asset, which scene files keep. A prefab made from an instance leaves the one of the root out. Instances are complete copies: changing a prefab changes no scene.
 - **Further instances are cheap**: the `Prefab` reads its content once and keeps models, physics shapes with their cooked meshes, table objects, animation sets and geometry buffers. In Release a new one of 5 entities takes about 0.01 ms headless, and one with two meshes about 0.15 ms with graphics. Materials are made once per scene.
 - **Shared between instances** is what is shared between components: shapes, decal materials, foliage fields, clips and **render textures**, so all instances of a camera with a render texture draw into the same one.
+
+### Fragments (`Src/Scene/SceneFragment.cpp`)
+
+For undo and copies: `SceneFragment::Capture` takes some entities with everything below them, `Restore` puts them back after they were destroyed, `Duplicate` adds copies. It is the format of scene files without settings, with the ids of the scene, written by `SceneFile::Write` and read by `SceneContent`, so it holds what a scene file holds (`GetIssues` tells what is left out).
+
+- **Ids stay, handles don't.** Whoever keeps an entity for longer keeps `GetEntityId` and asks `FindEntityById` (which looks through all entities). A restored scene saves the same bytes as before.
+- `Restore` also puts them at their place among the children of a parent which stayed, sets the active camera again if it was one of them, and throws if a living entity has one of the ids. It works before the scene removed the destroyed ones.
+- **References from entities which stayed** are remembered at the capture and set again where they are null or dead: in components made with `ComponentTypes::Create` and those kept as data (`DataComponents`), both at any depth, `SkinComponent` and `JointAttachmentComponent`. **Not covered**: components of a `ComponentType` with functions of its own, fields which a description leaves out, and handles in code, timers or joints. References from the fragment to entities which are gone become null, with an issue. So undo in the reverse order of the changes.
+- Components without a registered type are always kept (`keepsUnknownComponents`), without an issue.
+- `Duplicate` gives new ids and name indices. References inside of it point to the copy, others to the same entities as before.
+- The objects which components share (tables, physics shapes) are **kept by the fragment**, not made again, so restored and duplicated entities share them with the others. A changed terrain tile is copied at the capture.
 
 ### Loading in the background (`Src/Scene/AssetPreparation.cpp`)
 

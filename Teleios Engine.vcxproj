@@ -358,6 +358,7 @@
     <ClCompile Include="Src\Graphics\Bindables\Sampler.cpp" />
     <ClCompile Include="Src\Scene\Scene.cpp" />
     <ClCompile Include="Src\Scene\SceneFile.cpp" />
+    <ClCompile Include="Src\Scene\SceneFragment.cpp" />
     <ClCompile Include="Src\Scene\SceneFileContent.cpp" />
     <ClCompile Include="Src\Scene\Prefab.cpp" />
     <ClCompile Include="Src\Scene\Ragdolls.cpp" />
@@ -701,6 +702,7 @@
     <ClInclude Include="Src\Graphics\Bindables\Sampler.h" />
     <ClInclude Include="Src\Scene\Scene.h" />
     <ClInclude Include="Src\Scene\SceneFile.h" />
+    <ClInclude Include="Src\Scene\SceneFragment.h" />
     <ClInclude Include="Src\Scene\SceneContent.h" />
     <ClInclude Include="Src\Scene\Prefab.h" />
     <ClInclude Include="Src\Scene\Ragdolls.h" />

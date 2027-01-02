@@ -2,6 +2,7 @@
 #include "Includes/CppIncludes.h"
 #include "Scene/SceneFile.h"
 #include "Scene/ComponentTypes.h"
+#include "Scene/SceneTables.h"
 
 #include <functional>
 #include <memory>
@@ -12,6 +13,30 @@ class AssetLibrary;
 struct TerrainTileData;
 struct PrefabPlacement;
 struct PreparationNeeds;
+
+// what SceneFile writes for a SceneFragment, besides the content: the shared objects themselves, so that entities which
+// come back share them again with those which stayed, and nothing is made twice
+struct FragmentContent
+{
+	std::span<const Entity> entities; // which are written, in any order
+	SceneTableContents tables; // by the indices of the content
+	std::vector<std::shared_ptr<const PhysicsShape>> shapes; // by the indices of the content, null for height fields
+};
+
+// where the entities of a fragment go. Its content has no settings, and the ids which they had in the scene
+struct FragmentPlacement
+{
+	struct Root
+	{
+		std::uint64_t id = 0;
+		std::uint64_t parent = ObjectWriter::nullEntityId; // which is not part of the fragment
+		size_t place = 0; // among the children of the parent
+	};
+
+	bool keepsIds = false; // false: a copy
+	std::span<const Root> roots; // sorted by parent and place
+	const std::unordered_map<std::uint64_t, Entity>* living = nullptr; // ids of the entities which the scene has before
+};
 
 // the content of scene and prefab files, read once and then added to scenes any number of times. What is costly to make,
 // such as models, physics shapes and the objects of the tables, is made once and shared by all of them.
@@ -36,7 +61,11 @@ public:
 	// adds the entities to the scene. With a placement everything gets new ids and neither settings nor camera change,
 	// and its only root is put there before anything is made at the place of an entity.
 	// Throws for damaged data, what was created until then is in the result
-	void Create(Scene& scene, const SceneLoadContext& context, const PrefabPlacement* placement, SceneLoadResult& result);
+	void Create(Scene& scene, const SceneLoadContext& context, const PrefabPlacement* placement, SceneLoadResult& result,
+		const FragmentPlacement* fragment = nullptr);
+
+	// of the fragment which was written with the content: used instead of reading the tables and making the shapes
+	void SetObjects(SceneTableContents tables, std::vector<std::shared_ptr<const PhysicsShape>> shapes);
 
 	// what the exception which is being handled says
 	static std::string GetExceptionReason();
