@@ -152,13 +152,19 @@ The folder of a game may hold:
 - `.scene` files, listed in the Project panel. `Build`, `vcpkg_installed`, `ThirdParty` and folders starting with a dot are not searched
 - imported assets in `Build\Content\` or `Content\`. One process uses one content folder, and it needs the sky picture of the engine too: copy `Assets\Images\wooden_studio_09_4k.hdr` into the game, then run `AssetImporter.exe add Assets/Images/wooden_studio_09_4k.hdr usage=data mips=no compression=no --root <game>`. Without it the editor warns and uses its own assets. Opening a game with other assets starts the editor again
 
+To open `.scene` files by double click: in Explorer right click one, **Open with > Choose another app**, pick `Editor.exe` (**Choose an app on your PC**) and **Always**. The editor changes nothing in Windows by itself.
+
+A new scene has a sky of two colours, a sun and light from all sides. Sky, ambient light, fog, post process and time scale are in the **Scene settings** panel. The **Endpoints** panel lists every endpoint of the scene, searches them and warns about those a game would never hear, such as a trigger kind without a trigger body. A click selects the entity. The grid on the ground (**View > Grid**) is not saved.
+
 A new map is made from the **Create** menu, or by a short right click in the viewport, which makes the object at the point under the mouse, standing on what is there. Models and prefabs are picked from the imported assets. The handles of the selected objects move, turn and scale them, and one drag is one step of undo. Lights, cameras, sounds and everything else without a mesh are shown by icons, the selected ones also with their range, view or shape (**View > Shapes of all** for the others). A game finds things by the names which **Endpoints** components give them.
 
 Saving never loses parts of a game which the editor doesn't know: components without a type and surface shaders are kept. Where something can't be kept, such as a sound whose clip is gone, the editor says what before it saves over the file.
 
 | Keys | |
 | --- | --- |
-| Right button held | Fly with **W A S E**, **Space** and **Ctrl** |
+| Right button held | Fly with **W A S E**, **Space** and **Ctrl**, the wheel changes the speed |
+| **Alt** + left button, middle button | Orbit around the selection, pan |
+| Numpad **1**, **3**, **7** (with **Ctrl** from the other side) | Look from the front, right or top, also **View > Look from** |
 | Right click | Menu of the viewport |
 | Click, **Ctrl** + click | Select, add to the selection. The first click on a model takes all of it, the next one the part |
 | **W**, **E**, **R** | Handles which move, rotate, scale |
@@ -171,9 +177,11 @@ Saving never loses parts of a game which the editor doesn't know: components wit
 | **Ctrl+Z**, **Ctrl+Y** | Undo, redo |
 | **Ctrl+N**, **Ctrl+O**, **Ctrl+S**, **Ctrl+Shift+S** | New, open, save, save as |
 
+At a start without an argument the editor offers to open the last scene. While a scene has unsaved changes, a copy of it is written every three minutes into `%LOCALAPPDATA%\Teleios Editor\Autosave\`, never over your file. After a crash the next start offers the copy: restore it, delete it or ask again later. A copy goes when the scene is saved or the changes are given up, and after two weeks.
+
 The layout of the panels and the recent files are in `%LOCALAPPDATA%\Teleios Editor\`, the log in `Logs\Editor.log` beside the executable.
 
-`Editor.exe -check [scene] [-pictures <folder>]` opens the scene, or makes one of its own, edits it, undoes, deletes a model, a shape, a light and a decal and brings them back. Without a scene it then also builds a small map from nothing, saves and opens it, drags each kind of handle and shows every icon. It compares the bytes of the saves and the pictures, prints what it checked and exits with 0 if all was right. The scene itself is not written to. `-settings <folder>` changes where the settings are.
+`Editor.exe -check [scene] [-pictures <folder>]` opens the scene, or makes one of its own, edits it, undoes, deletes a model, a shape, a light and a decal and brings them back. Without a scene it then also builds a small map from nothing, saves and opens it, drags each kind of handle and shows every icon, operates menus and dialogs with mouse messages posted to its window (your mouse is not used, but keep it off the window) and takes pictures of the panels, the grid and a new scene. It compares the bytes of the saves and the pictures, prints what it checked and exits with 0 if all was right. The scene itself is not written to. `-settings <folder>` changes where the settings are.
 
 ## Import assets
 

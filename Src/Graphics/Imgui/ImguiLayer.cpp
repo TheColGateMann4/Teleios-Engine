@@ -81,6 +81,11 @@ void ImguiLayer::ToggleDemoVisibility(bool newDemoVisibility)
 	m_isDemoVisible = newDemoVisibility;
 }
 
+void ImguiLayer::SetPostedInput(bool isPosted)
+{
+	ImguiManager::SetPostedInput(isPosted);
+}
+
 void ImguiLayer::SetIniFile(std::string path)
 {
 	m_iniFile = std::move(path);

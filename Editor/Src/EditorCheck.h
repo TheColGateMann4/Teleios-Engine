@@ -3,7 +3,9 @@
 #include "EditorGizmo.h"
 #include "Ecs/Entity.h"
 
+#include <deque>
 #include <filesystem>
+#include <functional>
 
 class EditorApplication;
 
@@ -41,6 +43,16 @@ private:
 	// false once the check ended
 	void Finish();
 
+	// queued actions, one of which runs in each frame: EditorCheckInput.cpp
+	void OperateMenus();
+	void ShowPanels();
+	void Do(std::function<void()> action);
+	void Wait(unsigned int frames);
+	void Picture(const char* name);
+	// an item of the window whose name starts with 'windowName', the topmost popup if that is empty
+	void Click(std::string windowName, std::string label);
+	void PressKey(unsigned int key);
+
 	// into a file of the check, returns its bytes. The document keeps that path
 	std::vector<std::byte> Save(const char* name);
 
@@ -58,4 +70,5 @@ private:
 	unsigned int m_failed = 0;
 	std::vector<std::byte> m_saved; // before the edits
 	std::uint64_t m_dragged = 0; // the object of the handles
+	std::deque<std::function<bool()>> m_actions; // true once one is done
 };

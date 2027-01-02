@@ -5,6 +5,11 @@ bool EditorCommand::Merge(EditorCommand&)
 	return false;
 }
 
+bool EditorCommand::MayAddMaterials() const
+{
+	return false;
+}
+
 bool EditorCommand::ChangesTree() const
 {
 	return false;
@@ -129,6 +134,11 @@ void EditorHistory::MarkSaved()
 bool EditorHistory::IsSaved() const
 {
 	return m_savedState == GetState();
+}
+
+void EditorHistory::MarkUnsaved()
+{
+	m_savedState = (std::numeric_limits<std::uint64_t>::max)();
 }
 
 size_t EditorHistory::GetSize() const

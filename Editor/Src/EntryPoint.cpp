@@ -28,7 +28,7 @@ namespace
 		return std::string(text.begin(), text.end());
 	}
 
-	// "[folder or .scene] [-check] [-pictures folder] [-settings folder] [-size 1280x720]". Paths are taken from the
+	// "[folder or .scene] [-check] [-pictures folder] [-settings folder] [-size 1280x720] [-restore copy]". Paths are taken from the
 	// working directory the program was started in
 	Arguments ParseArguments()
 	{
@@ -48,6 +48,8 @@ namespace
 				arguments.options.pictures = std::filesystem::absolute(words[++i]);
 			else if (word == L"-settings" && hasValue)
 				arguments.options.settingsFolder = std::filesystem::absolute(words[++i]);
+			else if (word == L"-restore" && hasValue)
+				arguments.options.restore = std::filesystem::absolute(words[++i]);
 			else if (word == L"-size" && hasValue)
 				swscanf_s(words[++i], L"%ux%u", &arguments.width, &arguments.height);
 			else if (!word.starts_with(L"-"))

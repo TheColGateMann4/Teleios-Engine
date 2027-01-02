@@ -2,6 +2,7 @@
 
 #include "EditorCheck.h"
 #include "EditorDialogs.h"
+#include "EditorGrid.h"
 #include "EditorMarks.h"
 #include "EditorRotation.h"
 #include "EditorViewport.h"
@@ -15,6 +16,7 @@
 #include "Scene/Components/EndpointComponent.h"
 #include "Scene/Components/PhysicsComponent.h"
 #include "Scene/Components/PointLightComponent.h"
+#include "Scene/Components/FreeCameraComponent.h"
 #include "Scene/Components/HierarchyComponent.h"
 #include "Scene/Components/IdComponent.h"
 #include "Scene/Components/MeshComponent.h"
@@ -124,6 +126,8 @@ void EditorApplication::InitializeScene()
 	if (isOpened && !m_options.open.empty() && !m_options.isCheck)
 		m_settings.AddRecent(m_options.open);
 
+	PrepareStart();
+
 	if (m_options.isCheck)
 		m_check = std::make_unique<EditorCheck>(*this, m_options.pictures, isScene);
 }
@@ -223,31 +227,8 @@ void EditorApplication::OpenPath(const std::filesystem::path& path)
 	const std::filesystem::path absolute = std::filesystem::absolute(path, error).lexically_normal();
 	const bool isFolder = std::filesystem::is_directory(absolute, error);
 
-	// a scene inside of the open project keeps it
-	const std::filesystem::path inside = m_project.root.empty() ? std::filesystem::path() : absolute.lexically_relative(m_project.root);
-	const bool isInside = !isFolder && !inside.empty() && *inside.begin() != "..";
-
-	if (!isInside && EditorProjects::FindRoot(absolute) != m_project.root)
-	{
-		EditorProject project = EditorProjects::Scan(EditorProjects::FindRoot(absolute));
-
-		// the library of assets is opened once, and what was loaded from it is kept by its path
-		if (!project.contentFolder.empty() && EditorProjects::CheckContent(project.contentFolder).empty()
-			&& !std::filesystem::equivalent(project.contentFolder, ContentPaths::GetContentFolder(), error))
-		{
-			Restart(absolute);
-			return;
-		}
-
-		m_project = std::move(project);
-		ContentPaths::SetAssetRoot(ToText(m_project.root));
-
-		// no component of the old types may be left when they go
-		m_clipboard.Clear();
-		m_document->New();
-		m_document->ClearIssues();
-		LoadProjectTypes();
-	}
+	if (!UseProject(absolute, isFolder))
+		return;
 
 	if (isFolder)
 		NewScene();
@@ -257,12 +238,48 @@ void EditorApplication::OpenPath(const std::filesystem::path& path)
 	m_settings.AddRecent(absolute);
 }
 
-void EditorApplication::Restart(const std::filesystem::path& path)
+bool EditorApplication::UseProject(const std::filesystem::path& absolute, bool isFolder, const std::filesystem::path& restore)
+{
+	std::error_code error;
+
+	// a scene inside of the open project keeps it
+	const std::filesystem::path inside = m_project.root.empty() ? std::filesystem::path() : absolute.lexically_relative(m_project.root);
+	const bool isInside = !isFolder && !inside.empty() && *inside.begin() != "..";
+
+	if (isInside || EditorProjects::FindRoot(absolute) == m_project.root)
+		return true;
+
+	EditorProject project = EditorProjects::Scan(EditorProjects::FindRoot(absolute));
+
+	// the library of assets is opened once, and what was loaded from it is kept by its path
+	if (!project.contentFolder.empty() && EditorProjects::CheckContent(project.contentFolder).empty()
+		&& !std::filesystem::equivalent(project.contentFolder, ContentPaths::GetContentFolder(), error))
+	{
+		Restart(absolute, restore);
+		return false;
+	}
+
+	m_project = std::move(project);
+	ContentPaths::SetAssetRoot(ToText(m_project.root));
+
+	// no component of the old types may be left when they go
+	m_clipboard.Clear();
+	m_document->New();
+	m_document->ClearIssues();
+	LoadProjectTypes();
+
+	return true;
+}
+
+void EditorApplication::Restart(const std::filesystem::path& path, const std::filesystem::path& restore)
 {
 	std::wstring executable(32768, L'\0');
 	executable.resize(GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size())));
 
 	std::wstring command = L"\"" + executable + L"\" \"" + path.wstring() + L"\" -settings \"" + m_options.settingsFolder.wstring() + L"\"";
+
+	if (!restore.empty())
+		command += L" -restore \"" + restore.wstring() + L"\"";
 
 	STARTUPINFOW startup = {};
 	startup.cb = sizeof(startup);
@@ -277,7 +294,7 @@ void EditorApplication::Restart(const std::filesystem::path& path)
 	CloseHandle(process.hThread);
 	CloseHandle(process.hProcess);
 
-	RequestExit(EXIT_SUCCESS);
+	Exit();
 }
 
 void EditorApplication::AskForScene()
@@ -423,13 +440,18 @@ void EditorApplication::Defer(std::function<void()> action)
 bool EditorApplication::HandleClose()
 {
 	if (!m_document || !m_document->IsModified() || m_options.isCheck)
+	{
+		if (m_autosave)
+			m_autosave->Discard();
+
 		return true;
+	}
 
 	// a minimized window draws nothing, so the question would not be seen
 	if (IsIconic(window.GetHWnd()))
 		ShowWindow(window.GetHWnd(), SW_RESTORE);
 
-	RequestDiscard([this]() { RequestExit(EXIT_SUCCESS); });
+	RequestDiscard([this]() { Exit(); });
 
 	return false;
 }
@@ -455,7 +477,13 @@ void EditorApplication::OnUpdate(float deltaTime)
 		m_treePanel.Reset();
 		m_inspectorPanel.Reset();
 		m_markerHierarchy = 0;
+		m_framesToLook = 0;
+		m_navigation = Navigation::None;
 	}
+
+	// after the scene was updated with what was made, so that its boxes are where it is
+	if (m_framesToLook > 0 && !m_settling && --m_framesToLook == 0)
+		LookAtNew();
 
 	// Escape which takes a drag back doesn't clear the selection too
 	const bool wasDragging = m_gizmo.IsDragging();
@@ -472,18 +500,32 @@ void EditorApplication::OnUpdate(float deltaTime)
 		DrawMenu();
 		MakeLayout();
 		// marks and handles first, the menus go over them
+		if (m_showsGrid && scene.IsAlive(m_viewCamera))
+			EditorGrid::Draw(scene.GetDebugDraw(), scene.GetRegistry().Get<TransformComponent>(m_viewCamera).GetPosition());
+
 		DrawMarks();
 
 		m_treePanel.Draw(*m_document, [this]() { FocusSelection(); }, [this]() { DrawEditItems(GetMiddle()); });
 		m_inspectorPanel.Draw(*m_document, m_assets);
+		m_endpointsPanel.Draw(*m_document, [this](std::uint64_t id)
+			{
+				m_document->Select(id);
+				m_treePanel.ScrollTo(*m_document, id);
+			});
+		m_settingsPanel.Draw(*m_document);
 		DrawProject();
 		DrawIssues();
+		DrawCameraSpeed(deltaTime);
 		DrawViewportMenu();
 		DrawAssetPicker();
 		DrawDeleteQuestion();
 		DrawLossQuestion();
 		DrawQuestion();
+		DrawStartQuestion();
 	}
+
+	if (m_autosave)
+		m_autosave->Update(*m_document, m_project.root, deltaTime, !m_gizmo.IsDragging() && !ImGui::IsAnyItemActive());
 
 	UpdateTitle();
 
@@ -507,6 +549,9 @@ void EditorApplication::UpdateViewport(float deltaTime)
 
 	const POINTS mouse = input.GetMousePosition();
 	const DirectX::XMFLOAT2 point = { static_cast<float>(mouse.x), static_cast<float>(mouse.y) };
+
+	if (UpdateNavigation(point))
+		return;
 
 	// flying starts with a press which is not on a window and not the one which takes a drag back
 	const bool isPressed = !m_gizmo.IsDragging() && input.GetKeyDown(VK_RBUTTON) && !input.IsMouseCaptured();
@@ -536,6 +581,9 @@ void EditorApplication::UpdateViewport(float deltaTime)
 		const POINTS moved = input.GetMouseDelta();
 		m_rightMoved += std::abs(static_cast<float>(moved.x)) + std::abs(static_cast<float>(moved.y));
 		m_rightTime += deltaTime;
+
+		if (const float wheel = input.GetMouseWheel(); wheel != 0.0f)
+			ChangeCameraSpeed(wheel);
 
 		scene.UpdateFreeCamera(input, true, deltaTime);
 
@@ -719,7 +767,8 @@ void EditorApplication::HandleKeys()
 	Input& input = window.input;
 
 	// not while text is typed, a question is open or something is dragged
-	if (input.IsKeyboardCaptured() || m_isAsking || m_isLooking || m_gizmo.IsDragging() || !m_deleteLosses.empty() || m_lossPath || m_choice)
+	if (input.IsKeyboardCaptured() || m_isAsking || m_isLooking || m_gizmo.IsDragging() || !m_deleteLosses.empty() || m_lossPath || m_choice
+		|| !m_recoveries.empty() || !m_lastScene.empty())
 		return;
 
 	HandleEditKeys();
@@ -739,6 +788,12 @@ void EditorApplication::HandleKeys()
 		RequestDiscard([this]() { AskForScene(); });
 	else if (!isControl && input.GetKeyDown(KEY_F))
 		FocusSelection();
+	else if (input.GetKeyDown(VK_NUMPAD1))
+		ViewAlong(isControl ? EditorAxisView::Back : EditorAxisView::Front);
+	else if (input.GetKeyDown(VK_NUMPAD3))
+		ViewAlong(isControl ? EditorAxisView::Left : EditorAxisView::Right);
+	else if (input.GetKeyDown(VK_NUMPAD7))
+		ViewAlong(isControl ? EditorAxisView::Bottom : EditorAxisView::Top);
 	else if (input.GetKeyDown(VK_F2) && !m_document->GetSelection().empty())
 	{
 		const std::uint64_t id = m_document->GetSelection().back();
@@ -786,7 +841,7 @@ void EditorApplication::DrawMenu()
 		ImGui::Separator();
 
 		if (ImGui::MenuItem("Exit"))
-			RequestDiscard([this]() { RequestExit(EXIT_SUCCESS); });
+			RequestDiscard([this]() { Exit(); });
 
 		ImGui::EndMenu();
 	}
@@ -816,6 +871,26 @@ void EditorApplication::DrawMenu()
 		if (ImGui::MenuItem("Look at selection", "F", false, !m_document->GetSelection().empty()))
 			FocusSelection();
 
+		if (ImGui::BeginMenu("Look from"))
+		{
+			const auto item = [this](const char* label, const char* key, EditorAxisView view)
+				{
+					if (ImGui::MenuItem(label, key))
+						ViewAlong(view);
+				};
+
+			item("Front", "Num 1", EditorAxisView::Front);
+			item("Back", "Ctrl+Num 1", EditorAxisView::Back);
+			item("Right", "Num 3", EditorAxisView::Right);
+			item("Left", "Ctrl+Num 3", EditorAxisView::Left);
+			item("Top", "Num 7", EditorAxisView::Top);
+			item("Bottom", "Ctrl+Num 7", EditorAxisView::Bottom);
+
+			ImGui::EndMenu();
+		}
+
+		ImGui::Separator();
+		ImGui::MenuItem("Grid", nullptr, &m_showsGrid);
 		ImGui::MenuItem("Icons", nullptr, &m_showsIcons);
 		ImGui::MenuItem("Shapes of all", nullptr, &m_showsAllShapes);
 
@@ -856,7 +931,9 @@ void EditorApplication::MakeLayout()
 		const ImGuiID bottom = ImGui::DockBuilderSplitNode(rest, ImGuiDir_Down, 0.22f, nullptr, &rest);
 
 		ImGui::DockBuilderDockWindow(EditorTreePanel::name, left);
+		ImGui::DockBuilderDockWindow(EditorEndpointsPanel::name, left);
 		ImGui::DockBuilderDockWindow(EditorInspectorPanel::name, right);
+		ImGui::DockBuilderDockWindow(EditorSettingsPanel::name, right);
 		ImGui::DockBuilderDockWindow(issuesName, bottom);
 		ImGui::DockBuilderDockWindow(projectName, bottom);
 		ImGui::DockBuilderFinish(dockSpace);

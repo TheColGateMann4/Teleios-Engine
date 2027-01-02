@@ -8,6 +8,12 @@
 
 constexpr unsigned int imguiDescriptorCount = 64;
 
+namespace
+{
+	// static as the message function is, and there is one ImGui context
+	bool isInputPosted = false;
+}
+
 void SrvDescriptorAllocFn(ImGui_ImplDX12_InitInfo* info, D3D12_CPU_DESCRIPTOR_HANDLE* out_cpu_desc_handle, D3D12_GPU_DESCRIPTOR_HANDLE* out_gpu_desc_handle)
 {
 	static_cast<ImguiManager*>(info->UserData)->AllocateDescriptor(*out_cpu_desc_handle, *out_gpu_desc_handle);
@@ -143,5 +149,15 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 
 LRESULT ImguiManager::HandleMessages(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
+	// Windows answers the mouse tracking of ImGui with a leave at once when the real cursor is elsewhere, which would
+	// throw away a posted position. While it is tracked the backend also doesn't ask for the real cursor
+	if (isInputPosted && (msg == WM_MOUSELEAVE || msg == WM_NCMOUSELEAVE))
+		return 0;
+
 	return ImGui_ImplWin32_WndProcHandler(hWnd, msg, wParam, lParam);
+}
+
+void ImguiManager::SetPostedInput(bool isPosted)
+{
+	isInputPosted = isPosted;
 }

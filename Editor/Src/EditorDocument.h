@@ -35,6 +35,13 @@ public: // files
 	// false and a new scene if the file can't be read, the issues tell why
 	bool Open(const std::filesystem::path& path);
 
+	// the scene of a copy, such as one of an autosave, as unsaved work on 'original', which may be empty. 'losses' are
+	// those which the original had when the copy was made
+	bool Restore(const std::filesystem::path& copy, const std::filesystem::path& original, std::vector<std::string> losses);
+
+	// the content of a file of the scene as it is now, as a save would write it. The file of the scene is not touched
+	SceneSaveResult Serialize();
+
 	// into the file it came from, false without one
 	bool Save();
 
@@ -125,6 +132,11 @@ private:
 	void FindSaveLosses(const std::filesystem::path& path, const std::vector<std::string>& loadIssues);
 	void ClearScene();
 	void FinishNewScene();
+	// for the time of a save: the camera of the scene is the active one and bodies are where their entities are
+	void PrepareSave();
+	void FinishSave();
+	// added materials which nothing uses
+	std::unordered_set<std::string> GetUnusedAddedMaterials() const;
 	EditorContext MakeContext();
 	std::vector<std::uint64_t> GetSelectedWith(const std::string& component) const;
 	void Changed(const EditorCommand& command);
@@ -138,6 +150,7 @@ private:
 	std::filesystem::path m_path;
 	std::vector<std::string> m_issues;
 	std::vector<std::string> m_saveLosses; // of m_path
+	std::unordered_set<std::string> m_addedMaterials; // by commands since the scene was opened
 
 	Entity m_viewCamera;
 	std::optional<std::uint64_t> m_sceneCamera; // the active one of the saved scene

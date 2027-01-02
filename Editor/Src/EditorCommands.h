@@ -17,6 +17,7 @@ public:
 	virtual void Undo(EditorContext& context) override;
 	virtual size_t GetSize() const override;
 	virtual bool Merge(EditorCommand& next) override;
+	virtual bool MayAddMaterials() const override { return true; }
 
 private:
 	struct Target
@@ -96,6 +97,8 @@ private:
 class EditorAddComponentCommand : public EditorCommand
 {
 public:
+	virtual bool MayAddMaterials() const override { return true; }
+
 	EditorAddComponentCommand(std::vector<std::uint64_t> ids, std::string component);
 
 	virtual bool Do(EditorContext& context) override;
@@ -155,6 +158,8 @@ public:
 	using Create = std::function<std::vector<Entity>(EditorContext& context)>;
 
 	explicit EditorCreateCommand(Create create);
+
+	virtual bool MayAddMaterials() const override { return true; }
 
 	virtual bool Do(EditorContext& context) override;
 	virtual void Undo(EditorContext& context) override;

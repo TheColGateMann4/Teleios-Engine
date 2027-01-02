@@ -6,6 +6,7 @@
 #include "Scene/Components/CameraComponent.h"
 #include "Scene/Components/HierarchyComponent.h"
 #include "Scene/Components/IdComponent.h"
+#include "Scene/Components/MaterialComponent.h"
 #include "Scene/Components/UnsavedComponent.h"
 
 #include <algorithm>
@@ -56,6 +57,17 @@ void EditorDocument::New()
 		: EntityFactory::CreateCamera(m_scene, position, rotation);
 	const Entity sun = EntityFactory::CreateDirectionalLight(m_scene, { 0.9f, 0.5f, 0.0f }, { 2.6f, 2.45f, 2.2f });
 
+	// a calm look in which everything can be seen: a sky of two colours and light from all sides. Saved with the scene
+	{
+		SceneEnvironment& environment = m_scene.GetEnvironment();
+		environment.sky.mode = SkyMode::Gradient;
+		environment.sky.zenith = { 0.16f, 0.3f, 0.55f };
+		environment.sky.horizon = { 0.55f, 0.65f, 0.76f };
+		environment.sky.ground = { 0.24f, 0.23f, 0.21f };
+		environment.ambientSky = { 0.3f, 0.36f, 0.46f };
+		environment.ambientGround = { 0.17f, 0.15f, 0.13f };
+	}
+
 	// the names of a new scene, whatever was there before
 	m_scene.SetName(camera, "Camera", 0);
 	m_scene.SetName(sun, "Sun", 0);
@@ -97,6 +109,18 @@ bool EditorDocument::Open(const std::filesystem::path& path)
 
 	m_path = path;
 	FinishNewScene();
+
+	return true;
+}
+
+bool EditorDocument::Restore(const std::filesystem::path& copy, const std::filesystem::path& original, std::vector<std::string> losses)
+{
+	if (!Open(copy))
+		return false;
+
+	m_path = original;
+	m_saveLosses = std::move(losses);
+	m_history.MarkUnsaved();
 
 	return true;
 }
@@ -171,23 +195,7 @@ bool EditorDocument::SaveAs(const std::filesystem::path& path)
 		return false;
 	}
 
-	// the file gets the camera of the scene as the active one, not the one of the viewport
-	{
-		Entity camera = m_sceneCamera ? Find(*m_sceneCamera) : Entity();
-
-		if (camera.IsNull() || !m_scene.GetRegistry().Has<CameraComponent>(camera))
-			m_scene.GetRegistry().ForEach<CameraComponent>([&](Entity entity, const CameraComponent&)
-				{
-					if (IsListed(entity))
-						camera = entity;
-				});
-
-		if (!camera.IsNull())
-			m_scene.SetActiveCamera(camera);
-	}
-
-	// bodies are saved where they are, also in the frame of a change
-	m_scene.MoveBodiesToEntities();
+	PrepareSave();
 
 	std::filesystem::path temporary = path;
 	temporary += L".saving";
@@ -199,7 +207,8 @@ bool EditorDocument::SaveAs(const std::filesystem::path& path)
 		if (path.has_parent_path())
 			std::filesystem::create_directories(path.parent_path());
 
-		SceneSaveResult result = SceneFile::SaveToFile(m_scene, temporary, m_context.assets);
+		const std::unordered_set<std::string> unused = GetUnusedAddedMaterials();
+		SceneSaveResult result = SceneFile::SaveToFile(m_scene, temporary, m_context.assets, &unused);
 
 		std::filesystem::rename(temporary, path);
 		isSaved = true;
@@ -216,8 +225,7 @@ bool EditorDocument::SaveAs(const std::filesystem::path& path)
 		Report(std::format("{} could not be saved: {}", ToText(path), exception.what()));
 	}
 
-	if (m_scene.IsAlive(m_viewCamera))
-		m_scene.SetActiveCamera(m_viewCamera);
+	FinishSave();
 
 	if (!isSaved)
 	{
@@ -232,6 +240,67 @@ bool EditorDocument::SaveAs(const std::filesystem::path& path)
 	m_history.MarkSaved();
 
 	return true;
+}
+
+SceneSaveResult EditorDocument::Serialize()
+{
+	PrepareSave();
+
+	SceneSaveResult result;
+
+	try
+	{
+		const std::unordered_set<std::string> unused = GetUnusedAddedMaterials();
+		result = SceneFile::Save(m_scene, m_context.assets, &unused);
+	}
+	catch (...)
+	{
+		FinishSave();
+		throw;
+	}
+
+	FinishSave();
+
+	return result;
+}
+
+void EditorDocument::PrepareSave()
+{
+	// the file gets the camera of the scene as the active one, not the one of the viewport
+	Entity camera = m_sceneCamera ? Find(*m_sceneCamera) : Entity();
+
+	if (camera.IsNull() || !m_scene.GetRegistry().Has<CameraComponent>(camera))
+		m_scene.GetRegistry().ForEach<CameraComponent>([&](Entity entity, const CameraComponent&)
+			{
+				if (IsListed(entity))
+					camera = entity;
+			});
+
+	if (!camera.IsNull())
+		m_scene.SetActiveCamera(camera);
+
+	// bodies are saved where they are, also in the frame of a change
+	m_scene.MoveBodiesToEntities();
+}
+
+void EditorDocument::FinishSave()
+{
+	if (m_scene.IsAlive(m_viewCamera))
+		m_scene.SetActiveCamera(m_viewCamera);
+}
+
+std::unordered_set<std::string> EditorDocument::GetUnusedAddedMaterials() const
+{
+	std::unordered_set<std::string> unused = m_addedMaterials;
+
+	m_scene.GetRegistry().ForEach<MaterialComponent>([&](Entity entity, const MaterialComponent& component)
+		{
+			if (m_scene.IsAlive(entity))
+				for (const std::string& name : component.materials)
+					unused.erase(name);
+		});
+
+	return unused;
 }
 
 const std::filesystem::path& EditorDocument::GetPath() const
@@ -497,8 +566,16 @@ bool EditorDocument::Execute(std::unique_ptr<EditorCommand> command, std::uint64
 
 	EditorContext context = MakeContext();
 
+	const bool mayAddMaterials = added->MayAddMaterials();
+	const std::unordered_set<std::string> materials = mayAddMaterials ? m_scene.GetMaterialNames() : std::unordered_set<std::string>();
+
 	if (!m_history.Execute(std::move(command), context, mergeKey))
 		return false;
+
+	if (mayAddMaterials)
+		for (const std::string& name : m_scene.GetMaterialNames())
+			if (!materials.contains(name))
+				m_addedMaterials.insert(name);
 
 	m_revision++;
 
@@ -576,6 +653,10 @@ void EditorDocument::ClearScene()
 	// materials of the scene before would be saved with the next one
 	std::unordered_set<std::string> materials = m_scene.GetMaterialNames();
 	m_scene.ReleaseUnusedMaterials(m_context.graphics, materials);
+	m_addedMaterials.clear();
+
+	// names are counted per scene, not on from the one before
+	m_scene.ResetNameCounters();
 
 	m_scene.GetEnvironment() = {};
 	m_scene.GetPostProcess() = {};

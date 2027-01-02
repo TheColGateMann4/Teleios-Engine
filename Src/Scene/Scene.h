@@ -90,6 +90,8 @@ public: // entities
 
 	// renames with the index of a new entity of that name, or with the given one, such as to take a rename back
 	void SetName(Entity entity, std::string name, std::optional<unsigned int> nameIndex = std::nullopt);
+	// new names are counted from the start again, for a scene without entities such as a new one of an editor
+	void ResetNameCounters();
 
 	// oldest entity with the display name, null if there is none
 	Entity FindEntity(const std::string& name) const;

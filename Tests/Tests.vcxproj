@@ -125,7 +125,13 @@
     <ClCompile Include="..\Editor\Src\EditorRotation.cpp" />
     <ClCompile Include="..\Editor\Src\EditorTree.cpp" />
     <ClCompile Include="..\Editor\Src\EditorViewport.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorAutosave.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorCamera.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorEndpoints.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorGrid.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorSceneSettings.cpp" />
     <ClCompile Include="Src\EditorViewTests.cpp" />
+    <ClCompile Include="Src\EditorComfortTests.cpp" />
     <ClCompile Include="Src\WaterTests.cpp" />
     <ClCompile Include="Src\PostProcessTests.cpp" />
     <ClCompile Include="Src\AssetPreparationTests.cpp" />

@@ -4,6 +4,7 @@
     <ClCompile Include="..\Src\Includes\PrecompiledHeader.cpp" />
     <ClCompile Include="Src\EditorApplication.cpp" />
     <ClCompile Include="Src\EditorCheck.cpp" />
+    <ClCompile Include="Src\EditorCheckInput.cpp" />
     <ClCompile Include="Src\EditorCommands.cpp" />
     <ClCompile Include="Src\EditorDialogs.cpp" />
     <ClCompile Include="Src\EditorDocument.cpp" />
@@ -20,6 +21,15 @@
     <ClCompile Include="Src\EditorTree.cpp" />
     <ClCompile Include="Src\EditorTreePanel.cpp" />
     <ClCompile Include="Src\EditorViewport.cpp" />
+    <ClCompile Include="Src\EditorAutosave.cpp" />
+    <ClCompile Include="Src\EditorCamera.cpp" />
+    <ClCompile Include="Src\EditorEndpoints.cpp" />
+    <ClCompile Include="Src\EditorEndpointsPanel.cpp" />
+    <ClCompile Include="Src\EditorGrid.cpp" />
+    <ClCompile Include="Src\EditorNavigation.cpp" />
+    <ClCompile Include="Src\EditorSceneSettings.cpp" />
+    <ClCompile Include="Src\EditorSettingsPanel.cpp" />
+    <ClCompile Include="Src\EditorStart.cpp" />
     <ClCompile Include="Src\EntryPoint.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -41,5 +51,12 @@
     <ClInclude Include="Src\EditorTree.h" />
     <ClInclude Include="Src\EditorTreePanel.h" />
     <ClInclude Include="Src\EditorViewport.h" />
+    <ClInclude Include="Src\EditorAutosave.h" />
+    <ClInclude Include="Src\EditorCamera.h" />
+    <ClInclude Include="Src\EditorEndpoints.h" />
+    <ClInclude Include="Src\EditorEndpointsPanel.h" />
+    <ClInclude Include="Src\EditorGrid.h" />
+    <ClInclude Include="Src\EditorSceneSettings.h" />
+    <ClInclude Include="Src\EditorSettingsPanel.h" />
   </ItemGroup>
 </Project>

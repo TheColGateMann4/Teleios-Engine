@@ -70,7 +70,7 @@ void EditorApplication::DrawEditItems(DirectX::XMFLOAT2 point)
 	const bool isSelected = !m_document->GetSelection().empty();
 
 	if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, isSelected))
-		Defer([this]() { EditorObjects::Duplicate(*m_document); });
+		Defer([this]() { Duplicate(); });
 
 	if (ImGui::MenuItem("Copy", "Ctrl+C", false, isSelected))
 		Defer([this]() { m_clipboard.Copy(*m_document); });
@@ -114,7 +114,10 @@ void EditorApplication::Settle()
 
 	// empties, lights and the like were made at their height already, only meshes are moved
 	if (EditorObjects::Settle(*m_document, m_settling->ids, m_settling->height) || ++m_settling->frames >= maxSettlingFrames)
+	{
 		m_settling.reset();
+		m_framesToLook = 2;
+	}
 }
 
 void EditorApplication::Delete()
@@ -130,7 +133,14 @@ void EditorApplication::Delete()
 
 void EditorApplication::Paste()
 {
-	m_clipboard.Paste(*m_document);
+	if (m_clipboard.Paste(*m_document))
+		m_framesToLook = 2;
+}
+
+void EditorApplication::Duplicate()
+{
+	if (EditorObjects::Duplicate(*m_document))
+		m_framesToLook = 2;
 }
 
 void EditorApplication::DrawViewportMenu()
@@ -309,7 +319,7 @@ void EditorApplication::HandleEditKeys()
 	if (input.GetKey(VK_CONTROL))
 	{
 		if (input.GetKeyDown(KEY_D))
-			Defer([this]() { EditorObjects::Duplicate(*m_document); });
+			Defer([this]() { Duplicate(); });
 		else if (input.GetKeyDown(KEY_C))
 			Defer([this]() { m_clipboard.Copy(*m_document); });
 		else if (input.GetKeyDown(KEY_V))

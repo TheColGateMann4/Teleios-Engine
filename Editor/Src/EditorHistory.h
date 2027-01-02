@@ -35,6 +35,10 @@ public:
 	// whether it changes names, places in the tree or which entities there are
 	virtual bool ChangesTree() const;
 
+	// whether materials which appear while it runs were made for objects, which an editor leaves out of a save once
+	// nothing uses them. Not for commands which make materials of the user
+	virtual bool MayAddMaterials() const;
+
 	// ids which were selected when it ran, which undo selects again
 	std::vector<std::uint64_t> selection;
 };
@@ -68,6 +72,11 @@ public:
 	// the state which was saved. A new history counts as saved
 	void MarkSaved();
 	bool IsSaved() const;
+	// no state is the saved one, such as after work was taken from a copy
+	void MarkUnsaved();
+
+	// names what is there: the same after an undo and its redo
+	std::uint64_t GetState() const;
 
 	size_t GetSize() const;
 	size_t GetUndoCount() const;
@@ -84,7 +93,6 @@ private:
 	};
 
 private:
-	std::uint64_t GetState() const;
 	void DropRedo();
 	void Trim();
 

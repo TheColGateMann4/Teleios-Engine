@@ -622,6 +622,7 @@ m_streaming->Release(car); // it was driven out of its region and stays
 - `Application::SetSimulating(false)` (also on `HeadlessApplication`): no physics, `Fixed`, `Normal` or `Late` systems, timers or coroutines. Particles and the time of surface shaders stand still (foliage wind and water use their own clocks), animators are posed but don't advance, and the master bus is muted. Input, UI, `OnUpdate`, `OnLateUpdate`, jobs, camera, `Scene::Update` and rendering go on. Lines drawn in the last fixed step stay.
 - Move entities, not bodies: without simulation the application calls `Scene::MoveBodiesToEntities` before `Scene::Update`. Call it yourself to query or save bodies in the frame of the change. Velocities are kept.
 - `Application::builtInTools` switches off the built-in windows, keys and the free camera. `SetCursorLocked` together with `Scene::UpdateFreeCamera` looks around while a button is held.
+- `ImguiLayer::SetPostedInput` lets posted mouse messages reach ImGui, for tests.
 - `ImguiLayer::SetIniFile` gives a program a layout file of its own, `Window::SetCloseHandler` asks before the window closes, and entities with `UnsavedComponent` are left out of saved scenes.
 - Docking is off until `ImguiLayer::SetDocking(true)`. The application then draws a dock space over the window each frame, whose empty middle shows the scene and gets the mouse. There are no windows outside of the main window.
 - `ScenePicking` (rays, world to screen) and `ScenePicker` need no `Graphics`. Window points are the client pixels which `Input::GetMousePosition` gives. Hits are as exact as their `PickAccuracy`: triangles of primitives, generated meshes, models (loaded from their imported files) and terrain, boxes for skinned meshes and moving surface shaders, spheres of a size on screen for entities without a mesh. View models and foliage are not picked as what they show.
@@ -633,9 +634,10 @@ m_streaming->Release(car); // it was driven out of its region and stays
 | Files | What |
 | --- | --- |
 | `EditorDocument`, `EditorHistory`, `EditorCommands` | The edited scene, its file and selection, undo. No ImGui, tested without a GPU |
+| `EditorSceneSettings`, `EditorEndpoints`, `EditorGrid`, `EditorCamera`, `EditorAutosave` | Settings of the scene with undo, the list of endpoints with warnings, the ground grid, moves of the camera, copies of unsaved work. No ImGui, tested too |
 | `EditorTree`, `EditorInspection`, `EditorRotation`, `EditorViewport`, `EditorProject` | What the panels and the viewport decide. No ImGui, tested too |
 | `EditorObjects`, `EditorGizmo`, `EditorGizmoTool` | New objects, copies, groups; the math of the handles and their drags. No ImGui, tested too |
-| `EditorApplication`, `EditorEditing`, `EditorMarks`, `EditorTreePanel`, `EditorInspectorPanel`, `EditorDialogs`, `EditorCheck` | Window, ImGui, menus and keys, icons and outlines, dialogs, `-check` |
+| `EditorApplication`, `EditorEditing`, `EditorNavigation`, `EditorStart`, `EditorMarks`, `EditorTreePanel`, `EditorInspectorPanel`, `EditorEndpointsPanel`, `EditorSettingsPanel`, `EditorDialogs`, `EditorCheck`, `EditorCheckInput` | Window, ImGui, menus and keys, the camera, questions at the start, icons and outlines, panels, dialogs, `-check` |
 
 - **Every change is an `EditorCommand`** run by `EditorDocument::Execute`, and commands refer to entities by id only. Only `EditorCommands.cpp` calls the functions of `ComponentAccess` which change something, and `EditorDocument::GetContext` gives the `SceneLoadContext` for them. Commands with the same merge key are one step (a drag).
 - **Changes of fields** are `EditorComponentCommand`: it keeps the component of each entity as bytes before and after whatever the function does. New things to place go through `EditorDocument::Create`, whose undo keeps them as a `SceneFragment`.
@@ -644,6 +646,10 @@ m_streaming->Release(car); // it was driven out of its region and stays
 - **Nothing of a game gets lost.** The document loads with `keepsUnknownComponents`, which also keeps surface shaders which aren't registered. After `Open` it writes the scene again and compares: if the file would differ, `GetSaveLosses` is not empty and `SaveAs` refuses that file until `AcceptSaveLosses`.
 - **Handles** are shapes in window points (`EditorGizmo::GetShapes`), which are both drawn and tested against the mouse, and they take a click before picking does. A drag is one step of `SetTransforms` with a merge key of its own; cancelling discards it (`DiscardStep`). The math takes points relative to the camera first, so it holds far from the origin.
 - **A new mesh is stood on what is under it** one frame later (`EditorObjects::Settle`), when the scene has its box. It is not a step of its own.
+- **Settings of the scene** (environment, post process, time scale) are walked through their `TypeDescription`s; a new kind of value in them needs a case in `EditorSceneSettings.cpp`.
+- **Materials which the editor added** for objects (commands with `MayAddMaterials`) are left out of a save once no entity uses them, through `SceneFile::Save`. Materials of the opened file and of other commands stay.
+- **Autosave** serializes on the main thread (`EditorDocument::Serialize`) and writes on a thread. A locked file marks the copy of a running editor.
+- `-check` clicks with posted messages (`ImguiLayer::SetPostedInput`): ImGui otherwise drops the position, since Windows ends its mouse tracking when the real cursor is elsewhere.
 - Tests compile the files without ImGui: list a new one in `Tests.vcxproj` too.
 
 ## Game UI (`Src/Ui/`)

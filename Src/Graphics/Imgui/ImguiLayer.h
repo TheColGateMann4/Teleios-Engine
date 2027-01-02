@@ -27,6 +27,10 @@ public:
 
 	void DrawDemoWindow();
 
+	// for tests which post mouse messages to the window: ImGui then takes their position, also while the real cursor
+	// is somewhere else
+	void SetPostedInput(bool isPosted);
+
 	bool IsDemoVisible() const;
 
 	bool IsVisible() const;

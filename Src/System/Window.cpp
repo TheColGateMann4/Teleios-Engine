@@ -533,6 +533,18 @@ LRESULT Window::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			break;
 		}
 
+		case WM_SYSCOMMAND:
+		{
+			// SC_KEYMENU, which CppIncludes leaves out of the Windows headers
+			constexpr WPARAM keyMenuCommand = 0xF100;
+
+			// Alt or F10 alone would wait for keys of a menu which the window doesn't have, such as after an Alt drag
+			if ((wParam & 0xFFF0) == keyMenuCommand && lParam == 0)
+				return 0;
+
+			break;
+		}
+
 		case WM_SYSKEYDOWN:
 		case WM_KEYDOWN:
 		{

@@ -1,10 +1,14 @@
 #pragma once
 #include "Application.h"
+#include "EditorAutosave.h"
+#include "EditorCamera.h"
 #include "EditorDocument.h"
+#include "EditorEndpointsPanel.h"
 #include "EditorGizmoTool.h"
 #include "EditorInspectorPanel.h"
 #include "EditorObjects.h"
 #include "EditorProject.h"
+#include "EditorSettingsPanel.h"
 #include "EditorTreePanel.h"
 #include "Audio/AudioBus.h"
 #include "Scene/ScenePicking.h"
@@ -19,6 +23,7 @@ struct EditorOptions
 	std::filesystem::path settingsFolder;
 	bool isCheck = false; // edits, undoes, saves and compares by itself, then exits
 	std::filesystem::path pictures; // folder of the pictures of a check
+	std::filesystem::path restore; // a copy of the autosave which is opened at the start
 };
 
 // the program which makes the scene files of games. It does not simulate and has no code of any game
@@ -52,7 +57,17 @@ private: // files
 	// at the start of the next frame, not while a panel is drawn
 	void Defer(std::function<void()> action);
 	bool HandleClose();
-	void Restart(const std::filesystem::path& path);
+	void Restart(const std::filesystem::path& path, const std::filesystem::path& restore = {});
+	// makes the project of the path the open one. False if the program is started again for it, or can't be
+	bool UseProject(const std::filesystem::path& absolute, bool isFolder, const std::filesystem::path& restore = {});
+
+private: // start and autosave
+	std::filesystem::path GetAutosaveFolder() const;
+	void PrepareStart();
+	void DrawStartQuestion();
+	void Restore(const EditorRecovery& recovery);
+	// ends the program after changes were saved or given up
+	void Exit();
 	// one with that name for each which a scene names, so that saving keeps the name
 	AudioBus* FindBus(std::string_view name);
 
@@ -66,6 +81,19 @@ private: // viewport
 	void FocusSelection();
 	void DrawMarks();
 
+private: // navigation
+	EditorCameraPose GetCameraPose() const;
+	void SetCameraPose(const EditorCameraPose& pose);
+	// the selection, else what is in the middle of the window
+	EditorSphere GetLookedAt();
+	// orbiting and panning, true while the mouse is used by it
+	bool UpdateNavigation(DirectX::XMFLOAT2 point);
+	void ViewAlong(EditorAxisView view);
+	void ChangeCameraSpeed(float notches);
+	void DrawCameraSpeed(float deltaTime);
+	// moves the camera to the selection if it is out of sight
+	void LookAtNew();
+
 private: // editing
 	// items of a menu which makes objects, at the point of the window
 	void DrawCreateMenu(DirectX::XMFLOAT2 point);
@@ -74,6 +102,7 @@ private: // editing
 	void Settle();
 	void Delete();
 	void Paste();
+	void Duplicate();
 	void DrawViewportMenu();
 	void DrawAssetPicker();
 	void DrawDeleteQuestion();
@@ -101,16 +130,36 @@ private:
 
 	EditorTreePanel m_treePanel;
 	EditorInspectorPanel m_inspectorPanel;
+	EditorEndpointsPanel m_endpointsPanel;
+	EditorSettingsPanel m_settingsPanel;
+
+	std::unique_ptr<EditorAutosave> m_autosave; // none in a check
+	std::vector<EditorRecovery> m_recoveries; // asked about at the start
+	std::filesystem::path m_lastScene; // offered at the start
 
 	ScenePicker m_picker;
 	Entity m_viewCamera;
 	bool m_isLooking = false;
+
+	enum class Navigation
+	{
+		None,
+		Orbit,
+		Pan
+	};
+
+	Navigation m_navigation = Navigation::None;
+	DirectX::XMFLOAT3 m_pivot = {};
+	DirectX::XMFLOAT2 m_navigationPoint = {};
+	float m_speedShownFor = 0.0f;
+	unsigned int m_framesToLook = 0; // until the camera looks at what was made
 	std::uint64_t m_loadCount = 0; // of the last frame
 
 	EditorGizmoTool m_gizmo;
 	EditorClipboard m_clipboard;
 
 	bool m_showsIcons = true;
+	bool m_showsGrid = true;
 	bool m_showsAllShapes = false; // not only of the selected ones
 
 	// objects which were just made and have to stand on what was under them

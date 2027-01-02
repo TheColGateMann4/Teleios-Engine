@@ -595,12 +595,13 @@ namespace
 	}
 }
 
-SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* library)
+SceneSaveResult SceneFile::Save(const Scene& scene, const AssetLibrary* library, const std::unordered_set<std::string>* leftOutMaterials)
 {
-	return Write(scene, Entity(), library);
+	return Write(scene, Entity(), library, nullptr, leftOutMaterials);
 }
 
-SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const AssetLibrary* library, FragmentContent* fragment)
+SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const AssetLibrary* library, FragmentContent* fragment,
+	const std::unordered_set<std::string>* leftOutMaterials)
 {
 	const bool isPrefab = !prefabRoot.IsNull();
 	const bool isPart = isPrefab || fragment != nullptr; // without settings, and only with what its entities use
@@ -706,7 +707,7 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 
 		for (const auto& [name, data] : scene.GetMaterialData())
 		{
-			if (isPart && !usedMaterials.contains(name))
+			if ((isPart && !usedMaterials.contains(name)) || (leftOutMaterials != nullptr && leftOutMaterials->contains(name)))
 				continue;
 
 			materials.push_back({ name, data.filePath, data.isSkinned, data.properties, assets.SaveTextures(data) });
@@ -1826,9 +1827,10 @@ SceneLoadResult SceneFile::Load(Scene& scene, std::span<const std::byte> data, c
 	return LoadNamed(scene, data, context, "Scene content");
 }
 
-SceneSaveResult SceneFile::SaveToFile(const Scene& scene, const std::filesystem::path& path, const AssetLibrary* library)
+SceneSaveResult SceneFile::SaveToFile(const Scene& scene, const std::filesystem::path& path, const AssetLibrary* library,
+	const std::unordered_set<std::string>* leftOutMaterials)
 {
-	SceneSaveResult result = Save(scene, library);
+	SceneSaveResult result = Save(scene, library, leftOutMaterials);
 
 	AssetFile::Write(path, AssetType::Scene, version, result.data);
 

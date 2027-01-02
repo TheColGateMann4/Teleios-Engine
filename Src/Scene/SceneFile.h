@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <span>
+#include <unordered_set>
 
 class AssetLibrary;
 class Prefab;
@@ -38,15 +39,18 @@ public:
 	static constexpr std::uint32_t version = 1;
 
 public:
-	// the library gives assets their ids, the shared one if null
-	static SceneSaveResult Save(const Scene& scene, const AssetLibrary* library = nullptr);
+	// the library gives assets their ids, the shared one if null. Materials with the names of 'leftOutMaterials' are not
+	// written, such as ones which an editor added for an object which is gone again
+	static SceneSaveResult Save(const Scene& scene, const AssetLibrary* library = nullptr,
+		const std::unordered_set<std::string>* leftOutMaterials = nullptr);
 
 	// throws for damaged data, the scene then has none of the loaded entities after its next update.
 	// Values which are refused and assets which are gone only leave out what has them, which the issues tell
 	static SceneLoadResult Load(Scene& scene, std::span<const std::byte> data, const SceneLoadContext& context = {});
 
 public: // files of AssetType::Scene
-	static SceneSaveResult SaveToFile(const Scene& scene, const std::filesystem::path& path, const AssetLibrary* library = nullptr);
+	static SceneSaveResult SaveToFile(const Scene& scene, const std::filesystem::path& path, const AssetLibrary* library = nullptr,
+		const std::unordered_set<std::string>* leftOutMaterials = nullptr);
 	static SceneLoadResult LoadFromFile(Scene& scene, const std::filesystem::path& path, const SceneLoadContext& context = {});
 
 public: // imported scenes, from the library of the context or the shared one
@@ -62,7 +66,8 @@ private:
 	friend class SceneFragment;
 
 	// the whole scene, with an entity the content of a prefab of it and its children, or some entities for a SceneFragment
-	static SceneSaveResult Write(const Scene& scene, Entity prefabRoot, const AssetLibrary* library, FragmentContent* fragment = nullptr);
+	static SceneSaveResult Write(const Scene& scene, Entity prefabRoot, const AssetLibrary* library, FragmentContent* fragment = nullptr,
+		const std::unordered_set<std::string>* leftOutMaterials = nullptr);
 	static SceneLoadResult LoadNamed(Scene& scene, std::span<const std::byte> data, const SceneLoadContext& context, const std::string& name);
 	static SceneLoadResult LoadContent(Scene& scene, SceneContent& content, const SceneLoadContext& context, const std::string& name);
 };

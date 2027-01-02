@@ -133,6 +133,14 @@ std::vector<std::byte> EditorCheck::Save(const char* name)
 
 void EditorCheck::Update()
 {
+	if (!m_actions.empty())
+	{
+		if (m_actions.front()())
+			m_actions.pop_front();
+
+		return;
+	}
+
 	// what was changed is drawn, and models are loaded
 	if (++m_waitedFrames < framesBetweenSteps)
 		return;
@@ -270,6 +278,14 @@ void EditorCheck::Update()
 			break;
 
 		case 23:
+			if (!m_hasScene)
+			{
+				OperateMenus();
+				ShowPanels();
+			}
+			break;
+
+		case 24:
 			if (!m_hasScene)
 				Finish();
 			break;

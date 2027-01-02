@@ -17,6 +17,8 @@ public:
 	void BeginFrame(Graphics& graphics);
 
 	static LRESULT HandleMessages(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+	// see ImguiLayer::SetPostedInput
+	static void SetPostedInput(bool isPosted);
 
 public: // descriptors of ImGui textures
 	ID3D12DescriptorHeap* GetDescriptorHeap() const;

@@ -58,10 +58,10 @@ Got an RTX card? Add `-upscaler dlss -quality performance` to any of them but ne
 
 ## ✏️ Editor
 
-`Editor.exe` makes the scene files which games load: objects, lights, triggers and sounds placed in the viewport with handles for moving, rotating and scaling, an object tree, an inspector for the components of the engine and of the game, and undo for everything. It needs no code of the game. How to use it is in [BUILDING.md](BUILDING.md#the-editor).
+`Editor.exe` makes the scene files which games load: objects, lights, triggers and sounds placed in the viewport with handles for moving, rotating and scaling, an object tree, an inspector for the components of the engine and of the game, panels for the endpoints and for sky, fog and post process, undo for everything and copies of unsaved work after a crash. It needs no code of the game. How to use it is in [BUILDING.md](BUILDING.md#the-editor).
 
 <div align="center">
-   <img src="Showcase/editor.jpg" width="90%" alt="The editor with a small map, its panels and the handles of a box">
+   <img src="Showcase/editor.jpg" width="90%" alt="The editor with a small map, its panels and the handles of a crate">
 </div>
 
 

@@ -68,6 +68,13 @@ Entity Scene::CreateEntity(std::string name)
 	return AddEntity(std::move(name), m_nextId, nameIndex);
 }
 
+void Scene::ResetNameCounters()
+{
+	THROW_OBJECT_STATE_ERROR_IF("The names of a scene with entities can't be counted anew", m_registry.GetEntityCount() != 0);
+
+	m_nameCounters.clear();
+}
+
 Entity Scene::AddEntity(std::string name, std::uint64_t id, unsigned int nameIndex)
 {
 	const Entity entity = m_registry.Create();
