@@ -53,6 +53,14 @@ public: // documents
 
 	std::shared_ptr<UiVirtualList> CreateVirtualList(UiElement container, float rowHeight, UiVirtualList::CreateRow create, UiVirtualList::BindRow bind);
 
+public: // endpoints
+	// elements with an endpoint="menu/start" attribute emit to the hub: a form when it is submitted, inputs, text areas and
+	// drop-downs when their value changes, everything else when clicked, or as endpoint-event="click|change|submit" says.
+	// data- attributes which no data binding uses become values of the event, also "value" of a changed control and the
+	// fields of a form. Events are emitted at the end of ProcessInput and in Update. The documents declare their
+	// endpoints to the hub, which has to outlive the system. Application connects its own
+	void ConnectEndpoints(EventHub& events);
+
 public: // fonts. Documents use "font-family: ui" for the default one
 	// 'isFallback' fonts give the glyphs which others don't have
 	bool LoadFont(const std::string& path, bool isFallback = false, const std::string& family = {}, bool isBold = false, bool isItalic = false);

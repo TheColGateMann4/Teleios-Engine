@@ -143,6 +143,30 @@ void* PhysXBody::GetUserData() const
 	return m_pUserData;
 }
 
+void PhysXBody::SetReportsContacts(bool reportsContacts)
+{
+	physx::PxRigidActor& actor = GetActor();
+
+	std::vector<physx::PxShape*> shapes(actor.getNbShapes());
+	actor.getShapes(shapes.data(), static_cast<physx::PxU32>(shapes.size()));
+
+	for (physx::PxShape* pShape : shapes)
+	{
+		physx::PxFilterData data = pShape->getSimulationFilterData();
+		data.word1 = reportsContacts ? 1u : 0u;
+		pShape->setSimulationFilterData(data);
+	}
+
+	// as for changed layers: existing pairs are filtered again, and sleeping bodies woken up to notice it
+	m_pEvents->Refilter(*this);
+	actor.getScene()->resetFiltering(actor);
+
+	if (physx::PxRigidDynamic* pRigidDynamic = actor.is<physx::PxRigidDynamic>())
+		WakeIfSimulated(*pRigidDynamic);
+
+	m_foundation->ThrowIfErrorsReported();
+}
+
 PhysicsPose PhysXBody::GetPose() const
 {
 	return FromPx(GetActor().getGlobalPose());

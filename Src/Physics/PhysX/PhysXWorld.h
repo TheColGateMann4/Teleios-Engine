@@ -28,6 +28,7 @@ public: // simulation
 public: // events
 	virtual void SetTriggerHandler(std::function<void(const PhysicsTriggerEvent&)> handler) override;
 	virtual void SetContactHandler(std::function<void(const PhysicsContactEvent&)> handler) override;
+	virtual void SetEventObserver(PhysicsEventObserver* observer) override;
 	virtual void SetJointBreakHandler(std::function<void(PhysicsJoint&)> handler) override;
 
 public: // bodies

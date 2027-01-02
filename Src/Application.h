@@ -4,6 +4,7 @@
 #include "System/Window.h"
 #include "Graphics/Core/Graphics.h"
 #include "Scene/Scene.h"
+#include "Scene/SceneEndpoints.h"
 #include "Graphics/Core/Pipeline.h"
 #include "Physics/PhysicsWorld.h"
 #include "Audio/AudioSystem.h"
@@ -85,6 +86,8 @@ protected:
 	std::unique_ptr<PhysicsWorld> physics; // has to outlive the scene, whose entities own bodies
 	std::unique_ptr<AudioSystem> audio; // has to outlive the scene, whose entities own sources and geometry
 	Scene scene;
+	EventHub events; // endpoints of scene files and UI files, which the game listens to
+	SceneEndpoints endpoints{ events, scene };
 	UiSystem ui; // of the game, the tools use ImGui
 	ApplicationTools builtInTools;
 

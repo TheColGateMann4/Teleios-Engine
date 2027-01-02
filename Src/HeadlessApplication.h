@@ -1,6 +1,7 @@
 #pragma once
 #include "Includes/CppIncludes.h"
 #include "Scene/Scene.h"
+#include "Scene/SceneEndpoints.h"
 #include "Physics/PhysicsWorld.h"
 #include "Audio/AudioSystem.h"
 #include "System/JobSystem.h"
@@ -66,4 +67,6 @@ protected:
 	std::unique_ptr<PhysicsWorld> physics; // has to outlive the scene, whose entities own bodies
 	std::unique_ptr<AudioSystem> audio; // null without audio options. Has to outlive the scene, whose entities own sources and geometry
 	Scene scene;
+	EventHub events; // endpoints of scene files, which the game listens to
+	SceneEndpoints endpoints{ events, scene };
 };

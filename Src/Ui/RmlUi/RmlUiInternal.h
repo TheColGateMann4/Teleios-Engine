@@ -11,6 +11,7 @@
 #include <RmlUi/Core/TextInputHandler.h>
 
 #include <chrono>
+#include <deque>
 #include <exception>
 #include <map>
 #include <unordered_map>
@@ -124,6 +125,11 @@ struct UiSystem::Impl : public Rml::TextInputHandler
 	void ProcessGamepad(Input& input);
 	bool GoBack();
 	void UpdateTooltip(float deltaTime);
+	// listens at the context, so that documents and elements which appear later are heard too
+	void AttachEndpoints();
+	// emits what the library collected, outside of its calls so that listeners may do anything
+	void EmitEndpoints();
+	void DeclareEndpoints(std::vector<EndpointDeclaration>& declarations) const;
 
 	// Rml::TextInputHandler
 	virtual void OnActivate(Rml::TextInputContext* context_) override;
@@ -161,6 +167,13 @@ struct UiSystem::Impl : public Rml::TextInputHandler
 	std::map<Rml::ElementDocument*, std::function<void()>> backHandlers;
 	std::vector<std::weak_ptr<UiVirtualList>> virtualLists;
 	std::vector<std::shared_ptr<void>> dataModels;
+
+	// endpoints
+	EventHub* events = nullptr;
+	std::unique_ptr<Rml::EventListener> endpointListener; // while there is a context
+	// with their elements, which are only compared
+	std::deque<std::pair<const Rml::Element*, EndpointEvent>> endpointEvents;
+	EventSubscription endpointSource;
 
 	// input
 	bool mouseButtons[3] = {};

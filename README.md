@@ -34,6 +34,7 @@ Each one also starts directly, for example `Sandbox.exe -outdoor`:
 | `-world-gfx` | 200 000 blades of grass in the wind, a lake, decals and levels of detail |
 | `-terrain` | Hills, rock and a path with levels of detail, a hole in the ground. **F** drops a ball, **R**/**T** raise and lower the ground |
 | `-ui` | Menus, a HUD and an inventory with drag and drop, at any resolution |
+| `-endpoints` | A level and a menu which name endpoints, and what a game gets from them |
 | `-navigation` | A crowd finds its way. **B** drops a wall in front of it, **R** and **F** change the ground, left click sends it somewhere |
 | `-renderer` | Materials with shaders of their own and passes added by the application. **1** to **7** turn the passes on and off, **8** shows debug lines, **V** a view model |
 | `-models` | glTF, FBX and OBJ models |

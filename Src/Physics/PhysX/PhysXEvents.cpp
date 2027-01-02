@@ -112,6 +112,9 @@ void PhysXEvents::Deliver()
 	const auto reset = [](bool* pFlag) { *pFlag = false; };
 	const std::unique_ptr<bool, decltype(reset)> scope(&m_isDelivering, reset);
 
+	const auto clear = [](Event** ppEvent) { *ppEvent = nullptr; };
+	const std::unique_ptr<Event*, decltype(clear)> currentScope(&m_pCurrent, clear);
+
 	m_isDelivering = true;
 
 	while (!m_events.empty())
@@ -134,16 +137,27 @@ void PhysXEvents::Deliver()
 		if (pFirst == nullptr && pSecond == nullptr)
 			continue;
 
+		// the handler gets a copy, and bodies which it destroys are cleared from what the observer gets
+		m_pCurrent = &event;
+
 		if (const PhysicsTriggerEvent* pTrigger = std::get_if<PhysicsTriggerEvent>(&event))
 		{
 			if (const auto handler = m_triggerHandler)
-				(*handler)(*pTrigger);
+				(*handler)(PhysicsTriggerEvent(*pTrigger));
+
+			if (m_pObserver != nullptr)
+				m_pObserver->OnTrigger(*pTrigger);
 		}
 		else if (const PhysicsContactEvent* pContact = std::get_if<PhysicsContactEvent>(&event))
 		{
 			if (const auto handler = m_contactHandler)
-				(*handler)(*pContact);
+				(*handler)(PhysicsContactEvent(*pContact));
+
+			if (m_pObserver != nullptr)
+				m_pObserver->OnContact(*pContact);
 		}
+
+		m_pCurrent = nullptr;
 	}
 }
 
@@ -177,10 +191,10 @@ void PhysXEvents::RemoveBody(PhysXBody& body)
 	}
 
 	// no waiting event may keep a pointer to it
-	for (Event& event : m_events)
+	const auto forget = [&body](Event& event)
 	{
 		if (std::holds_alternative<JointBreakEvent>(event))
-			continue;
+			return;
 
 		const auto [pFirst, pSecond] = GetBodies(event);
 
@@ -189,7 +203,13 @@ void PhysXEvents::RemoveBody(PhysXBody& body)
 
 		if (pSecond == &body)
 			pSecond = nullptr;
-	}
+	};
+
+	for (Event& event : m_events)
+		forget(event);
+
+	if (m_pCurrent != nullptr)
+		forget(*m_pCurrent);
 }
 
 void PhysXEvents::RemoveJoint(PhysXJoint& joint)

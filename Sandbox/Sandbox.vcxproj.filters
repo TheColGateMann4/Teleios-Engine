@@ -26,6 +26,7 @@
     <ClCompile Include="Src\TerrainSampleApplication.cpp" />
     <ClCompile Include="Src\UiSampleApplication.cpp" />
     <ClCompile Include="Src\PickingSampleApplication.cpp" />
+    <ClCompile Include="Src\EndpointSampleApplication.cpp" />
     <ClCompile Include="Src\RagdollSampleApplication.cpp" />
     <ClCompile Include="Src\World\WorldBuilder.cpp" />
     <ClCompile Include="Src\World\WorldCar.cpp" />
@@ -84,6 +85,7 @@
     <ClInclude Include="Src\TerrainSampleApplication.h" />
     <ClInclude Include="Src\UiSampleApplication.h" />
     <ClInclude Include="Src\PickingSampleApplication.h" />
+    <ClInclude Include="Src\EndpointSampleApplication.h" />
     <ClInclude Include="Src\RagdollSampleApplication.h" />
     <ClInclude Include="Src\World\WorldBuilder.h" />
     <ClInclude Include="Src\World\WorldCar.h" />
@@ -132,6 +134,7 @@
     <CopyFileToFolders Include="Shaders\PS_RendererScan.hlsl" />
     <CopyFileToFolders Include="Ui\ui.rcss" />
     <CopyFileToFolders Include="Ui\menu.rml" />
+    <CopyFileToFolders Include="Ui\endpoints.rml" />
     <CopyFileToFolders Include="Ui\hud.rml" />
     <CopyFileToFolders Include="Ui\inventory.rml" />
     <CopyFileToFolders Include="Ui\list.rml" />
@@ -145,6 +148,7 @@
     <Image Include="Launcher\level.jpg" />
     <Image Include="Launcher\terrain.jpg" />
     <Image Include="Launcher\ui.jpg" />
+    <Image Include="Launcher\endpoints.jpg" />
     <Image Include="Launcher\world.jpg" />
     <Image Include="Launcher\particles.jpg" />
     <Image Include="Launcher\animation.jpg" />

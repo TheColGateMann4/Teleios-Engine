@@ -23,6 +23,7 @@ public:
 	virtual unsigned int GetLayer() const override;
 	virtual bool IsTrigger() const override;
 	virtual void* GetUserData() const override;
+	virtual void SetReportsContacts(bool reportsContacts) override;
 
 public: // simulation
 	virtual PhysicsPose GetPose() const override;

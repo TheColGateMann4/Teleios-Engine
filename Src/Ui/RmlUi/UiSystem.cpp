@@ -120,6 +120,8 @@ void UiSystem::Impl::EnsureContext()
 		LoadFontNow(font.path, font.isFallback, font.family, font.isBold, font.isItalic);
 
 	pendingFonts.clear();
+
+	AttachEndpoints();
 }
 
 void UiSystem::Impl::LoadDefaultFonts()
@@ -730,6 +732,7 @@ void UiSystem::ProcessInput(Input& input, bool isMouseFree, bool isKeyboardFree)
 	impl.ProcessGamepad(input);
 
 	impl.ThrowPendingException();
+	impl.EmitEndpoints();
 
 	const bool isModal = impl.GetFrontModalDocument() != nullptr;
 
@@ -764,6 +767,8 @@ void UiSystem::Update(float deltaTime)
 			list->Update(GetPixelRatio());
 
 	impl.UpdateTooltip(deltaTime);
+	// before the layout, so that what listeners change is drawn
+	impl.EmitEndpoints();
 	impl.context->Update();
 
 	impl.renderer.Begin(impl.drawList, impl.width, impl.height);
@@ -835,6 +840,14 @@ void UiSystem::CommitComposition(std::string_view text)
 		impl.textContext->SetCompositionRange(impl.compositionStart, impl.compositionEnd);
 		impl.textContext->CommitComposition(Rml::StringView(text.data(), text.data() + text.size()));
 		impl.textContext->SetCursorPosition(impl.compositionEnd);
+
+		// the library tells nothing about text of an input method, which endpoints and On(Change) have to get
+		if (Rml::ElementFormControl* control = rmlui_dynamic_cast<Rml::ElementFormControl*>(impl.context->GetFocusElement()))
+		{
+			Rml::Dictionary parameters;
+			parameters["value"] = control->GetValue();
+			control->DispatchEvent(Rml::EventId::Change, parameters);
+		}
 	}
 
 	EndComposition();

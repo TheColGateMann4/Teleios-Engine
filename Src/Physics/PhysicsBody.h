@@ -21,6 +21,10 @@ public:
 	virtual bool IsTrigger() const = 0;
 	virtual void* GetUserData() const = 0;
 
+	// see PhysicsBodyDescription::reportsContacts. Touches which there are already are reported by the next step, those
+	// with sleeping bodies maybe only when they wake
+	virtual void SetReportsContacts(bool reportsContacts) = 0;
+
 public: // simulation
 	virtual PhysicsPose GetPose() const = 0;
 	virtual void SetPose(const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation) = 0;

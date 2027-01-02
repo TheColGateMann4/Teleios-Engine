@@ -13,6 +13,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Keyboard, mouse, gamepads, actions which can be rebound | `Src/System/Input.cpp`, `Src/System/InputActions.cpp`, `Src/System/Gamepad.cpp` |
 | Window, fullscreen, window messages | `Src/System/Window.cpp` |
 | Physics | `Src/Physics/` (interface), `Src/Physics/PhysX/` (implementation), `Src/Scene/Systems/PhysicsSystem.cpp` (link to entities) |
+| Endpoints: names in scene files and UI files which a game listens to | `Src/System/EventHub.cpp`, `Src/Scene/SceneEndpoints.cpp`, `Src/Scene/Components/EndpointComponent.h`, `Src/Ui/RmlUi/UiEndpoints.cpp` |
 | User interface of a game (menus, HUD) | `Src/Ui/` (interface), `Src/Ui/RmlUi/` (RmlUi behind it), `Src/Graphics/Ui/` and `RenderPass/UiPass.cpp` (drawing), `Sandbox/Ui/` (documents of the sample) |
 | Path finding, crowds, navigation meshes | `Src/Navigation/` (mesh, crowd), `Src/Scene/Systems/NavigationSystem.cpp` (link to entities) |
 | Terrain | `Src/Terrain/` (tiles, queries, levels of detail, `.terrain` files, colliders), `RenderPass/TerrainPass.cpp` and `Terrain*.hlsl*` (drawing), `Importer/TerrainImport.cpp` (from heightmap pictures) |
@@ -75,7 +76,7 @@ An application derives from `Application` and overrides:
 - `OnUpdate(float deltaTime)`: per-frame logic. Called after physics and the `Normal` systems.
 - `OnLateUpdate(float deltaTime)`: called after the `Late` systems, right before `Scene::Update`. For work that follows other objects.
 
-Sandbox without arguments opens the launcher (`Sandbox/Src/Launcher/`): a Win32 window drawn with Direct2D, without `Graphics`, which starts `Sandbox.exe` again with the argument of the picked card. A new sample needs an entry in `LauncherSamples.cpp`, a 640x360 JPEG in `Sandbox/Launcher/` and a line in `Sandbox.rc`. `Sandbox.exe -physics`, or an argument which names no sample, starts `PhysicsSampleApplication`. `Sandbox.exe -playground` starts `PlaygroundSampleApplication`, with a walking character, a vehicle, joints and input actions, all game code in `Sandbox/Src/Playground/`. `Sandbox.exe -models` starts `SandboxApplication`, the model scene. `Sandbox.exe -ecs` starts `EcsSampleApplication`, which shows the entity component system. `Sandbox.exe -audio` starts `AudioSampleApplication`, for listening to positional audio. `Sandbox.exe -networking` starts the networking playground in `Sandbox/Src/Networking/`: a window for server, client or peer, or no window with `-dedicated`, `-introducer` and `-selftest`. All arguments are in [BUILDING.md](BUILDING.md). `Sandbox.exe -animation` starts `AnimationSampleApplication`, with skinned characters and a crowd. `Sandbox.exe -ragdoll` starts `RagdollSampleApplication`: characters which fall and get up, and marks where their footstep events are.
+Sandbox without arguments opens the launcher (`Sandbox/Src/Launcher/`): a Win32 window drawn with Direct2D, without `Graphics`, which starts `Sandbox.exe` again with the argument of the picked card. A new sample needs an entry in `LauncherSamples.cpp`, a 640x360 JPEG in `Sandbox/Launcher/` and a line in `Sandbox.rc`. `Sandbox.exe -physics`, or an argument which names no sample, starts `PhysicsSampleApplication`. `Sandbox.exe -playground` starts `PlaygroundSampleApplication`, with a walking character, a vehicle, joints and input actions, all game code in `Sandbox/Src/Playground/`. `Sandbox.exe -models` starts `SandboxApplication`, the model scene. `Sandbox.exe -ecs` starts `EcsSampleApplication`, which shows the entity component system. `Sandbox.exe -audio` starts `AudioSampleApplication`, for listening to positional audio. `Sandbox.exe -networking` starts the networking playground in `Sandbox/Src/Networking/`: a window for server, client or peer, or no window with `-dedicated`, `-introducer` and `-selftest`. All arguments are in [BUILDING.md](BUILDING.md). `Sandbox.exe -endpoints` starts `EndpointSampleApplication`: a scene file and a UI document whose endpoints the game listens to. `Sandbox.exe -animation` starts `AnimationSampleApplication`, with skinned characters and a crowd. `Sandbox.exe -ragdoll` starts `RagdollSampleApplication`: characters which fall and get up, and marks where their footstep events are.
 
 `Application` in the tree below means that derived object.
 
@@ -633,6 +634,18 @@ Menus and HUDs of a game: RmlUi documents (`.rml`, `.rcss`, sizes in `dp`). ImGu
 - `UiPass` draws at output size with premultiplied alpha. The library is `VcpkgPorts/rmlui`, which also breaks Japanese and Chinese lines between characters.
 - Not there: `box-shadow`, `filter`, `backdrop-filter`, `mask-image` and gradients (they need layers and shaders in the render interface), and sounds.
 
+## Endpoints (`Src/System/EventHub.h`)
+
+Files name endpoints, a game listens to the names: it needs no entity handle or element id, and no code of the game is in a file.
+
+- `Application` and `HeadlessApplication` own `events` (the `EventHub`) and `endpoints` (`SceneEndpoints`), and connect them. Main thread only.
+- `Listen` takes a name, `"cellar/*"` for everything below a path, or `"*"`, and returns an `EventSubscription` which has to be kept. Listeners are called in the order in which they started to listen, and may listen, stop, emit, destroy entities and load scenes. Events come in the same order in every run.
+- **Scene files**: `EndpointComponent` (saved as `Endpoints`) lists `{ kind, name, isEnabled }` and values `{ name, value }` which all its events carry. `TriggerEnter` and `TriggerExit` need a trigger body on the entity, `ContactBegin` and `ContactEnd` another body, which is made to report contacts before the next step. `Custom` ones are emitted by the game with `endpoints.Emit`. `entity` is the one with the component, `other` what touched it. A destroyed trigger still reports the exit with its values.
+- The handlers of `PhysicsWorld::SetTriggerHandler` and `SetContactHandler` stay with the game: the engine uses `SetEventObserver`, which is told after them. An entity which a handler removes at once (`RemoveAllEntities`) emits no entry.
+- **UI documents**: `endpoint="menu/start"` on an element. A form emits when submitted, inputs, text areas and drop-downs when their value changes (by the player; `SetValue` of code also for sliders and drop-downs, not for text fields. `CommitComposition` sends the change of text from an input method, which RmlUi leaves out), everything else when clicked; `endpoint-event` picks another one. `data-` attributes which no data binding uses are values (`data-item`, per row with `data-attr-data-item`), with `value` of the control and the fields of a form by their names. A listener at the context collects them, so later elements count and `StopPropagation` doesn't hide them; they are emitted in `UiSystem::ProcessInput` and `Update`, outside of RmlUi, so `data-event-click` and `On` work beside them and listeners may close documents. No UI on a server.
+- Values of files are text: read them with `GetString`, `GetInteger`, `GetNumber` and `GetBool`, which convert.
+- `GetEndpoints` asks the scene and the documents what they offer now, counted by name, kind and source. `GetUnmatched` gives the listened names which nothing declares, such as misspelled ones: ask after the files are loaded. `UiDocument::GetEndpoints` lists one document for tools. Elements inside of a `data-for` template are only known once there are rows.
+
 ## Animation (`Src/Animation/`, `Src/Scene/Systems/AnimationSystem.cpp`)
 
 - `AddModelFromFile` handles animated models by itself: it returns a root entity with an `AnimatorComponent`. Without `Graphics` it does the same with no meshes. Control it with `Play(clip name or index, fade time, loop, speed)`, `SetBlend`, `SetTime`, `SetPaused` and `SetSpeed`. For a crowd use `Scene::AddModelsFromFile`, which loads the model once.
@@ -966,6 +979,24 @@ scene.AddSystem(UpdateStage::Normal, "Spin", [](Scene& scene, float deltaTime)
 ```
 
 Engine components go in `Src/Scene/Components/`, one per file. `EcsSampleApplication` has more examples.
+
+### Listen to what a level offers
+
+```cpp
+// in InitializeScene. In the file: a trigger with Endpoints { TriggerEnter, "cellar/door" } and the value item = "key",
+// in a document: <button endpoint="menu/start">
+m_subscriptions.push_back(events.Listen("cellar/*", [this](const EndpointEvent& event)
+	{
+		if (event.kind == EndpointKind::TriggerEnter && event.other == m_player)
+			Give(event.GetString("item"));
+	}));
+m_subscriptions.push_back(events.Listen("menu/start", [this](const EndpointEvent&) { Start(); }));
+
+for (const std::string& name : events.GetUnmatched()) // after the files are loaded
+	Log::Write(LogLevel::Warning, "game", "nothing declares " + name);
+```
+
+A game emits its own with `events.Emit`, such as for tests without the level. `Sandbox.exe -endpoints` is the example.
 
 ### Make a component of the game saveable
 

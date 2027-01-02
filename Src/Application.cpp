@@ -23,6 +23,7 @@ Application::Application(unsigned int width, unsigned int height, const char* na
 			return HandleImeMessage(ui, hWnd, msg, wParam, lParam);
 		});
 	scene.SetJobSystem(&jobs);
+	ui.ConnectEndpoints(events);
 };
 
 Application::~Application()
@@ -288,6 +289,8 @@ void Application::Update()
 
 				// changed terrain is under the bodies before they move
 				TerrainEditing::ApplyChanges(scene);
+
+				endpoints.ConnectPhysics(*physics);
 			});
 
 		{

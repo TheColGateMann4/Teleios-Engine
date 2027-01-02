@@ -103,6 +103,7 @@
     <ClCompile Include="Src\Graphics\Core\RootSignature.cpp" />
     <ClCompile Include="Src\Graphics\Bindables\Sampler.cpp" />
     <ClCompile Include="Src\Scene\Scene.cpp" />
+    <ClCompile Include="Src\Scene\SceneEndpoints.cpp" />
     <ClCompile Include="Src\Scene\SceneFile.cpp" />
     <ClCompile Include="Src\Scene\SceneFragment.cpp" />
     <ClCompile Include="Src\Scene\SceneFileContent.cpp" />
@@ -118,6 +119,7 @@
     <ClCompile Include="Src\Scene\ComponentTypes.cpp" />
     <ClCompile Include="Src\Scene\ComponentAccess.cpp" />
     <ClCompile Include="Src\Scene\Components\DataComponents.cpp" />
+    <ClCompile Include="Src\Scene\Components\EndpointComponent.cpp" />
     <ClCompile Include="Src\Scene\ComponentDescriptions.cpp" />
     <ClCompile Include="Src\Scene\Replication\EntityRelevance.cpp" />
     <ClCompile Include="Src\Scene\Replication\EntityReplicator.cpp" />
@@ -150,6 +152,7 @@
     <ClCompile Include="Src\System\Time.cpp" />
     <ClCompile Include="Src\System\JobSystem.cpp" />
     <ClCompile Include="Src\System\Log.cpp" />
+    <ClCompile Include="Src\System\EventHub.cpp" />
     <ClCompile Include="Src\Serialization\TypeDescription.cpp" />
     <ClCompile Include="Src\Serialization\ObjectWriter.cpp" />
     <ClCompile Include="Src\Serialization\ObjectReader.cpp" />
@@ -182,6 +185,7 @@
     <ClCompile Include="Src\Ui\RmlUi\RmlUiRenderer.cpp" />
     <ClCompile Include="Src\Ui\RmlUi\UiDataModel.cpp" />
     <ClCompile Include="Src\Ui\RmlUi\UiElement.cpp" />
+    <ClCompile Include="Src\Ui\RmlUi\UiEndpoints.cpp" />
     <ClCompile Include="Src\Ui\RmlUi\UiSystem.cpp" />
     <ClCompile Include="Src\Ui\RmlUi\UiVirtualList.cpp" />
     <ClCompile Include="Src\Graphics\RenderGraph\RenderJob\MeshRenderJob.cpp" />
@@ -438,6 +442,7 @@
     <ClInclude Include="Src\Graphics\Core\RootSignature.h" />
     <ClInclude Include="Src\Graphics\Bindables\Sampler.h" />
     <ClInclude Include="Src\Scene\Scene.h" />
+    <ClInclude Include="Src\Scene\SceneEndpoints.h" />
     <ClInclude Include="Src\Scene\SceneFile.h" />
     <ClInclude Include="Src\Scene\SceneFragment.h" />
     <ClInclude Include="Src\Scene\SceneContent.h" />
@@ -491,6 +496,7 @@
     <ClInclude Include="Src\System\Time.h" />
     <ClInclude Include="Src\System\JobSystem.h" />
     <ClInclude Include="Src\System\Log.h" />
+    <ClInclude Include="Src\System\EventHub.h" />
     <ClInclude Include="Src\System\GridChanges.h" />
     <ClInclude Include="Src\Serialization\TypeDescription.h" />
     <ClInclude Include="Src\Serialization\ObjectWriter.h" />
@@ -593,6 +599,7 @@
     <ClInclude Include="Src\Scene\Components\ModelComponent.h" />
     <ClInclude Include="Src\Scene\Components\NameComponent.h" />
     <ClInclude Include="Src\Scene\Components\PhysicsComponent.h" />
+    <ClInclude Include="Src\Scene\Components\EndpointComponent.h" />
     <ClInclude Include="Src\Scene\Components\PointLightComponent.h" />
     <ClInclude Include="Src\Scene\Components\PrefabComponent.h" />
     <ClInclude Include="Src\Scene\Components\SpotLightComponent.h" />

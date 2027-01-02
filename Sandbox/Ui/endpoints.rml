@@ -1,0 +1,20 @@
+<rml>
+<head>
+	<link type="text/rcss" href="engine:base.rcss"/>
+	<link type="text/rcss" href="ui.rcss"/>
+	<style>
+		body { width: 100%; height: 100%; }
+		#panel { left: 32dp; top: 32dp; width: 420dp; height: 420dp; }
+		#panel input, #panel button { display: block; margin-bottom: 12dp; }
+		#log p { margin-bottom: 4dp; }
+	</style>
+</head>
+<body>
+	<div id="panel" class="panel">
+		<h2>Endpoints</h2>
+		<input id="name" type="text" endpoint="menu/name"/>
+		<button id="drop" endpoint="menu/drop" data-count="1">Drop the ball again</button>
+		<div id="log"/>
+	</div>
+</body>
+</rml>

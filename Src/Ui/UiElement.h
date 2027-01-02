@@ -1,8 +1,11 @@
 #pragma once
+#include "System/EventHub.h"
+
 #include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // elements and documents of the game interface. Handles which can be copied, and which become invalid when
 // their element is removed. Everything here is for the main thread
@@ -116,6 +119,14 @@ private:
 	std::shared_ptr<void> m_element;
 };
 
+// an element with an "endpoint" attribute, see UiSystem::ConnectEndpoints
+struct UiEndpoint
+{
+	std::string name;
+	EndpointKind kind = EndpointKind::UiClick;
+	std::string elementId; // empty without one
+};
+
 class UiDocument : public UiElement
 {
 public:
@@ -134,6 +145,9 @@ public:
 	void Close();
 	// reads its style sheets again
 	void ReloadStyleSheets();
+
+	// those of its elements now, in the order of the document. For tools
+	std::vector<UiEndpoint> GetEndpoints() const;
 
 	// Escape or B of a gamepad while the document is the front most modal one. The key is used up
 	void SetBackHandler(std::function<void()> handler);

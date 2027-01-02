@@ -115,6 +115,8 @@ The samples write their messages and those of the engine to `Logs\Sandbox.log` b
 | `-no-terrain-shadows` | terrain casts no shadows |
 | `-edit` | makes a fixed set of changes of the ground after a few frames |
 
+`Sandbox.exe -endpoints` loads a scene file with a trigger and a UI document with a button and an input, and shows what the listeners of their endpoints get; `-demo` types a name and presses the button by itself.
+
 `Sandbox.exe -ui` shows the game UI: a menu with settings, a HUD and, with **I** and **L**, an inventory with drag and drop and a list of 1000 rows; **M** opens the menu again.
 
 | Argument | Meaning |

@@ -56,6 +56,8 @@ void HeadlessApplication::Step(float deltaTime)
 
 				// changed terrain is under the bodies before they move
 				TerrainEditing::ApplyChanges(scene);
+
+				endpoints.ConnectPhysics(*physics);
 			});
 
 		scene.ApplyPhysicsPoses(physics->GetInterpolationAlpha());

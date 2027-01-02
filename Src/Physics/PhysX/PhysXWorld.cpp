@@ -302,6 +302,11 @@ void PhysXWorld::SetContactHandler(std::function<void(const PhysicsContactEvent&
 	m_events->SetContactHandler(std::move(handler));
 }
 
+void PhysXWorld::SetEventObserver(PhysicsEventObserver* observer)
+{
+	m_events->SetObserver(observer);
+}
+
 void PhysXWorld::SetJointBreakHandler(std::function<void(PhysicsJoint&)> handler)
 {
 	m_events->SetJointBreakHandler(std::move(handler));

@@ -2,6 +2,7 @@
 #include "Includes/CppIncludes.h"
 #include "Physics/PhysicsJoint.h"
 #include "Physics/PhysicsTypes.h"
+#include "Physics/PhysicsWorld.h"
 
 #include <physx/PxPhysicsAPI.h>
 
@@ -25,6 +26,7 @@ public:
 	void SetTriggerHandler(std::function<void(const PhysicsTriggerEvent&)> handler);
 	void SetContactHandler(std::function<void(const PhysicsContactEvent&)> handler);
 	void SetJointBreakHandler(std::function<void(PhysicsJoint&)> handler);
+	void SetObserver(PhysicsEventObserver* observer) { m_pObserver = observer; }
 
 public: // used by the world, its bodies and joints
 	// has to be called when the pairs were filtered again, PhysX then forgets touches without reporting them as lost
@@ -114,6 +116,9 @@ private:
 	std::shared_ptr<std::function<void(const PhysicsTriggerEvent&)>> m_triggerHandler;
 	std::shared_ptr<std::function<void(const PhysicsContactEvent&)>> m_contactHandler;
 	std::shared_ptr<std::function<void(PhysicsJoint&)>> m_jointBreakHandler;
+
+	PhysicsEventObserver* m_pObserver = nullptr;
+	Event* m_pCurrent = nullptr; // being delivered, its pointers are cleared like those of the waiting ones
 
 	std::vector<physx::PxContactPairPoint> m_contactPoints;
 	bool m_isDelivering = false;

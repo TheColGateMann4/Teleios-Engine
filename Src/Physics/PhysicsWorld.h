@@ -36,6 +36,19 @@ private:
 	PhysicsSolver m_solver = PhysicsSolver::ProjectedGaussSeidel;
 };
 
+// a second receiver of trigger and contact events beside the handlers of the game, for the engine. It is told after
+// the handler, and only the user data and hasEntered or hasBegun are sure to be valid: the handler may destroy bodies,
+// whose pointers are then null
+class PhysicsEventObserver
+{
+public:
+	virtual void OnTrigger(const PhysicsTriggerEvent& event) = 0;
+	virtual void OnContact(const PhysicsContactEvent& event) = 0;
+
+protected:
+	~PhysicsEventObserver() = default;
+};
+
 class PhysicsWorld
 {
 public:
@@ -63,6 +76,9 @@ public: // events
 	// when a handler throws, the remaining events are delivered after the next step
 	virtual void SetTriggerHandler(std::function<void(const PhysicsTriggerEvent&)> handler) = 0;
 	virtual void SetContactHandler(std::function<void(const PhysicsContactEvent&)> handler) = 0;
+
+	// one for each world, nullptr removes it. It has to outlive the updates
+	virtual void SetEventObserver(PhysicsEventObserver* observer) = 0;
 
 	// called once for a joint which broke. A joint which was destroyed or detached before that gives no event
 	virtual void SetJointBreakHandler(std::function<void(PhysicsJoint&)> handler) = 0;

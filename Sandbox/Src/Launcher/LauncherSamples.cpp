@@ -18,6 +18,7 @@ namespace
 		{ L"Level", L"A level and its prefabs loaded from a file. F spawns a crate, L saves and loads", L"-level", IDR_LAUNCHER_LEVEL, 0xC9A23C },
 		{ L"Particles", L"A campfire, explosions, sparks and rain at night", L"-particles", IDR_LAUNCHER_PARTICLES, 0xE09A3A },
 		{ L"Game UI", L"A menu with settings, a HUD and an inventory with drag and drop. M, I and L", L"-ui", IDR_LAUNCHER_UI, 0x5C8BD6 },
+		{ L"Endpoints", L"A level and a menu which only name what happens. The game listens to the names", L"-endpoints", IDR_LAUNCHER_ENDPOINTS, 0x4AA3B8 },
 		{ L"Animation", L"Skinned characters, blending, attachments and a crowd of up to 1000", L"-animation", IDR_LAUNCHER_ANIMATION, 0x3FAFB0 },
 		{ L"Animation Layers", L"Layers and aiming on a walker, and a weapon with a working scope", L"-anim-layers", IDR_LAUNCHER_ANIM_LAYERS, 0xC45C8E },
 		{ L"Ragdolls", L"Walking characters which fall and get up. Click pushes one, G gets them up", L"-ragdoll", IDR_LAUNCHER_RAGDOLL, 0xB0703F },
