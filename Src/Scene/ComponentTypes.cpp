@@ -7,6 +7,7 @@
 #include "Scene/PhysicsJoints.h"
 #include "Macros/ErrorMacros.h"
 #include "Scene/SceneModelTypes.h"
+#include "Scene/SceneActionTypes.h"
 
 #include "Components/AudioReverbVolumeComponent.h"
 #include "Components/DataComponents.h"
@@ -475,6 +476,7 @@ namespace
 		Insert(table, CreatePhysicsType());
 		Insert(table, PhysicsJoints::CreateComponentType());
 		Insert(table, CreateReverbVolumeType());
+		Insert(table, SceneActionTypes::Create());
 
 		Insert(table, ComponentTypes::Create<CameraComponent>(CheckCamera));
 		Insert(table, ComponentTypes::Create<FreeCameraComponent>());

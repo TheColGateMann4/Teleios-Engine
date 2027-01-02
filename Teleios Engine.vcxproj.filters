@@ -334,6 +334,8 @@
     <ClCompile Include="Src\Scene\EntityFactory.cpp" />
     <ClCompile Include="Src\Scene\TimerScheduler.cpp" />
     <ClCompile Include="Src\Scene\CoroutineScheduler.cpp" />
+    <ClCompile Include="Src\Scene\SceneActions.cpp" />
+    <ClCompile Include="Src\Scene\SceneActionTypes.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\Terrain\TerrainAssets.h" />
@@ -706,6 +708,7 @@
     <ClInclude Include="Src\Graphics\RenderGraph\DrawStatistics.h" />
     <ClInclude Include="Src\Animation\SkinData.h" />
     <ClInclude Include="Src\Scene\Components\AnimatorComponent.h" />
+    <ClInclude Include="Src\Scene\Components\SceneActionsComponent.h" />
     <ClInclude Include="Src\Scene\Components\JointAttachmentComponent.h" />
     <ClInclude Include="Src\Scene\Components\RagdollComponent.h" />
     <ClInclude Include="Src\Scene\Components\SkinComponent.h" />
@@ -764,6 +767,8 @@
     <ClInclude Include="Src\Scene\TimerScheduler.h" />
     <ClInclude Include="Src\Scene\Coroutine.h" />
     <ClInclude Include="Src\Scene\CoroutineScheduler.h" />
+    <ClInclude Include="Src\Scene\SceneActions.h" />
+    <ClInclude Include="Src\Scene\SceneActionTypes.h" />
   </ItemGroup>
   <ItemGroup>
     <CopyFileToFolders Include="Src\Shaders\CS_GetMiddleDepth.hlsl" />

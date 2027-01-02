@@ -1,6 +1,8 @@
 #include "TimerScheduler.h"
 #include "Macros/ErrorMacros.h"
 
+#include <algorithm>
+
 TimerHandle TimerScheduler::SetTimeout(float delay, std::move_only_function<void()> callback, bool isRealtime)
 {
 	return SetTimeout(Entity{}, delay, std::move(callback), isRealtime);
@@ -25,6 +27,15 @@ TimerHandle TimerScheduler::SetInterval(Entity owner, float interval, std::move_
 	THROW_INTERNAL_ERROR_IF("Timer interval must be finite and positive", !(interval > 0.0f) || !std::isfinite(interval));
 
 	return AddTimer(owner, interval, interval, true, isRealtime, std::move(callback));
+}
+
+TimerHandle TimerScheduler::ResumeInterval(Entity owner, float remaining, float interval, std::move_only_function<void()> callback, bool isRealtime)
+{
+	THROW_INTERNAL_ERROR_IF("Timer callback cannot be empty", !callback);
+	THROW_INTERNAL_ERROR_IF("Timer delay must be finite and non-negative", remaining < 0.0f || !std::isfinite(remaining));
+	THROW_INTERNAL_ERROR_IF("Timer interval must be finite and positive", !(interval > 0.0f) || !std::isfinite(interval));
+
+	return AddTimer(owner, remaining, interval, true, isRealtime, std::move(callback));
 }
 
 bool TimerScheduler::Cancel(TimerHandle handle)
@@ -111,22 +122,7 @@ void TimerScheduler::CancelAll()
 
 bool TimerScheduler::IsActive(TimerHandle handle) const
 {
-	if (handle.IsNull())
-		return false;
-
-	for (const Entry& entry : m_timers)
-	{
-		if (entry.handle == handle)
-			return !entry.cancelled;
-	}
-
-	for (const Entry& entry : m_pendingTimers)
-	{
-		if (entry.handle == handle)
-			return !entry.cancelled;
-	}
-
-	return false;
+	return Find(handle) != nullptr;
 }
 
 size_t TimerScheduler::GetActiveCount() const
@@ -146,6 +142,27 @@ size_t TimerScheduler::GetActiveCount() const
 	}
 
 	return count;
+}
+
+std::unordered_map<Entity, size_t> TimerScheduler::GetActiveCounts() const
+{
+	std::unordered_map<Entity, size_t> counts;
+
+	for (const std::vector<Entry>* pEntries : { &m_timers, &m_pendingTimers })
+		for (const Entry& entry : *pEntries)
+		{
+			if (!entry.cancelled)
+				counts[entry.owner]++;
+		}
+
+	return counts;
+}
+
+std::optional<float> TimerScheduler::GetRemaining(TimerHandle handle) const
+{
+	const Entry* pEntry = Find(handle);
+
+	return pEntry != nullptr ? std::optional<float>(pEntry->remaining) : std::nullopt;
 }
 
 void TimerScheduler::Update(float scaledDeltaTime, float unscaledDeltaTime)
@@ -198,6 +215,23 @@ void TimerScheduler::Update(float scaledDeltaTime, float unscaledDeltaTime)
 			entry.callback();
 		}
 	}
+}
+
+const TimerScheduler::Entry* TimerScheduler::Find(TimerHandle handle) const
+{
+	if (handle.IsNull())
+		return nullptr;
+
+	// ids only grow: both lists are in the order in which timers were added, and erasing keeps it
+	for (const std::vector<Entry>* pEntries : { &m_timers, &m_pendingTimers })
+	{
+		const auto found = std::ranges::lower_bound(*pEntries, handle.id, {}, [](const Entry& entry) { return entry.handle.id; });
+
+		if (found != pEntries->end() && found->handle == handle)
+			return found->cancelled ? nullptr : &*found;
+	}
+
+	return nullptr;
 }
 
 TimerHandle TimerScheduler::AddTimer(Entity owner, float remaining, float interval, bool isInterval, bool isRealtime, std::move_only_function<void()> callback)

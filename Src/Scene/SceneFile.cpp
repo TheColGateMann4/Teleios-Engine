@@ -14,6 +14,7 @@
 #include "Scene/PreparationNeeds.h"
 #include "Scene/SceneModelLoad.h"
 #include "Scene/Scene.h"
+#include "Scene/SceneActions.h"
 #include "Scene/Prefab.h"
 #include "Scene/SceneAssets.h"
 #include "Scene/SceneContent.h"
@@ -833,6 +834,8 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 
 		PhysicsJoints::ReportUnsaved(scene, written, result.issues);
 	}
+
+	SceneActions::ReportUnsaved(scene, entities, !isPart, result.issues);
 
 	// last, as the components fill them
 	tables.Write(values);

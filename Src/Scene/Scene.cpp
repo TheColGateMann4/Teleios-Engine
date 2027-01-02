@@ -13,6 +13,7 @@
 #include "ModelImporter.h"
 #include "RenderTechnique.h"
 #include "RenderTextureView.h"
+#include "SceneActions.h"
 
 #include "Components/TerrainComponent.h"
 #include "Components/AudioGeometryComponent.h"
@@ -808,10 +809,8 @@ TimerHandle Scene::DestroyAfter(Entity entity, float delay, bool isRealtime)
 {
 	THROW_INTERNAL_ERROR_IF("Tried to schedule destruction of a destroyed entity", !IsAlive(entity));
 
-	return SetTimeout(entity, delay, [this, entity]()
-		{
-			DestroyEntity(entity);
-		}, isRealtime);
+	// an action by name, so that scene files keep it
+	return SceneActions::StartTimeout(*this, entity, delay, SceneActions::destroyEntity, isRealtime);
 }
 
 CoroutineHandle Scene::StartCoroutine(Coroutine coroutine)

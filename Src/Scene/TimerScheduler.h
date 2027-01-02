@@ -2,6 +2,9 @@
 #include "Includes/CppIncludes.h"
 #include "Ecs/Entity.h"
 
+#include <optional>
+#include <unordered_map>
+
 struct TimerHandle
 {
 	std::uint64_t id = 0;
@@ -27,12 +30,17 @@ public:
 	TimerHandle SetInterval(float interval, std::move_only_function<void()> callback, bool isRealtime = false);
 	TimerHandle SetInterval(Entity owner, float interval, std::move_only_function<void()> callback, bool isRealtime = false);
 
+	// an interval which goes on: first after 'remaining', then after each interval
+	TimerHandle ResumeInterval(Entity owner, float remaining, float interval, std::move_only_function<void()> callback, bool isRealtime = false);
+
 	bool Cancel(TimerHandle handle);
 	void CancelAll(Entity owner);
 	void CancelAll();
 
 	bool IsActive(TimerHandle handle) const;
 	size_t GetActiveCount() const;
+	std::unordered_map<Entity, size_t> GetActiveCounts() const; // by owner, a null entity for those without one
+	std::optional<float> GetRemaining(TimerHandle handle) const; // nothing for one which isn't active
 
 	void Update(float scaledDeltaTime, float unscaledDeltaTime);
 
@@ -56,6 +64,7 @@ private:
 	};
 
 private:
+	const Entry* Find(TimerHandle handle) const; // nullptr for one which isn't active
 	TimerHandle AddTimer(Entity owner, float remaining, float interval, bool isInterval, bool isRealtime, std::move_only_function<void()> callback);
 	void CleanupAfterUpdate();
 

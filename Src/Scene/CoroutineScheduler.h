@@ -3,6 +3,9 @@
 #include "Ecs/Entity.h"
 #include "Scene/Coroutine.h"
 
+#include <optional>
+#include <unordered_map>
+
 struct CoroutineHandle
 {
 	std::uint64_t id = 0;
@@ -27,12 +30,18 @@ public:
 	CoroutineHandle Start(Coroutine coroutine);
 	CoroutineHandle Start(Entity owner, Coroutine coroutine);
 
+	// nothing of it runs before the next UpdateNormal, which it then is part of like one which was waiting
+	CoroutineHandle StartAtNextUpdate(Entity owner, Coroutine coroutine);
+
 	bool Stop(CoroutineHandle handle);
 	void StopAll(Entity owner);
 	void StopAll();
 
 	bool IsRunning(CoroutineHandle handle) const;
 	size_t GetActiveCount() const;
+	std::unordered_map<Entity, size_t> GetActiveCounts() const; // by owner, a null entity for those without one
+	// the seconds which the innermost coroutine still waits, nothing if it doesn't wait for seconds
+	std::optional<float> GetRemainingWait(CoroutineHandle handle) const;
 
 	void UpdateFixed(float fixedDeltaTime);
 	void UpdateNormal(float scaledDeltaTime, float unscaledDeltaTime);
@@ -50,6 +59,7 @@ private:
 		Coroutine root;
 		bool cancelled = false;
 		bool isExecuting = false;
+		bool isStarting = false; // not run yet, see StartAtNextUpdate
 	};
 
 	struct LeafChain

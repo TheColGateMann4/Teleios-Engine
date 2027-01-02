@@ -41,6 +41,26 @@ CoroutineHandle CoroutineScheduler::Start(Entity owner, Coroutine coroutine)
 	return handle;
 }
 
+CoroutineHandle CoroutineScheduler::StartAtNextUpdate(Entity owner, Coroutine coroutine)
+{
+	THROW_INTERNAL_ERROR_IF("Cannot start an invalid coroutine", !coroutine.IsValid());
+
+	std::unique_ptr<Entry> pEntry = std::make_unique<Entry>();
+	pEntry->handle = CoroutineHandle{ m_nextId++ };
+	pEntry->owner = owner;
+	pEntry->root = std::move(coroutine);
+	pEntry->isStarting = true;
+
+	const CoroutineHandle handle = pEntry->handle;
+
+	if (m_isUpdating)
+		m_pending.push_back(std::move(pEntry));
+	else
+		m_entries.push_back(std::move(pEntry));
+
+	return handle;
+}
+
 bool CoroutineScheduler::Stop(CoroutineHandle handle)
 {
 	if (handle.IsNull())
@@ -190,6 +210,45 @@ size_t CoroutineScheduler::GetActiveCount() const
 	return count;
 }
 
+std::unordered_map<Entity, size_t> CoroutineScheduler::GetActiveCounts() const
+{
+	std::unordered_map<Entity, size_t> counts;
+
+	for (const std::vector<std::unique_ptr<Entry>>* pEntries : { &m_entries, &m_pending })
+		for (const std::unique_ptr<Entry>& pEntry : *pEntries)
+		{
+			if (!pEntry->cancelled)
+				counts[pEntry->owner]++;
+		}
+
+	return counts;
+}
+
+std::optional<float> CoroutineScheduler::GetRemainingWait(CoroutineHandle handle) const
+{
+	if (handle.IsNull())
+		return std::nullopt;
+
+	for (const std::vector<std::unique_ptr<Entry>>* pEntries : { &m_entries, &m_pending })
+		for (const std::unique_ptr<Entry>& pEntry : *pEntries)
+		{
+			if (pEntry->handle != handle || pEntry->cancelled)
+				continue;
+
+			const LeafChain chain = GetActiveLeaf(*pEntry);
+			if (chain.pLeaf == nullptr || !chain.pLeaf->IsValid())
+				return std::nullopt;
+
+			const Coroutine::promise_type& promise = chain.pLeaf->GetHandle().promise();
+			if (promise.waitType != Coroutine::WaitType::Seconds && promise.waitType != Coroutine::WaitType::SecondsRealtime)
+				return std::nullopt;
+
+			return promise.remaining;
+		}
+
+	return std::nullopt;
+}
+
 void CoroutineScheduler::UpdateFixed(float)
 {
 	UpdateWaitType(Coroutine::WaitType::FixedUpdate);
@@ -243,6 +302,23 @@ void CoroutineScheduler::UpdateNormal(float scaledDeltaTime, float unscaledDelta
 		if (pEntry->cancelled)
 			continue;
 
+		const bool isStarting = std::exchange(pEntry->isStarting, false);
+		if (isStarting)
+		{
+			pEntry->isExecuting = true;
+			std::exception_ptr ex = DriveEntry(*pEntry);
+			pEntry->isExecuting = false;
+
+			if (ex)
+			{
+				pEntry->cancelled = true;
+				std::rethrow_exception(ex);
+			}
+
+			if (pEntry->cancelled)
+				continue;
+		}
+
 		LeafChain chain = GetActiveLeaf(*pEntry);
 		if (chain.pLeaf == nullptr || !chain.pLeaf->IsValid())
 			continue;
@@ -253,7 +329,7 @@ void CoroutineScheduler::UpdateNormal(float scaledDeltaTime, float unscaledDelta
 		switch (leafPromise.waitType)
 		{
 			case Coroutine::WaitType::NextFrame:
-				shouldResume = true;
+				shouldResume = !isStarting; // the frame in which it started doesn't count
 				break;
 
 			case Coroutine::WaitType::Seconds:
