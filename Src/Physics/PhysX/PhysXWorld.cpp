@@ -239,10 +239,18 @@ void PhysXWorld::Update(float deltaTime, const std::function<void(float)>& onFix
 		if (onFixedStep)
 			onFixedStep(m_fixedTimestep);
 
+		for (const auto& [id, pBody] : m_restingBodies)
+			pBody->PrepareSleepStep(m_fixedTimestep);
+
 		m_scene->simulate(m_fixedTimestep);
 		m_dispatcher->RunUntilDone();
 		m_scene->fetchResults(true);
 		m_events->EndStep();
+
+		for (const auto& [id, pBody] : m_restingBodies)
+			pBody->FinishSleepStep();
+
+		m_restingBodies.clear();
 		m_foundation->ThrowIfErrorsReported();
 
 		m_accumulator -= m_fixedTimestep;
@@ -472,7 +480,7 @@ std::unique_ptr<PhysicsBody> PhysXWorld::CreateBody(const PhysicsBodyDescription
 		}
 	}
 
-	std::unique_ptr<PhysXBody> body = std::make_unique<PhysXBody>(m_foundation, m_geometry, *m_events, m_nextBodyId++, pActor.get(), description);
+	std::unique_ptr<PhysXBody> body = std::make_unique<PhysXBody>(m_foundation, m_geometry, *m_events, m_restingBodies, m_nextBodyId++, pActor.get(), description);
 	physx::PxRigidActor* pAddedActor = pActor.release();
 
 	m_scene->addActor(*pAddedActor);

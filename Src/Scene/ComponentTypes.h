@@ -63,6 +63,8 @@ struct ComponentSaveContext
 	SceneTableCollector& tables; // for other objects which are shared, see SceneTables.h
 	std::vector<std::string>& issues; // what is left out
 
+	bool isPrefab = false; // what only holds at the place where it is now is left out then
+
 	// whether a reference to this entity is written as one to it, set by SceneFile. Others become null
 	std::function<bool(Entity)> isKept;
 };
@@ -102,6 +104,9 @@ struct ComponentLoadContext
 	// for what needs the bodies of all entities, such as joints. Runs after afterComponents
 	std::vector<std::function<void()>> afterBodies;
 
+	// entities whose body slept when it was saved. It sleeps again once afterBodies ran, unless it was placed elsewhere
+	std::vector<Entity> sleeping;
+
 	// of a prefab which is placed elsewhere: the pose of its root as saved, and the one it has now. Set before
 	// afterComponents run, what is saved in the world has to move by the same
 	std::optional<std::pair<PhysicsPose, PhysicsPose>> placementMove;
@@ -136,6 +141,9 @@ struct ComponentType
 
 	bool needsPhysics = false; // can only be loaded with a physics world
 	bool needsAudio = false; // left out of a load without an audio system
+
+	// state of another component which is saved as a type of its own. Nothing which the user of an editor sees
+	bool isHidden = false;
 
 public: // for editing through ComponentAccess, all optional
 	const TypeDescription* description = nullptr; // of the object which save and apply read and write

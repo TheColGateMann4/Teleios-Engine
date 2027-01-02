@@ -112,6 +112,7 @@
     <ClCompile Include="Src\Scene\Prefab.cpp" />
     <ClCompile Include="Src\Scene\ScenePicking.cpp" />
     <ClCompile Include="Src\Scene\PhysicsJoints.cpp" />
+    <ClCompile Include="Src\Scene\PhysicsSleep.cpp" />
     <ClCompile Include="Src\Scene\Ragdolls.cpp" />
     <ClCompile Include="Src\Scene\SceneTables.cpp" />
     <ClCompile Include="Src\Scene\SceneTableTypes.cpp" />
@@ -469,6 +470,7 @@
     <ClInclude Include="Src\Scene\Prefab.h" />
     <ClInclude Include="Src\Scene\ScenePicking.h" />
     <ClInclude Include="Src\Scene\PhysicsJoints.h" />
+    <ClInclude Include="Src\Scene\PhysicsSleep.h" />
     <ClInclude Include="Src\Scene\Ragdolls.h" />
     <ClInclude Include="Src\Scene\SceneTables.h" />
     <ClInclude Include="Src\Scene\SceneTableTypes.h" />

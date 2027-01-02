@@ -13,9 +13,12 @@ class PhysXJoint;
 class PhysXBody : public PhysicsBody
 {
 public:
+	// bodies which have to sleep again after the next step, by id
+	using RestingBodies = std::map<std::uint64_t, PhysXBody*>;
+
 	// takes ownership of the actor, whose userData is pointed at this object
 	// id tells the order in which the bodies of a world were created
-	PhysXBody(std::shared_ptr<PhysXFoundation> foundation, std::shared_ptr<const PhysXGeometry> geometry, PhysXEvents& events, std::uint64_t id, physx::PxRigidActor* pActor, const PhysicsBodyDescription& description);
+	PhysXBody(std::shared_ptr<PhysXFoundation> foundation, std::shared_ptr<const PhysXGeometry> geometry, PhysXEvents& events, RestingBodies& restingBodies, std::uint64_t id, physx::PxRigidActor* pActor, const PhysicsBodyDescription& description);
 	virtual ~PhysXBody() override;
 
 public:
@@ -48,6 +51,8 @@ public: // simulation
 
 	virtual bool IsSleeping() const override;
 	virtual void WakeUp() override;
+	virtual void PutToSleep() override;
+	virtual void RestoreSleep() override;
 
 public: // height fields
 	virtual void UpdateHeightField(const PhysicsHeightFieldShape& shape, const GridRect& changed) override;
@@ -79,6 +84,10 @@ public: // used by the world
 	// null for static bodies
 	const physx::PxRigidDynamic* GetRigidDynamicIfAny() const;
 
+	// before and after the step for which a body with RestoreSleep is awake
+	void PrepareSleepStep(float fixedTimestep);
+	void FinishSleepStep();
+
 public: // joints
 	virtual std::size_t GetJointCount() const override;
 	virtual PhysicsJoint& GetJoint(std::size_t index) const override;
@@ -104,6 +113,12 @@ private:
 	// wakes a sleeping body, kinematic ones have no sleep to end
 	static void WakeIfSimulated(physx::PxRigidDynamic& rigidDynamic);
 
+	// whether RestoreSleep was called, no step followed and nothing woke the body
+	bool IsHeld() const;
+
+	// before this body goes or moves away: held bodies don't know yet that they touch it, PhysX would not wake them
+	void WakeHeldNeighbours() const;
+
 private:
 	std::shared_ptr<PhysXFoundation> m_foundation; // errors are reported through it
 	std::shared_ptr<const PhysXGeometry> m_geometry;
@@ -122,4 +137,7 @@ private:
 	physx::PxU32 m_positionIterations = 0;
 	physx::PxU32 m_velocityIterations = 0;
 	float m_sleepThreshold = 0.0f;
+
+	RestingBodies* m_pRestingBodies = nullptr; // of the world, only valid while there is an actor
+	std::optional<physx::PxTransform> m_restingPose; // from RestoreSleep until the next step
 };

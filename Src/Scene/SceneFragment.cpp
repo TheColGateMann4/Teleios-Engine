@@ -2,7 +2,9 @@
 
 #include "Macros/ErrorMacros.h"
 #include "Physics/PhysicsWorld.h"
+#include "Scene/PhysicsBodyEditing.h"
 #include "Scene/PhysicsJoints.h"
+#include "Scene/PhysicsSleep.h"
 #include "Scene/Scene.h"
 #include "Scene/SceneContent.h"
 
@@ -287,6 +289,20 @@ namespace
 		found->moveOrigin.reset();
 	}
 
+	// ids and poses of the sleeping dynamic bodies outside. Destroying captured bodies or making their joints again can wake them
+	std::vector<std::pair<std::uint64_t, PhysicsPose>> FindSleepers(const Scene& scene, const std::unordered_map<Entity, std::uint64_t>& captured)
+	{
+		std::vector<std::pair<std::uint64_t, PhysicsPose>> sleepers;
+
+		scene.GetRegistry().ForEach<IdComponent, PhysicsComponent>([&](Entity entity, const IdComponent& id, const PhysicsComponent& physics)
+			{
+				if (!captured.contains(entity) && scene.IsAlive(entity) && physics.body->GetMotionType() == PhysicsMotionType::Dynamic && physics.body->IsSleeping())
+					sleepers.emplace_back(id.id, physics.body->GetPose());
+			});
+
+		return sleepers;
+	}
+
 	std::unordered_map<std::uint64_t, Entity> GetLivingIds(const Scene& scene)
 	{
 		std::unordered_map<std::uint64_t, Entity> ids;
@@ -309,6 +325,7 @@ struct SceneFragment::Data
 	std::vector<std::uint64_t> ids; // sorted, which is the order of the content
 	std::vector<FragmentPlacement::Root> roots; // sorted by parent and place
 	std::vector<Reference> references;
+	std::vector<std::pair<std::uint64_t, PhysicsPose>> sleepers; // see FindSleepers
 	std::optional<std::uint64_t> activeCamera;
 	// kept so that the model isn't read again
 	std::vector<std::shared_ptr<const AnimationSet>> animations;
@@ -438,6 +455,7 @@ SceneFragment SceneFragment::Capture(const Scene& scene, std::span<const Entity>
 	data->content = std::make_unique<SceneContent>(data->bytes);
 	data->content->SetObjects(std::move(objects.tables), std::move(objects.shapes));
 	data->references = FindReferences(scene, ids);
+	data->sleepers = FindSleepers(scene, ids);
 
 	return SceneFragment(std::move(data));
 }
@@ -516,6 +534,18 @@ SceneLoadResult SceneFragment::Add(Scene& scene, const SceneLoadContext& context
 			return result.entities[static_cast<size_t>(std::ranges::lower_bound(data.ids, id) - data.ids.begin())];
 		};
 
+	// joints which are made again wake their bodies, those which slept go back to sleep after all of them
+	std::vector<Entity> sleeping;
+
+	for (const Reference& reference : data.references)
+		if (reference.kind == Reference::Kind::PhysicsJoint)
+		{
+			const Entity target = getRestored(reference.target);
+
+			if (const PhysicsComponent* physics = registry.TryGet<PhysicsComponent>(target); physics != nullptr && physics->body->IsSleeping())
+				sleeping.push_back(target);
+		}
+
 	for (const Reference& reference : data.references)
 		if (const auto owner = living.find(reference.owner); owner != living.end())
 		{
@@ -531,6 +561,16 @@ SceneLoadResult SceneFragment::Add(Scene& scene, const SceneLoadContext& context
 					PhysicsJoints::Reconnect(scene, *context.physics, target);
 			}
 		}
+
+	for (const Entity entity : sleeping)
+		PhysicsSleep::Restore(scene, entity);
+
+	// what stayed and was woken meanwhile, but not moved
+	for (const auto& [id, pose] : data.sleepers)
+		if (const auto found = living.find(id); found != living.end())
+			if (const PhysicsComponent* physics = registry.TryGet<PhysicsComponent>(found->second);
+				physics != nullptr && !physics->body->IsSleeping() && PhysicsBodyEditing::IsSamePose(physics->body->GetPose(), pose))
+				PhysicsSleep::Restore(scene, found->second);
 
 	if (data.activeCamera)
 		if (const Entity camera = getRestored(*data.activeCamera); scene.IsAlive(camera) && registry.Has<CameraComponent>(camera))

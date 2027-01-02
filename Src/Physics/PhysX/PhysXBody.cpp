@@ -14,9 +14,15 @@ namespace
 	// of bodies with joints, chains stretch too much with the default of 4. More velocity iterations don't help
 	constexpr physx::PxU32 jointPositionIterations = 32;
 	constexpr physx::PxU32 jointVelocityIterations = 1;
+
+	// of a body which is awake for one step after RestoreSleep. The counter runs out in that step unless the body moves, and
+	// whatever wakes it before raises the counter, which tells that it isn't asleep anymore
+	constexpr float restingWakeCounter = 1.0e-5f;
+	// part of the speed of a free fall in one step, slower bodies rest
+	constexpr float restingSpeedShare = 0.7f;
 }
 
-PhysXBody::PhysXBody(std::shared_ptr<PhysXFoundation> foundation, std::shared_ptr<const PhysXGeometry> geometry, PhysXEvents& events, std::uint64_t id, physx::PxRigidActor* pActor, const PhysicsBodyDescription& description)
+PhysXBody::PhysXBody(std::shared_ptr<PhysXFoundation> foundation, std::shared_ptr<const PhysXGeometry> geometry, PhysXEvents& events, RestingBodies& restingBodies, std::uint64_t id, physx::PxRigidActor* pActor, const PhysicsBodyDescription& description)
 	:
 	m_foundation(std::move(foundation)),
 	m_geometry(std::move(geometry)),
@@ -27,7 +33,8 @@ PhysXBody::PhysXBody(std::shared_ptr<PhysXFoundation> foundation, std::shared_pt
 	m_layer(description.layer),
 	m_isTrigger(description.isTrigger),
 	m_pUserData(description.userData),
-	m_centerOfMass(description.centerOfMass)
+	m_centerOfMass(description.centerOfMass),
+	m_pRestingBodies(&restingBodies)
 {
 	m_pActor->userData = this;
 
@@ -42,7 +49,11 @@ PhysXBody::~PhysXBody()
 {
 	// a detached body has no world which could be told
 	if (m_pActor != nullptr)
+	{
+		WakeHeldNeighbours();
 		m_pEvents->RemoveBody(*this);
+		m_pRestingBodies->erase(m_id);
+	}
 
 	// errors reported here stay collected, the next call which checks them throws
 	Detach();
@@ -190,7 +201,12 @@ PhysicsPose PhysXBody::GetPose() const
 
 void PhysXBody::SetPose(const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation)
 {
-	GetActor().setGlobalPose(ToPx(position, rotation));
+	physx::PxRigidActor& actor = GetActor();
+	const physx::PxTransform pose = ToPx(position, rotation); // throws before anything is changed
+
+	// at the place which it leaves
+	WakeHeldNeighbours();
+	actor.setGlobalPose(pose);
 	m_foundation->ThrowIfErrorsReported();
 }
 
@@ -290,13 +306,118 @@ bool PhysXBody::IsSleeping() const
 {
 	const physx::PxRigidDynamic* pRigidDynamic = GetActor().is<physx::PxRigidDynamic>();
 
-	return pRigidDynamic == nullptr || pRigidDynamic->isSleeping();
+	return pRigidDynamic == nullptr || pRigidDynamic->isSleeping() || IsHeld();
 }
 
 void PhysXBody::WakeUp()
 {
 	GetSimulatedBody().wakeUp();
 	m_foundation->ThrowIfErrorsReported();
+}
+
+void PhysXBody::PutToSleep()
+{
+	physx::PxRigidDynamic* pRigidDynamic = GetActor().is<physx::PxRigidDynamic>();
+
+	if (pRigidDynamic == nullptr || (pRigidDynamic->getRigidBodyFlags() & physx::PxRigidBodyFlag::eKINEMATIC))
+		return;
+
+	m_restingPose.reset();
+	m_pRestingBodies->erase(m_id);
+	pRigidDynamic->putToSleep();
+
+	m_foundation->ThrowIfErrorsReported();
+}
+
+void PhysXBody::RestoreSleep()
+{
+	physx::PxRigidDynamic* pRigidDynamic = GetActor().is<physx::PxRigidDynamic>();
+
+	if (pRigidDynamic == nullptr || (pRigidDynamic->getRigidBodyFlags() & physx::PxRigidBodyFlag::eKINEMATIC))
+		return;
+
+	// put to sleep at once it would not know what it touches, and would hang in the air when that goes away
+	m_restingPose = pRigidDynamic->getGlobalPose();
+	pRigidDynamic->setWakeCounter(restingWakeCounter);
+	m_pRestingBodies->insert_or_assign(m_id, this);
+
+	m_foundation->ThrowIfErrorsReported();
+}
+
+void PhysXBody::PrepareSleepStep(float fixedTimestep)
+{
+	physx::PxRigidDynamic& rigidDynamic = GetRigidDynamic();
+
+	// zero for bodies which never sleep. Without gravity there is no fall to tell apart
+	const float threshold = rigidDynamic.getSleepThreshold();
+
+	if (threshold <= 0.0f || (rigidDynamic.getActorFlags() & physx::PxActorFlag::eDISABLE_GRAVITY))
+		return;
+
+	// a stack starts without the impulses of earlier steps and is not solved as well as before
+	const float speed = restingSpeedShare * rigidDynamic.getScene()->getGravity().magnitude() * fixedTimestep;
+
+	rigidDynamic.setSleepThreshold((std::max)(threshold, 0.5f * speed * speed));
+}
+
+void PhysXBody::FinishSleepStep()
+{
+	physx::PxRigidDynamic& rigidDynamic = GetRigidDynamic();
+
+	// the counter ran out if it rests. PhysX would only put it to sleep in the next step, and the step moved it by a little
+	// a body which touches an awake one is woken again by the next step
+	if (rigidDynamic.getWakeCounter() == 0.0f)
+	{
+		rigidDynamic.setGlobalPose(*m_restingPose, false);
+		rigidDynamic.putToSleep();
+	}
+
+	m_restingPose.reset();
+
+	// the sleep threshold of before
+	UpdateJointSettings();
+}
+
+bool PhysXBody::IsHeld() const
+{
+	return m_restingPose && GetRigidDynamic().getWakeCounter() == restingWakeCounter;
+}
+
+void PhysXBody::WakeHeldNeighbours() const
+{
+	// only between a load and the next step
+	if (m_pRestingBodies->empty() || m_isTrigger)
+		return;
+
+	constexpr float margin = 0.05f;
+
+	const physx::PxBounds3 bounds = m_pActor->getWorldBounds(1.0f);
+	const physx::PxBoxGeometry box(bounds.getExtents() + physx::PxVec3(margin));
+
+	struct Touched : physx::PxOverlapCallback
+	{
+		physx::PxOverlapHit buffer[64];
+		std::vector<PhysXBody*> bodies;
+
+		Touched() : physx::PxOverlapCallback(buffer, 64) {}
+
+		virtual physx::PxAgain processTouches(const physx::PxOverlapHit* hits, physx::PxU32 count) override
+		{
+			// userData of every actor points at its body
+			for (physx::PxU32 i = 0; i < count; i++)
+				bodies.push_back(static_cast<PhysXBody*>(hits[i].actor->userData));
+
+			return true;
+		}
+	} touched;
+
+	const physx::PxQueryFilterData filter(physx::PxQueryFlag::eDYNAMIC | physx::PxQueryFlag::eNO_BLOCK);
+
+	m_pActor->getScene()->overlap(box, physx::PxTransform(bounds.getCenter()), touched, filter);
+
+	for (PhysXBody* pBody : touched.bodies)
+		if (pBody != this && pBody->IsHeld())
+			pBody->GetRigidDynamic().wakeUp();
 }
 
 void PhysXBody::UpdateHeightField(const PhysicsHeightFieldShape& shape, const GridRect& changed)

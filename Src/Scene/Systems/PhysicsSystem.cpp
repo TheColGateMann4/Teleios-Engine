@@ -37,7 +37,8 @@ void PhysicsSystem::StorePreviousPoses(Registry& registry)
 	registry.ForEach<PhysicsComponent>([](Entity, PhysicsComponent& physics)
 		{
 			if (physics.body->GetMotionType() != PhysicsMotionType::Static)
-				physics.previousPose = physics.body->GetPose();
+				// a sleeping body keeps the pose as it is known, such as the one of a file, which it may give back with rounding errors
+				physics.previousPose = physics.body->IsSleeping() ? PhysicsBodyEditing::GetSavedPose(physics) : physics.body->GetPose();
 		});
 }
 

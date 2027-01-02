@@ -4,6 +4,7 @@
 
 #include <physx/PxPhysicsAPI.h>
 
+class PhysXBody;
 class PhysXDispatcher;
 class PhysXFoundation;
 class PhysXEvents;
@@ -94,6 +95,7 @@ private:
 	std::unique_ptr<PhysXHeightFieldContacts> m_heightFieldContacts; // same
 	std::uint64_t m_nextBodyId = 0;
 	std::uint64_t m_nextJointId = 0;
+	std::map<std::uint64_t, PhysXBody*> m_restingBodies; // see PhysXBody::RestoreSleep
 	std::unique_ptr<physx::PxScene, Releaser> m_scene;
 
 	std::map<std::pair<float, float>, physx::PxMaterial*> m_materials; // key: friction, restitution

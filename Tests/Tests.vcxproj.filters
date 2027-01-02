@@ -126,6 +126,7 @@
     <ClCompile Include="Src\SceneObjectsTests.cpp" />
     <ClCompile Include="Src\MaterialAccessTests.cpp" />
     <ClCompile Include="Src\JointFileTests.cpp" />
+    <ClCompile Include="Src\SleepFileTests.cpp" />
     <ClCompile Include="Src\SceneFileTests.cpp" />
     <ClCompile Include="Src\SceneFragmentTests.cpp" />
     <ClCompile Include="Src\SceneTableTests.cpp" />

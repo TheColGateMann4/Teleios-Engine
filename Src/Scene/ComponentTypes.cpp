@@ -5,6 +5,7 @@
 #include "Scene/LiveMeshes.h"
 #include "Scene/PhysicsBodyEditing.h"
 #include "Scene/PhysicsJoints.h"
+#include "Scene/PhysicsSleep.h"
 #include "Macros/ErrorMacros.h"
 #include "Scene/SceneModelTypes.h"
 #include "Scene/SceneActionTypes.h"
@@ -475,6 +476,7 @@ namespace
 		Insert(table, CreateTransformType());
 		Insert(table, CreatePhysicsType());
 		Insert(table, PhysicsJoints::CreateComponentType());
+		Insert(table, PhysicsSleep::CreateComponentType());
 		Insert(table, CreateReverbVolumeType());
 		Insert(table, SceneActionTypes::Create());
 

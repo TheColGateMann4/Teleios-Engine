@@ -54,6 +54,18 @@ public: // simulation
 	virtual bool IsSleeping() const = 0;
 	virtual void WakeUp() = 0;
 
+	// dynamic bodies only, others ignore it. Velocities become zero. PhysX wakes a sleeping body when what it rests on goes
+	// away only if it has found their touch in a step, so a body which slept when it was saved needs RestoreSleep
+	virtual void PutToSleep() = 0;
+
+	// for a dynamic body which slept when it was saved, others ignore it. IsSleeping is true at once, but the body is
+	// awake for the next step, so that what it touches is found and it wakes when that goes away. After that step it is
+	// asleep at the pose it has now, unless something woke it or it moved as fast as one which nothing holds. Until then a
+	// body near it which is destroyed or moved with SetPose wakes it. One which has too little to stand on, such as a crate
+	// more than half over an edge, starts to tip too slowly to be told from a resting stack: if that is saved as sleeping
+	// (a support moved with SetPose under a body which was asleep already), it sleeps until something touches or wakes it
+	virtual void RestoreSleep() = 0;
+
 public: // joints
 	// of those which are attached to this body, as either of their two
 	virtual std::size_t GetJointCount() const = 0;

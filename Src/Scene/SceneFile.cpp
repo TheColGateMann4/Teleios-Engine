@@ -11,6 +11,7 @@
 #include "Scene/AssetPreparation.h"
 #include "Scene/ModelShapes.h"
 #include "Scene/PhysicsJoints.h"
+#include "Scene/PhysicsSleep.h"
 #include "Scene/PreparationNeeds.h"
 #include "Scene/SceneModelLoad.h"
 #include "Scene/Scene.h"
@@ -781,6 +782,8 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 		ComponentSaveContext context(scene, writer, shapes.indices, assets, tables, result.issues);
 		const std::string& prefabName = GetType<PrefabComponent>().GetName();
 
+		context.isPrefab = isPrefab;
+
 		// as toId does it
 		context.isKept = [&](Entity entity) { return ids.contains(entity) || (fragment != nullptr && scene.IsAlive(entity)); };
 
@@ -1224,6 +1227,7 @@ private:
 	void AddMaterials();
 	void RunAfterComponents();
 	void RestoreGravity();
+	void RestoreSleep(bool isHeld);
 	void Finish();
 
 private:
@@ -1248,6 +1252,7 @@ private:
 	std::vector<std::uint32_t> m_silenced; // components which were left out for a missing audio system, by type
 
 	std::vector<Entity> m_withoutGravity; // dynamic bodies, until everything they may rest on is there
+	std::unordered_set<Entity> m_sleeping; // in steps: those which slept when they were saved, held until the end
 	std::unordered_set<Entity> m_released;
 
 	size_t m_next = 0;
@@ -1513,6 +1518,9 @@ void SceneContent::Builder::CreateNext(bool canMeshesWait)
 				physics->body->SetGravityEnabled(false);
 				m_withoutGravity.push_back(entity);
 			}
+
+		// what holds them may only come with a later group, until then they must not move
+		RestoreSleep(end < count);
 	}
 
 	if (m_next == count)
@@ -1566,15 +1574,53 @@ void SceneContent::Builder::RestoreGravity()
 {
 	Registry& registry = m_scene.GetRegistry();
 
+	const auto findBody = [&registry](Entity entity) -> PhysicsBody*
+		{
+			PhysicsComponent* physics = registry.IsValid(entity) ? registry.TryGet<PhysicsComponent>(entity) : nullptr;
+
+			return physics != nullptr ? physics->body.get() : nullptr;
+		};
+
+	// those which slept when they were saved and were left alone since
+	std::unordered_set<Entity> sleepers;
+
+	for (const Entity entity : m_sleeping)
+		if (const PhysicsBody* body = findBody(entity); body != nullptr && body->IsSleeping())
+			sleepers.insert(entity);
+
 	for (const Entity entity : m_withoutGravity)
-		if (registry.IsValid(entity))
-			if (PhysicsComponent* physics = registry.TryGet<PhysicsComponent>(entity))
-			{
-				physics->body->SetGravityEnabled(true);
-				physics->body->WakeUp(); // it can have fallen asleep meanwhile
-			}
+		if (PhysicsBody* body = findBody(entity))
+		{
+			body->SetGravityEnabled(true);
+
+			if (!sleepers.contains(entity))
+				body->WakeUp(); // it can have fallen asleep meanwhile
+		}
+
+	// also those without gravity: what they touch has to be found
+	for (const Entity entity : sleepers)
+		findBody(entity)->RestoreSleep();
 
 	m_withoutGravity.clear();
+	m_sleeping.clear();
+}
+
+void SceneContent::Builder::RestoreSleep(bool isHeld)
+{
+	// instances and copies are at another place, where nothing may be below them
+	if (m_pPlacement == nullptr && (m_pFragment == nullptr || m_pFragment->keepsIds))
+		for (const Entity entity : m_context->sleeping)
+		{
+			if (!isHeld)
+				PhysicsSleep::Restore(m_scene, entity);
+			else if (PhysicsComponent* physics = m_scene.GetRegistry().TryGet<PhysicsComponent>(entity))
+			{
+				physics->body->PutToSleep();
+				m_sleeping.insert(entity);
+			}
+		}
+
+	m_context->sleeping.clear();
 }
 
 void SceneContent::Builder::Finish()
@@ -1634,6 +1680,9 @@ void SceneContent::Builder::Finish()
 
 		for (const std::function<void()>& function : m_context->afterBodies)
 			function();
+
+		// after the joints, which wake their bodies
+		RestoreSleep(false);
 
 		// settings and materials last, so that a failed load doesn't change them. Nothing from here on throws for bad content
 		AddMaterials();

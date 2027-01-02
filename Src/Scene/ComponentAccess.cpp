@@ -222,7 +222,7 @@ std::vector<ComponentAccess::Component> ComponentAccess::GetComponents(const Sce
 	const Registry& registry = scene.GetRegistry();
 
 	for (const ComponentType& type : ComponentTypes::GetAllWithUnknown(registry, issues))
-		if (type.has(registry, entity))
+		if (!type.isHidden && type.has(registry, entity))
 			result.push_back({ type.name, ComponentTypes::Find(type.name) != nullptr, type.save && type.apply, type.remove != nullptr });
 
 	return result;
