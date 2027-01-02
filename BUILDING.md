@@ -116,7 +116,7 @@ The samples write their messages and those of the engine to `Logs\Sandbox.log` b
 | `-no-terrain-shadows` | terrain casts no shadows |
 | `-edit` | makes a fixed set of changes of the ground after a few frames |
 
-`Sandbox.exe -endpoints` loads a scene file with a trigger and a UI document with a button and an input, and shows what the listeners of their endpoints get; `-demo` types a name and presses the button by itself.
+`Sandbox.exe -endpoints` loads a scene file with a trigger and a UI document with a button and an input, and shows what the listeners of their endpoints get; `-demo` types a name, moves onto the button and presses it by itself. Its scene file names the menu, and the sample plays the sounds of the menu.
 
 `Sandbox.exe -ui` shows the game UI: a menu with settings, a HUD and, with **I** and **L**, an inventory with drag and drop and a list of 1000 rows; **M** opens the menu again.
 
@@ -182,6 +182,8 @@ At a start without an argument the editor offers to open the last scene. While a
 The layout of the panels and the recent files are in `%LOCALAPPDATA%\Teleios Editor\`, the log in `Logs\Editor.log` beside the executable.
 
 ### Screens of a game (`.rml`)
+
+A scene names its screens: **Create > UI screen** and pick the `.rml` in the inspector; **Open** there or a double click in the Scene panel opens it. The viewport doesn't show them.
 
 The same editor changes the UI documents of a game: **File > Open** takes a `.rml`, the Project panel lists those of the folder, **File > New UI document** makes one. The scene stays open behind it, the menu bar switches between **Scene** and the document, and each keeps its own undo history. Only the text which is changed is written, so comments, `{{ }}` and `data-` bindings stay. Its `.rcss` sheets are saved with it, and the editor asks when one was changed by another program.
 

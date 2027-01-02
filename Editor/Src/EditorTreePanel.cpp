@@ -166,6 +166,9 @@ void EditorTreePanel::DrawRow(EditorDocument& document, const std::vector<Editor
 
 		ImGui::TreeNodeEx("##node", flags, "%s", text.c_str());
 
+		if (m_open && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+			m_open(row.id);
+
 		if (!row.isMatch)
 			ImGui::PopStyleColor();
 

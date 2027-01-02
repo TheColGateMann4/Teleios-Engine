@@ -24,6 +24,8 @@ Application::Application(unsigned int width, unsigned int height, const char* na
 		});
 	scene.SetJobSystem(&jobs);
 	ui.ConnectEndpoints(events);
+	// the added folders count too
+	endpoints.SetDocumentFinder([this](const std::string& document) { return ui.FindDocument(document); });
 };
 
 Application::~Application()
@@ -160,6 +162,13 @@ void Application::Update()
 
 	ImguiLayer& imguiLayer = graphics.GetRenderer().GetImguiLayer();
 
+	// before the input, so that a document of a scene which was just loaded gets it
+	if (builtInTools.sceneUi)
+	{
+		CPUProfilerScope profilerScope(cpuProfiler, "Scene UI");
+
+		sceneUi.Update();
+	}
 
 	// the interface takes keyboard and mouse away from the input actions and the free camera
 	{
@@ -359,6 +368,9 @@ void Application::Update()
 	// after the game has changed its documents, and before anything of the frame is drawn
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Game UI");
+
+		// also those of entities which this frame destroyed
+		sceneUi.CloseGone();
 
 		ui.SetSize(graphics.GetWidth(), graphics.GetHeight());
 		ui.Update(deltaTime);

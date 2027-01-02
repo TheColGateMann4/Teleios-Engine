@@ -56,6 +56,10 @@ public: // documents
 	// relative paths are looked up in the added folders, then in the asset root and in the folder of the engine.
 	// Throws with the messages of the library if it can't be loaded
 	UiDocument LoadDocument(const std::string& path);
+	// where LoadDocument would read the file from, empty if it is in none of the folders
+	std::string FindDocument(const std::string& path) const;
+	// one of that name was made by CreateDataModel, which documents need when they are loaded
+	bool HasDataModel(const std::string& name) const;
 	// 'sourceName' is the name which messages and relative paths use
 	UiDocument LoadDocumentFromMemory(std::string_view rml, const std::string& sourceName = "memory.rml");
 	// for editors: loads the changed text in place of 'previous', which is closed. What it showed stays: whether it
@@ -76,7 +80,9 @@ public: // documents
 
 public: // endpoints
 	// elements with an endpoint="menu/start" attribute emit to the hub: a form when it is submitted, inputs, text areas and
-	// drop-downs when their value changes, everything else when clicked, or as endpoint-event="click|change|submit" says.
+	// drop-downs when their value changes, everything else when clicked, or for each of the events which
+	// endpoint-event="click hover focus" names, see UiSource::GetEndpointEvents. Hover is only told when the mouse moved,
+	// focus and blur only for what the player did, show and hide (on <body>) also for code.
 	// data- attributes which no data binding uses become values of the event, also "value" of a changed control and the
 	// fields of a form. Events are emitted at the end of ProcessInput and in Update. The documents declare their
 	// endpoints to the hub, which has to outlive the system. Application connects its own

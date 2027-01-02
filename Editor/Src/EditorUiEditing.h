@@ -45,6 +45,8 @@ namespace EditorUiEditing
 	// class names which selectors of the sheets use
 	std::set<std::string> GetSheetClasses(const EditorUiDocument& document);
 	bool SetEndpoint(EditorUiDocument& document, size_t element, std::string_view name, std::string_view event);
+	// the endpoint-event attribute with that event added or taken away, starting from what the element has without one
+	std::string ToggleEndpointEvent(const UiSource& source, size_t element, std::string_view event);
 	bool SetEndpointValue(EditorUiDocument& document, size_t element, std::string_view key, std::string_view value);
 
 	// where a change of a style goes: the style attribute of the element, or a rule

@@ -363,6 +363,7 @@
     <ClCompile Include="Src\Graphics\Bindables\Sampler.cpp" />
     <ClCompile Include="Src\Scene\Scene.cpp" />
     <ClCompile Include="Src\Scene\SceneEndpoints.cpp" />
+    <ClCompile Include="Src\Scene\SceneUi.cpp" />
     <ClCompile Include="Src\Scene\SceneFile.cpp" />
     <ClCompile Include="Src\Scene\SceneFragment.cpp" />
     <ClCompile Include="Src\Scene\SceneFileContent.cpp" />
@@ -385,6 +386,7 @@
     <ClCompile Include="Src\Scene\AssetComponentEditing.cpp" />
     <ClCompile Include="Src\Scene\Components\DataComponents.cpp" />
     <ClCompile Include="Src\Scene\Components\EndpointComponent.cpp" />
+    <ClCompile Include="Src\Scene\Components\UiDocumentComponent.cpp" />
     <ClCompile Include="Src\Scene\ComponentDescriptions.cpp" />
     <ClCompile Include="Src\Scene\Replication\EntityRelevance.cpp" />
     <ClCompile Include="Src\Scene\Replication\EntityReplicator.cpp" />
@@ -722,6 +724,7 @@
     <ClInclude Include="Src\Graphics\Bindables\Sampler.h" />
     <ClInclude Include="Src\Scene\Scene.h" />
     <ClInclude Include="Src\Scene\SceneEndpoints.h" />
+    <ClInclude Include="Src\Scene\SceneUi.h" />
     <ClInclude Include="Src\Scene\SceneFile.h" />
     <ClInclude Include="Src\Scene\SceneFragment.h" />
     <ClInclude Include="Src\Scene\SceneContent.h" />
@@ -815,6 +818,7 @@
     <ClInclude Include="Src\Scene\Components\NameComponent.h" />
     <ClInclude Include="Src\Scene\Components\PhysicsComponent.h" />
     <ClInclude Include="Src\Scene\Components\EndpointComponent.h" />
+    <ClInclude Include="Src\Scene\Components\UiDocumentComponent.h" />
     <ClInclude Include="Src\Scene\Components\PointLightComponent.h" />
     <ClInclude Include="Src\Scene\Components\SpotLightComponent.h" />
     <ClInclude Include="Src\Scene\Components\DirectionalLightComponent.h" />

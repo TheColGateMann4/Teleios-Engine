@@ -16,6 +16,7 @@
 #include "Scene/Components/PointLightComponent.h"
 #include "Scene/Components/SpotLightComponent.h"
 #include "Scene/Components/TransformComponent.h"
+#include "Scene/Components/UiDocumentComponent.h"
 #include "Scene/Components/WaterComponent.h"
 
 #include <DirectXMath.h>
@@ -53,6 +54,7 @@ namespace
 		{ "Sound", audio, {} },
 		{ "Reverb volume", audio, {} },
 		{ "Trigger box", "", {} },
+		{ "UI screen", "", {} },
 		{ "Model", assets, AssetType::Model },
 		{ "Prefab", assets, AssetType::Prefab }
 	};
@@ -217,6 +219,8 @@ namespace
 			transform.SetEulerRotation(down);
 			registry.Add<DecalComponent>(entity).material = std::make_shared<DecalMaterial>();
 		}
+		else if (name == "UI screen")
+			registry.Add<UiDocumentComponent>(entity); // without a document, which is chosen in the inspector
 		else if (name == "Water")
 			registry.Add<WaterComponent>(entity);
 		else if (name == "Particle effect")

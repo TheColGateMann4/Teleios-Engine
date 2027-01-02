@@ -17,6 +17,9 @@ public:
 
 	void Reset();
 
+	// of a double click on a row
+	void SetOpenAction(std::function<void(std::uint64_t id)> open) { m_open = std::move(open); }
+
 private:
 	void DrawRow(EditorDocument& document, const std::vector<EditorTree::Row>& rows, size_t index, const std::function<void()>& focusSelection,
 		const std::function<void()>& drawEditItems);
@@ -31,6 +34,8 @@ private:
 	bool m_isRenameNew = false;
 	std::optional<std::uint64_t> m_scrollTo;
 	std::optional<std::uint64_t> m_anchor; // where a selection with Shift starts
+
+	std::function<void(std::uint64_t)> m_open;
 
 	// done after the rows are drawn
 	std::function<void()> m_change;

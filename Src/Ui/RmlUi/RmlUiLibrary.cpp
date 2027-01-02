@@ -307,6 +307,25 @@ scrollbarhorizontal sliderbar { height: 12dp; min-width: 30dp; background-color:
 	}
 }
 
+UiRml::CodeScope::CodeScope(UiSystem::Impl* impl)
+	:
+	m_impl(impl)
+{
+	if (m_impl != nullptr)
+		m_impl->codeDepth++;
+}
+
+UiRml::CodeScope::~CodeScope()
+{
+	if (m_impl != nullptr)
+		m_impl->codeDepth--;
+}
+
+UiSystem::Impl* UiRml::GetActiveSystem()
+{
+	return s_active;
+}
+
 UiRml::ActiveSystem::ActiveSystem(UiSystem::Impl* impl)
 	:
 	m_previous(s_active)

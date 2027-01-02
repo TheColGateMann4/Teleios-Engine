@@ -5,6 +5,7 @@
 #include "Graphics/Core/Graphics.h"
 #include "Scene/Scene.h"
 #include "Scene/SceneEndpoints.h"
+#include "Scene/SceneUi.h"
 #include "Graphics/Core/Pipeline.h"
 #include "Physics/PhysicsWorld.h"
 #include "Audio/AudioSystem.h"
@@ -28,6 +29,9 @@ struct ApplicationTools
 
 	// moves the active camera, if it has a FreeCameraComponent
 	bool freeCamera = true;
+
+	// loads the UI documents of the scene (UiDocumentComponent). An editor, whose screen they would cover, doesn't
+	bool sceneUi = true;
 };
 
 class Application
@@ -89,6 +93,7 @@ protected:
 	EventHub events; // endpoints of scene files and UI files, which the game listens to
 	SceneEndpoints endpoints{ events, scene };
 	UiSystem ui; // of the game, the tools use ImGui
+	SceneUi sceneUi{ scene, ui }; // the documents of the scene
 	ApplicationTools builtInTools;
 
 private:

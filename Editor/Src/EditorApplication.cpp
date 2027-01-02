@@ -16,6 +16,7 @@
 #include "Scene/Components/AudioSourceComponent.h"
 #include "Scene/Components/CameraComponent.h"
 #include "Scene/Components/EndpointComponent.h"
+#include "Scene/Components/UiDocumentComponent.h"
 #include "Scene/Components/PhysicsComponent.h"
 #include "Scene/Components/PointLightComponent.h"
 #include "Scene/Components/FreeCameraComponent.h"
@@ -79,6 +80,8 @@ EditorApplication::EditorApplication(unsigned int width, unsigned int height, Ed
 	builtInTools.insertKey = false;
 	builtInTools.demoKey = false;
 	builtInTools.freeCamera = false;
+	// the screens of the scene would cover the viewport, their files are opened in the UI editor
+	builtInTools.sceneUi = false;
 
 	SetSimulating(false);
 
@@ -128,6 +131,9 @@ void EditorApplication::InitializeScene()
 	services.report = [this](const std::string& issue) { m_document->Report(issue); };
 	services.saved = [this](const std::filesystem::path& path)
 		{
+			// the panel reads the files of UI documents
+			m_endpointsPanel.Refresh();
+
 			if (!m_options.isCheck)
 				m_settings.AddRecent(path);
 
@@ -137,6 +143,17 @@ void EditorApplication::InitializeScene()
 		};
 
 	m_uiEditor = std::make_unique<EditorUiWorkspace>(ui, m_options.settingsFolder, std::move(services));
+
+	// UI screens of the scene
+	const auto openScreen = [this](const std::string& document) { OpenUiScreen(document); };
+	m_inspectorPanel.SetUiScreen({ &m_project, openScreen });
+	m_treePanel.SetOpenAction([this, openScreen](std::uint64_t id)
+		{
+			const Entity entity = m_document->Find(id);
+
+			if (const UiDocumentComponent* component = scene.GetRegistry().TryGet<UiDocumentComponent>(entity); component != nullptr && !component->document.empty())
+				openScreen(component->document);
+		});
 
 	std::error_code error;
 	const bool isDocument = EditorUiWorkspace::IsUiFile(m_options.open);
@@ -238,6 +255,20 @@ Entity EditorApplication::CreateViewCamera(Entity sceneCamera)
 	scene.SetActiveCamera(m_viewCamera);
 
 	return m_viewCamera;
+}
+
+void EditorApplication::OpenUiScreen(const std::string& document)
+{
+	// not while a panel is drawn
+	Defer([this, document]()
+		{
+			const std::string file = SceneEndpoints::FindDocument(document);
+
+			if (file.empty())
+				m_document->Report(std::format("{} doesn't exist", document));
+			else
+				RequestOpen(std::filesystem::path(reinterpret_cast<const char8_t*>(file.c_str())));
+		});
 }
 
 void EditorApplication::OpenPath(const std::filesystem::path& path)

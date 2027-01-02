@@ -23,7 +23,14 @@ enum class EndpointKind : std::uint8_t
 	UiClick,
 	UiChange,
 	UiSubmit,
-	Custom
+	Custom,
+	// new ones at the end
+	UiHoverStart, // of the mouse
+	UiHoverEnd,
+	UiFocus,
+	UiBlur,
+	UiShow, // of a whole document
+	UiHide
 };
 
 // the same types as UiValue
@@ -39,7 +46,7 @@ struct EndpointEvent
 {
 	std::string name;
 	EndpointKind kind = EndpointKind::Custom;
-	Entity entity; // which has the endpoint, null for UI
+	Entity entity; // which has the endpoint or the document, null for documents which the game loaded itself
 	Entity other; // what entered, left or touched it, null if there is none
 	std::vector<EndpointNamedValue> values;
 

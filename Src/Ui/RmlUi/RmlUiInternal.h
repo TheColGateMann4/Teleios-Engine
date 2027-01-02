@@ -14,6 +14,7 @@
 #include <deque>
 #include <exception>
 #include <map>
+#include <set>
 #include <unordered_map>
 
 namespace UiRml
@@ -32,6 +33,22 @@ namespace UiRml
 	private:
 		UiSystem::Impl* m_previous;
 	};
+
+	// around a callback of the game: what it changes is not what the player did
+	class CodeScope
+	{
+	public:
+		explicit CodeScope(UiSystem::Impl* impl);
+		~CodeScope();
+		CodeScope(const CodeScope&) = delete;
+		CodeScope& operator=(const CodeScope&) = delete;
+
+	private:
+		UiSystem::Impl* m_impl;
+	};
+
+	// the active system, nullptr outside of its calls
+	UiSystem::Impl* GetActiveSystem();
 
 	// keeps the exception which is being handled, for the active system to throw it when the library has returned
 	void StoreException();
@@ -180,6 +197,21 @@ struct UiSystem::Impl : public Rml::TextInputHandler
 	// with their elements, which are only compared
 	std::deque<std::pair<const Rml::Element*, EndpointEvent>> endpointEvents;
 	EventSubscription endpointSource;
+
+	// documents of a scene, see UiDocument::SetEntity
+	struct Owner
+	{
+		Rml::ObserverPtr<Rml::Element> document;
+		Entity entity;
+		std::vector<UiEndpoint> declared;
+	};
+	std::vector<Owner> owners;
+	const Owner* FindOwner(const Rml::Element* document) const;
+	// which were reported as shown, only compared
+	std::set<const Rml::Element*> shownDocuments;
+	bool isUserInput = false; // inside of ProcessInput
+	bool isMouseMoving = false; // inside of the move of a mouse which has another position
+	int codeDepth = 0; // callbacks of the game which run
 
 	// input
 	bool mouseButtons[3] = {};

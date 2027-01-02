@@ -1,15 +1,32 @@
 #include "SceneEndpoints.h"
 
 #include "Scene/Scene.h"
+#include "Scene/SceneFile.h"
 #include "Scene/Components/PhysicsComponent.h"
+#include "Scene/Components/UiDocumentComponent.h"
+#include "System/ContentPaths.h"
+#include "System/Log.h"
+#include "Ui/UiSource.h"
 
 #include <algorithm>
+#include <fstream>
 
 namespace
 {
 	bool Has(const EndpointComponent& component, EndpointKind kind)
 	{
 		return std::ranges::any_of(component.endpoints, [kind](const EntityEndpoint& endpoint) { return endpoint.kind == kind; });
+	}
+
+	std::filesystem::path FromUtf8(const std::string& path)
+	{
+		return std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str()));
+	}
+
+	bool IsFile(const std::string& path)
+	{
+		std::error_code error;
+		return std::filesystem::is_regular_file(FromUtf8(path), error);
 	}
 
 	bool WantsContacts(const EndpointComponent& component)
@@ -26,6 +43,7 @@ SceneEndpoints::SceneEndpoints(EventHub& events, Scene& scene)
 	:
 	m_events(events),
 	m_scene(scene),
+	m_finder(&SceneEndpoints::FindDocument),
 	m_source(events.AddSource([this](std::vector<EndpointDeclaration>& declarations) { Declare(declarations); }))
 {
 
@@ -180,4 +198,99 @@ void SceneEndpoints::Declare(std::vector<EndpointDeclaration>& declarations) con
 				if (!endpoint.name.empty())
 					declarations.push_back({ endpoint.name, endpoint.kind, scene.GetDisplayName(entity) });
 		});
+
+	// hidden ones too, a game may show them
+	scene.GetRegistry().ForEach<UiDocumentComponent>([&](Entity entity, const UiDocumentComponent& component)
+		{
+			if (!scene.IsAlive(entity) || component.document.empty())
+				return;
+
+			if (const std::vector<UiEndpoint>* endpoints = GetDocumentEndpoints(component.document))
+				for (const UiEndpoint& endpoint : *endpoints)
+					declarations.push_back({ endpoint.name, endpoint.kind, component.document });
+		});
+}
+
+void SceneEndpoints::SetDocumentFinder(UiDocumentFinder finder)
+{
+	m_finder = finder ? std::move(finder) : UiDocumentFinder(&SceneEndpoints::FindDocument);
+}
+
+std::string SceneEndpoints::FindDocument(const std::string& document)
+{
+	if (document.empty())
+		return {};
+
+	if (const std::string path = ContentPaths::ResolveAsset(document); IsFile(path))
+		return path;
+
+	if (const std::string path = "Ui/" + document; IsFile(path))
+		return path;
+
+	return {};
+}
+
+std::optional<std::vector<UiEndpoint>> SceneEndpoints::ReadDocument(const std::string& file)
+{
+	std::ifstream stream(FromUtf8(file), std::ios::binary);
+
+	if (!stream)
+		return std::nullopt;
+
+	const UiSource source{ std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()) };
+
+	std::vector<UiEndpoint> result;
+
+	for (const UiSourceEndpoint& endpoint : source.GetEndpoints())
+	{
+		const UiSourceAttribute* id = source.FindAttribute(endpoint.element, "id");
+		result.push_back({ endpoint.name, endpoint.kind, id != nullptr ? id->value : std::string() });
+	}
+
+	return result;
+}
+
+const std::vector<UiEndpoint>* SceneEndpoints::GetDocumentEndpoints(const std::string& document) const
+{
+	const std::string file = m_finder(document);
+
+	std::error_code error;
+	const std::filesystem::file_time_type time = file.empty() ? std::filesystem::file_time_type() : std::filesystem::last_write_time(FromUtf8(file), error);
+
+	if (!file.empty() && !error)
+	{
+		if (const auto found = m_documents.find(file); found != m_documents.end() && found->second.time == time)
+			return &found->second.endpoints;
+
+		if (std::optional<std::vector<UiEndpoint>> endpoints = ReadDocument(file))
+			return &m_documents.insert_or_assign(file, Document{ time, std::move(*endpoints) }).first->second.endpoints;
+	}
+
+	if (m_missing.insert(document).second)
+		Log::Write(LogLevel::Warning, "endpoints", "the UI document " + document + " is not found, its endpoints are not known");
+
+	return nullptr;
+}
+
+SceneFileEndpoints SceneEndpoints::ReadSceneFile(const std::filesystem::path& path, const AssetLibrary* assets, const UiDocumentFinder& finder)
+{
+	EventHub events;
+	Scene scene;
+	SceneEndpoints endpoints(events, scene);
+	endpoints.SetDocumentFinder(finder);
+
+	SceneLoadContext context;
+	context.assets = assets;
+
+	SceneFileEndpoints result;
+	result.issues = SceneFile::LoadFromFile(scene, path, context).issues;
+	result.endpoints = events.GetEndpoints();
+
+	scene.GetRegistry().ForEach<UiDocumentComponent>([&](Entity, const UiDocumentComponent& component)
+		{
+			if (!component.document.empty() && endpoints.GetDocumentEndpoints(component.document) == nullptr)
+				result.issues.push_back("The UI document " + component.document + " is not found");
+		});
+
+	return result;
 }

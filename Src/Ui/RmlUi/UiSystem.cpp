@@ -275,10 +275,13 @@ void UiSystem::Impl::ProcessMouse(Input& input, bool isMouseFree)
 		position = { static_cast<SHORT>(std::clamp(x, -32000.0f, 32000.0f)), static_cast<SHORT>(std::clamp(y, -32000.0f, 32000.0f)) };
 	}
 
+	// only a mouse which moved starts and ends hovering, not a document which is shown below it
+	isMouseMoving = mousePosition != Rml::Vector2i(position.x, position.y);
 	mousePosition = { position.x, position.y };
 	isMouseInside = true;
 
 	context->ProcessMouseMove(position.x, position.y, modifiers);
+	isMouseMoving = false;
 
 	const float wheel = input.GetMouseWheel();
 	const float horizontalWheel = input.GetMouseWheelHorizontal();
@@ -326,6 +329,7 @@ bool UiSystem::Impl::GoBack()
 		{
 			// a copy, the handler may replace itself
 			const std::function<void()> callback = handler->second;
+			const UiRml::CodeScope code(this);
 			callback();
 
 			return true;
@@ -570,6 +574,20 @@ UiDocument UiSystem::LoadDocument(const std::string& path)
 	return UiDocument(std::shared_ptr<void>(std::make_shared<Rml::ObserverPtr<Rml::Element>>(document->GetObserverPtr())));
 }
 
+std::string UiSystem::FindDocument(const std::string& path) const
+{
+	return m_impl->FindFile(path);
+}
+
+bool UiSystem::HasDataModel(const std::string& name) const
+{
+	if (!m_impl->context)
+		return false;
+
+	// GetDataModel of the library logs an error for a missing one
+	return m_impl->context->GetDataModels().contains(name);
+}
+
 UiDocument UiSystem::LoadDocumentFromMemory(std::string_view rml, const std::string& sourceName)
 {
 	m_impl->EnsureContext();
@@ -760,12 +778,16 @@ void UiSystem::ProcessInput(Input& input, bool isMouseFree, bool isKeyboardFree)
 
 	const bool takesInput = !impl.view || impl.view->takesInput;
 
+	// what changes the focus from here on is the player
+	impl.isUserInput = takesInput;
+
 	impl.ProcessMouse(input, isMouseFree && takesInput);
 	impl.ProcessKeyboard(input, isKeyboardFree && takesInput);
 
 	if (takesInput)
 		impl.ProcessGamepad(input);
 
+	impl.isUserInput = false;
 	impl.ThrowPendingException();
 	impl.EmitEndpoints();
 

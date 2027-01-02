@@ -10,6 +10,8 @@ public:
 public:
 	// 'select' gets the id of the entity of a click
 	void Draw(const EditorDocument& document, const std::function<void(std::uint64_t id)>& select);
+	// reads the files again, such as after a UI document was saved
+	void Refresh() { m_revision.reset(); }
 
 private:
 	std::vector<EditorEndpoint> m_endpoints; // made again after a change

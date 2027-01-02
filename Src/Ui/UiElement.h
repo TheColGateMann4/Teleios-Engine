@@ -190,6 +190,9 @@ public:
 
 	// those of its elements now, in the order of the document. For tools
 	std::vector<UiEndpoint> GetEndpoints() const;
+	// of a document of a scene: its events carry the entity, and what 'declared' names is declared by somebody else,
+	// so that the hub hears of it once. Elements which code adds are still declared
+	void SetEntity(Entity entity, std::vector<UiEndpoint> declared = {});
 
 	// for editors: the element which is on top at a point of the window, in pixels, also one which takes no
 	// pointer events. Invalid if only the body is there or nothing

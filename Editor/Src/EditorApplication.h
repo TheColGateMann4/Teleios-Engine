@@ -53,6 +53,8 @@ private: // files
 	// a scene is asked about before, a UI document by its own workspace
 	void RequestOpen(const std::filesystem::path& path);
 	void RequestExitAsking();
+	// the file of the UI screen of a scene, in the UI editor
+	void OpenUiScreen(const std::string& document);
 	void NewScene();
 	// 'then' runs once it was saved. Asks first if the file would lose something
 	void Save(std::function<void()> then = {});

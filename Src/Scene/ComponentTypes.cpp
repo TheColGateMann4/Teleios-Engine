@@ -12,6 +12,7 @@
 #include "Components/EndpointComponent.h"
 #include "Components/PhysicsComponent.h"
 #include "Components/TransformComponent.h"
+#include "Components/UiDocumentComponent.h"
 
 #include "SceneLimits.h"
 #include "SceneTableTypes.h"
@@ -468,6 +469,7 @@ namespace
 		Insert(table, ComponentTypes::Create<CameraComponent>(CheckCamera));
 		Insert(table, ComponentTypes::Create<FreeCameraComponent>());
 		Insert(table, ComponentTypes::Create<EndpointComponent>());
+		Insert(table, ComponentTypes::Create<UiDocumentComponent>());
 		Insert(table, Limited<PointLightComponent>(ComponentTypes::Create<PointLightComponent>(), SceneLimits::maxPointLights));
 		Insert(table, Limited<SpotLightComponent>(ComponentTypes::Create<SpotLightComponent>(), SceneLimits::maxSpotLights));
 		Insert(table, Limited<DirectionalLightComponent>(ComponentTypes::Create<DirectionalLightComponent>(), SceneLimits::maxDirectionalLights));

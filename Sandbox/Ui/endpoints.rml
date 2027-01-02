@@ -9,11 +9,11 @@
 		#log p { margin-bottom: 4dp; }
 	</style>
 </head>
-<body>
+<body endpoint="menu/panel" endpoint-event="show hide">
 	<div id="panel" class="panel">
 		<h2>Endpoints</h2>
-		<input id="name" type="text" endpoint="menu/name"/>
-		<button id="drop" endpoint="menu/drop" data-count="1">Drop the ball again</button>
+		<input id="name" type="text" endpoint="menu/name" endpoint-event="change hover focus"/>
+		<button id="drop" endpoint="menu/drop" endpoint-event="click hover focus" data-count="1">Drop the ball again</button>
 		<div id="log"/>
 	</div>
 </body>

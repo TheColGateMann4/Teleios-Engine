@@ -6,11 +6,65 @@
 #include "Scene/Components/EndpointComponent.h"
 #include "Scene/Components/IdComponent.h"
 #include "Scene/Components/PhysicsComponent.h"
+#include "Scene/Components/UiDocumentComponent.h"
+#include "Scene/SceneEndpoints.h"
+#include "Ui/UiSource.h"
 
 #include <algorithm>
+#include <fstream>
 #include <map>
 #include <set>
 #include <tuple>
+
+namespace
+{
+	// those of the UI document of an entity, read from its file as it is saved
+	void CollectDocument(std::uint64_t id, const std::string& entity, const std::string& document,
+		std::vector<EditorEndpoint>& result, std::map<std::string, std::set<std::uint64_t>>& names)
+	{
+		if (document.empty())
+			return;
+
+		const std::string file = SceneEndpoints::FindDocument(document);
+		std::ifstream stream;
+
+		if (!file.empty())
+			stream.open(std::filesystem::path(reinterpret_cast<const char8_t*>(file.c_str())), std::ios::binary);
+
+		if (!stream.is_open())
+		{
+			EditorEndpoint& added = result.emplace_back();
+			added.id = id;
+			added.entity = entity;
+			added.kind = EndpointKind::UiShow;
+			added.document = document;
+			added.warnings.push_back("The UI document " + document + " is not found");
+
+			return;
+		}
+
+		const UiSource source{ std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()) };
+		const std::vector<std::string> warnings = source.GetEndpointWarnings();
+
+		for (const UiSourceEndpoint& endpoint : source.GetEndpoints())
+		{
+			EditorEndpoint& added = result.emplace_back();
+			added.id = id;
+			added.entity = entity;
+			added.kind = endpoint.kind;
+			added.name = endpoint.name;
+			added.document = document;
+			names[endpoint.name].insert(id);
+
+			// warnings of the source begin with the path of their element
+			const std::string path = source.GetPath(endpoint.element) + ":";
+
+			for (const std::string& warning : warnings)
+				if (warning.starts_with(path))
+					added.warnings.push_back(warning);
+		}
+	}
+}
 
 std::vector<EditorEndpoint> EditorEndpoints::Collect(const EditorDocument& document)
 {
@@ -56,6 +110,12 @@ std::vector<EditorEndpoint> EditorEndpoints::Collect(const EditorDocument& docum
 			}
 		});
 
+	registry.ForEach<UiDocumentComponent>([&](Entity entity, const UiDocumentComponent& component)
+		{
+			if (document.IsListed(entity))
+				CollectDocument(registry.Get<IdComponent>(entity).id, scene.GetDisplayName(entity), component.document, result, names);
+		});
+
 	for (EditorEndpoint& endpoint : result)
 		if (const auto found = names.find(endpoint.name); found != names.end())
 			endpoint.entitiesWithName = found->second.size();
@@ -77,10 +137,15 @@ const char* EditorEndpoints::GetKindName(EndpointKind kind)
 		case EndpointKind::ContactBegin: return "ContactBegin";
 		case EndpointKind::ContactEnd: return "ContactEnd";
 		case EndpointKind::Custom: return "Custom";
-		case EndpointKind::UiClick:
-		case EndpointKind::UiChange:
-		case EndpointKind::UiSubmit:
-			break;
+		case EndpointKind::UiClick: return "UI click";
+		case EndpointKind::UiChange: return "UI change";
+		case EndpointKind::UiSubmit: return "UI submit";
+		case EndpointKind::UiHoverStart: return "UI hover";
+		case EndpointKind::UiHoverEnd: return "UI leave";
+		case EndpointKind::UiFocus: return "UI focus";
+		case EndpointKind::UiBlur: return "UI blur";
+		case EndpointKind::UiShow: return "UI show";
+		case EndpointKind::UiHide: return "UI hide";
 	}
 
 	return "UI";

@@ -879,6 +879,70 @@ std::string UiSource::GetMarkedText() const
 	return result;
 }
 
+std::span<const UiEndpointEvent> UiSource::GetEndpointEvents()
+{
+	static constexpr UiEndpointEvent events[] =
+	{
+		{ "click", EndpointKind::UiClick, false },
+		{ "change", EndpointKind::UiChange, false },
+		{ "submit", EndpointKind::UiSubmit, false },
+		{ "hover", EndpointKind::UiHoverStart, false },
+		{ "leave", EndpointKind::UiHoverEnd, false },
+		{ "focus", EndpointKind::UiFocus, false },
+		{ "blur", EndpointKind::UiBlur, false },
+		{ "show", EndpointKind::UiShow, true },
+		{ "hide", EndpointKind::UiHide, true }
+	};
+
+	return events;
+}
+
+std::vector<std::string_view> UiSource::SplitEndpointEvents(std::string_view events)
+{
+	std::vector<std::string_view> result;
+
+	for (size_t start = 0; start < events.size();)
+	{
+		size_t end = start;
+
+		while (end < events.size() && !UiText::IsSpace(events[end]))
+			end++;
+
+		if (end > start)
+			result.push_back(events.substr(start, end - start));
+
+		start = end + 1;
+	}
+
+	return result;
+}
+
+std::vector<EndpointKind> UiSource::GetEndpointKinds(std::string_view tag, std::string_view type, const std::string* events)
+{
+	std::vector<EndpointKind> result;
+
+	if (events != nullptr)
+	{
+		for (const std::string_view name : SplitEndpointEvents(*events))
+			for (const UiEndpointEvent& event : GetEndpointEvents())
+				if (name == event.name && (!event.isOfDocument || tag == "body") && !std::ranges::contains(result, event.kind))
+					result.push_back(event.kind);
+
+		return result;
+	}
+
+	const bool isButton = tag == "input" && (type == "button" || type == "submit");
+
+	if (tag == "form")
+		result.push_back(EndpointKind::UiSubmit);
+	else if ((tag == "input" && !isButton) || tag == "select" || tag == "textarea")
+		result.push_back(EndpointKind::UiChange);
+	else
+		result.push_back(EndpointKind::UiClick);
+
+	return result;
+}
+
 std::vector<UiSourceEndpoint> UiSource::GetEndpoints() const
 {
 	std::vector<UiSourceEndpoint> result;
@@ -890,39 +954,19 @@ std::vector<UiSourceEndpoint> UiSource::GetEndpoints() const
 		if (name == nullptr || name->value.empty())
 			continue;
 
-		std::optional<EndpointKind> kind;
-
-		// as the system of the interface decides it
 		const UiSourceElement& element = m_elements[i];
 		const UiSourceAttribute* type = FindAttribute(i, "type");
-		const bool isButton = element.tag == "input" && type != nullptr && (type->value == "button" || type->value == "submit");
+		const UiSourceAttribute* events = FindAttribute(i, "endpoint-event");
 
-		if (const UiSourceAttribute* event = FindAttribute(i, "endpoint-event"))
-		{
-			if (event->value == "click")
-				kind = EndpointKind::UiClick;
-			else if (event->value == "change")
-				kind = EndpointKind::UiChange;
-			else if (event->value == "submit")
-				kind = EndpointKind::UiSubmit;
-		}
-		else if (element.tag == "form")
-			kind = EndpointKind::UiSubmit;
-		else if ((element.tag == "input" && !isButton) || element.tag == "select" || element.tag == "textarea")
-			kind = EndpointKind::UiChange;
-		else
-			kind = EndpointKind::UiClick;
-
-		if (!kind)
-			continue;
-
-		UiSourceEndpoint endpoint{ name->value, *kind, i, {} };
+		std::vector<std::pair<std::string, std::string>> values;
 
 		for (const UiSourceAttribute& attribute : element.attributes)
 			if (attribute.name.size() > 5 && attribute.name.starts_with("data-") && !IsBindingAttribute(attribute.name))
-				endpoint.values.emplace_back(attribute.name.substr(5), attribute.value);
+				values.emplace_back(attribute.name.substr(5), attribute.value);
 
-		result.push_back(std::move(endpoint));
+		for (const EndpointKind kind : GetEndpointKinds(element.tag, type != nullptr ? std::string_view(type->value) : std::string_view(),
+			events != nullptr ? &events->value : nullptr))
+			result.push_back({ name->value, kind, i, values });
 	}
 
 	return result;
@@ -933,20 +977,48 @@ std::vector<std::string> UiSource::GetEndpointWarnings() const
 	std::vector<std::string> result;
 
 	for (size_t i = 0; i < m_elements.size(); i++)
-		if (const UiSourceAttribute* event = FindAttribute(i, "endpoint-event"))
-			if (event->value != "click" && event->value != "change" && event->value != "submit")
-				result.push_back(std::format("{}: endpoint-event is \"{}\", not click, change or submit", GetPath(i), event->value));
+		if (const UiSourceAttribute* events = FindAttribute(i, "endpoint-event"))
+		{
+			const std::vector<std::string_view> names = SplitEndpointEvents(events->value);
 
+			if (names.empty())
+				result.push_back(std::format("{}: endpoint-event names no event", GetPath(i)));
+
+			for (const std::string_view name : names)
+			{
+				const auto known = GetEndpointEvents();
+				const auto found = std::ranges::find_if(known, [name](const UiEndpointEvent& event) { return name == event.name; });
+
+				if (found == known.end())
+					result.push_back(std::format("{}: endpoint-event has \"{}\", which is no event", GetPath(i), name));
+				else if (found->isOfDocument && m_elements[i].tag != "body")
+					result.push_back(std::format("{}: endpoint-event \"{}\" is only of <body>", GetPath(i), name));
+			}
+		}
+
+	// the kinds of each element with a name, in the order of the text
+	std::vector<std::pair<const UiSourceEndpoint*, std::vector<EndpointKind>>> elements;
 	const std::vector<UiSourceEndpoint> endpoints = GetEndpoints();
 
-	for (size_t i = 0; i < endpoints.size(); i++)
+	for (const UiSourceEndpoint& endpoint : endpoints)
+		if (elements.empty() || elements.back().first->element != endpoint.element)
+			elements.push_back({ &endpoint, { endpoint.kind } });
+		else
+			elements.back().second.push_back(endpoint.kind);
+
+	for (size_t i = 0; i < elements.size(); i++)
 		for (size_t j = 0; j < i; j++)
-			if (endpoints[j].name == endpoints[i].name && endpoints[j].kind != endpoints[i].kind)
+		{
+			const auto& [endpoint, kinds] = elements[i];
+			const auto& [other, otherKinds] = elements[j];
+
+			if (other->name == endpoint->name && std::ranges::find_first_of(kinds, otherKinds) == kinds.end())
 			{
-				result.push_back(std::format("{}: the endpoint \"{}\" is of another kind at {}", GetPath(endpoints[i].element),
-					endpoints[i].name, GetPath(endpoints[j].element)));
+				result.push_back(std::format("{}: the endpoint \"{}\" is of another kind at {}", GetPath(endpoint->element),
+					endpoint->name, GetPath(other->element)));
 				break;
 			}
+		}
 
 	return result;
 }
@@ -1471,8 +1543,12 @@ std::optional<UiTextEdit> UiSource::SetEndpoint(std::string_view path, std::stri
 {
 	const size_t element = FindByPath(path);
 
-	if (element == none || (!event.empty() && event != "click" && event != "change" && event != "submit"))
+	if (element == none)
 		return std::nullopt;
+
+	for (const std::string_view word : SplitEndpointEvents(event))
+		if (std::ranges::none_of(GetEndpointEvents(), [word](const UiEndpointEvent& known) { return word == known.name; }))
+			return std::nullopt;
 
 	// both attributes in one edit
 	UiSource result(m_text);

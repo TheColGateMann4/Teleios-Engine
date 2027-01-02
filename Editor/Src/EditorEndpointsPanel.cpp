@@ -24,7 +24,7 @@ void EditorEndpointsPanel::Draw(const EditorDocument& document, const std::funct
 		if (m_endpoints.empty())
 		{
 			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-			ImGui::TextWrapped("No entity has endpoints: add the component Endpoints");
+			ImGui::TextWrapped("No entity has endpoints: add the component Endpoints, or a UI screen");
 			ImGui::PopStyleColor();
 		}
 		else if (warned == 0)
@@ -54,7 +54,10 @@ void EditorEndpointsPanel::Draw(const EditorDocument& document, const std::funct
 				if (!endpoint.isEnabled)
 					label += "  (disabled)";
 
-				const std::string details = std::string(EditorEndpoints::GetKindName(endpoint.kind)) + " - " + endpoint.entity;
+				std::string details = std::string(EditorEndpoints::GetKindName(endpoint.kind)) + " - " + endpoint.entity;
+
+				if (!endpoint.document.empty())
+					details += " - " + endpoint.document;
 
 				// one selectable over both lines
 				const ImVec2 start = ImGui::GetCursorPos();

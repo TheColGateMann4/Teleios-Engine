@@ -906,7 +906,7 @@ TEST_SUITE("UiSource")
 		CHECK(source.SetEndpointValue("#drop", "item", "sword"));
 		CHECK(source.GetEndpoints()[3].values.size() == 2);
 		CHECK_FALSE(source.SetEndpointValue("#drop", "if", "x"));
-		CHECK_FALSE(source.SetEndpoint("#drop", "a", "hover"));
+		CHECK_FALSE(source.SetEndpoint("#drop", "a", "nothing"));
 
 		source.SetEndpoint("#drop", "");
 		CHECK(source.GetEndpoints().size() == 5);

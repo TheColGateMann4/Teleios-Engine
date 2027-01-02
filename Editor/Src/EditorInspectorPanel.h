@@ -1,6 +1,7 @@
 #pragma once
 #include "EditorInspection.h"
 #include "EditorRotation.h"
+#include "EditorUiScreen.h"
 #include "Assets/AssetIndex.h"
 
 #include <span>
@@ -16,6 +17,9 @@ public:
 	void Draw(EditorDocument& document, std::span<const AssetInfo> assets);
 
 	void Reset();
+
+	// for the field of a UiDocument component
+	void SetUiScreen(EditorUiScreen uiScreen) { m_uiScreen = std::move(uiScreen); }
 
 private:
 	struct List
@@ -61,6 +65,7 @@ private:
 	std::string m_editedText;
 	std::string m_entityName;
 	std::string m_search; // of the open picker
+	EditorUiScreen m_uiScreen;
 
 	struct PendingChange
 	{

@@ -69,6 +69,8 @@ namespace
 
 			result.parameters = [&event](const std::string& name) { return std::string(event.GetParameter<Rml::String>(name, "")); };
 
+			const UiRml::CodeScope code(UiRml::GetActiveSystem());
+
 			try
 			{
 				m_callback(result);

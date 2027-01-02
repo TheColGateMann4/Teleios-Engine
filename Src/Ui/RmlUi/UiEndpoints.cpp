@@ -11,9 +11,10 @@
 
 namespace
 {
-	constexpr const char* eventNames[] = { "click", "change", "submit" };
+	// of the library, for the events of UiSource and what ends a document
+	constexpr const char* libraryEventNames[] = { "click", "change", "submit", "mouseover", "mouseout", "focus", "blur", "show", "hide", "unload" };
 
-	// nothing for another name than those of the events
+	// nothing for another event of the library than these
 	std::optional<EndpointKind> GetKind(const Rml::String& event)
 	{
 		if (event == "click")
@@ -25,6 +26,18 @@ namespace
 		if (event == "submit")
 			return EndpointKind::UiSubmit;
 
+		if (event == "mouseover")
+			return EndpointKind::UiHoverStart;
+
+		if (event == "mouseout")
+			return EndpointKind::UiHoverEnd;
+
+		if (event == "focus")
+			return EndpointKind::UiFocus;
+
+		if (event == "blur")
+			return EndpointKind::UiBlur;
+
 		return std::nullopt;
 	}
 
@@ -33,26 +46,25 @@ namespace
 		return element.GetTagName() == "input" && element.GetAttribute<Rml::String>("type", "text") == type;
 	}
 
-	// what the element is an endpoint for, nothing if it is none
-	std::optional<EndpointKind> GetEndpointKind(const Rml::Element& element)
+	// what the element is an endpoint for, empty if it is none
+	std::vector<EndpointKind> GetEndpointKinds(const Rml::Element& element)
 	{
 		if (!element.HasAttribute("endpoint") || element.GetAttribute<Rml::String>("endpoint", "").empty())
-			return std::nullopt;
+			return {};
 
-		if (element.HasAttribute("endpoint-event"))
-			return GetKind(element.GetAttribute<Rml::String>("endpoint-event", ""));
+		const Rml::String type = element.GetAttribute<Rml::String>("type", "text");
 
-		const Rml::String& tag = element.GetTagName();
+		if (!element.HasAttribute("endpoint-event"))
+			return UiSource::GetEndpointKinds(element.GetTagName(), type, nullptr);
 
-		if (tag == "form")
-			return EndpointKind::UiSubmit;
+		const Rml::String events = element.GetAttribute<Rml::String>("endpoint-event", "");
 
-		const bool isButton = IsInputOfType(element, "button") || IsInputOfType(element, "submit");
+		return UiSource::GetEndpointKinds(element.GetTagName(), type, &events);
+	}
 
-		if ((tag == "input" && !isButton) || tag == "select" || tag == "textarea")
-			return EndpointKind::UiChange;
-
-		return EndpointKind::UiClick;
+	bool IsEndpointFor(const Rml::Element& element, EndpointKind kind)
+	{
+		return std::ranges::contains(GetEndpointKinds(element), kind);
 	}
 
 	// the data- attributes which the data bindings of the library don't use
@@ -127,18 +139,49 @@ namespace
 			if (UiRml::IsClosing())
 				return;
 
-			const std::optional<EndpointKind> happened = GetKind(event.GetType());
+			const Rml::String& type = event.GetType();
 			Rml::Element* target = event.GetTargetElement();
+
+			if (type == "show" || type == "hide" || type == "unload")
+			{
+				// told when it changes, a game may show a document which is shown already
+				if (rmlui_dynamic_cast<Rml::ElementDocument*>(target) == nullptr)
+					return;
+
+				if (type == "show" ? m_impl.shownDocuments.insert(target).second : m_impl.shownDocuments.erase(target) > 0)
+					AddOwnEvent(*target, type == "show" ? EndpointKind::UiShow : EndpointKind::UiHide);
+
+				return;
+			}
+
+			const std::optional<EndpointKind> happened = GetKind(type);
+
+			if (!happened)
+				return;
+
+			// each element gets these itself when it is entered or left, so moving between its children does nothing
+			if (happened == EndpointKind::UiHoverStart || happened == EndpointKind::UiHoverEnd)
+			{
+				if (m_impl.isMouseMoving && m_impl.codeDepth == 0)
+					AddOwnEvent(*target, *happened);
+
+				return;
+			}
+
+			if (happened == EndpointKind::UiFocus || happened == EndpointKind::UiBlur)
+			{
+				if (m_impl.isUserInput && m_impl.codeDepth == 0)
+					AddOwnEvent(*target, *happened);
+
+				return;
+			}
 
 			for (Rml::Element* element = target; element != nullptr; element = element->GetParentNode())
 			{
-				if (GetEndpointKind(*element) != happened || element->HasAttribute("disabled"))
+				if (!IsEndpointFor(*element, *happened) || element->HasAttribute("disabled"))
 					continue;
 
-				EndpointEvent result;
-				result.name = element->GetAttribute<Rml::String>("endpoint", "");
-				result.kind = *happened;
-				AddAttributes(*element, result);
+				EndpointEvent result = MakeEvent(*element, *happened);
 
 				if (happened == EndpointKind::UiChange)
 				{
@@ -161,13 +204,36 @@ namespace
 		}
 
 	private:
+		EndpointEvent MakeEvent(const Rml::Element& element, EndpointKind kind) const
+		{
+			EndpointEvent result;
+			result.name = element.GetAttribute<Rml::String>("endpoint", "");
+			result.kind = kind;
+			AddAttributes(element, result);
+
+			if (const UiSystem::Impl::Owner* owner = m_impl.FindOwner(element.GetOwnerDocument()))
+				result.entity = owner->entity;
+
+			return result;
+		}
+
+		// of the element itself only, not of those around it
+		void AddOwnEvent(const Rml::Element& element, EndpointKind kind)
+		{
+			const bool isDisabled = element.HasAttribute("disabled") && kind != EndpointKind::UiShow && kind != EndpointKind::UiHide;
+
+			if (!isDisabled && IsEndpointFor(element, kind))
+				m_impl.endpointEvents.emplace_back(&element, MakeEvent(element, kind));
+		}
+
+	private:
 		// a drop-down whose value is set by code sends its change twice
 		bool IsRepeated(const Rml::Element* element, const EndpointEvent& event) const
 		{
 			const auto isSame = [](const EndpointNamedValue& a, const EndpointNamedValue& b) { return a.name == b.name && a.value == b.value; };
 
 			for (auto queued = m_impl.endpointEvents.rbegin(); queued != m_impl.endpointEvents.rend(); ++queued)
-				if (queued->first == element)
+				if (queued->first == element && queued->second.kind == event.kind)
 					return std::ranges::equal(queued->second.values, event.values, isSame);
 
 			return false;
@@ -179,14 +245,15 @@ namespace
 
 	void Collect(const Rml::Element& element, std::vector<UiEndpoint>& result)
 	{
-		if (const std::optional<EndpointKind> kind = GetEndpointKind(element))
+		if (const std::vector<EndpointKind> kinds = GetEndpointKinds(element); !kinds.empty())
 		{
 			const Rml::String name = element.GetAttribute<Rml::String>("endpoint", "");
 			const Rml::Element* previous = element.GetPreviousSibling();
 
 			// the hidden element of a data-for stays behind its rows, which are counted instead
 			if (!element.HasAttribute("data-for") || previous == nullptr || previous->GetAttribute<Rml::String>("endpoint", "") != name)
-				result.push_back({ name, *kind, element.GetId() });
+				for (const EndpointKind kind : kinds)
+					result.push_back({ name, kind, element.GetId() });
 		}
 
 		for (int i = 0; i < element.GetNumChildren(); i++)
@@ -202,8 +269,19 @@ void UiSystem::Impl::AttachEndpoints()
 	endpointListener = std::make_unique<EndpointListener>(*this);
 
 	// while the event goes down, so that a handler which stops it doesn't hide it
-	for (const char* name : eventNames)
+	for (const char* name : libraryEventNames)
 		context->AddEventListener(name, endpointListener.get(), true);
+
+	for (int i = 0; i < context->GetNumDocuments(); i++)
+		if (context->GetDocument(i)->IsVisible())
+			shownDocuments.insert(context->GetDocument(i));
+}
+
+const UiSystem::Impl::Owner* UiSystem::Impl::FindOwner(const Rml::Element* document) const
+{
+	const auto found = std::ranges::find_if(owners, [document](const Owner& owner) { return owner.document.get() == document; });
+
+	return document != nullptr && found != owners.end() ? &*found : nullptr;
 }
 
 void UiSystem::Impl::EmitEndpoints()
@@ -233,8 +311,17 @@ void UiSystem::Impl::DeclareEndpoints(std::vector<EndpointDeclaration>& declarat
 		std::vector<UiEndpoint> endpoints;
 		Collect(*document, endpoints);
 
+		const Owner* owner = FindOwner(document);
+
 		for (const UiEndpoint& endpoint : endpoints)
+		{
+			// those of the file of a document of a scene are declared by the scene
+			if (owner != nullptr && std::ranges::any_of(owner->declared, [&endpoint](const UiEndpoint& declared)
+				{ return declared.name == endpoint.name && declared.kind == endpoint.kind; }))
+				continue;
+
 			declarations.push_back({ endpoint.name, endpoint.kind, document->GetSourceURL() });
+		}
 	}
 }
 
@@ -245,6 +332,22 @@ void UiSystem::ConnectEndpoints(EventHub& events)
 	m_impl->events = &events;
 	m_impl->endpointSource = events.AddSource([impl = m_impl.get()](std::vector<EndpointDeclaration>& declarations) { impl->DeclareEndpoints(declarations); });
 	m_impl->AttachEndpoints();
+}
+
+void UiDocument::SetEntity(Entity entity, std::vector<UiEndpoint> declared)
+{
+	Rml::Element* element = UiRml::Unwrap(*this);
+	Rml::ElementDocument* document = element != nullptr ? rmlui_dynamic_cast<Rml::ElementDocument*>(element) : nullptr;
+
+	THROW_OBJECT_STATE_ERROR_IF("The element is no document", document == nullptr);
+
+	UiSystem::Impl* impl = UiRml::FindSystem(document->GetContext());
+
+	if (impl == nullptr)
+		return;
+
+	std::erase_if(impl->owners, [document](const UiSystem::Impl::Owner& owner) { return !owner.document || owner.document.get() == document; });
+	impl->owners.push_back({ document->GetObserverPtr(), entity, std::move(declared) });
 }
 
 std::vector<UiEndpoint> UiDocument::GetEndpoints() const

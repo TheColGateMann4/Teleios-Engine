@@ -318,6 +318,8 @@ void UiDataModel::SetCommand(std::string_view name, std::function<void(std::span
 			for (const Rml::Variant& argument : arguments)
 				values.push_back(ToValue(argument));
 
+			const UiRml::CodeScope code(UiRml::GetActiveSystem());
+
 			// the library has no way to hand an exception on
 			try
 			{

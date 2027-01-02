@@ -371,6 +371,26 @@ bool EditorUiEditing::SetEndpoint(EditorUiDocument& document, size_t element, st
 		});
 }
 
+std::string EditorUiEditing::ToggleEndpointEvent(const UiSource& source, size_t element, std::string_view event)
+{
+	if (element >= source.GetElements().size())
+		return {};
+
+	const UiSourceAttribute* type = source.FindAttribute(element, "type");
+	const UiSourceAttribute* events = source.FindAttribute(element, "endpoint-event");
+	const std::vector<EndpointKind> kinds = UiSource::GetEndpointKinds(source.GetElements()[element].tag,
+		type != nullptr ? std::string_view(type->value) : std::string_view(), events != nullptr ? &events->value : nullptr);
+
+	std::string result;
+
+	// in one order, whatever was checked first
+	for (const UiEndpointEvent& known : UiSource::GetEndpointEvents())
+		if (std::ranges::contains(kinds, known.kind) != (event == known.name))
+			result += (result.empty() ? "" : " ") + std::string(known.name);
+
+	return result;
+}
+
 bool EditorUiEditing::SetEndpointValue(EditorUiDocument& document, size_t element, std::string_view key, std::string_view value)
 {
 	return document.Change([&](UiSource& source, std::string&)

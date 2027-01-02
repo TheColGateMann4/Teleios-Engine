@@ -466,6 +466,8 @@ TEST_SUITE("EditorUi")
 
 		const char* button = "rml[0]/body[0]/div[2]/button[0]";
 		CHECK(SetEndpoint(edited, find(button), "menu/start", "click"));
+		CHECK(EditorUiEditing::ToggleEndpointEvent(edited.GetSource(), find(button), "hover") == "click hover");
+		CHECK(EditorUiEditing::ToggleEndpointEvent(edited.GetSource(), find(button), "click").empty());
 		CHECK(SetEndpointValue(edited, find(button), "count", "3"));
 		REQUIRE(edited.GetSource().GetEndpoints().size() == 1);
 		CHECK(edited.GetSource().GetEndpoints().front().name == "menu/start");

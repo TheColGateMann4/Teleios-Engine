@@ -466,13 +466,37 @@ void EditorUiWorkspace::DrawEndpoint(size_t element)
 	if (name.empty())
 		return;
 
-	if (ImGui::BeginCombo("event", event.empty() ? "by the kind of element" : event.c_str()))
-	{
-		for (const char* choice : { "", "click", "change", "submit" })
-			if (ImGui::Selectable(choice[0] == 0 ? "by the kind of element" : choice, event == choice))
-				Later([this, element, name, value = std::string(choice)]() { EditorUiEditing::SetEndpoint(m_document, element, name, value); });
+	ImGui::TextDisabled("Events");
 
-		ImGui::EndCombo();
+	const UiSourceElement& data = source.GetElements()[element];
+	const UiSourceAttribute* type = source.FindAttribute(element, "type");
+	const std::vector<EndpointKind> kinds = UiSource::GetEndpointKinds(data.tag,
+		type != nullptr ? std::string_view(type->value) : std::string_view(), source.FindAttribute(element, "endpoint-event") ? &event : nullptr);
+
+	const auto set = [this, element, name](std::string value)
+		{
+			Later([this, element, name, value = std::move(value)]() { EditorUiEditing::SetEndpoint(m_document, element, name, value); });
+		};
+
+	bool isByKind = source.FindAttribute(element, "endpoint-event") == nullptr;
+
+	if (ImGui::Checkbox("by the kind of element", &isByKind))
+		set(isByKind ? std::string() : EditorUiEditing::ToggleEndpointEvent(source, element, ""));
+
+	int column = 0;
+
+	for (const UiEndpointEvent& known : UiSource::GetEndpointEvents())
+	{
+		if (known.isOfDocument && data.tag != "body")
+			continue;
+
+		if (column++ % 3 != 0)
+			ImGui::SameLine(static_cast<float>((column - 1) % 3) * ImGui::GetFontSize() * 6.0f);
+
+		bool isOn = std::ranges::contains(kinds, known.kind);
+
+		if (ImGui::Checkbox(known.name, &isOn))
+			set(EditorUiEditing::ToggleEndpointEvent(source, element, known.name));
 	}
 
 	ImGui::TextDisabled("Values which the event carries");

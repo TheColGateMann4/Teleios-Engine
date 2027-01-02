@@ -11,6 +11,7 @@ struct EditorEndpoint
 	EndpointKind kind = EndpointKind::TriggerEnter;
 	std::string name;
 	bool isEnabled = true;
+	std::string document; // the UI document which names it, empty for one of the component Endpoints
 	size_t entitiesWithName = 0; // which have an endpoint of that name, 0 for an empty one
 	std::vector<std::string> warnings; // why the game would never hear it
 };

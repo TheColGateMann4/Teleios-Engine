@@ -342,7 +342,11 @@ bool EditorInspectorPanel::DrawField(EditorDocument& document, const std::string
 			break;
 
 		case EditorWidget::Text:
-			DrawText(document, component, field);
+			if (component != "UiDocument" || path != "document")
+				DrawText(document, component, field);
+			else if (const std::optional<std::string> picked = m_uiScreen.Draw(data.value.text, m_search))
+				Change([&document, component, path, value = *picked]() { document.SetField(component, path, DynamicValue::Make(value)); },
+					component + '\n' + path);
 			break;
 
 		case EditorWidget::Choice:

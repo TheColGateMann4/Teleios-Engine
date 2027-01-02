@@ -86,6 +86,7 @@
     <ClCompile Include="Src\EditorCamera.cpp" />
     <ClCompile Include="Src\EditorEndpoints.cpp" />
     <ClCompile Include="Src\EditorEndpointsPanel.cpp" />
+    <ClCompile Include="Src\EditorUiScreen.cpp" />
     <ClCompile Include="Src\EditorGrid.cpp" />
     <ClCompile Include="Src\EditorNavigation.cpp" />
     <ClCompile Include="Src\EditorSceneSettings.cpp" />
@@ -123,6 +124,7 @@
     <ClInclude Include="Src\EditorCamera.h" />
     <ClInclude Include="Src\EditorEndpoints.h" />
     <ClInclude Include="Src\EditorEndpointsPanel.h" />
+    <ClInclude Include="Src\EditorUiScreen.h" />
     <ClInclude Include="Src\EditorGrid.h" />
     <ClInclude Include="Src\EditorSceneSettings.h" />
     <ClInclude Include="Src\EditorSettingsPanel.h" />

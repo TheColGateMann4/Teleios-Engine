@@ -5,6 +5,7 @@
 #include "Scene/SceneFile.h"
 #include "Scene/Components/EndpointComponent.h"
 #include "Scene/Components/TransformComponent.h"
+#include "Scene/Components/UiDocumentComponent.h"
 #include "Scene/Systems/PhysicsSystem.h"
 #include "Physics/PhysicsShape.h"
 #include "System/Log.h"
@@ -17,6 +18,23 @@ namespace
 	constexpr DirectX::XMFLOAT3 ballStart = { 0.0f, 6.0f, 0.0f };
 	constexpr DirectX::XMFLOAT3 doorCenter = { 0.0f, 2.5f, 0.0f };
 	constexpr DirectX::XMFLOAT3 doorHalfExtents = { 1.5f, 0.75f, 1.5f };
+
+	// a short tone which fades out, so that the sample needs no files
+	std::shared_ptr<AudioClip> CreateTone(AudioSystem& audio, float frequency, float seconds)
+	{
+		constexpr unsigned int rate = 48000;
+		std::vector<float> samples(static_cast<size_t>(seconds * rate));
+
+		for (size_t i = 0; i < samples.size(); i++)
+		{
+			const float time = static_cast<float>(i) / rate;
+			const float fade = (std::min)(1.0f, time / 0.005f) * (1.0f - time / seconds);
+
+			samples[i] = 0.25f * fade * std::sin(time * frequency * DirectX::XM_2PI);
+		}
+
+		return audio.CreateClip(samples, 1, rate);
+	}
 
 	std::string GetLevelPath()
 	{
@@ -59,8 +77,15 @@ void EndpointSampleApplication::InitializeScene()
 	EntityFactory::CreateDirectionalLight(scene, { 0.75f, 0.6f, 0.0f }, { 3.0f, 2.8f, 2.6f });
 	scene.SetActiveCamera(EntityFactory::CreateCamera(graphics, scene, { 0.0f, 4.0f, -10.0f }, { 0.15f, 0.0f, 0.0f }));
 
-	m_document = ui.LoadDocument("endpoints.rml");
-	m_document.Show();
+	m_hoverSound = CreateTone(*audio, 880.0f, 0.05f);
+	m_clickSound = CreateTone(*audio, 440.0f, 0.12f);
+	m_openSound = CreateTone(*audio, 660.0f, 0.3f);
+
+	// the scene names its menu, the application loads and shows it
+	m_document = sceneUi.GetDocument(scene.FindEntity("Menu"));
+
+	// one listener for the sounds of all of the menu, by the kind of what happened
+	m_subscriptions.push_back(events.Listen("menu/*", [this](const EndpointEvent& event) { PlayMenuSound(event); }));
 
 	// the game knows the names of the files, nothing else of them
 	m_subscriptions.push_back(events.Listen("cellar/*", [this](const EndpointEvent& event)
@@ -70,12 +95,19 @@ void EndpointSampleApplication::InitializeScene()
 
 	m_subscriptions.push_back(events.Listen("menu/drop", [this](const EndpointEvent& event)
 		{
+			// it is also hovered and focused
+			if (event.kind != EndpointKind::UiClick)
+				return;
+
 			AddLine(event.name + ": " + std::to_string(event.GetInteger("count", 1)) + " for " + m_player);
 			DropBall();
 		}));
 
 	m_subscriptions.push_back(events.Listen("menu/name", [this](const EndpointEvent& event)
 		{
+			if (event.kind != EndpointKind::UiChange)
+				return;
+
 			m_player = event.GetString("value");
 			AddLine(event.name + ": " + m_player);
 		}));
@@ -135,6 +167,9 @@ void EndpointSampleApplication::WriteLevel(const std::string& path)
 		level.AddPhysicsBody(ball, *world, body);
 	}
 
+	// the document is found in the folders which the application added
+	level.GetRegistry().Add<UiDocumentComponent>(level.CreateEntity("Menu"), UiDocumentComponent{ "endpoints.rml" });
+
 	const SceneSaveResult saved = SceneFile::SaveToFile(level, std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str())));
 
 	for (const std::string& issue : saved.issues)
@@ -147,6 +182,36 @@ void EndpointSampleApplication::DropBall()
 
 	if (!ball.IsNull())
 		PhysicsSystem::Teleport(scene.GetRegistry(), ball, ballStart, EntityFactory::noRotation);
+}
+
+void EndpointSampleApplication::PlayMenuSound(const EndpointEvent& event)
+{
+	std::shared_ptr<AudioClip> clip;
+	const char* name = "";
+
+	if (event.kind == EndpointKind::UiHoverStart || event.kind == EndpointKind::UiFocus)
+	{
+		clip = m_hoverSound;
+		name = "hover";
+	}
+	else if (event.kind == EndpointKind::UiClick)
+	{
+		clip = m_clickSound;
+		name = "click";
+	}
+	else if (event.kind == EndpointKind::UiShow)
+	{
+		clip = m_openSound;
+		name = "open";
+	}
+	else
+		return;
+
+	AudioSourceDescription description;
+	description.isSpatial = false;
+	audio->PlayOneShot(std::move(clip), description);
+
+	Log::Write(LogLevel::Info, "endpoints", "sound " + std::string(name) + " for " + event.name);
 }
 
 void EndpointSampleApplication::AddLine(const std::string& text)
@@ -184,6 +249,13 @@ void EndpointSampleApplication::OnUpdate(float deltaTime)
 		m_demoStep++;
 	}
 	else if (m_demoStep == 1 && m_time > 2.0f)
+	{
+		// as a mouse which moves onto the button
+		const UiBounds bounds = m_document.Find("drop").GetBounds();
+		window.input.SetMousePosition({ static_cast<SHORT>(bounds.x + bounds.width * 0.5f), static_cast<SHORT>(bounds.y + bounds.height * 0.5f) });
+		m_demoStep++;
+	}
+	else if (m_demoStep == 2 && m_time > 2.5f)
 	{
 		m_document.Find("drop").Click();
 		m_demoStep++;

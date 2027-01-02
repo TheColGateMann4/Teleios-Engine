@@ -4,6 +4,7 @@
 #include "System/EventHub.h"
 
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -47,7 +48,15 @@ struct UiBinding
 	std::string expression;
 };
 
-// an element with an "endpoint" attribute
+// what endpoint-event can name
+struct UiEndpointEvent
+{
+	const char* name;
+	EndpointKind kind;
+	bool isOfDocument; // only on <body>
+};
+
+// an element with an "endpoint" attribute, one for each of its events
 struct UiSourceEndpoint
 {
 	std::string name;
@@ -101,8 +110,16 @@ public: // elements
 
 public: // endpoints
 	std::vector<UiSourceEndpoint> GetEndpoints() const;
-	// names which are used for different kinds, and unknown values of endpoint-event
+	// elements of one name which have no event in common, and events which are unknown or not for the element
 	std::vector<std::string> GetEndpointWarnings() const;
+
+	// all events, in the order in which editors offer them
+	static std::span<const UiEndpointEvent> GetEndpointEvents();
+	// what an element of that tag and type is an endpoint for, 'events' is its endpoint-event attribute or nullptr.
+	// Unknown ones and those which are not for the element are left out
+	static std::vector<EndpointKind> GetEndpointKinds(std::string_view tag, std::string_view type, const std::string* events);
+	// the words of an endpoint-event attribute
+	static std::vector<std::string_view> SplitEndpointEvents(std::string_view events);
 
 public:
 	// Changes return what they replaced, and nothing if they are not possible: an element which is not there,
@@ -127,7 +144,7 @@ public:
 	// behind the element, with the same ids
 	std::optional<UiTextEdit> DuplicateElement(std::string_view path);
 
-	// "" as name removes the endpoint, "" as event leaves it to the kind of the element
+	// "" as name removes the endpoint, "" as events leaves it to the kind of the element. Several are separated by spaces
 	std::optional<UiTextEdit> SetEndpoint(std::string_view path, std::string_view name, std::string_view event = {});
 	// the data- attribute 'key', which no binding may use
 	std::optional<UiTextEdit> SetEndpointValue(std::string_view path, std::string_view key, std::string_view value);

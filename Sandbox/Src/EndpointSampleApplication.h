@@ -4,8 +4,8 @@
 #include <string>
 #include <vector>
 
-// a level whose scene file and UI document name endpoints, which the game only listens to. "Sandbox.exe -endpoints"
-// "-demo" types a name and presses the button by itself
+// a level whose scene file names endpoints and a UI document with its own, which the game only listens to. The sounds
+// of the menu are played by the game. "Sandbox.exe -endpoints", "-demo" types a name, moves to the button and presses it
 class EndpointSampleApplication : public Application
 {
 public:
@@ -20,11 +20,16 @@ private:
 	void WriteLevel(const std::string& path);
 	void DropBall();
 	void AddLine(const std::string& text);
+	// hover, click and opening of anything in the menu
+	void PlayMenuSound(const EndpointEvent& event);
 
 private:
 	UiDocument m_document;
 	std::vector<EventSubscription> m_subscriptions;
 	std::vector<std::string> m_lines; // what the listeners got, newest last
+	std::shared_ptr<AudioClip> m_hoverSound;
+	std::shared_ptr<AudioClip> m_clickSound;
+	std::shared_ptr<AudioClip> m_openSound;
 	std::string m_player = "stranger";
 	float m_time = 0.0f;
 	bool m_isDemo = false;
