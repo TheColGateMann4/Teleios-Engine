@@ -88,7 +88,9 @@ void PhysicsSystem::FollowTransforms(Registry& registry)
 			if (body.GetMotionType() == PhysicsMotionType::Kinematic)
 				body.SetKinematicTarget(pose.position, pose.rotation); // replaces a target which is still pending
 
-			physics.previousPose = body.GetPose();
+			// the values of the entity, not those which the body gives back with rounding errors: saved scenes keep them
+			physics.previousPose = pose;
+			DirectX::XMStoreFloat4(&physics.previousPose.rotation, transform.GetQuaternionRotation());
 			physics.appliedPose = pose;
 		});
 }

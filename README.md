@@ -56,6 +56,11 @@ Got an RTX card? Add `-upscaler dlss -quality performance` to any of them but ne
 **Insert** hides the interface, **Escape** frees the mouse, and **W A S E** with **Space** and **Ctrl** fly the camera, **Shift** makes it faster.
 
 
+## ✏️ Editor
+
+`Editor.exe` makes the scene files which games load: an object tree, an inspector for the components of the engine and of the game, undo for everything, and picking in the viewport. It needs no code of the game. How to use it is in [BUILDING.md](BUILDING.md#the-editor).
+
+
 ## 📸 Gallery
 
 <div align="center"> 
@@ -154,6 +159,7 @@ Got an RTX card? Add `-upscaler dlss -quality performance` to any of them but ne
 
 ```
 Sandbox/           # The samples above
+Editor/            # Scene editor
 Tests/             # Automated tests of everything that needs no GPU
 Examples/          # Smallest application that uses the engine
 Importer/          # Turns source assets into the files the engine loads

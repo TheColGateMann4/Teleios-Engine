@@ -818,6 +818,7 @@
     <ClInclude Include="Src\Scene\Components\MeshSourceComponent.h" />
     <ClInclude Include="Src\Scene\Components\MeshReplacementComponent.h" />
     <ClInclude Include="Src\Scene\Components\TransformComponent.h" />
+    <ClInclude Include="Src\Scene\Components\UnsavedComponent.h" />
     <ClInclude Include="Src\Scene\Components\InstancePropertiesComponent.h" />
     <ClInclude Include="Src\Scene\Systems\CameraSystem.h" />
     <ClInclude Include="Src\Scene\Systems\EntityOrder.h" />

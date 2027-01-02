@@ -1,0 +1,36 @@
+#pragma once
+#include "EditorTree.h"
+
+// the window with the hierarchy
+class EditorTreePanel
+{
+public:
+	static constexpr const char* name = "Scene";
+
+public:
+	void Draw(EditorDocument& document, const std::function<void()>& focusSelection);
+
+	// opens what is above it and scrolls to it in the next Draw
+	void ScrollTo(EditorDocument& document, std::uint64_t id);
+
+	void StartRename(std::uint64_t id);
+
+	void Reset();
+
+private:
+	void DrawRow(EditorDocument& document, const std::vector<EditorTree::Row>& rows, size_t index, const std::function<void()>& focusSelection);
+	void Click(EditorDocument& document, const std::vector<EditorTree::Row>& rows, size_t index);
+	void AcceptDrop(EditorDocument& document, std::optional<std::uint64_t> parent);
+
+private:
+	EditorTree m_tree;
+	std::string m_search;
+	std::string m_rename;
+	std::optional<std::uint64_t> m_renamed;
+	bool m_isRenameNew = false;
+	std::optional<std::uint64_t> m_scrollTo;
+	std::optional<std::uint64_t> m_anchor; // where a selection with Shift starts
+
+	// done after the rows are drawn
+	std::function<void()> m_change;
+};

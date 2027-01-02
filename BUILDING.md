@@ -1,11 +1,12 @@
 # Building Teleios Engine
 
-The solution has five projects:
+The solution has six projects:
 
 | Project | Output | What it is |
 | --- | --- | --- |
 | `Teleios Engine` | `Build\<Configuration>\TeleiosEngine.lib` | The engine, as a static library |
 | `Sandbox` | `Build\<Configuration>\Sandbox.exe` | A small application that links the engine and shows a test scene |
+| `Editor` | `Build\<Configuration>\Editor.exe` | The scene editor |
 | `Tests` | `Build\<Configuration>\Tests.exe` | Automated tests for everything that needs no GPU |
 | `Importer` | `Build\<Configuration>\Importer.lib` | Imports assets, used by the tool and the tests |
 | `AssetImporter` | `Build\<Configuration>\AssetImporter.exe` | Command line tool which imports assets |
@@ -140,6 +141,28 @@ These work with every sample except networking, together with its own arguments:
 | `-fullscreen`, `-no-vsync` | borderless fullscreen, and no waiting for the monitor. In the window, Alt+Enter and the Performance window change both |
 
 `Sandbox.exe -upscaler-test` goes through every quality and preset, prints a table with timings and returns 0 if all of them worked. It takes about 2 minutes. `-duration <seconds>` sets the time for each of them, `-screenshots <folder>` saves a picture of each.
+
+## The editor
+
+`Editor.exe [folder of a game or .scene] [-size 1280x720]` opens, edits and saves scene files. It does not simulate and has no code of any game. Without an argument it starts with a new scene and the assets of this repository; **File > Open folder** takes a game's.
+
+The folder of a game may hold:
+
+- `.types` files with its component types, which the game writes with `ComponentTypes::SaveSchema`. Components without one are shown and kept as the scene has them
+- `.scene` files, listed in the Project panel. `Build`, `vcpkg_installed`, `ThirdParty` and folders starting with a dot are not searched
+- imported assets in `Build\Content\` or `Content\`. One process uses one content folder, and it needs the sky picture of the engine too: copy `Assets\Images\wooden_studio_09_4k.hdr` into the game, then run `AssetImporter.exe add Assets/Images/wooden_studio_09_4k.hdr usage=data mips=no compression=no --root <game>`. Without it the editor warns and uses its own assets. Opening a game with other assets starts the editor again
+
+| Keys | |
+| --- | --- |
+| Right button held | Fly with **W A S E**, **Space** and **Ctrl** |
+| Click, **Ctrl** + click | Select, add to the selection. The first click on a model takes all of it, the next one the part |
+| **F**, **F2**, **Escape** | Look at the selection, rename, select nothing |
+| **Ctrl+Z**, **Ctrl+Y** | Undo, redo |
+| **Ctrl+N**, **Ctrl+O**, **Ctrl+S**, **Ctrl+Shift+S** | New, open, save, save as |
+
+The layout of the panels and the recent files are in `%LOCALAPPDATA%\Teleios Editor\`, the log in `Logs\Editor.log` beside the executable.
+
+`Editor.exe -check [scene] [-pictures <folder>]` opens the scene, or makes one of its own, edits it, undoes, deletes a model, a shape, a light and a decal and brings them back. It compares the bytes of the saves and the pictures, prints what it checked and exits with 0 if all was right. The scene itself is not written to. `-settings <folder>` changes where the settings are.
 
 ## Import assets
 

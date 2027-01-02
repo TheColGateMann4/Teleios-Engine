@@ -25,6 +25,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Describing types, saving and loading objects, also without their C++ types (`DynamicObject`, `TypeSchema`) | `Src/Serialization/` |
 | Prefabs: saving an entity with its children and adding copies | `Src/Scene/Prefab.cpp` |
 | Entities as bytes which keep their ids (undo, duplicate) | `Src/Scene/SceneFragment.cpp` |
+| Scene editor (`Editor.exe`) | `Editor/Src/`, see "Editor" |
 | Loading models, prefabs and scenes in the background | `Src/Scene/AssetPreparation.cpp` |
 | Large maps: loading and unloading regions around points | `Src/Scene/WorldStreaming.cpp`, `Src/Scene/WorldDescription.cpp` |
 | Saving and loading scenes, which components can be saved | `Src/Scene/SceneFile.cpp`, `Src/Scene/ComponentTypes.cpp`, `Src/Scene/ComponentDescriptions.cpp` |
@@ -69,7 +70,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 
 ## 2. Library and ownership
 
-The solution has five projects. `Teleios Engine` is a **static library** (`TeleiosEngine.lib`). `Sandbox` is an application that links it and holds the entry point and the test scenes. `Tests` is a console program with the automated tests. `Importer` is a static library which imports assets, and `AssetImporter` its console program; the engine knows neither. Only they read source files such as glTF, FBX or PNG: the engine loads what they wrote. Game and demo code belongs in an application, never in `Src/`.
+The solution has six projects. `Editor` is the scene editor (see "Editor"). `Teleios Engine` is a **static library** (`TeleiosEngine.lib`). `Sandbox` is an application that links it and holds the entry point and the test scenes. `Tests` is a console program with the automated tests. `Importer` is a static library which imports assets, and `AssetImporter` its console program; the engine knows neither. Only they read source files such as glTF, FBX or PNG: the engine loads what they wrote. Game and demo code belongs in an application, never in `Src/`.
 
 An application derives from `Application` and overrides:
 
@@ -620,8 +621,25 @@ m_streaming->Release(car); // it was driven out of its region and stays
 - `Application::SetSimulating(false)` (also on `HeadlessApplication`): no physics, `Fixed`, `Normal` or `Late` systems, timers or coroutines. Particles and the time of surface shaders stand still (foliage wind and water use their own clocks), animators are posed but don't advance, and the master bus is muted. Input, UI, `OnUpdate`, `OnLateUpdate`, jobs, camera, `Scene::Update` and rendering go on. Lines drawn in the last fixed step stay.
 - Move entities, not bodies: without simulation the application calls `Scene::MoveBodiesToEntities` before `Scene::Update`. Call it yourself to query or save bodies in the frame of the change. Velocities are kept.
 - `Application::builtInTools` switches off the built-in windows, keys and the free camera. `SetCursorLocked` together with `Scene::UpdateFreeCamera` looks around while a button is held.
+- `ImguiLayer::SetIniFile` gives a program a layout file of its own, `Window::SetCloseHandler` asks before the window closes, and entities with `UnsavedComponent` are left out of saved scenes.
 - Docking is off until `ImguiLayer::SetDocking(true)`. The application then draws a dock space over the window each frame, whose empty middle shows the scene and gets the mouse. There are no windows outside of the main window.
 - `ScenePicking` (rays, world to screen) and `ScenePicker` need no `Graphics`. Window points are the client pixels which `Input::GetMousePosition` gives. Hits are as exact as their `PickAccuracy`: triangles of primitives, generated meshes, models (loaded from their imported files) and terrain, boxes for skinned meshes and moving surface shaders, spheres of a size on screen for entities without a mesh. View models and foliage are not picked as what they show.
+
+## Editor (`Editor/`)
+
+`Editor.exe`, an application of its own which makes scene files. It is not simulating, switches the built-in tools off and knows no code of any game. Nothing of it is in `Src/`.
+
+| Files | What |
+| --- | --- |
+| `EditorDocument`, `EditorHistory`, `EditorCommands` | The edited scene, its file and selection, undo. No ImGui, tested without a GPU |
+| `EditorTree`, `EditorInspection`, `EditorRotation`, `EditorViewport`, `EditorProject` | What the panels and the viewport decide. No ImGui, tested too |
+| `EditorApplication`, `EditorTreePanel`, `EditorInspectorPanel`, `EditorDialogs`, `EditorCheck` | Window, ImGui, dialogs, `-check` |
+
+- **Every change is an `EditorCommand`** run by `EditorDocument::Execute`, and commands refer to entities by id only. Only `EditorCommands.cpp` calls the functions of `ComponentAccess` which change something, and `EditorDocument::GetContext` gives the `SceneLoadContext` for them. Commands with the same merge key are one step (a drag).
+- **Changes of fields** are `EditorComponentCommand`: it keeps the component of each entity as bytes before and after whatever the function does. New things to place go through `EditorDocument::Create`, whose undo keeps them as a `SceneFragment`.
+- **The camera of the viewport** is an entity of the scene with `UnsavedComponent`, which `SceneFile` leaves out. The document makes the scene's camera the active one while it saves. Whatever lists entities has to ask `EditorDocument::IsListed`.
+- Panels are made again only after a change: `GetRevision`, `GetTreeRevision` and the hierarchy revision of the scene. Changes which a panel wants are run after it is drawn, loads at the start of the next frame.
+- Tests compile the files without ImGui: list a new one in `Tests.vcxproj` too.
 
 ## Game UI (`Src/Ui/`)
 

@@ -1,0 +1,518 @@
+#include "EditorDocument.h"
+
+#include "Scene/ComponentAccess.h"
+#include "Scene/EntityFactory.h"
+#include "Scene/Scene.h"
+#include "Scene/Components/CameraComponent.h"
+#include "Scene/Components/HierarchyComponent.h"
+#include "Scene/Components/IdComponent.h"
+#include "Scene/Components/UnsavedComponent.h"
+
+#include <algorithm>
+#include <format>
+#include <unordered_set>
+
+namespace
+{
+	std::string ToText(const std::filesystem::path& path)
+	{
+		const std::u8string text = path.u8string();
+
+		return std::string(text.begin(), text.end());
+	}
+}
+
+EditorDocument::EditorDocument(Scene& scene, SceneLoadContext context, size_t historyLimit)
+	:
+	m_scene(scene),
+	m_context(std::move(context)),
+	m_history(historyLimit)
+{
+	// components of games whose types are unknown must not get lost
+	m_context.keepsUnknownComponents = true;
+}
+
+void EditorDocument::SetViewCamera(CreateViewCamera create)
+{
+	m_createViewCamera = std::move(create);
+}
+
+void EditorDocument::New()
+{
+	ClearScene();
+
+	const DirectX::XMFLOAT3 position = { 0.0f, 3.0f, -8.0f };
+	const DirectX::XMFLOAT3 rotation = { 0.3f, 0.0f, 0.0f };
+
+	const Entity camera = m_context.graphics != nullptr ? EntityFactory::CreateCamera(*m_context.graphics, m_scene, position, rotation)
+		: EntityFactory::CreateCamera(m_scene, position, rotation);
+	const Entity sun = EntityFactory::CreateDirectionalLight(m_scene, { 0.9f, 0.5f, 0.0f }, { 2.6f, 2.45f, 2.2f });
+
+	// the names of a new scene, whatever was there before
+	m_scene.SetName(camera, "Camera", 0);
+	m_scene.SetName(sun, "Sun", 0);
+	m_scene.SetActiveCamera(camera);
+
+	m_path.clear();
+	FinishNewScene();
+}
+
+bool EditorDocument::Open(const std::filesystem::path& path)
+{
+	ClearScene();
+	m_issues.clear();
+
+	try
+	{
+		SceneLoadResult result = SceneFile::LoadFromFile(m_scene, path, m_context);
+
+		for (std::string& issue : result.issues)
+			Report(std::move(issue));
+	}
+	catch (const ErrorHandler::Exception& exception)
+	{
+		Report(std::format("{} can't be opened: {}", ToText(path), exception.what()));
+		New();
+
+		return false;
+	}
+	catch (const std::exception& exception)
+	{
+		Report(std::format("{} can't be opened: {}", ToText(path), exception.what()));
+		New();
+
+		return false;
+	}
+
+	m_path = path;
+	FinishNewScene();
+
+	return true;
+}
+
+bool EditorDocument::Save()
+{
+	return !m_path.empty() && SaveAs(m_path);
+}
+
+bool EditorDocument::SaveAs(const std::filesystem::path& path)
+{
+	// the file gets the camera of the scene as the active one, not the one of the viewport
+	{
+		Entity camera = m_sceneCamera ? Find(*m_sceneCamera) : Entity();
+
+		if (camera.IsNull() || !m_scene.GetRegistry().Has<CameraComponent>(camera))
+			m_scene.GetRegistry().ForEach<CameraComponent>([&](Entity entity, const CameraComponent&)
+				{
+					if (IsListed(entity))
+						camera = entity;
+				});
+
+		if (!camera.IsNull())
+			m_scene.SetActiveCamera(camera);
+	}
+
+	// bodies are saved where they are, also in the frame of a change
+	m_scene.MoveBodiesToEntities();
+
+	std::filesystem::path temporary = path;
+	temporary += L".saving";
+
+	bool isSaved = false;
+
+	try
+	{
+		if (path.has_parent_path())
+			std::filesystem::create_directories(path.parent_path());
+
+		SceneSaveResult result = SceneFile::SaveToFile(m_scene, temporary, m_context.assets);
+
+		std::filesystem::rename(temporary, path);
+		isSaved = true;
+
+		for (std::string& issue : result.issues)
+			Report("Not saved: " + std::move(issue));
+	}
+	catch (const ErrorHandler::Exception& exception)
+	{
+		Report(std::format("{} could not be saved: {}", ToText(path), exception.what()));
+	}
+	catch (const std::exception& exception)
+	{
+		Report(std::format("{} could not be saved: {}", ToText(path), exception.what()));
+	}
+
+	if (m_scene.IsAlive(m_viewCamera))
+		m_scene.SetActiveCamera(m_viewCamera);
+
+	if (!isSaved)
+	{
+		std::error_code error;
+		std::filesystem::remove(temporary, error);
+
+		return false;
+	}
+
+	m_path = path;
+	m_history.MarkSaved();
+
+	return true;
+}
+
+const std::filesystem::path& EditorDocument::GetPath() const
+{
+	return m_path;
+}
+
+std::string EditorDocument::GetName() const
+{
+	return m_path.empty() ? "Untitled" : ToText(m_path.filename());
+}
+
+bool EditorDocument::IsModified() const
+{
+	return !m_history.IsSaved();
+}
+
+const std::vector<std::string>& EditorDocument::GetIssues() const
+{
+	return m_issues;
+}
+
+void EditorDocument::Report(std::string issue)
+{
+	m_issues.push_back(std::move(issue));
+}
+
+void EditorDocument::ClearIssues()
+{
+	m_issues.clear();
+}
+
+Scene& EditorDocument::GetScene()
+{
+	return m_scene;
+}
+
+const Scene& EditorDocument::GetScene() const
+{
+	return m_scene;
+}
+
+const SceneLoadContext& EditorDocument::GetContext() const
+{
+	return m_context;
+}
+
+Entity EditorDocument::Find(std::uint64_t id) const
+{
+	if (m_idRevision != m_scene.GetHierarchyRevision())
+	{
+		m_ids.clear();
+
+		m_scene.GetRegistry().ForEach<IdComponent>([&](Entity entity, const IdComponent& component)
+			{
+				if (m_scene.IsAlive(entity))
+					m_ids.emplace(component.id, entity);
+			});
+
+		m_idRevision = m_scene.GetHierarchyRevision();
+	}
+
+	const auto found = m_ids.find(id);
+
+	// destroyed entities are only removed by the next update
+	return found != m_ids.end() && m_scene.IsAlive(found->second) ? found->second : Entity();
+}
+
+bool EditorDocument::IsListed(Entity entity) const
+{
+	return m_scene.IsAlive(entity) && !m_scene.GetRegistry().Has<UnsavedComponent>(entity);
+}
+
+const std::vector<std::uint64_t>& EditorDocument::GetSelection() const
+{
+	return m_selection;
+}
+
+std::vector<Entity> EditorDocument::GetSelectedEntities() const
+{
+	std::vector<Entity> entities;
+
+	for (const std::uint64_t id : m_selection)
+		if (const Entity entity = Find(id); !entity.IsNull())
+			entities.push_back(entity);
+
+	return entities;
+}
+
+bool EditorDocument::IsSelected(std::uint64_t id) const
+{
+	return m_selected.contains(id);
+}
+
+void EditorDocument::Select(std::uint64_t id)
+{
+	SetSelection({ id });
+}
+
+void EditorDocument::ToggleSelection(std::uint64_t id)
+{
+	if (m_selected.erase(id) != 0)
+		std::erase(m_selection, id);
+	else
+	{
+		m_selected.insert(id);
+		m_selection.push_back(id);
+	}
+
+	m_revision++;
+}
+
+void EditorDocument::SetSelection(std::vector<std::uint64_t> ids)
+{
+	if (ids == m_selection)
+		return;
+
+	m_selection = std::move(ids);
+	m_selected = std::unordered_set<std::uint64_t>(m_selection.begin(), m_selection.end());
+	m_revision++;
+}
+
+void EditorDocument::ClearSelection()
+{
+	SetSelection({});
+}
+
+bool EditorDocument::SetField(const std::string& component, const std::string& path, const DynamicValue& value, std::uint64_t mergeKey)
+{
+	return ChangeSelected(component, EditorChanges::SetField(component, path, value), mergeKey);
+}
+
+bool EditorDocument::SetChannels(const std::string& component, const std::string& path, std::vector<float> values, unsigned int mask, std::uint64_t mergeKey)
+{
+	return ChangeSelected(component, EditorChanges::SetChannels(component, path, std::move(values), mask), mergeKey);
+}
+
+bool EditorDocument::SetAsset(const std::string& component, const std::string& idPath, const std::string& pathPath, std::uint64_t id, const std::string& assetPath)
+{
+	return ChangeSelected(component, EditorChanges::SetAsset(component, idPath, pathPath, id, assetPath));
+}
+
+bool EditorDocument::SetCount(const std::string& component, const std::string& path, size_t count)
+{
+	return ChangeSelected(component, EditorChanges::SetCount(component, path, count));
+}
+
+bool EditorDocument::RemoveElement(const std::string& component, const std::string& path, size_t index)
+{
+	return ChangeSelected(component, EditorChanges::RemoveElement(component, path, index));
+}
+
+bool EditorDocument::ChangeSelected(const std::string& component, EditorComponentCommand::Change change, std::uint64_t mergeKey)
+{
+	return Execute(std::make_unique<EditorComponentCommand>(GetSelectedWith(component), component, std::move(change)), mergeKey);
+}
+
+bool EditorDocument::AddComponent(const std::string& component)
+{
+	return Execute(std::make_unique<EditorAddComponentCommand>(m_selection, component));
+}
+
+bool EditorDocument::RemoveComponent(const std::string& component)
+{
+	return Execute(std::make_unique<EditorRemoveComponentCommand>(m_selection, component));
+}
+
+bool EditorDocument::Rename(std::uint64_t id, std::string name)
+{
+	return Execute(std::make_unique<EditorRenameCommand>(id, std::move(name)));
+}
+
+bool EditorDocument::Reparent(std::vector<std::uint64_t> ids, std::optional<std::uint64_t> parent)
+{
+	return Execute(std::make_unique<EditorReparentCommand>(std::move(ids), parent));
+}
+
+bool EditorDocument::Delete()
+{
+	if (!Execute(std::make_unique<EditorDeleteCommand>(m_selection)))
+		return false;
+
+	ClearSelection();
+
+	return true;
+}
+
+std::vector<std::string> EditorDocument::DescribeDeleteLosses() const
+{
+	const std::vector<Entity> entities = GetSelectedEntities();
+
+	if (entities.empty())
+		return {};
+
+	return SceneFragment::Capture(m_scene, entities, m_context.assets).GetIssues();
+}
+
+bool EditorDocument::Create(EditorCreateCommand::Create create)
+{
+	std::unique_ptr<EditorCreateCommand> command = std::make_unique<EditorCreateCommand>(std::move(create));
+	const EditorCreateCommand* added = command.get();
+
+	if (!Execute(std::move(command)))
+		return false;
+
+	SetSelection(added->GetIds());
+
+	return true;
+}
+
+bool EditorDocument::Execute(std::unique_ptr<EditorCommand> command, std::uint64_t mergeKey)
+{
+	command->selection = m_selection;
+
+	const EditorCommand* added = command.get();
+	const bool changesTree = added->ChangesTree();
+
+	EditorContext context = MakeContext();
+
+	if (!m_history.Execute(std::move(command), context, mergeKey))
+		return false;
+
+	m_revision++;
+
+	if (changesTree)
+		m_treeRevision++;
+
+	return true;
+}
+
+bool EditorDocument::Undo()
+{
+	EditorContext context = MakeContext();
+	const EditorCommand* command = m_history.Undo(context);
+
+	if (command == nullptr)
+		return false;
+
+	Changed(*command);
+
+	// what the step was about, if it is there
+	if (std::ranges::any_of(command->selection, [this](std::uint64_t id) { return !Find(id).IsNull(); }))
+		SetSelection(command->selection);
+
+	return true;
+}
+
+bool EditorDocument::Redo()
+{
+	EditorContext context = MakeContext();
+	const EditorCommand* command = m_history.Redo(context);
+
+	if (command == nullptr)
+		return false;
+
+	Changed(*command);
+
+	return true;
+}
+
+const EditorHistory& EditorDocument::GetHistory() const
+{
+	return m_history;
+}
+
+std::uint64_t EditorDocument::GetRevision() const
+{
+	return m_revision;
+}
+
+std::uint64_t EditorDocument::GetTreeRevision() const
+{
+	return m_treeRevision;
+}
+
+std::uint64_t EditorDocument::GetLoadCount() const
+{
+	return m_loadCount;
+}
+
+void EditorDocument::ClearScene()
+{
+	// the history holds shared objects of the scene, so it goes first
+	m_history.Clear();
+	m_selection.clear();
+	m_selected.clear();
+
+	m_scene.RemoveAllEntities(m_context.graphics);
+
+	// materials of the scene before would be saved with the next one
+	std::unordered_set<std::string> materials = m_scene.GetMaterialNames();
+	m_scene.ReleaseUnusedMaterials(m_context.graphics, materials);
+
+	m_scene.GetEnvironment() = {};
+	m_scene.GetPostProcess() = {};
+	m_scene.SetTimeScale(1.0f);
+
+	m_viewCamera = {};
+	m_sceneCamera.reset();
+}
+
+void EditorDocument::FinishNewScene()
+{
+	Entity camera = m_scene.GetActiveCamera();
+
+	if (!IsListed(camera))
+	{
+		camera = {};
+		m_scene.GetRegistry().ForEach<CameraComponent>([&](Entity entity, const CameraComponent&)
+			{
+				if (IsListed(entity))
+					camera = entity;
+			});
+	}
+
+	if (!camera.IsNull())
+		m_sceneCamera = m_scene.GetRegistry().Get<IdComponent>(camera).id;
+
+	if (m_createViewCamera)
+		m_viewCamera = m_createViewCamera(m_scene, camera);
+
+	m_revision++;
+	m_treeRevision++;
+	m_loadCount++;
+}
+
+EditorContext EditorDocument::MakeContext()
+{
+	return { m_scene, m_context, [this](std::uint64_t id) { return Find(id); }, m_issues };
+}
+
+std::vector<std::uint64_t> EditorDocument::GetSelectedWith(const std::string& component) const
+{
+	std::vector<std::uint64_t> ids;
+
+	for (const std::uint64_t id : m_selection)
+	{
+		const Entity entity = Find(id);
+
+		if (entity.IsNull())
+			continue;
+
+		const std::vector<ComponentAccess::Component> components = ComponentAccess::GetComponents(m_scene, entity);
+		const auto found = std::ranges::find(components, component, &ComponentAccess::Component::name);
+
+		if (found != components.end() && found->isEditable)
+			ids.push_back(id);
+	}
+
+	return ids;
+}
+
+void EditorDocument::Changed(const EditorCommand& command)
+{
+	m_revision++;
+
+	if (command.ChangesTree())
+		m_treeRevision++;
+}

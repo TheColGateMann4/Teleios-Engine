@@ -124,6 +124,11 @@ void Window::PollGamepads()
 	m_gamepads.Poll(input, m_focused, std::chrono::steady_clock::now());
 }
 
+void Window::SetCloseHandler(std::function<bool()> handler)
+{
+	m_closeHandler = std::move(handler);
+}
+
 void Window::SetImeCallback(WindowMessageCallback callback)
 {
 	m_imeCallback = std::move(callback);
@@ -406,7 +411,9 @@ LRESULT Window::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 	{
 		case WM_CLOSE:
 		{
-			PostQuitMessage(0);
+			if (!m_closeHandler || m_closeHandler())
+				PostQuitMessage(0);
+
 			return 0;
 		}
 		case WM_SIZE:

@@ -200,6 +200,19 @@ std::string Scene::GetDisplayName(Entity entity) const
 	return displayName;
 }
 
+void Scene::SetName(Entity entity, std::string name, std::optional<unsigned int> nameIndex)
+{
+	THROW_INTERNAL_ERROR_IF("Tried to rename a destroyed entity", !IsAlive(entity));
+
+	unsigned int& counter = m_nameCounters[name];
+	const unsigned int index = nameIndex.value_or(counter);
+	counter = (std::max)(counter, index + 1);
+
+	NameComponent& component = m_registry.Get<NameComponent>(entity);
+	component.name = std::move(name);
+	component.index = index;
+}
+
 Entity Scene::FindEntity(const std::string& name) const
 {
 	for (const Entity entity : GetEntitiesByAge<NameComponent>(m_registry))

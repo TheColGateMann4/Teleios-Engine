@@ -87,6 +87,9 @@ public: // entities
 
 	std::string GetDisplayName(Entity entity) const;
 
+	// renames with the index of a new entity of that name, or with the given one, such as to take a rename back
+	void SetName(Entity entity, std::string name, std::optional<unsigned int> nameIndex = std::nullopt);
+
 	// oldest entity with the display name, null if there is none
 	Entity FindEntity(const std::string& name) const;
 

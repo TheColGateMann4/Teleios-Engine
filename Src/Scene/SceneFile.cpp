@@ -35,6 +35,7 @@
 #include "Components/PrefabComponent.h"
 #include "Components/SkinComponent.h"
 #include "Components/TerrainComponent.h"
+#include "Components/UnsavedComponent.h"
 #include "Components/TransformComponent.h"
 
 #include <algorithm>
@@ -637,7 +638,7 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 	{
 		registry.ForEach<IdComponent>([&](Entity entity, const IdComponent& id)
 			{
-				if (scene.IsAlive(entity))
+				if (scene.IsAlive(entity) && !registry.Has<UnsavedComponent>(entity))
 					entities.emplace_back(id.id, entity);
 			});
 	}

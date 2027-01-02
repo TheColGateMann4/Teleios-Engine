@@ -1,0 +1,46 @@
+#pragma once
+#include "Includes/CppIncludes.h"
+#include "Ecs/Entity.h"
+
+#include <filesystem>
+
+class EditorApplication;
+
+// "Editor.exe -check": edits, undoes and saves by itself, compares the bytes of the saves and the pictures before a
+// delete and after its undo, and ends the program. One step at a time, as frames go by
+class EditorCheck
+{
+public:
+	// without a scene of the caller it makes one of its own with a model, a primitive, a light and a decal.
+	// The opened scene is never written to
+	EditorCheck(EditorApplication& application, std::filesystem::path pictures, bool hasScene);
+
+public:
+	void Update();
+
+private:
+	void MakeScene();
+	void Edit();
+	void CompareBytes();
+	void TakePicture(const char* name);
+	void Delete();
+	void ComparePictures();
+	void ShowInterface();
+
+	// into a file of the check, returns its bytes. The document keeps that path
+	std::vector<std::byte> Save(const char* name);
+
+	void Expect(bool isRight, const std::string& what);
+	void Print(const std::string& text) const;
+
+private:
+	EditorApplication& m_application;
+	std::filesystem::path m_pictures;
+	std::filesystem::path m_folder; // for the files of the check
+	bool m_hasScene;
+
+	unsigned int m_step = 0;
+	unsigned int m_waitedFrames = 0;
+	unsigned int m_failed = 0;
+	std::vector<std::byte> m_saved; // before the edits
+};

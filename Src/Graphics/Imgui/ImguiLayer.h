@@ -31,6 +31,11 @@ public:
 
 	bool IsVisible() const;
 
+public: // layout
+	// where ImGui keeps the places of windows, "imgui.ini" in the working directory by default. For a program which must
+	// not share it, such as an editor. Has to be set before the first frame
+	void SetIniFile(std::string path);
+
 public: // docking, off unless an application asks for it. Windows stay inside of the window of the application
 	// windows can be dropped into each other and against the sides of the window
 	void SetDocking(bool isEnabled);
@@ -54,4 +59,5 @@ private:
 	bool m_isInputCaptured = true;
 	bool m_isDockingEnabled = false;
 	unsigned int m_dockSpaceId = 0;
+	std::string m_iniFile; // empty: the one of ImGui
 };

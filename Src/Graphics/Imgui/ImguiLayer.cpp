@@ -53,6 +53,10 @@ void ImguiLayer::ApplySettings()
 
 	ImGuiIO& io = ImGui::GetIO();
 
+	// ImGui keeps the pointer, and is destroyed before this layer
+	if (!m_iniFile.empty())
+		io.IniFilename = m_iniFile.c_str();
+
 	const int inputFlags = ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoKeyboard;
 
 	if (m_isInputCaptured)
@@ -75,6 +79,11 @@ void ImguiLayer::ToggleVisibility(bool newVisibility)
 void ImguiLayer::ToggleDemoVisibility(bool newDemoVisibility)
 {
 	m_isDemoVisible = newDemoVisibility;
+}
+
+void ImguiLayer::SetIniFile(std::string path)
+{
+	m_iniFile = std::move(path);
 }
 
 void ImguiLayer::SetDocking(bool isEnabled)

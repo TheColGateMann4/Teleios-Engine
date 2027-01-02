@@ -22,6 +22,8 @@ public:
 	void PollGamepads();
 
 	void SetFunctionCallback(WindowMessageCallback callback);
+	// asked when the user closes the window: false keeps it open, such as to ask about unsaved changes
+	void SetCloseHandler(std::function<bool()> handler);
 	// of the input method (WM_IME_*), after the one above. Returns true if the message is used up
 	void SetImeCallback(WindowMessageCallback callback);
 
@@ -100,6 +102,7 @@ private:
 	bool m_showCursor = true;
 	std::optional<WindowMessageCallback> optMessageCallback = {};
 	WindowMessageCallback m_imeCallback;
+	std::function<bool()> m_closeHandler;
 	GamepadPoller m_gamepads;
 
 public:

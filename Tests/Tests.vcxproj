@@ -49,7 +49,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>$(ProjectDir)Src;$(TeleiosEngineDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Src;$(TeleiosEngineDir);$(TeleiosEngineDir)Editor\Src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -110,6 +110,17 @@
     <ClCompile Include="Src\FoliageTests.cpp" />
     <ClCompile Include="Src\GeneratedMeshTests.cpp" />
     <ClCompile Include="Src\DecalTests.cpp" />
+    <ClCompile Include="Src\EditorHistoryTests.cpp" />
+    <ClCompile Include="Src\EditorDocumentTests.cpp" />
+    <ClCompile Include="Src\EditorToolTests.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorCommands.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorDocument.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorHistory.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorInspection.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorProject.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorRotation.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorTree.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorViewport.cpp" />
     <ClCompile Include="Src\EditorViewTests.cpp" />
     <ClCompile Include="Src\WaterTests.cpp" />
     <ClCompile Include="Src\PostProcessTests.cpp" />
@@ -160,6 +171,7 @@
     <ClInclude Include="Src\NetworkTestTools.h" />
     <ClInclude Include="Src\TestsPrecompiledHeader.h" />
     <ClInclude Include="Src\AudioTestTools.h" />
+    <ClInclude Include="Src\EditorTestTools.h" />
     <ClInclude Include="Src\TestApplication.h" />
   </ItemGroup>
   <ItemGroup>
