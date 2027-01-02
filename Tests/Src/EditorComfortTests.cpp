@@ -68,7 +68,7 @@ namespace
 
 TEST_SUITE("EditorComfort")
 {
-	TEST_CASE("a new scene has a sky and light from all sides, which its file keeps")
+	TEST_CASE("a new scene has a sky, light from all sides and true colours, which its file keeps")
 	{
 		World world;
 
@@ -78,8 +78,10 @@ TEST_SUITE("EditorComfort")
 		const std::filesystem::path path = world.folder.path / "new.scene";
 		SaveAs(world, path);
 		world.app.scene.GetEnvironment() = {};
+		world.app.scene.GetPostProcess() = {};
 		Open(world, path);
 
+		CHECK(world.app.scene.GetPostProcess().srgbOutput);
 		CHECK(world.app.scene.GetEnvironment().sky.mode == SkyMode::Gradient);
 		CHECK(world.app.scene.GetEnvironment().ambientSky.y > 0.2f);
 		CHECK(world.document->GetSaveLosses().empty());
@@ -190,7 +192,7 @@ TEST_SUITE("EditorComfort")
 
 				CHECK(EditorSettingsAccess::Change(document, "environment.fog.enabled", DynamicValue::Make(true)));
 				CHECK(EditorSettingsAccess::Change(document, "environment.sky.zenith", DynamicValue::Make(DirectX::XMFLOAT3{ 0.5f, 0.25f, 2.0f })));
-				CHECK(EditorSettingsAccess::Change(document, "postProcess.toneMapping", DynamicValue::MakeEnum("Neutral")));
+				CHECK(EditorSettingsAccess::Change(document, "postProcess.toneMapping", DynamicValue::MakeEnum("Aces")));
 				CHECK(EditorSettingsAccess::Change(document, "postProcess.bloom.intensity", DynamicValue::Make(5.0f)));
 				CHECK(EditorSettingsAccess::Change(document, "timeScale", DynamicValue::Make(0.5f)));
 			});
@@ -203,7 +205,7 @@ TEST_SUITE("EditorComfort")
 
 		CHECK(world.app.scene.GetEnvironment().fog.enabled);
 		CHECK(world.app.scene.GetEnvironment().sky.zenith.z == 2.0f);
-		CHECK(world.app.scene.GetPostProcess().toneMapping == ToneMapping::Neutral);
+		CHECK(world.app.scene.GetPostProcess().toneMapping == ToneMapping::Aces);
 		CHECK(world.app.scene.GetPostProcess().bloom.intensity == 1.0f);
 		CHECK(world.app.scene.GetTimeScale() == 0.5f);
 	}

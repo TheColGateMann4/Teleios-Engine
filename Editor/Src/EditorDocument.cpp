@@ -57,15 +57,20 @@ void EditorDocument::New()
 		: EntityFactory::CreateCamera(m_scene, position, rotation);
 	const Entity sun = EntityFactory::CreateDirectionalLight(m_scene, { 0.9f, 0.5f, 0.0f }, { 2.6f, 2.45f, 2.2f });
 
-	// a calm look in which everything can be seen: a sky of two colours and light from all sides. Saved with the scene
+	// a calm look in which everything can be seen: a sky of two colours and light from all sides. Saved with the scene.
+	// The picture is encoded to sRGB, so that textures look as their files do: the colours here are linear
 	{
 		SceneEnvironment& environment = m_scene.GetEnvironment();
 		environment.sky.mode = SkyMode::Gradient;
-		environment.sky.zenith = { 0.16f, 0.3f, 0.55f };
-		environment.sky.horizon = { 0.55f, 0.65f, 0.76f };
-		environment.sky.ground = { 0.24f, 0.23f, 0.21f };
-		environment.ambientSky = { 0.3f, 0.36f, 0.46f };
-		environment.ambientGround = { 0.17f, 0.15f, 0.13f };
+		environment.sky.zenith = { 0.022f, 0.075f, 0.26f };
+		environment.sky.horizon = { 0.27f, 0.39f, 0.55f };
+		environment.sky.ground = { 0.05f, 0.046f, 0.04f };
+		environment.ambientSky = { 0.2f, 0.25f, 0.33f };
+		environment.ambientGround = { 0.1f, 0.088f, 0.075f };
+
+		PostProcessSettings& postProcess = m_scene.GetPostProcess();
+		postProcess.srgbOutput = true;
+		postProcess.toneMapping = ToneMapping::Neutral;
 	}
 
 	// the names of a new scene, whatever was there before
