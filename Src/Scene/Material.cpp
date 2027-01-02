@@ -10,6 +10,7 @@
 #include "Macros/ErrorMacros.h"
 
 #include <algorithm>
+#include <tuple>
 
 namespace
 {
@@ -309,32 +310,9 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 			}
 
 			DynamicConstantBuffer::Data bufferData(layout);
-			{
-				*bufferData.Get<DynamicConstantBuffer::ElementType::Float3>("ambient") = m_properties.ambient;
-				*bufferData.Get<DynamicConstantBuffer::ElementType::Float3>("diffuse") = m_properties.albedo;
-
-				switch (m_properties.materialWorkflow)
-				{
-					case MaterialProperties::MaterialWorkflow::metalnessRoughness:
-					{
-						*bufferData.Get<DynamicConstantBuffer::ElementType::Float3>("reflectivity") = m_properties.reflective;
-						*bufferData.Get<DynamicConstantBuffer::ElementType::Float>("metalness") = m_properties.metalness;
-						*bufferData.Get<DynamicConstantBuffer::ElementType::Float>("roughness") = m_properties.roughness;
-						break;
-					}
-					case MaterialProperties::MaterialWorkflow::specularGlossiness:
-					{
-						*bufferData.Get<DynamicConstantBuffer::ElementType::Float3>("defaultSpecularColor") = m_properties.specularColor;
-						*bufferData.Get<DynamicConstantBuffer::ElementType::Bool>("specularOneChannelOnly") = m_properties.specularOneChannelOnly;
-						*bufferData.Get<DynamicConstantBuffer::ElementType::Float>("specular") = m_properties.specular;
-						*bufferData.Get<DynamicConstantBuffer::ElementType::Float>("glosiness") = m_properties.glosiness;
-						break;
-					}
-				}
-				*bufferData.Get<DynamicConstantBuffer::ElementType::Float>("opacity") = m_properties.opacity;
-			}
 
 			m_propertyConstants = std::make_shared<CachedConstantBuffer>(graphics, bufferData, ResourceTargets{{ShaderVisibilityGraphic::PixelShader, 1}});
+			WritePropertyValues();
 			m_bindableContainer.AddBindable(m_propertyConstants);
 		}
 
@@ -346,6 +324,92 @@ Material::Material(Graphics& graphics, std::string filePath, MaterialProperties:
 
 	if (m_surfaceShader != nullptr)
 		CreateSurface(graphics);
+}
+
+void Material::WritePropertyValues()
+{
+	DynamicConstantBuffer::Data& data = m_propertyConstants->GetData();
+
+	*data.Get<DynamicConstantBuffer::ElementType::Float3>("ambient") = m_properties.ambient;
+	*data.Get<DynamicConstantBuffer::ElementType::Float3>("diffuse") = m_properties.albedo;
+
+	switch (m_properties.materialWorkflow)
+	{
+		case MaterialProperties::MaterialWorkflow::metalnessRoughness:
+		{
+			*data.Get<DynamicConstantBuffer::ElementType::Float3>("reflectivity") = m_properties.reflective;
+			*data.Get<DynamicConstantBuffer::ElementType::Float>("metalness") = m_properties.metalness;
+			*data.Get<DynamicConstantBuffer::ElementType::Float>("roughness") = m_properties.roughness;
+			break;
+		}
+		case MaterialProperties::MaterialWorkflow::specularGlossiness:
+		{
+			*data.Get<DynamicConstantBuffer::ElementType::Float3>("defaultSpecularColor") = m_properties.specularColor;
+			*data.Get<DynamicConstantBuffer::ElementType::Bool>("specularOneChannelOnly") = m_properties.specularOneChannelOnly;
+			*data.Get<DynamicConstantBuffer::ElementType::Float>("specular") = m_properties.specular;
+			*data.Get<DynamicConstantBuffer::ElementType::Float>("glosiness") = m_properties.glosiness;
+			break;
+		}
+	}
+
+	*data.Get<DynamicConstantBuffer::ElementType::Float>("opacity") = m_properties.opacity;
+}
+
+bool Material::IsChangeOfValues(const MaterialData& from, const MaterialData& to)
+{
+	const MaterialProperties::MaterialProperties& first = from.properties;
+	const MaterialProperties::MaterialProperties& second = to.properties;
+
+	const auto getShape = [](const MaterialProperties::MaterialProperties& properties)
+		{
+			return std::tie(properties.materialWorkflow, properties.hasAnyMap, properties.hasAlbedoMap, properties.hasNormalMap,
+				properties.hasSpecularMap, properties.hasGlosinessMap, properties.hasMetalnessMap, properties.hasRoughnessMap,
+				properties.hasAmbientMap, properties.albedoMapPath, properties.normalMapPath, properties.specularMetalnessMapPath,
+				properties.glosinessRoughnessMapPath, properties.ambientMapPath, properties.specularOneChannelOnly,
+				properties.ignoreDiffseAlpha, properties.twoSided, properties.isTransparent, properties.roughnessMetalnessInOneTexture,
+				properties.renderTexture, properties.isUnlit, properties.isTextureMirrored, properties.surface.shader);
+		};
+
+	if (from.filePath != to.filePath || from.isSkinned != to.isSkinned || getShape(first) != getShape(second))
+		return false;
+
+	// of a shader which isn't registered the material shows the standard surface, whatever they are
+	return SurfaceShaders::Find(first.surface.shader) == nullptr
+		|| std::ranges::equal(first.surface.textures, second.surface.textures, [](const auto& left, const auto& right)
+			{
+				return left.name == right.name && left.path == right.path;
+			});
+}
+
+void Material::SetValues(const MaterialProperties::MaterialProperties& values)
+{
+	m_properties.albedo = values.albedo;
+	m_properties.ambient = values.ambient;
+	m_properties.specularColor = values.specularColor;
+	m_properties.reflective = values.reflective;
+	m_properties.specular = values.specular;
+	m_properties.glosiness = values.glosiness;
+	m_properties.metalness = values.metalness;
+	m_properties.roughness = values.roughness;
+	m_properties.opacity = values.opacity;
+
+	WritePropertyValues();
+	m_valuesChanged = true;
+
+	// ShadeSurface may read them, also where it clips, so shadows are drawn again
+	if (m_surfaceShader != nullptr)
+	{
+		m_properties.surface.parameters = values.surface.parameters;
+		m_surfaceChanged = true;
+	}
+
+	if (m_viewModelVariant)
+	{
+		MaterialProperties::MaterialProperties opaque = values;
+		opaque.opacity = 1.0f;
+
+		m_viewModelVariant->SetValues(opaque);
+	}
 }
 
 void Material::CreateSurface(Graphics& graphics)
@@ -471,6 +535,13 @@ void Material::UpdateSurface(Graphics& graphics, float time)
 {
 	if (m_viewModelVariant)
 		m_viewModelVariant->UpdateSurface(graphics, time);
+
+	// before that InitializeGraphicResources writes them
+	if (m_valuesChanged && m_initialized)
+	{
+		m_propertyConstants->Update(graphics);
+		m_valuesChanged = false;
+	}
 
 	if (m_surfaceShader == nullptr || !m_initialized)
 		return;

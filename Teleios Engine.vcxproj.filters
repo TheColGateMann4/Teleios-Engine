@@ -121,6 +121,8 @@
     <ClCompile Include="Src\Scene\PhysicsBodyEditing.cpp" />
     <ClCompile Include="Src\Scene\SceneObjects.cpp" />
     <ClCompile Include="Src\Scene\LiveMeshes.cpp" />
+    <ClCompile Include="Src\Scene\MaterialAccess.cpp" />
+    <ClCompile Include="Src\Scene\SceneMaterials.cpp" />
     <ClCompile Include="Src\Scene\AssetComponentEditing.cpp" />
     <ClCompile Include="Src\Scene\Components\DataComponents.cpp" />
     <ClCompile Include="Src\Scene\Components\EndpointComponent.cpp" />
@@ -468,6 +470,8 @@
     <ClInclude Include="Src\Scene\PhysicsBodyEditing.h" />
     <ClInclude Include="Src\Scene\SceneObjects.h" />
     <ClInclude Include="Src\Scene\LiveMeshes.h" />
+    <ClInclude Include="Src\Scene\MaterialAccess.h" />
+    <ClInclude Include="Src\Scene\MaterialFit.h" />
     <ClInclude Include="Src\Scene\AssetComponentEditing.h" />
     <ClInclude Include="Src\Scene\EditReferences.h" />
     <ClInclude Include="Src\Scene\Components\DataComponents.h" />

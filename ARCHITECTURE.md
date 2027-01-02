@@ -31,6 +31,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Saving and loading scenes, which components can be saved | `Src/Scene/SceneFile.cpp`, `Src/Scene/ComponentTypes.cpp`, `Src/Scene/ComponentDescriptions.cpp` |
 | Components of games in an editor: kept as data, edited without their types | `Src/Scene/Components/DataComponents.cpp`, `Src/Scene/ComponentAccess.cpp` |
 | Editing bodies, meshes, decals and audio sources, the object menu of an editor | `Src/Scene/PhysicsBodyEditing.cpp`, `Src/Scene/LiveMeshes.cpp`, `Src/Scene/AssetComponentEditing.cpp`, `Src/Scene/SceneObjects.cpp` |
+| Materials which change while running, and for an editor | `Src/Scene/MaterialAccess.cpp`, `Src/Scene/SceneMaterials.cpp` (`Scene::ReplaceMaterial`), `Material::SetValues` |
 | Objects which components of scene files share, such as decal materials and audio clips | `Src/Scene/SceneTables.cpp`, `Src/Scene/SceneTableTypes.cpp` |
 | Asset ids, the asset list, imported files | `Src/Assets/` |
 | Definitions (values of a game in `.data` files), references to assets | `Src/Assets/DataTypes.cpp`, `Src/Assets/DataFile.cpp`, `Src/Assets/AssetReference.h`, `Importer/ObjectImport.cpp` |
@@ -1056,6 +1057,7 @@ ComponentTypes::Register<DoorComponent>(); // throws if the name is taken
 - **Bodies** (`PhysicsBodyEditing`): a new one is static and fits the meshes, as large as they are drawn. What PhysX can't change on a living body makes the body again. Only an entity without a parent can have one. Changing `Transform` moves the body too. Code which sets a `TransformComponent` directly doesn't: use `PhysicsBodyEditing::Move`.
 - **Meshes** (`LiveMeshes`): changes of `Primitive`, `LightSphere`, `ViewModel`, `LevelsOfDetail` and `MaterialList` make them again through `MeshReplacement`. Removing `Primitive` takes its `MaterialList` along, so undo loads `Primitive` first, then `MaterialList`. Levels of detail come off first, and only if each shows all meshes.
 - `SceneObjects` lists what a level designer can make and makes it at a position. An audio source without a clip is saved, so that the clip can be chosen later: `AudioSourceComponent::source` can be null.
+- **Materials** (`MaterialAccess`, `Scene::ReplaceMaterial`): names are the handles. Colours, numbers and surface parameters only write constants (`Material::IsChangeOfValues`). Everything else makes a new `Material` and the meshes which use it again, and the old one stays if it can't be made: a texture is missing, or a mesh has no texture coordinates or tangents for a map. Meshes made by hand (without `MeshSourceComponent`) only take changes of values. Call between updates. Materials of models are read only: `MakeSceneMaterial` copies one and moves the users. A surface shader which isn't registered shows the standard surface, its name, values and textures stay in the data. `ComponentAccess::Set` of `MaterialList` checks the same.
 
 ### Add a new kind of drawn entity
 

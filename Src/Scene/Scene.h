@@ -38,6 +38,7 @@
 #include <unordered_set>
 
 class AudioClip;
+struct SceneLoadContext;
 class AudioSystem;
 class Input;
 class Graphics;
@@ -148,6 +149,19 @@ public: // assets
 
 	// of the materials and of what is saved of materials
 	std::unordered_set<std::string> GetMaterialNames() const;
+
+public: // materials which change, see SceneMaterials.cpp and MaterialAccess for an editor
+	// puts a material made of the data in place of the one of that name, or adds it, and it is saved with the scene. All
+	// meshes show it from the next update on. Values alone only write constants. Empty, or why the old one stays
+	std::string ReplaceMaterial(const SceneLoadContext& context, const std::string& name, MaterialData data);
+	// what the material is made of now, also of one of a model which was made here. Nothing if the scene has none
+	std::optional<MaterialData> FindMaterialData(const std::string& name) const;
+	// the entities follow. The new name has to be free
+	void RenameMaterial(const std::string& name, const std::string& newName);
+	// no entity may use it anymore. graphics is nullptr without a GPU
+	void RemoveMaterial(Graphics* graphics, const std::string& name);
+
+public:
 	// removes those of the names which no entity has in its MaterialComponent, and takes them out of 'names'.
 	// Who holds one of them keeps it. graphics is nullptr without a GPU
 	void ReleaseUnusedMaterials(Graphics* graphics, std::unordered_set<std::string>& names);

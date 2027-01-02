@@ -1,6 +1,8 @@
 #include "LiveMeshes.h"
 
 #include "Error/ErrorHandler.h"
+#include "Scene/Material.h"
+#include "Scene/MaterialFit.h"
 #include "Scene/MeshReplacement.h"
 #include "Scene/SceneAssets.h"
 #include "Scene/SceneModelLoad.h"
@@ -198,6 +200,11 @@ namespace
 
 		return {};
 	}
+}
+
+void LiveMeshes::Remake(Scene& scene, Entity entity, const SceneLoadContext& context)
+{
+	RemakeMeshes(scene, entity, context);
 }
 
 void LiveMeshes::ExtendPrimitive(ComponentType& type)
@@ -511,6 +518,15 @@ void LiveMeshes::ExtendMaterialList(ComponentType& type)
 						const std::string problem = std::format("There is no material \"{}\"", after[i]);
 						THROW_INTERNAL_ERROR(problem.c_str());
 					}
+
+				// one which needs more of the vertices than they have would only fail when it is drawn
+				if (context.graphics != nullptr && meshCount != 0)
+					for (const std::string& name : std::unordered_set<std::string>(after.begin(), after.end()))
+						if (const std::optional<MaterialData> data = scene.FindMaterialData(name))
+							if (const std::string problem = FindMaterialProblem(scene, entity, name, *data); !problem.empty())
+							{
+								THROW_INTERNAL_ERROR(problem.c_str());
+							}
 
 				if (meshCount != 0)
 					RemakeMeshes(scene, entity, context);

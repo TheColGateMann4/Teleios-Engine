@@ -7,6 +7,9 @@
 // Graphics in the context for such a change, one without only changes the components
 namespace LiveMeshes
 {
+	// makes the meshes of the entity again, as it is described now. Nothing is changed if it throws
+	void Remake(Scene& scene, Entity entity, const SceneLoadContext& context);
+
 	// set the functions for editing of the types
 	void ExtendPrimitive(ComponentType& type);
 	void ExtendLightSphere(ComponentType& type);

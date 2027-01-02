@@ -76,6 +76,14 @@ public:
 	// shows what a camera draws into the texture. Unlit for monitors and scopes, mirrored for mirrors
 	static std::shared_ptr<Material> CreateFromRenderTexture(Graphics& graphics, std::shared_ptr<RenderTexture> renderTexture, float roughness, float metalness, bool unlit, bool mirrored = false);
 
+public: // changes while running, see Scene::ReplaceMaterial
+	// true if a material made of 'from' can become one of 'to' by new constants only: no other textures, shaders or
+	// pipeline states. Needs no Graphics
+	static bool IsChangeOfValues(const MaterialData& from, const MaterialData& to);
+
+	// the colours, numbers and surface parameters, written at the next update of the scene
+	void SetValues(const MaterialProperties::MaterialProperties& values);
+
 public:	
 	const MaterialProperties::MaterialProperties& GetProperties() const;
 	const std::string& GetFilePath() const;
@@ -132,6 +140,7 @@ public: // surface shader
 	std::shared_ptr<MaterialBindings> GetMaterialBindings();
 
 private:
+	void WritePropertyValues();
 	void CreateSurface(Graphics& graphics);
 	void WriteSurfaceValues(float time);
 	void LoadSurfaceTextures(Graphics& graphics, Pipeline& pipeline);
@@ -148,7 +157,8 @@ private:
 	ObjectRasterizerStateOptions m_rasterizerOptions = {};
 	bool m_initialized = false;
 
-	std::shared_ptr<Bindable> m_propertyConstants;
+	std::shared_ptr<CachedConstantBuffer> m_propertyConstants;
+	bool m_valuesChanged = false;
 
 	const SurfaceShader* m_surfaceShader = nullptr;
 	MaterialResources::SurfaceMacros m_surfaceMacros;
