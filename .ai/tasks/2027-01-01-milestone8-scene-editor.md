@@ -1,6 +1,6 @@
 # Milestone 8: editor
 
-Status: in work since 2027-01-01, 20:30. Facts with file and line: [scene-editor.md](../research/scene-editor.md).
+Status: done, 2027-01-02. Facts with file and line: [scene-editor.md](../research/scene-editor.md).
 
 Goal: `Editor.exe`, a program in this repository, makes scene files and UI files without code. A game loads them, and listens to the named endpoints in them.
 
@@ -40,8 +40,8 @@ Each is committed by itself.
 | 7b | UI screens in scene files, endpoints for hover, focus, show and hide. Decided by the user: the engine plays no UI sounds, games do from endpoints | `3733cb8` |
 | 8 | Materials: replaced by name while the scene runs, and edited | `21ce5f0`, `aa09f01` |
 | 9 | Assets: list with search, dragging into the scene, importing, prefabs | `aa09f01` |
-| 10 | Terrain and foliage brushes with undo | stream `Teleios-debugdraw`, `stream/editor-brushes` |
-| 11 | Regions of large worlds | stream `Teleios-endpoints`, `stream/editor-regions` |
+| 10 | Terrain and foliage brushes with undo | `1cb34e5` |
+| 11 | Regions of large worlds | in the commit "Added large worlds to the editor" |
 
 ## Found on the way
 
@@ -54,4 +54,8 @@ Each is committed by itself.
 
 - UI: shadows, gradients and blur, which the drawing of the engine lacks. A switch to hide elements in the preview.
 - A preview ball for materials. Loaded textures and models stay as they were after an import until the editor starts again.
-- Not operated by hand: see the reports of the parts in the commits of 2027-01-02.
+- Painting plants on a large landscape uploads all of them again for each change, up to 50 MB a frame with 16 full tiles. The autosave takes about 24 ms of one frame there.
+- A change of a material which needs new meshes takes about 0.15 s in Debug with 500 users, since each is made again on its own.
+- A large world: several changed regions open at once. Where neighbours disagree at a corner, one edge stays marked.
+
+Never operated with a real mouse, only by made-up input or posted messages: flying, orbit, pan and wheel, dragging in the tree, from the panels into the scene and with the brushes, file dialogs, double click and drag on the map of a world, questions about replaced materials and files changed by other programs, input methods in the preview of UI documents.

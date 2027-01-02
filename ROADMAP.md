@@ -34,7 +34,7 @@ None open. Decided:
 
 ## Milestones
 
-In order of work. Each ends with something that can be run and checked. Milestones 1, physics and input, 2, scenes and assets, 5, open renderer, and 6, animation and navigation, are finished.
+In order of work. Each ends with something that can be run and checked. Milestones 1, physics and input, 2, scenes and assets, 5, open renderer, 6, animation and navigation, and 8, editor, are finished.
 
 ### 3. Large worlds
 - Terrain in tiles: heightmap, several texture layers, holes, level of detail, heightfield collider
@@ -55,21 +55,14 @@ Separate from ImGui, which stays for tools.
 
 **Done when:** two clients play on one server with encrypted traffic, also with simulated delay and loss, tampered or replayed data is rejected, and each only receives what is near it.
 
-### 8. Scene editor
-An application of its own, on the scene files of the engine. The plan, with decisions which are still open: [.ai/tasks](.ai/tasks/2027-01-01-milestone8-scene-editor.md).
-- Object tree, inspector, picking, move / rotate / scale gizmos
-- Create, duplicate and delete, with undo and redo
-- Terrain and foliage brushes
-- Components and tools of the game can be added
-- Play and stop, returning to the saved state
-
-**Done when:** a new map is built, saved and played without writing code.
-
 ## Small open items
 
 - [ ] Listening test of `Sandbox.exe -audio` with headphones
 - [ ] Performance on slower machines
 - [ ] Try an FBX from a modelling program. Only FBX files which assimp wrote were tried
+- [ ] Operate `Editor.exe` by hand: it was only tested with made-up mouse input. What exactly is in [its plan](.ai/tasks/2027-01-01-milestone8-scene-editor.md)
+- [ ] Shadows, gradients and blur for the game UI, which its drawing lacks
+- [ ] Shadows of foliage, and only uploading the plants which changed while they are painted
 - [ ] Prepare the sky picture and the textures of particle effects in the background, and save them with ids
 
 ## Postponed

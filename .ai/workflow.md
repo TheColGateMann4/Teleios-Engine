@@ -99,7 +99,7 @@ In `C:\Projects\worktrees\tools`, outside of the repository. They keep several s
 | --- | --- |
 | `check.sh <tree> [Debug\|Release\|both] [build\|test\|all]` | Every build and test run. At most three trees at once, one configuration of a tree after the other, tests side by side, without the network suites |
 | `gpu.sh <command>` | Every program which draws, one at a time |
-| `quiet.sh <command>` | Every measurement. No tree builds meanwhile, so build first and keep it short |
+| `quiet.sh <command>` | Every measurement. No tree builds meanwhile, so build first and keep it short. Never around `gpu.sh`: it takes the graphics slot itself, and would wait for itself forever |
 | `master.sh status\|take\|merge\|give` | One session at a time brings work to `master`. `merge` refuses unsigned commits, attribution lines and the `.sln` |
 | `stream-rules.md` | Goes into the brief of every implementer |
 
@@ -109,6 +109,7 @@ In `C:\Projects\worktrees\tools`, outside of the repository. They keep several s
 ## Parallel work
 
 - Fix the interface between two parts first and commit it. After that, two implementers can work on both sides of it.
+- A worktree is only free if its branch, `git status` and last commit say so, looked at in a command of their own before anything is switched there. Another session may use it.
 - The second one gets a git worktree of its own. Bring its commits over with `git cherry-pick`, then build and test the combined state: what passed in two trees can still fail in one.
 - In a worktree under `%TEMP%`, incremental builds missed changed headers, and samples crashed at the start because of it. Delete the object folders there after changes of headers. The cause was not confirmed.
 - If DLLs are missing beside the programs, count `vcpkg_installed/x64-windows/x64-windows/bin/*.dll`, there should be 30. Until `KeepTeleiosPackages` in `TeleiosEngine.props`, each `-t:Rebuild` deleted packages. Copy the folder from another tree then.
@@ -120,6 +121,7 @@ In `C:\Projects\worktrees\tools`, outside of the repository. They keep several s
 ## Testing
 
 - The user wants thorough work: Debug and Release, the whole of `Tests.exe`, and every mode a feature has on the real hardware. For graphics that includes looking at the pictures yourself.
+- **Look at pictures as the one who will use the thing**, not only for whether something changed: textures in new scenes of the editor were almost black, while names and pixel counts passed.
 - **A fake or a mock is not the test.** The self test of the upscalers passed with a fake one, and found two bugs in its first run with DLSS. Always do the last run with the real thing.
 - **A test has to call things in the order the engine does.** A fix for a crash with removed objects passed its new test and still crashed in the sample, since the test gave shorter arrays earlier than `Scene::Update` does. A crash counts as fixed when what crashed runs through.
 - Write a sample for a new interface early. The one for the open renderer found a crash and a list of missing things which the tests of the single parts didn't.
