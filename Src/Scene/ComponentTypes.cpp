@@ -2,6 +2,8 @@
 #include "Audio/AudioSystem.h"
 #include "Error/ErrorHandler.h"
 #include "Physics/PhysicsWorld.h"
+#include "Scene/LiveMeshes.h"
+#include "Scene/PhysicsBodyEditing.h"
 #include "Macros/ErrorMacros.h"
 #include "Scene/SceneModelTypes.h"
 
@@ -81,28 +83,6 @@ namespace
 		type.Field("lockedAxes", &SavedBody::lockedAxes);
 	}
 
-	bool IsNear(float first, float second, float scale)
-	{
-		return std::fabs(first - second) <= 8.0f * FLT_EPSILON * scale;
-	}
-
-	// a body gives a pose which was set back with rounding errors. If it differs from the last known one only by those,
-	// the known one is saved, so that saving a loaded scene gives the same bytes
-	PhysicsPose GetSavedPose(const PhysicsComponent& physics)
-	{
-		const PhysicsPose pose = physics.body->GetPose();
-		const PhysicsPose& known = physics.previousPose;
-
-		const float scale = (std::max)({ 1.0f, std::fabs(pose.position.x), std::fabs(pose.position.y), std::fabs(pose.position.z) });
-
-		const bool isSame = IsNear(pose.position.x, known.position.x, scale) && IsNear(pose.position.y, known.position.y, scale)
-			&& IsNear(pose.position.z, known.position.z, scale)
-			&& IsNear(pose.rotation.x, known.rotation.x, 1.0f) && IsNear(pose.rotation.y, known.rotation.y, 1.0f)
-			&& IsNear(pose.rotation.z, known.rotation.z, 1.0f) && IsNear(pose.rotation.w, known.rotation.w, 1.0f);
-
-		return isSame ? known : pose;
-	}
-
 	ComponentType CreateTransformType()
 	{
 		ComponentType type;
@@ -126,7 +106,7 @@ namespace
 				if (const PhysicsComponent* physics = registry.TryGet<PhysicsComponent>(entity))
 					if (physics->body->GetMotionType() != PhysicsMotionType::Static)
 					{
-						const PhysicsPose pose = GetSavedPose(*physics);
+						const PhysicsPose pose = PhysicsBodyEditing::GetSavedPose(*physics);
 						saved.position = pose.position;
 						saved.rotation = pose.rotation;
 					}
@@ -136,28 +116,44 @@ namespace
 
 		type.write = [save = type.save](ComponentSaveContext& context, Entity entity) { save(context.scene, entity, context.writer); };
 
-		type.apply = [](Scene& scene, Entity entity, ObjectReader& reader)
+		type.apply = [save = type.save](Scene& scene, Entity entity, ObjectReader& reader, const SceneLoadContext&)
 			{
 				TransformComponent& transform = scene.GetRegistry().Get<TransformComponent>(entity);
 
+				// what save shows: for a moving body its pose
+				ObjectWriter writer;
+				save(scene, entity, writer);
+				const std::vector<std::byte> shown = writer.Finish();
+
 				SavedTransform saved;
-				saved.position = transform.GetPosition();
-				saved.scale = transform.GetScale();
-				DirectX::XMStoreFloat4(&saved.rotation, transform.GetQuaternionRotation());
+				ObjectReader current(shown);
+				THROW_INTERNAL_ERROR_IF("A transform is damaged", !current.Read(saved));
 
 				const SavedTransform before = saved;
 
 				THROW_INTERNAL_ERROR_IF("A transform is damaged", !reader.Read(saved));
 
-				// only what differs, since the transform of a moving body is not the pose which was shown
-				if (std::memcmp(&saved.position, &before.position, sizeof(saved.position)) != 0)
-					transform.SetPosition(saved.position);
-
-				if (std::memcmp(&saved.rotation, &before.rotation, sizeof(saved.rotation)) != 0)
-					transform.SetQuaternionRotation(DirectX::XMLoadFloat4(&saved.rotation));
+				// only what differs, so that an unmoved entity is not marked as moved
+				const bool isMoved = std::memcmp(&saved.position, &before.position, sizeof(saved.position)) != 0;
+				const bool isTurned = std::memcmp(&saved.rotation, &before.rotation, sizeof(saved.rotation)) != 0;
 
 				if (std::memcmp(&saved.scale, &before.scale, sizeof(saved.scale)) != 0)
 					transform.SetScale(saved.scale);
+
+				if (!isMoved && !isTurned)
+					return;
+
+				// the body goes along, its pose would be saved instead of the new one
+				if (scene.GetRegistry().Has<PhysicsComponent>(entity))
+					PhysicsBodyEditing::Move(scene, entity, saved.position, saved.rotation);
+				else
+				{
+					if (isMoved)
+						transform.SetPosition(saved.position);
+
+					if (isTurned)
+						transform.SetQuaternionRotation(DirectX::XMLoadFloat4(&saved.rotation));
+				}
 			};
 
 		type.read = [](ComponentLoadContext& context, Entity entity)
@@ -246,6 +242,7 @@ namespace
 		type.needsPhysics = true;
 
 		type.has = [](const Registry& registry, Entity entity) { return registry.Has<PhysicsComponent>(entity); };
+		PhysicsBodyEditing::Extend(type);
 
 		// a body whose shape is not in the table of the file is left out, SceneFile reports it
 		type.canWrite = [](ComponentSaveContext& context, Entity entity)
@@ -341,7 +338,7 @@ namespace
 
 		type.write = [save = type.save](ComponentSaveContext& context, Entity entity) { save(context.scene, entity, context.writer); };
 
-		type.apply = [save = type.save](Scene& scene, Entity entity, ObjectReader& reader)
+		type.apply = [save = type.save](Scene& scene, Entity entity, ObjectReader& reader, const SceneLoadContext&)
 			{
 				// from what it has now, the pose is not part of the saved data
 				ObjectWriter writer;
@@ -376,7 +373,7 @@ namespace
 				scene.AddAudioReverbVolume(entity, *context.audio);
 			};
 
-		type.remove = [](Scene& scene, Entity entity) { scene.GetRegistry().Remove<AudioReverbVolumeComponent>(entity); };
+		type.remove = [](Scene& scene, Entity entity, const SceneLoadContext&) { scene.GetRegistry().Remove<AudioReverbVolumeComponent>(entity); };
 
 		type.read = [](ComponentLoadContext& context, Entity entity)
 			{
@@ -430,6 +427,13 @@ namespace
 		table.insert(position, std::move(type));
 	}
 
+	ComponentType Extended(ComponentType type, void (*extend)(ComponentType&))
+	{
+		extend(type);
+
+		return type;
+	}
+
 	// for components whose meshes or other parts are only made when a scene or model is loaded
 	ComponentType OnlyEdited(ComponentType type)
 	{
@@ -467,17 +471,17 @@ namespace
 		Insert(table, Limited<PointLightComponent>(ComponentTypes::Create<PointLightComponent>(), SceneLimits::maxPointLights));
 		Insert(table, Limited<SpotLightComponent>(ComponentTypes::Create<SpotLightComponent>(), SceneLimits::maxSpotLights));
 		Insert(table, Limited<DirectionalLightComponent>(ComponentTypes::Create<DirectionalLightComponent>(), SceneLimits::maxDirectionalLights));
-		Insert(table, OnlyEdited(ComponentTypes::Create<LightSphereComponent>()));
+		Insert(table, Extended(ComponentTypes::Create<LightSphereComponent>(), LiveMeshes::ExtendLightSphere));
 		Insert(table, ComponentTypes::Create<WaterComponent>());
 		Insert(table, ComponentTypes::Create<NavigationAgentComponent>());
 		Insert(table, ComponentTypes::Create<NavigationAreaComponent>());
 		Insert(table, ComponentTypes::Create<ParticleEffectComponent>());
-		Insert(table, OnlyEdited(ComponentTypes::Create<PrimitiveComponent>()));
-		Insert(table, OnlyEdited(ComponentTypes::Create<ViewModelComponent>()));
+		Insert(table, Extended(ComponentTypes::Create<PrimitiveComponent>(), LiveMeshes::ExtendPrimitive));
+		Insert(table, Extended(ComponentTypes::Create<ViewModelComponent>(), LiveMeshes::ExtendViewModel));
 		Insert(table, ComponentTypes::Create<InstancePropertiesComponent>());
 		Insert(table, OnlyEdited(ComponentTypes::Create<PrefabComponent>()));
-		Insert(table, OnlyEdited(ComponentTypes::Create<LodComponent>(CheckLevelsOfDetail)));
-		Insert(table, OnlyEdited(ComponentTypes::Create<MaterialComponent>()));
+		Insert(table, Extended(ComponentTypes::Create<LodComponent>(CheckLevelsOfDetail), LiveMeshes::ExtendLevelsOfDetail));
+		Insert(table, Extended(ComponentTypes::Create<MaterialComponent>(), LiveMeshes::ExtendMaterialList));
 
 		for (ComponentType& type : SceneModelTypes::Create())
 			Insert(table, std::move(type));

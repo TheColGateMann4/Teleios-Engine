@@ -4,6 +4,7 @@
 #include "Macros/ErrorMacros.h"
 
 #include "ComponentTypes.h"
+#include "MeshReplacement.h"
 #include "PreparationNeeds.h"
 #include "SceneMeshTables.h"
 #include "SceneModelLoad.h"
@@ -397,9 +398,7 @@ namespace
 		if (sources == nullptr)
 			return false;
 
-		const MeshComponent* mesh = registry.TryGet<MeshComponent>(entity);
-
-		return mesh == nullptr || mesh->meshes.size() == sources->meshes.size();
+		return !registry.Has<MeshComponent>(entity) || MeshReplacement::GetMeshCount(registry, entity) == sources->meshes.size();
 	}
 
 	ComponentType CreateMeshSourceType()

@@ -1,4 +1,5 @@
 #include "SceneTableTypes.h"
+#include "AssetComponentEditing.h"
 #include "SceneSurfaceTable.h"
 
 #include "Scene/PreparationNeeds.h"
@@ -300,6 +301,7 @@ namespace
 	ComponentType CreateDecalType()
 	{
 		ComponentType type = CreateType<DecalComponent, SavedDecal>();
+		AssetComponentEditing::ExtendDecal(type);
 
 		type.write = [](ComponentSaveContext& context, Entity entity)
 			{
@@ -417,10 +419,15 @@ namespace
 	{
 		ComponentType type = CreateType<AudioSourceComponent, SavedAudioSource>();
 		type.needsAudio = true;
+		AssetComponentEditing::ExtendAudioSource(type);
 
 		type.canWrite = [](ComponentSaveContext& context, Entity entity)
 			{
 				const AudioSourceComponent& audio = context.scene.GetRegistry().Get<AudioSourceComponent>(entity);
+
+				// added in an editor, whose clip is not chosen yet
+				if (audio.clip == nullptr && audio.source == nullptr)
+					return true;
 
 				if (audio.clip == nullptr || audio.source == nullptr)
 				{
@@ -451,9 +458,21 @@ namespace
 		type.write = [](ComponentSaveContext& context, Entity entity)
 			{
 				const AudioSourceComponent& audio = context.scene.GetRegistry().Get<AudioSourceComponent>(entity);
+				SavedAudioSource saved;
+
+				if (audio.source == nullptr)
+				{
+					saved.description = audio.description;
+
+					if (audio.description.bus != nullptr)
+						saved.bus = audio.description.bus->GetName();
+
+					context.writer.Write(saved);
+					return;
+				}
+
 				const AudioSource& source = *audio.source;
 
-				SavedAudioSource saved;
 				saved.clip = context.tables.Add<AudioClipTable>(audio.clip);
 
 				// what can be changed is asked of the source, the description is the one it was created with
@@ -479,12 +498,6 @@ namespace
 				if (!ReadSaved(context, entity, "AudioSourceComponent", saved) || !Find<AudioClipTable>(context, entity, "AudioSourceComponent", saved.clip, clip))
 					return;
 
-				if (clip == nullptr)
-				{
-					context.Report(entity, "AudioSourceComponent", "it has no clip");
-					return;
-				}
-
 				// after the transforms of the entity and its parents
 				context.afterComponents.push_back([&context, entity, saved, clip]()
 					{
@@ -497,6 +510,13 @@ namespace
 							if (description.bus == nullptr)
 								context.issues.push_back(std::format("Entity {}: there is no audio bus named {}, its source plays on the master bus",
 									context.scene.GetDisplayName(entity), saved.bus));
+						}
+
+						// without a clip there is nothing to play yet
+						if (clip == nullptr)
+						{
+							context.scene.GetRegistry().Add<AudioSourceComponent>(entity).description = description;
+							return;
 						}
 
 						context.Try(entity, "AudioSourceComponent", [&]()

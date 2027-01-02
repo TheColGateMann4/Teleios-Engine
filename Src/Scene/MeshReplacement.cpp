@@ -4,11 +4,23 @@
 
 #include "Scene/Components/MeshComponent.h"
 #include "Scene/Components/MeshReplacementComponent.h"
+#include "Scene/Systems/LodSelection.h"
 #include "Scene/Systems/MeshSystem.h"
 
 #include "Ecs/Registry.h"
 
-void MeshReplacement::Apply(Graphics& graphics, Registry& registry, unsigned int indexCount, std::vector<unsigned int>& changedCasters)
+size_t MeshReplacement::GetMeshCount(const Registry& registry, Entity entity)
+{
+	if (const MeshReplacementComponent* pending = registry.TryGet<MeshReplacementComponent>(entity))
+		return pending->meshes.size();
+
+	const MeshComponent* mesh = registry.TryGet<MeshComponent>(entity);
+
+	return mesh != nullptr ? mesh->meshes.size() : 0;
+}
+
+std::vector<unsigned int> MeshReplacement::Apply(Graphics& graphics, Registry& registry, unsigned int indexCount, std::vector<unsigned int>& changedCasters,
+	LodSelection& lods)
 {
 	std::vector<Entity> entities;
 
@@ -17,8 +29,10 @@ void MeshReplacement::Apply(Graphics& graphics, Registry& registry, unsigned int
 			entities.push_back(entity);
 		});
 
+	std::vector<unsigned int> released;
+
 	if (entities.empty())
-		return;
+		return released;
 
 	std::vector<std::uint8_t> removedIndices(indexCount, 0);
 	bool removesJobs = false;
@@ -36,6 +50,9 @@ void MeshReplacement::Apply(Graphics& graphics, Registry& registry, unsigned int
 
 		removedIndices[mesh.sceneIndex] = 1;
 		removesJobs = true;
+
+		// added again with the levels which the entity has then
+		lods.Remove(mesh.sceneIndex);
 	}
 
 	// jobs hold raw pointers to steps, so they go first
@@ -54,5 +71,16 @@ void MeshReplacement::Apply(Graphics& graphics, Registry& registry, unsigned int
 		mesh.canWait = false; // it would be gone for some frames
 
 		registry.Remove<MeshReplacementComponent>(entity);
+
+		if (!mesh.meshes.empty())
+			continue;
+
+		if (mesh.sceneIndex != UINT_MAX)
+			released.push_back(mesh.sceneIndex);
+
+		registry.Remove<SurfaceShapeComponent>(entity);
+		registry.Remove<MeshComponent>(entity);
 	}
+
+	return released;
 }

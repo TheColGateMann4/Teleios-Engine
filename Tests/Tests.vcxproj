@@ -141,6 +141,8 @@
     <ClCompile Include="Src\SurfaceShaderTests.cpp" />
     <ClCompile Include="Src\SerializationTests.cpp" />
     <ClCompile Include="Src\ComponentDataTests.cpp" />
+    <ClCompile Include="Src\BodyEditingTests.cpp" />
+    <ClCompile Include="Src\SceneObjectsTests.cpp" />
     <ClCompile Include="Src\SceneFileTests.cpp" />
     <ClCompile Include="Src\SceneFragmentTests.cpp" />
     <ClCompile Include="Src\SceneTableTests.cpp" />

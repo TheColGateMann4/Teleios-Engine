@@ -138,12 +138,19 @@ public: // for editing through ComponentAccess, all optional
 	// writes the object as it would be saved
 	std::function<void(const Scene&, Entity, ObjectWriter&)> save;
 
-	// reads the object into the component, which the entity has, and lets the systems know. Throws for refused values
-	std::function<void(Scene&, Entity, ObjectReader&)> apply;
+	// reads the object into the component, which the entity has, and lets the systems know. Throws for refused values,
+	// also if what is needed for the change is not in the context. Nothing is changed then
+	std::function<void(Scene&, Entity, ObjectReader&, const SceneLoadContext&)> apply;
 
 	// only for components which can be added and removed while the scene runs
 	std::function<void(Scene&, Entity, const SceneLoadContext&)> add;
-	std::function<void(Scene&, Entity)> remove;
+	std::function<void(Scene&, Entity, const SceneLoadContext&)> remove;
+
+	// why this entity can't get the component, empty if it can
+	std::function<std::string(const Scene&, Entity)> findAddProblem;
+
+	// names of fields which save writes only for apply, such as references to objects. Not listed by GetFields
+	std::vector<std::string> hiddenFields;
 };
 
 // the types which scene files can hold. Those of the engine are there from the start, a game registers its own at startup
@@ -200,7 +207,7 @@ namespace ComponentTypes
 
 		type.write = [save = type.save](ComponentSaveContext& context, Entity entity) { save(context.scene, entity, context.writer); };
 
-		type.apply = [check](Scene& scene, Entity entity, ObjectReader& reader)
+		type.apply = [check](Scene& scene, Entity entity, ObjectReader& reader, const SceneLoadContext&)
 			{
 				if constexpr (std::is_empty_v<T>)
 				{
@@ -247,7 +254,7 @@ namespace ComponentTypes
 			};
 
 		type.add = [](Scene& scene, Entity entity, const SceneLoadContext&) { scene.GetRegistry().Add<T>(entity); };
-		type.remove = [](Scene& scene, Entity entity) { scene.GetRegistry().Remove<T>(entity); };
+		type.remove = [](Scene& scene, Entity entity, const SceneLoadContext&) { scene.GetRegistry().Remove<T>(entity); };
 
 		type.read = [check, name = type.name](ComponentLoadContext& context, Entity entity)
 			{

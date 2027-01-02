@@ -98,13 +98,13 @@ namespace
 
 	// 'isRefused' is set if the checks of the type didn't take the object, the component is as before then
 	std::vector<std::string> ApplyComponent(Scene& scene, Entity entity, const ComponentType& type, std::span<const std::byte> data,
-		bool* isRefused = nullptr)
+		const SceneLoadContext& context, bool* isRefused = nullptr)
 	{
 		ObjectReader reader(data, GetEntities(scene));
 
 		try
 		{
-			type.apply(scene, entity, reader);
+			type.apply(scene, entity, reader, context);
 		}
 		catch (const ErrorHandler::InternalException& exception)
 		{
@@ -123,6 +123,12 @@ namespace
 
 	void AddFields(std::vector<ComponentAccess::Field>& result, const TypeSchema* schema, const SchemaStruct* type, const DynamicObject& object,
 		const std::string& prefix, unsigned int depth);
+
+	// the parts of arrays and structs included
+	void RemoveHidden(std::vector<ComponentAccess::Field>& fields, const ComponentType& type)
+	{
+		std::erase_if(fields, [&type](const ComponentAccess::Field& field) { return std::ranges::contains(type.hiddenFields, field.name); });
+	}
 
 	void AddField(std::vector<ComponentAccess::Field>& result, const TypeSchema* schema, const SchemaField* description, size_t level,
 		const DynamicValue& value, std::string path, std::string name, unsigned int depth)
@@ -227,7 +233,7 @@ std::vector<std::string> ComponentAccess::GetAddable(const Scene& scene, Entity 
 	std::vector<std::string> result;
 
 	for (const ComponentType& type : ComponentTypes::GetAll())
-		if (type.add && !type.has(scene.GetRegistry(), entity))
+		if (type.add && !type.has(scene.GetRegistry(), entity) && (!type.findAddProblem || type.findAddProblem(scene, entity).empty()))
 			result.push_back(type.name);
 
 	return result;
@@ -240,10 +246,16 @@ void ComponentAccess::Add(Scene& scene, Entity entity, std::string_view name, co
 	THROW_INTERNAL_ERROR_IF(std::format("The component {} can't be added", name).c_str(), type == nullptr || !type->add);
 	THROW_INTERNAL_ERROR_IF(std::format("The entity has a component {} already", name).c_str(), type->has(scene.GetRegistry(), entity));
 
+	if (type->findAddProblem)
+	{
+		const std::string problem = type->findAddProblem(scene, entity);
+		THROW_INTERNAL_ERROR_IF(problem.c_str(), !problem.empty());
+	}
+
 	type->add(scene, entity, context);
 }
 
-void ComponentAccess::Remove(Scene& scene, Entity entity, std::string_view name)
+void ComponentAccess::Remove(Scene& scene, Entity entity, std::string_view name, const SceneLoadContext& context)
 {
 	const ComponentType type = Require(scene, entity, name);
 
@@ -252,7 +264,7 @@ void ComponentAccess::Remove(Scene& scene, Entity entity, std::string_view name)
 	THROW_OBJECT_STATE_ERROR_IF("The active camera can't be removed",
 		type.description == &GetType<CameraComponent>() && scene.GetActiveCamera() == entity);
 
-	type.remove(scene, entity);
+	type.remove(scene, entity, context);
 }
 
 DynamicObject ComponentAccess::GetObject(const Scene& scene, Entity entity, std::string_view name)
@@ -267,14 +279,15 @@ DynamicObject ComponentAccess::GetObject(const Scene& scene, Entity entity, std:
 	return object;
 }
 
-std::vector<std::string> ComponentAccess::SetObject(Scene& scene, Entity entity, std::string_view name, const DynamicObject& object)
+std::vector<std::string> ComponentAccess::SetObject(Scene& scene, Entity entity, std::string_view name, const DynamicObject& object,
+	const SceneLoadContext& context)
 {
 	const ComponentType type = RequireEditable(scene, entity, name);
 
 	ObjectWriter writer(GetIds(scene));
 	writer.Write(object);
 
-	return ApplyComponent(scene, entity, type, writer.Finish());
+	return ApplyComponent(scene, entity, type, writer.Finish(), context);
 }
 
 std::vector<ComponentAccess::Field> ComponentAccess::GetFields(const Scene& scene, Entity entity, std::string_view name)
@@ -284,6 +297,7 @@ std::vector<ComponentAccess::Field> ComponentAccess::GetFields(const Scene& scen
 
 	std::vector<Field> result;
 	AddFields(result, schema.get(), GetStruct(schema.get(), type), GetObject(scene, entity, name), {}, 0);
+	RemoveHidden(result, type);
 
 	return result;
 }
@@ -296,7 +310,8 @@ std::optional<DynamicValue> ComponentAccess::Get(const Scene& scene, Entity enti
 	return value == nullptr ? std::nullopt : std::optional<DynamicValue>(*value);
 }
 
-std::vector<std::string> ComponentAccess::Set(Scene& scene, Entity entity, std::string_view name, std::string_view path, DynamicValue value)
+std::vector<std::string> ComponentAccess::Set(Scene& scene, Entity entity, std::string_view name, std::string_view path, DynamicValue value,
+	const SceneLoadContext& context)
 {
 	DynamicObject object = GetObject(scene, entity, name);
 	DynamicValue* target = object.FindPath(path);
@@ -331,10 +346,11 @@ std::vector<std::string> ComponentAccess::Set(Scene& scene, Entity entity, std::
 
 	*target = std::move(value);
 
-	return SetObject(scene, entity, name, object);
+	return SetObject(scene, entity, name, object, context);
 }
 
-std::vector<std::string> ComponentAccess::SetCount(Scene& scene, Entity entity, std::string_view name, std::string_view path, size_t count)
+std::vector<std::string> ComponentAccess::SetCount(Scene& scene, Entity entity, std::string_view name, std::string_view path, size_t count,
+	const SceneLoadContext& context)
 {
 	DynamicObject object = GetObject(scene, entity, name);
 	DynamicValue* array = object.FindPath(path);
@@ -372,7 +388,7 @@ std::vector<std::string> ComponentAccess::SetCount(Scene& scene, Entity entity, 
 
 	array->elements.resize(count, element);
 
-	return SetObject(scene, entity, name, object);
+	return SetObject(scene, entity, name, object, context);
 }
 
 std::vector<std::byte> ComponentAccess::Save(const Scene& scene, Entity entity, std::string_view name)
@@ -389,14 +405,35 @@ std::vector<std::string> ComponentAccess::Load(Scene& scene, Entity entity, std:
 
 	THROW_OBJECT_STATE_ERROR_IF(std::format("The component {} can't be edited", name).c_str(), !type.apply);
 
-	if (!type.has(scene.GetRegistry(), entity))
+	const bool isNew = !type.has(scene.GetRegistry(), entity);
+
+	if (isNew)
 	{
 		THROW_OBJECT_STATE_ERROR_IF(std::format("The component {} can't be added", name).c_str(), !type.add);
 
-		type.add(scene, entity, context);
+		if (type.findAddProblem)
+			if (std::string problem = type.findAddProblem(scene, entity); !problem.empty())
+				return { std::move(problem) };
+
+		// such as a body without a physics world
+		try
+		{
+			type.add(scene, entity, context);
+		}
+		catch (const ErrorHandler::InternalException& exception)
+		{
+			return { exception.GetErrorString() };
+		}
 	}
 
-	return ApplyComponent(scene, entity, type, data);
+	bool isRefused = false;
+	std::vector<std::string> issues = ApplyComponent(scene, entity, type, data, context, &isRefused);
+
+	// a refused load leaves nothing behind
+	if (isNew && isRefused && type.remove)
+		type.remove(scene, entity, context);
+
+	return issues;
 }
 
 std::vector<std::string> ComponentAccess::ApplySchema(Scene& scene, const SceneLoadContext& context)
@@ -439,16 +476,16 @@ std::vector<std::string> ComponentAccess::ApplySchema(Scene& scene, const SceneL
 
 			bool isRefused = false;
 
-			for (const std::string& issue : ApplyComponent(scene, entity, *type, saved, &isRefused))
+			for (const std::string& issue : ApplyComponent(scene, entity, *type, saved, context, &isRefused))
 				issues.push_back(std::format("Entity {}: {}", scene.GetDisplayName(entity), issue));
 
 			// the data is only given up once the component has it
 			if (isReplaced)
 			{
 				if (!isRefused)
-					data.remove(scene, entity);
+					data.remove(scene, entity, context);
 				else if (type->remove)
-					type->remove(scene, entity);
+					type->remove(scene, entity, context);
 			}
 		}
 	}

@@ -3,6 +3,7 @@
 #include "Assets/AssetLibrary.h"
 #include "Audio/AudioSystem.h"
 #include "Physics/PhysicsShape.h"
+#include "Scene/MeshReplacement.h"
 #include "Physics/PhysicsWorld.h"
 #include "Macros/ErrorMacros.h"
 #include "Graphics/Core/Graphics.h"
@@ -26,6 +27,7 @@
 #include "Components/HierarchyComponent.h"
 #include "Components/IdComponent.h"
 #include "Components/MeshComponent.h"
+#include "Components/MeshReplacementComponent.h"
 #include "Components/MeshSourceComponent.h"
 #include "Components/NameComponent.h"
 #include "Components/PhysicsComponent.h"
@@ -472,11 +474,13 @@ namespace
 					issues.push_back(std::format("Entity {}: {} can't be saved, {}", scene.GetDisplayName(entity), name, reason));
 			};
 
-		if (const MeshComponent* mesh = registry.TryGet<MeshComponent>(entity))
+		// not for meshes which are taken away at the next update
+		if (const MeshReplacementComponent* pending = registry.TryGet<MeshReplacementComponent>(entity);
+			registry.Has<MeshComponent>(entity) && (pending == nullptr || !pending->meshes.empty()))
 		{
 			const MeshSourceComponent* sources = registry.TryGet<MeshSourceComponent>(entity);
 
-			if (sources == nullptr || sources->meshes.size() != mesh->meshes.size())
+			if (sources == nullptr || sources->meshes.size() != MeshReplacement::GetMeshCount(registry, entity))
 				issues.push_back(std::format("Entity {}: MeshComponent can't be saved, its meshes have no MeshSourceComponent which fits them",
 					scene.GetDisplayName(entity)));
 		}

@@ -42,10 +42,12 @@ namespace ComponentAccess
 	void Add(Scene& scene, Entity entity, std::string_view name, const SceneLoadContext& context = {});
 
 	// the camera which is active can't be removed
-	void Remove(Scene& scene, Entity entity, std::string_view name);
+	void Remove(Scene& scene, Entity entity, std::string_view name, const SceneLoadContext& context = {});
 
 	DynamicObject GetObject(const Scene& scene, Entity entity, std::string_view name);
-	std::vector<std::string> SetObject(Scene& scene, Entity entity, std::string_view name, const DynamicObject& object);
+	// changes of bodies, meshes, decals and audio sources need their systems in the context, see SceneLoadContext
+	std::vector<std::string> SetObject(Scene& scene, Entity entity, std::string_view name, const DynamicObject& object,
+		const SceneLoadContext& context = {});
 
 	std::vector<Field> GetFields(const Scene& scene, Entity entity, std::string_view name);
 
@@ -53,10 +55,12 @@ namespace ComponentAccess
 	std::optional<DynamicValue> Get(const Scene& scene, Entity entity, std::string_view name, std::string_view path);
 
 	// numbers are converted to the type of the field, and a string names the value of an enum
-	std::vector<std::string> Set(Scene& scene, Entity entity, std::string_view name, std::string_view path, DynamicValue value);
+	std::vector<std::string> Set(Scene& scene, Entity entity, std::string_view name, std::string_view path, DynamicValue value,
+		const SceneLoadContext& context = {});
 
 	// elements of an array, new ones have the default of the type. Without a type they copy the last one
-	std::vector<std::string> SetCount(Scene& scene, Entity entity, std::string_view name, std::string_view path, size_t count);
+	std::vector<std::string> SetCount(Scene& scene, Entity entity, std::string_view name, std::string_view path, size_t count,
+		const SceneLoadContext& context = {});
 
 	// the component as bytes, for undo. Entities are kept as their ids, so the bytes stay good after entities were
 	// removed and made again with the same ids

@@ -878,7 +878,14 @@ void Scene::Update(Graphics& graphics, float deltaTime)
 
 		RemoveDestroyedEntities(&graphics);
 
-		MeshReplacement::Apply(graphics, m_registry, m_sceneIndices.GetCount(), m_changedCasters);
+		for (const unsigned int sceneIndex : MeshReplacement::Apply(graphics, m_registry, m_sceneIndices.GetCount(), m_changedCasters, m_lods))
+		{
+			m_skins.Release(sceneIndex);
+			m_transformHistory.Release(sceneIndex);
+			m_mirrored.Release(sceneIndex);
+			m_instanceProperties.Release(sceneIndex);
+			m_sceneIndices.Release(sceneIndex);
+		}
 	}
 
 	m_debugDraw.EndFrame();

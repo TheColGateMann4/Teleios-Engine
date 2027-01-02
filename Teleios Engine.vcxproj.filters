@@ -118,6 +118,10 @@
     <ClCompile Include="Src\Scene\SceneModelTypes.cpp" />
     <ClCompile Include="Src\Scene\ComponentTypes.cpp" />
     <ClCompile Include="Src\Scene\ComponentAccess.cpp" />
+    <ClCompile Include="Src\Scene\PhysicsBodyEditing.cpp" />
+    <ClCompile Include="Src\Scene\SceneObjects.cpp" />
+    <ClCompile Include="Src\Scene\LiveMeshes.cpp" />
+    <ClCompile Include="Src\Scene\AssetComponentEditing.cpp" />
     <ClCompile Include="Src\Scene\Components\DataComponents.cpp" />
     <ClCompile Include="Src\Scene\Components\EndpointComponent.cpp" />
     <ClCompile Include="Src\Scene\ComponentDescriptions.cpp" />
@@ -457,6 +461,11 @@
     <ClInclude Include="Src\Scene\SceneModelTypes.h" />
     <ClInclude Include="Src\Scene\ComponentTypes.h" />
     <ClInclude Include="Src\Scene\ComponentAccess.h" />
+    <ClInclude Include="Src\Scene\PhysicsBodyEditing.h" />
+    <ClInclude Include="Src\Scene\SceneObjects.h" />
+    <ClInclude Include="Src\Scene\LiveMeshes.h" />
+    <ClInclude Include="Src\Scene\AssetComponentEditing.h" />
+    <ClInclude Include="Src\Scene\EditReferences.h" />
     <ClInclude Include="Src\Scene\Components\DataComponents.h" />
     <ClInclude Include="Src\Scene\ComponentDescriptions.h" />
     <ClInclude Include="Src\Scene\MaterialDescription.h" />

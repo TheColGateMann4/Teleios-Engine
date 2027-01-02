@@ -274,7 +274,7 @@ void SceneInspector::DrawAudioProperties(Scene& scene, Entity entity)
 {
 	Registry& registry = scene.GetRegistry();
 
-	if (AudioSourceComponent* audio = registry.TryGet<AudioSourceComponent>(entity))
+	if (AudioSourceComponent* audio = registry.TryGet<AudioSourceComponent>(entity); audio != nullptr && audio->source != nullptr)
 	{
 		AudioSource& source = *audio->source;
 

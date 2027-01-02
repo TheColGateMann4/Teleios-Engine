@@ -776,15 +776,14 @@ TEST_SUITE("SceneFile")
 		registry.Add<AnimatorComponent>(entity);
 		registry.Add<SkinComponent>(entity);
 		registry.Add<MeshComponent>(entity);
-		// without what they would be made of
-		registry.Add<AudioSourceComponent>(entity);
+		// without what they would be made of. An audio source without a clip is saved, its clip can be chosen later
 		registry.Add<AudioGeometryComponent>(entity);
 
 		const SceneSaveResult saved = SceneFile::Save(original.scene);
 
-		REQUIRE(saved.issues.size() == 5);
+		REQUIRE(saved.issues.size() == 4);
 
-		for (const char* name : { "AnimatorComponent", "SkinComponent", "MeshComponent", "AudioSource", "AudioGeometry" })
+		for (const char* name : { "AnimatorComponent", "SkinComponent", "MeshComponent", "AudioGeometry" })
 		{
 			CAPTURE(name);
 			CHECK(std::ranges::any_of(saved.issues, [name](const std::string& issue)

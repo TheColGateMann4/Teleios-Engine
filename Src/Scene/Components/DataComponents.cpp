@@ -47,7 +47,7 @@ namespace
 				return data != nullptr && data->Find(name) != nullptr;
 			};
 
-		type.remove = [name = type.name](Scene& scene, Entity entity)
+		type.remove = [name = type.name](Scene& scene, Entity entity, const SceneLoadContext&)
 			{
 				Registry& registry = scene.GetRegistry();
 				DataComponents& data = registry.Get<DataComponents>(entity);
@@ -112,7 +112,7 @@ ComponentType DataComponentTypes::Create(std::shared_ptr<const TypeSchema> schem
 			AddData(context.scene.GetRegistry(), entity, name, std::move(object));
 		};
 
-	type.apply = [schema, structIndex, name](Scene& scene, Entity entity, ObjectReader& reader)
+	type.apply = [schema, structIndex, name](Scene& scene, Entity entity, ObjectReader& reader, const SceneLoadContext&)
 		{
 			const SchemaStruct& description = schema->structs[structIndex];
 			DynamicObject object = description.defaults;
@@ -147,7 +147,7 @@ ComponentType DataComponentTypes::CreateUnknown(std::string name)
 			AddData(context.scene.GetRegistry(), entity, name, std::move(object));
 		};
 
-	type.apply = [name = type.name](Scene& scene, Entity entity, ObjectReader& reader)
+	type.apply = [name = type.name](Scene& scene, Entity entity, ObjectReader& reader, const SceneLoadContext&)
 		{
 			DynamicObject object;
 

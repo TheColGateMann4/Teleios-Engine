@@ -63,7 +63,9 @@ void AudioSceneSystem::ApplyPoses(Registry& registry)
 {
 	registry.ForEach<AudioSourceComponent, TransformComponent>([](Entity, AudioSourceComponent& audio, const TransformComponent& transform)
 		{
-			audio.source->SetPose(GetPose(transform));
+			// none before a clip was chosen
+			if (audio.source != nullptr)
+				audio.source->SetPose(GetPose(transform));
 		});
 
 	registry.ForEach<AudioGeometryComponent, TransformComponent>([](Entity, AudioGeometryComponent& audio, const TransformComponent& transform)
