@@ -337,6 +337,37 @@ std::unique_ptr<PhysicsDistanceJoint> PhysXWorld::CreateDistanceJoint(const Phys
 	return std::make_unique<PhysXDistanceJoint>(m_foundation, *m_events, m_nextJointId++, description);
 }
 
+std::unique_ptr<PhysicsJoint> PhysXWorld::CreateJoint(const PhysicsJointState& state, PhysicsBody* bodyA, PhysicsBody* bodyB, void* userData)
+{
+	THROW_INTERNAL_ERROR_IF("A broken physics joint can't be created", state.isBroken);
+
+	const auto create = [&]<class Joint>() -> std::unique_ptr<PhysicsJoint>
+		{
+			return std::make_unique<Joint>(m_foundation, *m_events, m_nextJointId++, state, bodyA, bodyB, userData);
+		};
+
+	switch (state.type)
+	{
+		case PhysicsJointType::Fixed:
+			return create.template operator()<PhysXFixedJoint>();
+
+		case PhysicsJointType::Hinge:
+			return create.template operator()<PhysXHingeJoint>();
+
+		case PhysicsJointType::Slider:
+			return create.template operator()<PhysXSliderJoint>();
+
+		case PhysicsJointType::Ball:
+			return create.template operator()<PhysXBallJoint>();
+
+		case PhysicsJointType::Distance:
+			return create.template operator()<PhysXDistanceJoint>();
+
+		default:
+			THROW_INTERNAL_ERROR("Unknown physics joint type");
+	}
+}
+
 std::unique_ptr<PhysicsBody> PhysXWorld::CreateBody(const PhysicsBodyDescription& description)
 {
 	physx::PxPhysics& physics = m_foundation->GetPhysics();

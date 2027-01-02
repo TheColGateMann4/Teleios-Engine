@@ -62,6 +62,9 @@ struct ComponentSaveContext
 	SceneAssets& assets; // for paths of assets
 	SceneTableCollector& tables; // for other objects which are shared, see SceneTables.h
 	std::vector<std::string>& issues; // what is left out
+
+	// whether a reference to this entity is written as one to it, set by SceneFile. Others become null
+	std::function<bool(Entity)> isKept;
 };
 
 struct ComponentLoadContext
@@ -95,6 +98,13 @@ struct ComponentLoadContext
 
 	// for what needs the other components of all entities
 	std::vector<std::function<void()>> afterComponents;
+
+	// for what needs the bodies of all entities, such as joints. Runs after afterComponents
+	std::vector<std::function<void()>> afterBodies;
+
+	// of a prefab which is placed elsewhere: the pose of its root as saved, and the one it has now. Set before
+	// afterComponents run, what is saved in the world has to move by the same
+	std::optional<std::pair<PhysicsPose, PhysicsPose>> placementMove;
 
 	// adds an issue which says that this component of the entity was left out
 	void Report(Entity entity, std::string_view component, std::string_view reason);

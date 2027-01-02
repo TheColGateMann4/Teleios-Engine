@@ -79,6 +79,10 @@ public: // used by the world
 	// null for static bodies
 	const physx::PxRigidDynamic* GetRigidDynamicIfAny() const;
 
+public: // joints
+	virtual std::size_t GetJointCount() const override;
+	virtual PhysicsJoint& GetJoint(std::size_t index) const override;
+
 public: // used by joints
 	physx::PxRigidActor& GetActor() const; // throws when detached
 

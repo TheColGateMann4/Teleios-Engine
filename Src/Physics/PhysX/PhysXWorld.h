@@ -42,6 +42,8 @@ public: // joints
 	virtual std::unique_ptr<PhysicsBallJoint> CreateBallJoint(const PhysicsBallJointDescription& description) override;
 	virtual std::unique_ptr<PhysicsDistanceJoint> CreateDistanceJoint(const PhysicsDistanceJointDescription& description) override;
 
+	virtual std::unique_ptr<PhysicsJoint> CreateJoint(const PhysicsJointState& state, PhysicsBody* bodyA, PhysicsBody* bodyB, void* userData) override;
+
 public: // queries
 	virtual std::optional<PhysicsRaycastHit> Raycast(const DirectX::XMFLOAT3& origin, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter) const override;
 	virtual std::vector<PhysicsRaycastHit> RaycastAll(const DirectX::XMFLOAT3& origin, const DirectX::XMFLOAT3& direction, float maxDistance, const PhysicsQueryFilter& filter) const override;

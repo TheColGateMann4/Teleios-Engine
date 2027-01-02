@@ -75,6 +75,22 @@ bool PhysXBody::BelongsTo(const PhysXEvents& events) const
 	return m_pEvents == &events;
 }
 
+std::size_t PhysXBody::GetJointCount() const
+{
+	GetActor();
+
+	return m_joints.size();
+}
+
+PhysicsJoint& PhysXBody::GetJoint(std::size_t index) const
+{
+	GetActor();
+
+	THROW_INTERNAL_ERROR_IF("Physics body has no joint with this index", index >= m_joints.size());
+
+	return m_joints[index]->GetInterface();
+}
+
 void PhysXBody::AddJoint(PhysXJoint& joint)
 {
 	m_joints.push_back(&joint);

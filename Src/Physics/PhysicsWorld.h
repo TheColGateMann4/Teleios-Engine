@@ -98,6 +98,11 @@ public: // joints
 	virtual std::unique_ptr<PhysicsBallJoint> CreateBallJoint(const PhysicsBallJointDescription& description) = 0;
 	virtual std::unique_ptr<PhysicsDistanceJoint> CreateDistanceJoint(const PhysicsDistanceJointDescription& description) = 0;
 
+	// the joint which a state tells about, such as one of a file. Its frames are used as they are, not calculated from the
+	// poses of the bodies, and GetState gives the same state. bodyB is null for the world
+	// throws for values which are refused and for a broken state, which can't be made again
+	virtual std::unique_ptr<PhysicsJoint> CreateJoint(const PhysicsJointState& state, PhysicsBody* bodyA, PhysicsBody* bodyB, void* userData) = 0;
+
 public: // queries
 	// a query gives each body at most once, except GetPenetrations which has one entry for each overlapped part
 	// a ray or sphere which starts inside of a shape hits it at distance 0

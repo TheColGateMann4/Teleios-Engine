@@ -10,6 +10,7 @@
 #include "Scene/Material.h"
 #include "Scene/AssetPreparation.h"
 #include "Scene/ModelShapes.h"
+#include "Scene/PhysicsJoints.h"
 #include "Scene/PreparationNeeds.h"
 #include "Scene/SceneModelLoad.h"
 #include "Scene/Scene.h"
@@ -779,6 +780,9 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 		ComponentSaveContext context(scene, writer, shapes.indices, assets, tables, result.issues);
 		const std::string& prefabName = GetType<PrefabComponent>().GetName();
 
+		// as toId does it
+		context.isKept = [&](Entity entity) { return ids.contains(entity) || (fragment != nullptr && scene.IsAlive(entity)); };
+
 		for (size_t i = 0; i < entities.size(); i++)
 			for (std::uint32_t type = 0; type < table.size(); type++)
 				// a prefab which is made from an instance doesn't become its own origin
@@ -821,6 +825,13 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 
 			ReportUnsaved(scene, entity, result.issues);
 		}
+
+		std::vector<Entity> written;
+
+		for (const auto& [id, entity] : entities)
+			written.push_back(entity);
+
+		PhysicsJoints::ReportUnsaved(scene, written, result.issues);
 	}
 
 	// last, as the components fill them
@@ -1011,6 +1022,8 @@ SceneContent::SceneContent(std::span<const std::byte> data)
 
 				THROW_INTERNAL_ERROR_IF("A component has a type which doesn't exist", index >= m_data->typeNames.size());
 
+				const bool isJoints = m_data->typeNames[index] == PhysicsJoints::typeName;
+
 				referenced.clear();
 				scan.Skip(referenced);
 
@@ -1018,7 +1031,13 @@ SceneContent::SceneContent(std::span<const std::byte> data)
 
 				for (const std::uint64_t id : referenced)
 					if (const auto found = entityIndices.find(id); found != entityIndices.end())
+					{
 						reach[i] = (std::max)(reach[i], found->second);
+
+						// a body must not move on its own before its joint is there, also one which comes earlier
+						if (isJoints)
+							reach[found->second] = (std::max)(reach[found->second], i);
+					}
 
 				if (!isUsed[index])
 				{
@@ -1200,6 +1219,7 @@ private:
 	void AttachToParents();
 	void ReadComponents(size_t index);
 	void AddMaterials();
+	void RunAfterComponents();
 	void RestoreGravity();
 	void Finish();
 
@@ -1458,10 +1478,12 @@ void SceneContent::Builder::CreateNext(bool canMeshesWait)
 
 	if (m_isStepped)
 	{
-		for (const std::function<void()>& function : m_context->afterComponents)
+		RunAfterComponents();
+
+		for (const std::function<void()>& function : m_context->afterBodies)
 			function();
 
-		m_context->afterComponents.clear();
+		m_context->afterBodies.clear();
 
 		Registry& registry = m_scene.GetRegistry();
 
@@ -1529,6 +1551,14 @@ void SceneContent::Builder::AddMaterials()
 	}
 }
 
+void SceneContent::Builder::RunAfterComponents()
+{
+	for (const std::function<void()>& function : m_context->afterComponents)
+		function();
+
+	m_context->afterComponents.clear();
+}
+
 void SceneContent::Builder::RestoreGravity()
 {
 	Registry& registry = m_scene.GetRegistry();
@@ -1568,11 +1598,24 @@ void SceneContent::Builder::Finish()
 			TransformComponent& transform = m_scene.GetRegistry().Get<TransformComponent>(root);
 			DirectX::XMStoreFloat4(&savedRotation, transform.GetQuaternionRotation());
 
+			PhysicsPose saved{ transform.GetPosition(), savedRotation };
+			PhysicsPose placed = saved;
+
 			if (m_pPlacement->position)
+			{
 				transform.SetPosition(*m_pPlacement->position);
+				placed.position = *m_pPlacement->position;
+			}
 
 			if (m_pPlacement->rotation)
+			{
 				transform.SetQuaternionRotation(DirectX::XMLoadFloat4(&*m_pPlacement->rotation));
+				placed.rotation = *m_pPlacement->rotation;
+			}
+
+			// exactly where it was saved, what is in the world stays bit for bit
+			if (std::memcmp(&saved, &placed, sizeof(PhysicsPose)) != 0)
+				m_context->placementMove.emplace(saved, placed);
 
 			if (!m_pPlacement->parent.IsNull())
 				m_scene.SetParent(root, m_pPlacement->parent);
@@ -1580,12 +1623,14 @@ void SceneContent::Builder::Finish()
 			m_result.roots.push_back(root);
 		}
 
-		for (const std::function<void()>& function : m_context->afterComponents)
-			function();
+		RunAfterComponents();
 
 		// velocities turn with the root, which alone can have a body
 		if (m_pPlacement != nullptr && m_pPlacement->rotation)
 			TurnVelocities(m_scene, m_result.roots.front(), savedRotation, *m_pPlacement->rotation);
+
+		for (const std::function<void()>& function : m_context->afterBodies)
+			function();
 
 		// settings and materials last, so that a failed load doesn't change them. Nothing from here on throws for bad content
 		AddMaterials();

@@ -4,6 +4,7 @@
 #include "Physics/PhysicsWorld.h"
 #include "Scene/LiveMeshes.h"
 #include "Scene/PhysicsBodyEditing.h"
+#include "Scene/PhysicsJoints.h"
 #include "Macros/ErrorMacros.h"
 #include "Scene/SceneModelTypes.h"
 
@@ -472,6 +473,7 @@ namespace
 
 		Insert(table, CreateTransformType());
 		Insert(table, CreatePhysicsType());
+		Insert(table, PhysicsJoints::CreateComponentType());
 		Insert(table, CreateReverbVolumeType());
 
 		Insert(table, ComponentTypes::Create<CameraComponent>(CheckCamera));

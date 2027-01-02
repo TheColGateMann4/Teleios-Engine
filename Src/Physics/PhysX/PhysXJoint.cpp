@@ -56,6 +56,54 @@ namespace
 		THROW_INTERNAL_ERROR_IF("Max distance of physics joint can't be below the min distance", !(maxDistance >= minDistance));
 	}
 
+	// false for NaN too
+	bool IsInRange(float x, float y, float z)
+	{
+		constexpr float largestPosition = 1.0e9f;
+
+		return std::fabs(x) <= largestPosition && std::fabs(y) <= largestPosition && std::fabs(z) <= largestPosition;
+	}
+
+	// frames of a state can come from a damaged file
+	void CheckFrame(const PhysicsPose& frame)
+	{
+		THROW_INTERNAL_ERROR_IF("Frame of physics joint is out of range", !IsInRange(frame.position.x, frame.position.y, frame.position.z));
+
+		const DirectX::XMFLOAT4& rotation = frame.rotation;
+		const float lengthSquared = rotation.x * rotation.x + rotation.y * rotation.y + rotation.z * rotation.z + rotation.w * rotation.w;
+
+		THROW_INTERNAL_ERROR_IF("Rotation of physics joint can't be normalized", !(lengthSquared > 1.0e-4f && lengthSquared < 1.0e4f));
+	}
+
+	// of hinges and sliders, angles for a hinge
+	void CheckDrive(const PhysicsJointDrive& drive, bool isAngle)
+	{
+		switch (drive.type)
+		{
+			case PhysicsJointDriveType::None:
+				return;
+
+			case PhysicsJointDriveType::Motor:
+				CheckFinite(drive.target);
+				CheckNotNegative(drive.maxForce);
+				return;
+
+			case PhysicsJointDriveType::Spring:
+				if (isAngle)
+					CheckAngle(drive.target);
+				else
+					CheckFinite(drive.target);
+
+				CheckNotNegative(drive.stiffness);
+				CheckNotNegative(drive.damping);
+				CheckNotNegative(drive.maxForce);
+				return;
+
+			default:
+				THROW_INTERNAL_ERROR("Unknown drive of physics joint");
+		}
+	}
+
 	void ApplyTwistLimits(physx::PxD6Joint& joint, const std::optional<PhysicsJointLimits>& limits)
 	{
 		// PhysX wants lower below upper
@@ -124,23 +172,13 @@ PhysXJoint::PhysXJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents&
 	m_id(id),
 	m_pBodyA(static_cast<PhysXBody*>(description.bodyA)),
 	m_pBodyB(static_cast<PhysXBody*>(description.bodyB)),
-	m_bodiesCollide(description.bodiesCollide),
-	m_breakForce(description.breakForce),
-	m_breakTorque(description.breakTorque),
 	m_pUserData(description.userData)
 {
-	THROW_INTERNAL_ERROR_IF("Physics joint has no body A", m_pBodyA == nullptr);
-	THROW_INTERNAL_ERROR_IF("Physics joint needs two different bodies", m_pBodyA == m_pBodyB);
+	m_state.bodiesCollide = description.bodiesCollide;
+	m_state.breakForce = description.breakForce;
+	m_state.breakTorque = description.breakTorque;
 
-	// GetMotionType throws for detached bodies
-	const PhysicsMotionType typeA = m_pBodyA->GetMotionType();
-	const PhysicsMotionType typeB = m_pBodyB == nullptr ? PhysicsMotionType::Static : m_pBodyB->GetMotionType();
-
-	THROW_INTERNAL_ERROR_IF("Body of physics joint belongs to another world", !m_pBodyA->BelongsTo(events) || (m_pBodyB != nullptr && !m_pBodyB->BelongsTo(events)));
-	THROW_INTERNAL_ERROR_IF("Body A of physics joint can't be static", typeA == PhysicsMotionType::Static);
-	THROW_INTERNAL_ERROR_IF("One body of a physics joint has to be dynamic", typeA != PhysicsMotionType::Dynamic && typeB != PhysicsMotionType::Dynamic);
-
-	THROW_INTERNAL_ERROR_IF("Break force and torque of physics joint have to be positive", !(m_breakForce > 0.0f) || !(m_breakTorque > 0.0f));
+	CheckBodies();
 
 	m_anchor = ToPx(description.anchor);
 
@@ -150,6 +188,72 @@ PhysXJoint::PhysXJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents&
 
 	// joints of PhysX work along X
 	m_rotation = physx::PxShortestRotation(physx::PxVec3(1.0f, 0.0f, 0.0f), axis).getNormalized();
+}
+
+PhysXJoint::PhysXJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsJointState& state,
+	PhysicsBody* bodyA, PhysicsBody* bodyB, void* userData)
+	:
+	m_state(state),
+	m_foundation(std::move(foundation)),
+	m_pEvents(&events),
+	m_id(id),
+	m_pBodyA(static_cast<PhysXBody*>(bodyA)),
+	m_pBodyB(static_cast<PhysXBody*>(bodyB)),
+	m_pUserData(userData)
+{
+	CheckBodies();
+	CheckFrame(m_state.frameA);
+	CheckFrame(m_state.frameB);
+
+	// static bodies of a damaged file can be anywhere, PhysX can't solve a joint to one which is that far out
+	for (const PhysXBody* pBody : { m_pBodyA, m_pBodyB })
+		if (pBody != nullptr)
+		{
+			const physx::PxVec3 position = pBody->GetActor().getGlobalPose().p;
+
+			THROW_INTERNAL_ERROR_IF("Body of physics joint is out of range", !IsInRange(position.x, position.y, position.z));
+		}
+
+	THROW_INTERNAL_ERROR_IF("Only hinge and slider joints have a drive",
+		m_state.drive.type != PhysicsJointDriveType::None && m_state.type != PhysicsJointType::Hinge && m_state.type != PhysicsJointType::Slider);
+}
+
+void PhysXJoint::CheckBodies() const
+{
+	THROW_INTERNAL_ERROR_IF("Physics joint has no body A", m_pBodyA == nullptr);
+	THROW_INTERNAL_ERROR_IF("Physics joint needs two different bodies", m_pBodyA == m_pBodyB);
+
+	// GetMotionType throws for detached bodies
+	const PhysicsMotionType typeA = m_pBodyA->GetMotionType();
+	const PhysicsMotionType typeB = m_pBodyB == nullptr ? PhysicsMotionType::Static : m_pBodyB->GetMotionType();
+
+	THROW_INTERNAL_ERROR_IF("Body of physics joint belongs to another world", !m_pBodyA->BelongsTo(*m_pEvents) || (m_pBodyB != nullptr && !m_pBodyB->BelongsTo(*m_pEvents)));
+	THROW_INTERNAL_ERROR_IF("Body A of physics joint can't be static", typeA == PhysicsMotionType::Static);
+	THROW_INTERNAL_ERROR_IF("One body of a physics joint has to be dynamic", typeA != PhysicsMotionType::Dynamic && typeB != PhysicsMotionType::Dynamic);
+
+	THROW_INTERNAL_ERROR_IF("Break force and torque of physics joint have to be positive", !(m_state.breakForce > 0.0f) || !(m_state.breakTorque > 0.0f));
+}
+
+PhysicsJointState PhysXJoint::GetStoredState() const
+{
+	PhysicsJointState state = m_state;
+	state.isBroken = m_isBroken;
+
+	return state;
+}
+
+void PhysXJoint::SetStoredWorldFrame(const PhysicsPose& frame)
+{
+	THROW_INTERNAL_ERROR_IF("Only a physics joint to the world has a frame in it", m_pBodyB != nullptr);
+	CheckFrame(frame);
+
+	m_state.frameB = frame;
+
+	if (m_pJoint == nullptr)
+		return;
+
+	m_pJoint->setLocalPose(physx::PxJointActorIndex::eACTOR0, ToPx(frame.position, frame.rotation));
+	CheckErrors();
 }
 
 PhysXJoint::~PhysXJoint()
@@ -234,24 +338,30 @@ physx::PxRigidActor* PhysXJoint::GetActor1() const
 	return &m_pBodyA->GetActor();
 }
 
-physx::PxTransform PhysXJoint::GetFrame0(const DirectX::XMFLOAT3& anchorB) const
+physx::PxTransform PhysXJoint::GetFrame0() const
 {
-	const physx::PxTransform frame(ToPx(anchorB), m_rotation);
-	const physx::PxRigidActor* pActor = GetActor0();
-
-	return pActor == nullptr ? frame : pActor->getGlobalPose().transformInv(frame);
+	return ToPx(m_state.frameB.position, m_state.frameB.rotation);
 }
 
 physx::PxTransform PhysXJoint::GetFrame1() const
 {
-	return GetActor1()->getGlobalPose().transformInv(physx::PxTransform(m_anchor, m_rotation));
+	return ToPx(m_state.frameA.position, m_state.frameA.rotation);
+}
+
+void PhysXJoint::SetFrames(const DirectX::XMFLOAT3& anchorB)
+{
+	const physx::PxTransform frame(ToPx(anchorB), m_rotation);
+	const physx::PxRigidActor* pActor = GetActor0();
+
+	m_state.frameB = PhysXConversions::FromPx(pActor == nullptr ? frame : pActor->getGlobalPose().transformInv(frame));
+	m_state.frameA = PhysXConversions::FromPx(GetActor1()->getGlobalPose().transformInv(physx::PxTransform(m_anchor, m_rotation)));
 }
 
 void PhysXJoint::Attach(JointPointer<physx::PxJoint> joint)
 {
 	joint->userData = this;
-	joint->setBreakForce(std::min(m_breakForce, PX_MAX_F32), std::min(m_breakTorque, PX_MAX_F32));
-	joint->setConstraintFlag(physx::PxConstraintFlag::eCOLLISION_ENABLED, m_bodiesCollide);
+	joint->setBreakForce(std::min(m_state.breakForce, PX_MAX_F32), std::min(m_state.breakTorque, PX_MAX_F32));
+	joint->setConstraintFlag(physx::PxConstraintFlag::eCOLLISION_ENABLED, m_state.bodiesCollide);
 	joint->setConstraintFlag(physx::PxConstraintFlag::eDRIVE_LIMITS_ARE_FORCES, true);
 
 	CheckErrors();
@@ -317,7 +427,7 @@ void* PhysXJoint::GetData() const
 void PhysXJoint::RefilterBodies()
 {
 	// whether the two collide may have changed, PhysX does not notice that by itself for pairs it already has
-	if (m_bodiesCollide || m_pBodyB == nullptr)
+	if (m_state.bodiesCollide || m_pBodyB == nullptr)
 		return;
 
 	// one of them is enough, the dynamic one is woken and so finds its touches again
@@ -339,7 +449,23 @@ PhysXFixedJoint::PhysXFixedJoint(std::shared_ptr<PhysXFoundation> foundation, Ph
 	:
 	PhysXJointImplementation(std::move(foundation), events, id, description)
 {
-	JointPointer<physx::PxFixedJoint> joint(physx::PxFixedJointCreate(GetPhysics(), GetActor0(), GetFrame0(description.anchor), GetActor1(), GetFrame1()));
+	SetFrames(description.anchor);
+	Create();
+}
+
+PhysXFixedJoint::PhysXFixedJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsJointState& state,
+	PhysicsBody* bodyA, PhysicsBody* bodyB, void* userData)
+	:
+	PhysXJointImplementation(std::move(foundation), events, id, state, bodyA, bodyB, userData)
+{
+	Create();
+}
+
+void PhysXFixedJoint::Create()
+{
+	m_state.type = PhysicsJointType::Fixed;
+
+	JointPointer<physx::PxFixedJoint> joint(physx::PxFixedJointCreate(GetPhysics(), GetActor0(), GetFrame0(), GetActor1(), GetFrame1()));
 	CheckCreated(joint.get());
 
 	Attach(JointPointer<physx::PxJoint>(joint.release()));
@@ -349,14 +475,39 @@ PhysXHingeJoint::PhysXHingeJoint(std::shared_ptr<PhysXFoundation> foundation, Ph
 	:
 	PhysXJointImplementation(std::move(foundation), events, id, description)
 {
-	CheckAngleLimits(description.limits);
+	m_state.limits = description.limits;
 
-	JointPointer<physx::PxD6Joint> joint(physx::PxD6JointCreate(GetPhysics(), GetActor0(), GetFrame0(description.anchor), GetActor1(), GetFrame1()));
+	SetFrames(description.anchor);
+	Create();
+}
+
+PhysXHingeJoint::PhysXHingeJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsJointState& state,
+	PhysicsBody* bodyA, PhysicsBody* bodyB, void* userData)
+	:
+	PhysXJointImplementation(std::move(foundation), events, id, state, bodyA, bodyB, userData)
+{
+	Create();
+}
+
+void PhysXHingeJoint::Create()
+{
+	m_state.type = PhysicsJointType::Hinge;
+
+	CheckAngleLimits(m_state.limits);
+	CheckDrive(m_state.drive, true);
+
+	JointPointer<physx::PxD6Joint> joint(physx::PxD6JointCreate(GetPhysics(), GetActor0(), GetFrame0(), GetActor1(), GetFrame1()));
 	CheckCreated(joint.get());
 
-	ApplyTwistLimits(*joint, description.limits);
+	ApplyTwistLimits(*joint, m_state.limits);
 
 	Attach(JointPointer<physx::PxJoint>(joint.release()));
+
+	if (m_state.drive.type != PhysicsJointDriveType::None)
+	{
+		ApplyDrive(m_state.drive);
+		CheckErrors();
+	}
 }
 
 float PhysXHingeJoint::GetAngle() const
@@ -375,6 +526,9 @@ void PhysXHingeJoint::SetLimits(const std::optional<PhysicsJointLimits>& limits)
 
 	CheckAngleLimits(limits);
 
+	if (!HasBroken())
+		m_state.limits = limits;
+
 	ApplyTwistLimits(joint, limits);
 	Wake();
 	CheckErrors();
@@ -382,48 +536,65 @@ void PhysXHingeJoint::SetLimits(const std::optional<PhysicsJointLimits>& limits)
 
 void PhysXHingeJoint::SetMotor(float targetSpeed, float maxTorque)
 {
-	physx::PxD6Joint& joint = GetD6();
+	GetD6();
 
 	CheckFinite(targetSpeed);
 	CheckNotNegative(maxTorque);
 
-	joint.setDrive(physx::PxD6Drive::eTWIST, physx::PxD6JointDrive(0.0f, motorDamping, maxTorque));
-	// PhysX turns the other way than the angle it measures
-	joint.setDriveVelocity(physx::PxVec3(0.0f), physx::PxVec3(-targetSpeed, 0.0f, 0.0f));
-
-	SetMotorRunning(targetSpeed != 0.0f);
-	Wake();
-	CheckErrors();
+	SetDrive({ PhysicsJointDriveType::Motor, targetSpeed, 0.0f, 0.0f, maxTorque });
 }
 
 void PhysXHingeJoint::SetSpring(float targetAngle, float stiffness, float damping, float maxTorque)
 {
-	physx::PxD6Joint& joint = GetD6();
+	GetD6();
 
 	CheckAngle(targetAngle);
 	CheckNotNegative(stiffness);
 	CheckNotNegative(damping);
 	CheckNotNegative(maxTorque);
 
-	joint.setDrive(physx::PxD6Drive::eTWIST, physx::PxD6JointDrive(stiffness, damping, maxTorque));
-	joint.setDrivePosition(physx::PxTransform(physx::PxQuat(targetAngle, physx::PxVec3(1.0f, 0.0f, 0.0f))));
-	joint.setDriveVelocity(physx::PxVec3(0.0f), physx::PxVec3(0.0f));
-
-	SetMotorRunning(false);
-	Wake();
-	CheckErrors();
+	SetDrive({ PhysicsJointDriveType::Spring, targetAngle, stiffness, damping, maxTorque });
 }
 
 void PhysXHingeJoint::StopDrive()
 {
-	physx::PxD6Joint& joint = GetD6();
+	GetD6();
 
-	joint.setDrive(physx::PxD6Drive::eTWIST, physx::PxD6JointDrive());
-	joint.setDriveVelocity(physx::PxVec3(0.0f), physx::PxVec3(0.0f));
+	SetDrive({});
+}
 
-	SetMotorRunning(false);
+void PhysXHingeJoint::SetDrive(const PhysicsJointDrive& drive)
+{
+	if (!HasBroken())
+		m_state.drive = drive;
+
+	ApplyDrive(drive);
 	Wake();
 	CheckErrors();
+}
+
+void PhysXHingeJoint::ApplyDrive(const PhysicsJointDrive& drive)
+{
+	physx::PxD6Joint& joint = GetD6();
+	physx::PxVec3 velocity(0.0f);
+
+	if (drive.type == PhysicsJointDriveType::Motor)
+	{
+		joint.setDrive(physx::PxD6Drive::eTWIST, physx::PxD6JointDrive(0.0f, motorDamping, drive.maxForce));
+		// PhysX turns the other way than the angle it measures
+		velocity.x = -drive.target;
+	}
+	else if (drive.type == PhysicsJointDriveType::Spring)
+	{
+		joint.setDrive(physx::PxD6Drive::eTWIST, physx::PxD6JointDrive(drive.stiffness, drive.damping, drive.maxForce));
+		joint.setDrivePosition(physx::PxTransform(physx::PxQuat(drive.target, physx::PxVec3(1.0f, 0.0f, 0.0f))));
+	}
+	else
+		joint.setDrive(physx::PxD6Drive::eTWIST, physx::PxD6JointDrive());
+
+	joint.setDriveVelocity(physx::PxVec3(0.0f), velocity);
+
+	SetMotorRunning(drive.type == PhysicsJointDriveType::Motor && drive.target != 0.0f);
 }
 
 physx::PxD6Joint& PhysXHingeJoint::GetD6() const
@@ -437,15 +608,41 @@ PhysXSliderJoint::PhysXSliderJoint(std::shared_ptr<PhysXFoundation> foundation, 
 	:
 	PhysXJointImplementation(std::move(foundation), events, id, description)
 {
-	if (description.limits)
-		CheckLimits(*description.limits);
+	m_state.limits = description.limits;
 
-	JointPointer<physx::PxD6Joint> joint(physx::PxD6JointCreate(GetPhysics(), GetActor0(), GetFrame0(description.anchor), GetActor1(), GetFrame1()));
+	SetFrames(description.anchor);
+	Create();
+}
+
+PhysXSliderJoint::PhysXSliderJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsJointState& state,
+	PhysicsBody* bodyA, PhysicsBody* bodyB, void* userData)
+	:
+	PhysXJointImplementation(std::move(foundation), events, id, state, bodyA, bodyB, userData)
+{
+	Create();
+}
+
+void PhysXSliderJoint::Create()
+{
+	m_state.type = PhysicsJointType::Slider;
+
+	if (m_state.limits)
+		CheckLimits(*m_state.limits);
+
+	CheckDrive(m_state.drive, false);
+
+	JointPointer<physx::PxD6Joint> joint(physx::PxD6JointCreate(GetPhysics(), GetActor0(), GetFrame0(), GetActor1(), GetFrame1()));
 	CheckCreated(joint.get());
 
-	ApplySliderLimits(GetPhysics(), *joint, description.limits);
+	ApplySliderLimits(GetPhysics(), *joint, m_state.limits);
 
 	Attach(JointPointer<physx::PxJoint>(joint.release()));
+
+	if (m_state.drive.type != PhysicsJointDriveType::None)
+	{
+		ApplyDrive(m_state.drive);
+		CheckErrors();
+	}
 }
 
 float PhysXSliderJoint::GetPosition() const
@@ -460,6 +657,9 @@ void PhysXSliderJoint::SetLimits(const std::optional<PhysicsJointLimits>& limits
 	if (limits)
 		CheckLimits(*limits);
 
+	if (!HasBroken())
+		m_state.limits = limits;
+
 	ApplySliderLimits(GetPhysics(), joint, limits);
 	Wake();
 	CheckErrors();
@@ -467,47 +667,64 @@ void PhysXSliderJoint::SetLimits(const std::optional<PhysicsJointLimits>& limits
 
 void PhysXSliderJoint::SetMotor(float targetSpeed, float maxForce)
 {
-	physx::PxD6Joint& joint = GetD6();
+	GetD6();
 
 	CheckFinite(targetSpeed);
 	CheckNotNegative(maxForce);
 
-	joint.setDrive(physx::PxD6Drive::eX, physx::PxD6JointDrive(0.0f, motorDamping, maxForce));
-	joint.setDriveVelocity(physx::PxVec3(targetSpeed, 0.0f, 0.0f), physx::PxVec3(0.0f));
-
-	SetMotorRunning(targetSpeed != 0.0f);
-	Wake();
-	CheckErrors();
+	SetDrive({ PhysicsJointDriveType::Motor, targetSpeed, 0.0f, 0.0f, maxForce });
 }
 
 void PhysXSliderJoint::SetSpring(float targetPosition, float stiffness, float damping, float maxForce)
 {
-	physx::PxD6Joint& joint = GetD6();
+	GetD6();
 
 	CheckFinite(targetPosition);
 	CheckNotNegative(stiffness);
 	CheckNotNegative(damping);
 	CheckNotNegative(maxForce);
 
-	joint.setDrive(physx::PxD6Drive::eX, physx::PxD6JointDrive(stiffness, damping, maxForce));
-	joint.setDrivePosition(physx::PxTransform(physx::PxVec3(targetPosition, 0.0f, 0.0f)));
-	joint.setDriveVelocity(physx::PxVec3(0.0f), physx::PxVec3(0.0f));
-
-	SetMotorRunning(false);
-	Wake();
-	CheckErrors();
+	SetDrive({ PhysicsJointDriveType::Spring, targetPosition, stiffness, damping, maxForce });
 }
 
 void PhysXSliderJoint::StopDrive()
 {
-	physx::PxD6Joint& joint = GetD6();
+	GetD6();
 
-	joint.setDrive(physx::PxD6Drive::eX, physx::PxD6JointDrive());
-	joint.setDriveVelocity(physx::PxVec3(0.0f), physx::PxVec3(0.0f));
+	SetDrive({});
+}
 
-	SetMotorRunning(false);
+void PhysXSliderJoint::SetDrive(const PhysicsJointDrive& drive)
+{
+	if (!HasBroken())
+		m_state.drive = drive;
+
+	ApplyDrive(drive);
 	Wake();
 	CheckErrors();
+}
+
+void PhysXSliderJoint::ApplyDrive(const PhysicsJointDrive& drive)
+{
+	physx::PxD6Joint& joint = GetD6();
+	physx::PxVec3 velocity(0.0f);
+
+	if (drive.type == PhysicsJointDriveType::Motor)
+	{
+		joint.setDrive(physx::PxD6Drive::eX, physx::PxD6JointDrive(0.0f, motorDamping, drive.maxForce));
+		velocity.x = drive.target;
+	}
+	else if (drive.type == PhysicsJointDriveType::Spring)
+	{
+		joint.setDrive(physx::PxD6Drive::eX, physx::PxD6JointDrive(drive.stiffness, drive.damping, drive.maxForce));
+		joint.setDrivePosition(physx::PxTransform(physx::PxVec3(drive.target, 0.0f, 0.0f)));
+	}
+	else
+		joint.setDrive(physx::PxD6Drive::eX, physx::PxD6JointDrive());
+
+	joint.setDriveVelocity(velocity, physx::PxVec3(0.0f));
+
+	SetMotorRunning(drive.type == PhysicsJointDriveType::Motor && drive.target != 0.0f);
 }
 
 physx::PxD6Joint& PhysXSliderJoint::GetD6() const
@@ -521,22 +738,47 @@ PhysXBallJoint::PhysXBallJoint(std::shared_ptr<PhysXFoundation> foundation, Phys
 	:
 	PhysXJointImplementation(std::move(foundation), events, id, description)
 {
+	// swingLimits take the place of swingLimit, which is checked all the same
 	CheckSwingLimit(description.swingLimit);
-	CheckSwingLimits(description.swingLimits);
-	CheckAngleLimits(description.twistLimits);
+
+	if (!description.swingLimits)
+		m_state.swingLimit = description.swingLimit;
+
+	m_state.swingLimits = description.swingLimits;
+	m_state.twistLimits = description.twistLimits;
 
 	if (description.swingLimits)
 		SetSecondAxis(description.swingAxis);
 
-	JointPointer<physx::PxD6Joint> joint(physx::PxD6JointCreate(GetPhysics(), GetActor0(), GetFrame0(description.anchor), GetActor1(), GetFrame1()));
+	SetFrames(description.anchor);
+	Create();
+}
+
+PhysXBallJoint::PhysXBallJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsJointState& state,
+	PhysicsBody* bodyA, PhysicsBody* bodyB, void* userData)
+	:
+	PhysXJointImplementation(std::move(foundation), events, id, state, bodyA, bodyB, userData)
+{
+	Create();
+}
+
+void PhysXBallJoint::Create()
+{
+	m_state.type = PhysicsJointType::Ball;
+
+	CheckSwingLimit(m_state.swingLimit);
+	CheckSwingLimits(m_state.swingLimits);
+	CheckAngleLimits(m_state.twistLimits);
+
+	JointPointer<physx::PxD6Joint> joint(physx::PxD6JointCreate(GetPhysics(), GetActor0(), GetFrame0(), GetActor1(), GetFrame1()));
 	CheckCreated(joint.get());
 
-	if (description.swingLimits)
-		ApplySwingLimits(*joint, *description.swingLimits);
+	if (m_state.swingLimits)
+		ApplySwingLimits(*joint, *m_state.swingLimits);
 	else
-		ApplySwingLimit(*joint, description.swingLimit);
+		ApplySwingLimit(*joint, m_state.swingLimit);
 
-	ApplyTwistLimits(*joint, description.twistLimits);
+	ApplyTwistLimits(*joint, m_state.twistLimits);
 
 	Attach(JointPointer<physx::PxJoint>(joint.release()));
 }
@@ -549,6 +791,13 @@ void PhysXBallJoint::SetLimits(const std::optional<float>& swingLimit, const std
 
 	physx::PxD6Joint& joint = *static_cast<physx::PxD6Joint*>(m_pJoint);
 
+	if (!HasBroken())
+	{
+		m_state.swingLimit = swingLimit;
+		m_state.swingLimits.reset();
+		m_state.twistLimits = twistLimits;
+	}
+
 	ApplySwingLimit(joint, swingLimit);
 	ApplyTwistLimits(joint, twistLimits);
 	Wake();
@@ -559,21 +808,42 @@ PhysXDistanceJoint::PhysXDistanceJoint(std::shared_ptr<PhysXFoundation> foundati
 	:
 	PhysXJointImplementation(std::move(foundation), events, id, description)
 {
-	CheckDistances(description.minDistance, description.maxDistance);
-	CheckNotNegative(description.stiffness);
-	CheckNotNegative(description.damping);
+	m_state.minDistance = description.minDistance;
+	m_state.maxDistance = description.maxDistance;
+	m_state.stiffness = description.stiffness;
+	m_state.damping = description.damping;
 
-	JointPointer<physx::PxDistanceJoint> joint(physx::PxDistanceJointCreate(GetPhysics(), GetActor0(), GetFrame0(description.anchorB), GetActor1(), GetFrame1()));
+	SetFrames(description.anchorB);
+	Create();
+}
+
+PhysXDistanceJoint::PhysXDistanceJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsJointState& state,
+	PhysicsBody* bodyA, PhysicsBody* bodyB, void* userData)
+	:
+	PhysXJointImplementation(std::move(foundation), events, id, state, bodyA, bodyB, userData)
+{
+	Create();
+}
+
+void PhysXDistanceJoint::Create()
+{
+	m_state.type = PhysicsJointType::Distance;
+
+	CheckDistances(m_state.minDistance, m_state.maxDistance);
+	CheckNotNegative(m_state.stiffness);
+	CheckNotNegative(m_state.damping);
+
+	JointPointer<physx::PxDistanceJoint> joint(physx::PxDistanceJointCreate(GetPhysics(), GetActor0(), GetFrame0(), GetActor1(), GetFrame1()));
 	CheckCreated(joint.get());
 
 	// the default lets hard limits act 2.5 cm early
 	joint->setTolerance(0.001f);
-	ApplyDistances(*joint, description.minDistance, description.maxDistance);
+	ApplyDistances(*joint, m_state.minDistance, m_state.maxDistance);
 
-	if (description.stiffness > 0.0f || description.damping > 0.0f)
+	if (m_state.stiffness > 0.0f || m_state.damping > 0.0f)
 	{
-		joint->setStiffness(description.stiffness);
-		joint->setDamping(description.damping);
+		joint->setStiffness(m_state.stiffness);
+		joint->setDamping(m_state.damping);
 		joint->setDistanceJointFlag(physx::PxDistanceJointFlag::eSPRING_ENABLED, true);
 	}
 
@@ -590,6 +860,12 @@ void PhysXDistanceJoint::SetDistances(float minDistance, float maxDistance)
 	physx::PxDistanceJoint& joint = GetDistanceJoint();
 
 	CheckDistances(minDistance, maxDistance);
+
+	if (!HasBroken())
+	{
+		m_state.minDistance = minDistance;
+		m_state.maxDistance = maxDistance;
+	}
 
 	ApplyDistances(joint, minDistance, maxDistance);
 	Wake();

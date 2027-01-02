@@ -14,8 +14,10 @@ class PhysXFoundation;
 class PhysXJoint
 {
 public:
-	// checks what all joints share, the derived constructor creates the PhysX joint
+	// check what all joints share, the derived constructor creates the PhysX joint
 	PhysXJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsJointDescription& description);
+	PhysXJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsJointState& state, PhysicsBody* bodyA,
+		PhysicsBody* bodyB, void* userData);
 	PhysXJoint(const PhysXJoint&) = delete;
 	PhysXJoint& operator=(const PhysXJoint&) = delete;
 	virtual ~PhysXJoint();
@@ -50,14 +52,22 @@ protected:
 	template<class JointType>
 	using JointPointer = std::unique_ptr<JointType, Releaser>;
 
+public: // the state, also of detached joints
+	PhysicsJointState GetStoredState() const;
+	void SetStoredWorldFrame(const PhysicsPose& frame);
+
 protected:
 	physx::PxPhysics& GetPhysics() const;
 
-	// actors and frames for the PhysX create functions, anchorB is where the frame of B is
+	// actors and frames for the PhysX create functions
 	physx::PxRigidActor* GetActor0() const;
 	physx::PxRigidActor* GetActor1() const;
-	physx::PxTransform GetFrame0(const DirectX::XMFLOAT3& anchorB) const;
+	physx::PxTransform GetFrame0() const;
 	physx::PxTransform GetFrame1() const;
+
+	// puts the frames of the state where a description wants them, for the poses the bodies have. anchorB is where the
+	// one of B is
+	void SetFrames(const DirectX::XMFLOAT3& anchorB);
 
 	// turns the frames so that their Y axis is along the direction, as far as it is at a right angle to the axis
 	void SetSecondAxis(const DirectX::XMFLOAT3& direction);
@@ -80,11 +90,13 @@ protected:
 	void* GetData() const;
 
 private:
+	void CheckBodies() const;
 	void RefilterBodies();
 	void UpdateBodies();
 
 protected:
 	physx::PxJoint* m_pJoint = nullptr;
+	PhysicsJointState m_state; // as given, isBroken is in m_isBroken
 
 private:
 	std::shared_ptr<PhysXFoundation> m_foundation;
@@ -93,12 +105,9 @@ private:
 	PhysXBody* m_pBodyA = nullptr;
 	PhysXBody* m_pBodyB = nullptr;
 
-	// used until the joint is created
+	// of a description, until the frames are set
 	physx::PxVec3 m_anchor = physx::PxVec3(0.0f);
 	physx::PxQuat m_rotation = physx::PxQuat(physx::PxIdentity);
-	bool m_bodiesCollide = false;
-	float m_breakForce = 0.0f;
-	float m_breakTorque = 0.0f;
 
 	void* m_pUserData = nullptr;
 	bool m_isBroken = false;
@@ -157,18 +166,35 @@ public:
 	{
 		return *this;
 	}
+
+	virtual PhysicsJointState GetState() const override
+	{
+		return GetStoredState();
+	}
+
+	virtual void SetWorldFrame(const PhysicsPose& frame) override
+	{
+		SetStoredWorldFrame(frame);
+	}
 };
 
 class PhysXFixedJoint final : public PhysXJointImplementation<PhysicsFixedJoint, PhysicsJointType::Fixed>
 {
 public:
 	PhysXFixedJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsFixedJointDescription& description);
+	PhysXFixedJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsJointState& state, PhysicsBody* bodyA,
+		PhysicsBody* bodyB, void* userData);
+
+private:
+	void Create();
 };
 
 class PhysXHingeJoint final : public PhysXJointImplementation<PhysicsHingeJoint, PhysicsJointType::Hinge>
 {
 public:
 	PhysXHingeJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsHingeJointDescription& description);
+	PhysXHingeJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsJointState& state, PhysicsBody* bodyA,
+		PhysicsBody* bodyB, void* userData);
 
 public:
 	virtual float GetAngle() const override;
@@ -178,6 +204,9 @@ public:
 	virtual void StopDrive() override;
 
 private:
+	void Create();
+	void SetDrive(const PhysicsJointDrive& drive);
+	void ApplyDrive(const PhysicsJointDrive& drive);
 	physx::PxD6Joint& GetD6() const;
 };
 
@@ -185,6 +214,8 @@ class PhysXSliderJoint final : public PhysXJointImplementation<PhysicsSliderJoin
 {
 public:
 	PhysXSliderJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsSliderJointDescription& description);
+	PhysXSliderJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsJointState& state, PhysicsBody* bodyA,
+		PhysicsBody* bodyB, void* userData);
 
 public:
 	virtual float GetPosition() const override;
@@ -194,6 +225,9 @@ public:
 	virtual void StopDrive() override;
 
 private:
+	void Create();
+	void SetDrive(const PhysicsJointDrive& drive);
+	void ApplyDrive(const PhysicsJointDrive& drive);
 	physx::PxD6Joint& GetD6() const;
 };
 
@@ -201,20 +235,28 @@ class PhysXBallJoint final : public PhysXJointImplementation<PhysicsBallJoint, P
 {
 public:
 	PhysXBallJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsBallJointDescription& description);
+	PhysXBallJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsJointState& state, PhysicsBody* bodyA,
+		PhysicsBody* bodyB, void* userData);
 
 public:
 	virtual void SetLimits(const std::optional<float>& swingLimit, const std::optional<PhysicsJointLimits>& twistLimits) override;
+
+private:
+	void Create();
 };
 
 class PhysXDistanceJoint final : public PhysXJointImplementation<PhysicsDistanceJoint, PhysicsJointType::Distance>
 {
 public:
 	PhysXDistanceJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsDistanceJointDescription& description);
+	PhysXDistanceJoint(std::shared_ptr<PhysXFoundation> foundation, PhysXEvents& events, std::uint64_t id, const PhysicsJointState& state, PhysicsBody* bodyA,
+		PhysicsBody* bodyB, void* userData);
 
 public:
 	virtual float GetDistance() const override;
 	virtual void SetDistances(float minDistance, float maxDistance) override;
 
 private:
+	void Create();
 	physx::PxDistanceJoint& GetDistanceJoint() const;
 };

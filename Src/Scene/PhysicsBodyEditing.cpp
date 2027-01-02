@@ -7,6 +7,7 @@
 #include "Scene/MeshGeometry.h"
 #include "Scene/ModelData.h"
 #include "Scene/ModelShapes.h"
+#include "Scene/PhysicsJoints.h"
 #include "Scene/Components/HierarchyComponent.h"
 #include "Scene/Components/MeshSourceComponent.h"
 #include "Scene/Components/ModelComponent.h"
@@ -731,6 +732,9 @@ namespace
 				physics.appliedPose = pose;
 			}
 
+			// those of the old body and to it are detached
+			PhysicsJoints::Reconnect(scene, *context.physics, entity);
+
 			return;
 		}
 
@@ -772,16 +776,18 @@ namespace
 PhysicsPose PhysicsBodyEditing::GetSavedPose(const PhysicsComponent& physics)
 {
 	const PhysicsPose pose = physics.body->GetPose();
-	const PhysicsPose& known = physics.previousPose;
 
+	return IsSamePose(pose, physics.previousPose) ? physics.previousPose : pose;
+}
+
+bool PhysicsBodyEditing::IsSamePose(const PhysicsPose& pose, const PhysicsPose& known)
+{
 	const float scale = (std::max)({ 1.0f, std::fabs(pose.position.x), std::fabs(pose.position.y), std::fabs(pose.position.z) });
 
-	const bool isSame = IsNear(pose.position.x, known.position.x, scale) && IsNear(pose.position.y, known.position.y, scale)
+	return IsNear(pose.position.x, known.position.x, scale) && IsNear(pose.position.y, known.position.y, scale)
 		&& IsNear(pose.position.z, known.position.z, scale)
 		&& IsNear(pose.rotation.x, known.rotation.x, 1.0f) && IsNear(pose.rotation.y, known.rotation.y, 1.0f)
 		&& IsNear(pose.rotation.z, known.rotation.z, 1.0f) && IsNear(pose.rotation.w, known.rotation.w, 1.0f);
-
-	return isSame ? known : pose;
 }
 
 void PhysicsBodyEditing::Move(Scene& scene, Entity entity, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation)
@@ -789,7 +795,10 @@ void PhysicsBodyEditing::Move(Scene& scene, Entity entity, const DirectX::XMFLOA
 	PhysicsComponent& physics = scene.GetRegistry().Get<PhysicsComponent>(entity);
 	TransformComponent& transform = scene.GetRegistry().Get<TransformComponent>(entity);
 
+	const PhysicsPose from = GetSavedPose(physics);
+
 	physics.body->SetPose(position, rotation);
+	PhysicsJoints::FollowBody(scene.GetRegistry(), entity, from, { position, rotation });
 
 	// replaces a target which is still pending
 	if (physics.body->GetMotionType() == PhysicsMotionType::Kinematic)
@@ -842,6 +851,7 @@ void PhysicsBodyEditing::Extend(ComponentType& type)
 			description.motionType = PhysicsMotionType::Static;
 
 			scene.AddPhysicsBody(entity, *context.physics, std::move(description));
+			PhysicsJoints::Reconnect(scene, *context.physics, entity);
 		};
 
 	type.remove = [](Scene& scene, Entity entity, const SceneLoadContext&) { scene.GetRegistry().Remove<PhysicsComponent>(entity); };

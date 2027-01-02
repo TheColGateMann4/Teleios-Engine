@@ -4,6 +4,7 @@
 #include "System/GridChanges.h"
 
 class PhysicsHeightFieldShape;
+class PhysicsJoint;
 
 // body of a PhysicsWorld, destroying it removes it from the world
 // when the world is destroyed first, the body is detached: its methods throw, but destroying it is safe
@@ -52,6 +53,11 @@ public: // simulation
 	// always true for a static body
 	virtual bool IsSleeping() const = 0;
 	virtual void WakeUp() = 0;
+
+public: // joints
+	// of those which are attached to this body, as either of their two
+	virtual std::size_t GetJointCount() const = 0;
+	virtual PhysicsJoint& GetJoint(std::size_t index) const = 0; // in no particular order
 
 public: // height fields
 	// the body has to have one height field and nothing else, whose surface becomes that of 'shape', which needs the same

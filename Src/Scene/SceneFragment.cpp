@@ -1,6 +1,8 @@
 #include "SceneFragment.h"
 
 #include "Macros/ErrorMacros.h"
+#include "Physics/PhysicsWorld.h"
+#include "Scene/PhysicsJoints.h"
 #include "Scene/Scene.h"
 #include "Scene/SceneContent.h"
 
@@ -12,6 +14,7 @@
 #include "Components/IdComponent.h"
 #include "Components/JointAttachmentComponent.h"
 #include "Components/PhysicsComponent.h"
+#include "Components/PhysicsJointsComponent.h"
 #include "Components/SkinComponent.h"
 
 #include <algorithm>
@@ -28,14 +31,16 @@ namespace
 			Described, // of a component which is its description
 			Data, // of one which is kept in DataComponents
 			Skin,
-			JointAttachment
+			JointAttachment,
+			PhysicsJoint // to the body of the target, which is its body B
 		};
 
 		std::uint64_t owner = 0;
 		std::uint64_t target = 0;
 		Kind kind = Kind::Described;
 		std::string type; // name of the component, of a described or data one
-		std::vector<std::uint32_t> path; // indices of fields and of elements of arrays, down to the handle
+		std::vector<std::uint32_t> path; // indices of fields and of elements of arrays, down to the handle, or of the joint
+		PhysicsJointState joint = {}; // of a physics joint at the capture, its name is in 'type'
 	};
 
 	bool CanHoldEntities(const ValueDescription& value)
@@ -153,7 +158,8 @@ namespace
 		return value;
 	}
 
-	// of all components of the other entities which can be reached: described ones, those kept as data, skins and joint attachments
+	// of all components of the other entities which can be reached: described ones, those kept as data, skins, joint
+	// attachments and physics joints
 	std::vector<Reference> FindReferences(const Scene& scene, const std::unordered_map<Entity, std::uint64_t>& captured)
 	{
 		const Registry& registry = scene.GetRegistry();
@@ -183,6 +189,16 @@ namespace
 
 				if (const JointAttachmentComponent* attachment = registry.TryGet<JointAttachmentComponent>(entity))
 					add(attachment->animator, Reference::Kind::JointAttachment, {}, {});
+
+				if (const PhysicsJointsComponent* joints = registry.TryGet<PhysicsJointsComponent>(entity))
+					for (std::uint32_t i = 0; i < joints->joints.size(); i++)
+					{
+						const PhysicsJointsComponent::Entry& entry = joints->joints[i];
+
+						if (const auto found = captured.find(entry.bodyB); found != captured.end())
+							references.push_back({ id.id, found->second, Reference::Kind::PhysicsJoint, entry.name, { i },
+								entry.joint != nullptr ? entry.joint->GetState() : entry.state });
+					}
 
 				if (const DataComponents* data = registry.TryGet<DataComponents>(entity))
 					for (const DataComponent& component : data->components)
@@ -240,6 +256,35 @@ namespace
 			if (void* component = const_cast<void*>(type->get(registry, owner)))
 				set(FindEntity(AsValue(*type->description), component, reference.path));
 		}
+	}
+
+	// the joint was detached when the body of the target was destroyed. The entry keeps the state it had at the capture,
+	// and Reconnect makes the joint once all targets are set
+	void RestoreJoint(Scene& scene, Entity owner, const Reference& reference, Entity target)
+	{
+		PhysicsJointsComponent* component = scene.GetRegistry().TryGet<PhysicsJointsComponent>(owner);
+
+		if (component == nullptr)
+			return;
+
+		// of a destroyed entity, not one which was set since
+		const auto isWaiting = [&](const PhysicsJointsComponent::Entry& entry)
+			{
+				return entry.name == reference.type && !entry.bodyB.IsNull() && !scene.IsAlive(entry.bodyB);
+			};
+
+		// at its index, unless others were removed since
+		const size_t index = reference.path.front();
+		auto found = index < component->joints.size() && isWaiting(component->joints[index])
+			? component->joints.begin() + index : std::ranges::find_if(component->joints, isWaiting);
+
+		if (found == component->joints.end())
+			return;
+
+		found->bodyB = target;
+		found->state = reference.joint;
+		found->joint.reset();
+		found->moveOrigin.reset();
 	}
 
 	std::unordered_map<std::uint64_t, Entity> GetLivingIds(const Scene& scene)
@@ -473,7 +518,19 @@ SceneLoadResult SceneFragment::Add(Scene& scene, const SceneLoadContext& context
 
 	for (const Reference& reference : data.references)
 		if (const auto owner = living.find(reference.owner); owner != living.end())
-			RestoreReference(scene, owner->second, reference, getRestored(reference.target));
+		{
+			const Entity target = getRestored(reference.target);
+
+			if (reference.kind != Reference::Kind::PhysicsJoint)
+				RestoreReference(scene, owner->second, reference, target);
+			else
+			{
+				RestoreJoint(scene, owner->second, reference, target);
+
+				if (context.physics != nullptr)
+					PhysicsJoints::Reconnect(scene, *context.physics, target);
+			}
+		}
 
 	if (data.activeCamera)
 		if (const Entity camera = getRestored(*data.activeCamera); scene.IsAlive(camera) && registry.Has<CameraComponent>(camera))

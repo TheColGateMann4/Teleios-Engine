@@ -3,6 +3,8 @@
 #include "Ecs/Registry.h"
 #include "Scene/Components/PhysicsComponent.h"
 #include "Scene/Components/TransformComponent.h"
+#include "Scene/PhysicsBodyEditing.h"
+#include "Scene/PhysicsJoints.h"
 
 namespace
 {
@@ -72,7 +74,7 @@ void PhysicsSystem::ApplyPoses(Registry& registry, float alpha)
 
 void PhysicsSystem::FollowTransforms(Registry& registry)
 {
-	registry.ForEach<PhysicsComponent, TransformComponent>([](Entity, PhysicsComponent& physics, const TransformComponent& transform)
+	registry.ForEach<PhysicsComponent, TransformComponent>([&registry](Entity entity, PhysicsComponent& physics, const TransformComponent& transform)
 		{
 			PhysicsPose pose;
 			pose.position = transform.GetPosition();
@@ -82,6 +84,7 @@ void PhysicsSystem::FollowTransforms(Registry& registry)
 				return;
 
 			PhysicsBody& body = *physics.body;
+			const PhysicsPose from = PhysicsBodyEditing::GetSavedPose(physics);
 
 			body.SetPose(pose.position, pose.rotation);
 
@@ -92,6 +95,8 @@ void PhysicsSystem::FollowTransforms(Registry& registry)
 			physics.previousPose = pose;
 			DirectX::XMStoreFloat4(&physics.previousPose.rotation, transform.GetQuaternionRotation());
 			physics.appliedPose = pose;
+
+			PhysicsJoints::FollowBody(registry, entity, from, physics.previousPose);
 		});
 }
 

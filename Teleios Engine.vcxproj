@@ -369,6 +369,7 @@
     <ClCompile Include="Src\Scene\SceneFileContent.cpp" />
     <ClCompile Include="Src\Scene\Prefab.cpp" />
     <ClCompile Include="Src\Scene\ScenePicking.cpp" />
+    <ClCompile Include="Src\Scene\PhysicsJoints.cpp" />
     <ClCompile Include="Src\Scene\Ragdolls.cpp" />
     <ClCompile Include="Src\Scene\SceneTables.cpp" />
     <ClCompile Include="Src\Scene\SceneTableTypes.cpp" />
@@ -730,6 +731,7 @@
     <ClInclude Include="Src\Scene\SceneContent.h" />
     <ClInclude Include="Src\Scene\Prefab.h" />
     <ClInclude Include="Src\Scene\ScenePicking.h" />
+    <ClInclude Include="Src\Scene\PhysicsJoints.h" />
     <ClInclude Include="Src\Scene\Ragdolls.h" />
     <ClInclude Include="Src\Scene\Components\PrefabComponent.h" />
     <ClInclude Include="Src\Scene\SceneTables.h" />
@@ -816,6 +818,7 @@
     <ClInclude Include="Src\Scene\Components\MeshComponent.h" />
     <ClInclude Include="Src\Scene\Components\ModelComponent.h" />
     <ClInclude Include="Src\Scene\Components\NameComponent.h" />
+    <ClInclude Include="Src\Scene\Components\PhysicsJointsComponent.h" />
     <ClInclude Include="Src\Scene\Components\PhysicsComponent.h" />
     <ClInclude Include="Src\Scene\Components\EndpointComponent.h" />
     <ClInclude Include="Src\Scene\Components\UiDocumentComponent.h" />

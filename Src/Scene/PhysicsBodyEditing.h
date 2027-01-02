@@ -17,6 +17,10 @@ namespace PhysicsBodyEditing
 	// the known one is returned
 	PhysicsPose GetSavedPose(const PhysicsComponent& physics);
 
-	// puts the body of the entity and its transform to a pose, for an editor which moves an object. Velocities stay
+	// whether the poses differ by no more than such rounding errors
+	bool IsSamePose(const PhysicsPose& first, const PhysicsPose& second);
+
+	// puts the body of the entity and its transform to a pose, for an editor which moves an object. Velocities stay, and its
+	// joints to the world go along
 	void Move(Scene& scene, Entity entity, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT4& rotation);
 }

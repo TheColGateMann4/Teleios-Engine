@@ -24,5 +24,6 @@ One line per report. Check here before starting new research, and use the freshn
 | [scene-editor.md](scene-editor.md) | What a scene editor (milestone 8) has, lacks and is blocked by: inspector, picking, undo, play and stop, game components, assets, large worlds, gizmos | `dd8a6ac` |
 | [build-times.md](build-times.md) | Measured build times before and after the precompiled header, what made builds slow: project settings, which headers reach how many files and change how often, what a precompiled header has to watch out for | `cbb44bd` |
 | [network-encryption.md](network-encryption.md) | For encryption (milestone 7): every packet of the handshakes, where to encrypt, what breaks, libsodium, proven protocols, hooks for admission | `19d1bc4` |
+| [bodies-on-child-entities.md](bodies-on-child-entities.md) | Every place which relies on physics bodies being on entities without a parent, the order of world transforms in the frame, what allows only one root in a prefab | `3733cb88` |
 
 General engine knowledge is in `ARCHITECTURE.md`.

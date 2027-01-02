@@ -1,5 +1,6 @@
 #pragma once
 #include "Includes/CppIncludes.h"
+#include "Physics/PhysicsTypes.h"
 #include <DirectXMath.h>
 
 #include <limits>
@@ -7,8 +8,6 @@
 // joints connect two bodies, or one body with the world
 // angles and positions are those of body A relative to body B (or the world), and are 0 in the poses of creation
 // positive is along the axis, and around it in the direction of XMQuaternionRotationAxis. The axis moves with the bodies
-
-class PhysicsBody;
 
 enum class PhysicsJointType
 {
@@ -94,9 +93,54 @@ struct PhysicsDistanceJointDescription : PhysicsJointDescription
 	float damping = 0.0f; // newtons per metre per second
 };
 
+enum class PhysicsJointDriveType
+{
+	None,
+	Motor,
+	Spring
+};
+
+// of hinges and sliders
+struct PhysicsJointDrive
+{
+	PhysicsJointDriveType type = PhysicsJointDriveType::None;
+	float target = 0.0f; // speed of a motor, angle or position of a spring
+	float stiffness = 0.0f; // of a spring
+	float damping = 0.0f; // of a spring
+	float maxForce = 0.0f; // or torque
+};
+
+// everything a joint is, apart from its bodies and user data. PhysicsWorld::CreateJoint makes the same joint from it
+struct PhysicsJointState
+{
+	PhysicsJointType type = PhysicsJointType::Fixed;
+
+	// in the bodies, frameB in the world for a joint to the world. Angle and position are 0 where the two are the same
+	PhysicsPose frameA;
+	PhysicsPose frameB;
+
+	bool bodiesCollide = false;
+	float breakForce = std::numeric_limits<float>::infinity();
+	float breakTorque = std::numeric_limits<float>::infinity();
+
+	std::optional<PhysicsJointLimits> limits; // angle of a hinge, position of a slider
+	std::optional<float> swingLimit; // of ball joints, as the following two
+	std::optional<PhysicsJointLimits> twistLimits;
+	std::optional<PhysicsSwingLimits> swingLimits;
+
+	// of distance joints
+	float minDistance = 0.0f;
+	float maxDistance = std::numeric_limits<float>::infinity();
+	float stiffness = 0.0f;
+	float damping = 0.0f;
+
+	PhysicsJointDrive drive;
+	bool isBroken = false;
+};
+
 // joint of a PhysicsWorld, destroying it removes it and wakes its bodies
 // when one of its bodies or the world is destroyed first, the joint is detached: IsAttached is false, the other methods
-// throw, but destroying it is safe
+// throw, apart from GetState, and destroying it is safe
 // a broken joint stays attached and can be read, but it no longer acts, and its setters have no effect
 // setters of limits, motors and springs wake the bodies
 // PhysicsBody::SetPose works on jointed bodies, the joint then pulls them back together
@@ -116,6 +160,12 @@ public:
 
 	virtual bool IsBroken() const = 0;
 	virtual bool IsAttached() const = 0;
+
+	// the values as they were given to the joint, also of a detached one
+	virtual PhysicsJointState GetState() const = 0;
+
+	// moves a joint to the world to another place of it (frameB of the state), also one which is detached. Nothing is woken
+	virtual void SetWorldFrame(const PhysicsPose& frame) = 0;
 };
 
 class PhysicsFixedJoint : public PhysicsJoint
