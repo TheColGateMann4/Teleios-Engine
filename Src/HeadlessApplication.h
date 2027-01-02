@@ -35,6 +35,11 @@ public:
 	// can be called from any thread, also before Run
 	void RequestExit();
 
+protected:
+	// as in Application: without it nothing is simulated, bodies follow entities which are moved and the audio is muted
+	void SetSimulating(bool isSimulating);
+	bool IsSimulating() const;
+
 protected: // hooks for derived applications
 	// called once, by Initialize
 	virtual void InitializeScene();
@@ -50,6 +55,8 @@ protected: // hooks for derived applications
 
 private:
 	bool m_isInitialized = false;
+	bool m_isSimulating = true;
+	bool m_wasAudioMuted = false; // before the simulation was stopped
 	std::atomic<bool> m_isExitRequested = false;
 
 protected:

@@ -610,6 +610,11 @@ void Scene::ApplyPhysicsPoses(float alpha)
 	Ragdolls::ApplyPoses(m_registry, alpha);
 }
 
+void Scene::MoveBodiesToEntities()
+{
+	PhysicsSystem::FollowTransforms(m_registry);
+}
+
 void Scene::UpdateAnimations(float deltaTime)
 {
 	Ragdolls::Advance(m_registry, deltaTime);

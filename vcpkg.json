@@ -6,7 +6,7 @@
 		"rapidjson",
 		{
 			"name": "imgui",
-			"features": [ "freetype-svg", "win32-binding", "dx12-binding" ]
+			"features": [ "docking-experimental", "freetype-svg", "win32-binding", "dx12-binding" ]
 		},
 		"directxtk12",
 		{

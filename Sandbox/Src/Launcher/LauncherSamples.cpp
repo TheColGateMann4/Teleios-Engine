@@ -21,6 +21,7 @@ namespace
 		{ L"Animation", L"Skinned characters, blending, attachments and a crowd of up to 1000", L"-animation", IDR_LAUNCHER_ANIMATION, 0x3FAFB0 },
 		{ L"Animation Layers", L"Layers and aiming on a walker, and a weapon with a working scope", L"-anim-layers", IDR_LAUNCHER_ANIM_LAYERS, 0xC45C8E },
 		{ L"Ragdolls", L"Walking characters which fall and get up. Click pushes one, G gets them up", L"-ragdoll", IDR_LAUNCHER_RAGDOLL, 0xB0703F },
+		{ L"Picking", L"What an editor needs: paused, click to pick, dock the tools. Right button looks", L"-picking", IDR_LAUNCHER_PICKING, 0x7A8FB0 },
 		{ L"Entities", L"Parents and children, spawning and removal, checked while it runs", L"-ecs", IDR_LAUNCHER_ECS, 0x8A9A4A },
 		{ L"Audio", L"Positional sound, walls which block and echo. Best with headphones", L"-audio", IDR_LAUNCHER_AUDIO, 0x6A78D8 },
 		{ L"Networking", L"Server, client and peer to peer, with replicated entities", L"-networking", 0, 0xFF7A2F }

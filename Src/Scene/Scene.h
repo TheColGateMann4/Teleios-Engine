@@ -184,6 +184,10 @@ public: // physics
 	// writes poses of bodies into transforms of their entities, alpha interpolates between the last two steps
 	void ApplyPhysicsPoses(float alpha);
 
+	// bodies go to the entities whose transforms were changed since the last applied poses, and keep their velocities.
+	// For updates without simulation, such as of an editor: before bodies are asked or saved in the frame of the change
+	void MoveBodiesToEntities();
+
 public: // terrain
 	// one tile per entity, whose position is the corner of the tile, see TerrainComponent. Throws if the tile is not valid
 	TerrainComponent& AddTerrain(Entity entity, std::shared_ptr<const TerrainTileData> tile);

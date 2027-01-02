@@ -93,6 +93,31 @@ void Application::OnLateUpdate(float deltaTime)
 
 }
 
+void Application::SetSimulating(bool isSimulating)
+{
+	if (isSimulating == m_isSimulating)
+		return;
+
+	m_isSimulating = isSimulating;
+
+	if (isSimulating)
+	{
+		// otherwise the next step would put back what was moved in this frame
+		scene.MoveBodiesToEntities();
+		audio->GetMasterBus().SetMuted(m_wasAudioMuted);
+	}
+	else
+	{
+		m_wasAudioMuted = audio->GetMasterBus().IsMuted();
+		audio->GetMasterBus().SetMuted(true);
+	}
+}
+
+bool Application::IsSimulating() const
+{
+	return m_isSimulating;
+}
+
 void Application::SetCursorLocked(bool locked)
 {
 	window.LockCursor(locked);
@@ -103,6 +128,10 @@ void Application::SetCursorLocked(bool locked)
 void Application::Update()
 {
 	const float deltaTime = time.Mark();
+
+	// kept for the whole frame, whatever a hook changes
+	const bool isSimulating = m_isSimulating;
+	const float simulationTime = isSimulating ? deltaTime : 0.0f;
 
 	graphics.GetProfiler().BeginFrame(deltaTime);
 
@@ -161,18 +190,18 @@ void Application::Update()
 		}
 	}
 
-	if (imguiLayer.IsVisible() && !window.input.IsKeyboardCaptured())
+	if (builtInTools.demoKey && imguiLayer.IsVisible() && !window.input.IsKeyboardCaptured())
 		if (window.input.GetKeyDown(VK_OEM_3)) // VK_OEM_3 in US standard keyboard is `~ key
 			imguiLayer.ToggleDemoVisibility(!imguiLayer.IsDemoVisible());
 
-	if (window.input.GetKeyDown(VK_INSERT) && !window.input.IsKeyboardCaptured())
+	if (builtInTools.insertKey && window.input.GetKeyDown(VK_INSERT) && !window.input.IsKeyboardCaptured())
 		imguiLayer.ToggleVisibility(!imguiLayer.IsVisible());
 
 	// Alt+Enter, also while text is typed
 	if (window.input.GetKeyDown(VK_RETURN) && window.input.GetKey(VK_MENU))
 		window.SetFullscreen(!window.IsFullscreen());
 
-	if(window.input.GetKeyDown(VK_ESCAPE) && !window.input.IsKeyConsumed(VK_ESCAPE))
+	if(builtInTools.escapeKey && window.input.GetKeyDown(VK_ESCAPE) && !window.input.IsKeyConsumed(VK_ESCAPE))
 	{
 		window.LockCursor(!window.GetCursorLocked());
 		window.ShowCursor(!window.GetCursorVisibility());
@@ -182,6 +211,10 @@ void Application::Update()
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "UI");
 
+		// before all windows, which can be docked into it
+		imguiLayer.DrawDockSpace();
+
+		if (builtInTools.sceneInspector)
 		{
 			CPUProfilerScope inspectorScope(cpuProfiler, "Scene inspector");
 
@@ -191,29 +224,39 @@ void Application::Update()
 		{
 			CPUProfilerScope windowsScope(cpuProfiler, "Other windows");
 
-			window.input.DrawImguiWindow(imguiLayer.IsVisible());
-			graphics.GetRenderer().DrawImguiWindow(graphics);
+			if (builtInTools.input)
+				window.input.DrawImguiWindow(imguiLayer.IsVisible());
+
+			if (builtInTools.renderer)
+				graphics.GetRenderer().DrawImguiWindow(graphics);
+
 			imguiLayer.DrawDemoWindow();
-			graphics.GetProfiler().Draw(imguiLayer.IsVisible(), [this]()
-				{
-					bool vsync = graphics.GetVSync();
 
-					if (ImGui::Checkbox("VSync", &vsync))
-						graphics.SetVSync(vsync);
+			if (builtInTools.profiler)
+				graphics.GetProfiler().Draw(imguiLayer.IsVisible(), [this]()
+					{
+						bool vsync = graphics.GetVSync();
 
-					ImGui::SameLine();
+						if (ImGui::Checkbox("VSync", &vsync))
+							graphics.SetVSync(vsync);
 
-					bool fullscreen = window.IsFullscreen();
+						ImGui::SameLine();
 
-					if (ImGui::Checkbox("Fullscreen", &fullscreen))
-						window.SetFullscreen(fullscreen);
-				});
-			AudioDebugWindow::Draw(*audio, imguiLayer.IsVisible());
+						bool fullscreen = window.IsFullscreen();
+
+						if (ImGui::Checkbox("Fullscreen", &fullscreen))
+							window.SetFullscreen(fullscreen);
+					});
+
+			if (builtInTools.audio)
+				AudioDebugWindow::Draw(*audio, imguiLayer.IsVisible());
 		}
 	}
 
-	scene.UpdateFreeCamera(window.input, window.GetCursorLocked(), deltaTime);
+	if (builtInTools.freeCamera)
+		scene.UpdateFreeCamera(window.input, window.GetCursorLocked(), deltaTime);
 
+	if (isSimulating)
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Physics");
 
@@ -253,6 +296,9 @@ void Application::Update()
 			scene.ApplyPhysicsPoses(physics->GetInterpolationAlpha());
 		}
 	}
+	else
+		// colliders of terrain which is edited meanwhile
+		TerrainEditing::ApplyChanges(scene);
 
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Main thread jobs");
@@ -260,12 +306,14 @@ void Application::Update()
 		jobs.UpdateMainThread(0.002f);
 	}
 
+	if (isSimulating)
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Normal systems");
 
 		scene.RunSystems(UpdateStage::Normal, deltaTime);
 	}
 
+	if (isSimulating)
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Timers and coroutines");
 
@@ -281,9 +329,11 @@ void Application::Update()
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Animation");
 
-		scene.UpdateAnimations(deltaTime);
+		// without time it still poses new animators and moves what is attached to them
+		scene.UpdateAnimations(simulationTime);
 	}
 
+	if (isSimulating)
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Late systems");
 
@@ -296,6 +346,7 @@ void Application::Update()
 		OnLateUpdate(deltaTime);
 	}
 
+	if (isSimulating)
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "End of frame coroutines");
 
@@ -313,7 +364,11 @@ void Application::Update()
 	{
 		CPUProfilerScope profilerScope(cpuProfiler, "Scene update");
 
-		scene.Update(graphics, deltaTime);
+		// after all code of the frame which may have moved entities
+		if (!isSimulating)
+			scene.MoveBodiesToEntities();
+
+		scene.Update(graphics, simulationTime);
 	}
 
 	{

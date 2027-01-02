@@ -109,6 +109,7 @@
     <ClCompile Include="Src\FoliageTests.cpp" />
     <ClCompile Include="Src\GeneratedMeshTests.cpp" />
     <ClCompile Include="Src\DecalTests.cpp" />
+    <ClCompile Include="Src\EditorViewTests.cpp" />
     <ClCompile Include="Src\WaterTests.cpp" />
     <ClCompile Include="Src\PostProcessTests.cpp" />
     <ClCompile Include="Src\AssetPreparationTests.cpp" />

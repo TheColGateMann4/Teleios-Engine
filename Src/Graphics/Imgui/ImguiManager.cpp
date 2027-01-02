@@ -108,6 +108,9 @@ void ImguiManager::BeginFrame(Graphics& graphics)
 
 	UpdateDpiScale();
 
+	// what was chosen before ImGui was there, before its first frame loads imgui.ini
+	graphics.GetRenderer().GetImguiLayer().ApplySettings();
+
 	{
 		THROW_INFO_ERROR(ImGui_ImplDX12_NewFrame());
 		THROW_INFO_ERROR(ImGui_ImplWin32_NewFrame());

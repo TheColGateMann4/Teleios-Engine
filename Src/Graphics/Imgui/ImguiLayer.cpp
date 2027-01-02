@@ -40,14 +40,30 @@ void ImguiLayer::Draw(Graphics& graphics, CommandList* commandList)
 
 void ImguiLayer::ToggleCaptureInput(bool captureInput)
 {
+	m_isInputCaptured = captureInput;
+
+	ApplySettings();
+}
+
+void ImguiLayer::ApplySettings()
+{
+	// ImGui is only there after the scene was initialized
+	if (ImGui::GetCurrentContext() == nullptr)
+		return;
+
 	ImGuiIO& io = ImGui::GetIO();
 
-	int flags = ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoKeyboard;
+	const int inputFlags = ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoKeyboard;
 
-	if (captureInput)
-		io.ConfigFlags &= ~flags;
+	if (m_isInputCaptured)
+		io.ConfigFlags &= ~inputFlags;
 	else
-		io.ConfigFlags |= flags;
+		io.ConfigFlags |= inputFlags;
+
+	if (m_isDockingEnabled)
+		io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+	else
+		io.ConfigFlags &= ~ImGuiConfigFlags_DockingEnable;
 }
 
 
@@ -59,6 +75,42 @@ void ImguiLayer::ToggleVisibility(bool newVisibility)
 void ImguiLayer::ToggleDemoVisibility(bool newDemoVisibility)
 {
 	m_isDemoVisible = newDemoVisibility;
+}
+
+void ImguiLayer::SetDocking(bool isEnabled)
+{
+	// applied before the next frame: a layout of imgui.ini is lost if the first one starts without it
+	m_isDockingEnabled = isEnabled;
+}
+
+bool ImguiLayer::IsDockingEnabled() const
+{
+	return m_isDockingEnabled;
+}
+
+unsigned int ImguiLayer::DrawDockSpace()
+{
+	// enabled during this frame, it starts with the next one
+	if ((ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_DockingEnable) == 0)
+	{
+		m_dockSpaceId = 0;
+		return 0;
+	}
+
+	// while hidden it is only kept, otherwise windows would lose their places
+	ImGuiDockNodeFlags flags = ImGuiDockNodeFlags_PassthruCentralNode;
+
+	if (!m_isVisible)
+		flags |= ImGuiDockNodeFlags_KeepAliveOnly;
+
+	m_dockSpaceId = ImGui::DockSpaceOverViewport(0, nullptr, flags);
+
+	return m_dockSpaceId;
+}
+
+unsigned int ImguiLayer::GetDockSpaceId() const
+{
+	return m_dockSpaceId;
 }
 
 void ImguiLayer::DrawDemoWindow()

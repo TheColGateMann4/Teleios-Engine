@@ -44,6 +44,7 @@ Each one also starts directly, for example `Sandbox.exe -outdoor`:
 | `-particles` | Campfire, explosion, sparks and rain |
 | `-animation` | Skinned characters, cross-fades and a crowd |
 | `-anim-layers` | Aiming while walking, a weapon with a working scope, mirrors |
+| `-picking` | What an editor needs: nothing is simulated, a click picks, **G** moves the picked entity, **P** switches the simulation, the right button looks around. The panel docks |
 | `-ragdoll` | Walking characters which fall and get up. Click or **F** pushes one, **H** only a part, **G** gets them up |
 | `-ecs` | Entities, components and systems |
 | `-audio` | Sound that goes around corners. Put headphones on |

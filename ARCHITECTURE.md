@@ -40,6 +40,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Creating cameras, lights and basic shapes | `Src/Scene/EntityFactory.cpp`, `Src/Scene/PrimitiveMesh.cpp` |
 | Meshes from vertices and indices made in code | `Src/Scene/MeshGeometry.cpp` (data, normals, tangents, physics and audio), `Src/Scene/GeneratedMesh.cpp` (GPU buffers, also of basic shapes), `Src/Scene/MeshReplacement.cpp` |
 | Hierarchy and inspector window | `Src/Scene/SceneInspector.cpp` |
+| Rays from the screen, picking | `Src/Scene/ScenePicking.cpp` |
 | Pass order, render targets, pass inputs | `Src/Graphics/RenderGraph/RenderGraph.cpp` (`Initialize`) |
 | A fullscreen effect | `Src/Graphics/RenderGraph/RenderPass/Fullscreen/` (`SkyboxPass` is the best template) |
 | A pass of an application, without a change in `Src/` | `Renderer::AddPass`, `RenderStage.h`, `RenderPassResources.h`, `RenderStages.cpp`, `RenderPass/Fullscreen/FullscreenEffectPass.cpp`, `Src/Shaders/Effect.hlsli` |
@@ -157,6 +158,8 @@ Root signatures are **built from the bindables**, never written by hand. A C++ s
 7. `Graphics::FinishFrame`: present, release retired resources, `ResourceList::ClearUnusedResources`, wait for the next frame's fence.
 
 The command list is open during `Scene::Update`, so recording copies there is valid. `HeadlessApplication::Step` runs the exact same physics, system, timer, coroutine, and hook order.
+
+Step 3 without `SetSimulating` (below) skips physics, `Fixed`, `Normal` and `Late` systems, timers and coroutines.
 
 ### Timings
 
@@ -603,11 +606,19 @@ m_streaming->Release(car); // it was driven out of its region and stays
 - **Game code uses `InputActionMap`**, not keys: named actions with bindings which can be changed, saved and loaded. It has no state of its own and calculates everything from `Input`. Use one map for each way of playing, such as walking and driving, and `SetEnabled`.
 - Give looking with the mouse and with a stick separate actions: the first is a movement, the second a speed.
 - While ImGui uses the keyboard or mouse, `IsKeyboardCaptured` and `IsMouseCaptured` are true. Actions and the free camera follow them, the plain getters such as `GetKeyDown` don't.
-- Escape always switches the mouse look, in `Application::Update`. An application which uses the key too has to switch it back, as `PlaygroundControls` does.
+- Escape switches the mouse look, in `Application::Update`, unless `builtInTools.escapeKey` is off. An application which uses the key too has to switch that off, or switch back as `PlaygroundControls` does.
 - `GamepadBackend` is abstract; `Gamepad.cpp` combines `Src/System/XInput/` (Xbox compatible pads) and `Src/System/DualSense/` (PS5 DualSense and DualSense Edge over Windows HID, USB and Bluetooth, including adaptive trigger effects and feedback state reporting). Only `Gamepad.cpp` may include from those folders. Pads read as neutral, don't vibrate and release adaptive trigger effects while the window has no focus.
 - `Window::SetFullscreen` is borderless, on the monitor the window is on. Alt+Enter does the same. The new size comes through the usual resize.
 - The thread of the window is aware of the DPI, so all sizes are real pixels. ImGui is scaled by the DPI, but not sizes which are written as pixels in the code.
 - `Graphics::SetVSync(false)` presents at once. Nothing limits the frame rate then, so **multiply by `deltaTime`**: thousands of frames per second are possible.
+
+## For editors and tools
+
+- `Application::SetSimulating(false)` (also on `HeadlessApplication`): no physics, `Fixed`, `Normal` or `Late` systems, timers or coroutines. Particles and the time of surface shaders stand still (foliage wind and water use their own clocks), animators are posed but don't advance, and the master bus is muted. Input, UI, `OnUpdate`, `OnLateUpdate`, jobs, camera, `Scene::Update` and rendering go on. Lines drawn in the last fixed step stay.
+- Move entities, not bodies: without simulation the application calls `Scene::MoveBodiesToEntities` before `Scene::Update`. Call it yourself to query or save bodies in the frame of the change. Velocities are kept.
+- `Application::builtInTools` switches off the built-in windows, keys and the free camera. `SetCursorLocked` together with `Scene::UpdateFreeCamera` looks around while a button is held.
+- Docking is off until `ImguiLayer::SetDocking(true)`. The application then draws a dock space over the window each frame, whose empty middle shows the scene and gets the mouse. There are no windows outside of the main window.
+- `ScenePicking` (rays, world to screen) and `ScenePicker` need no `Graphics`. Window points are the client pixels which `Input::GetMousePosition` gives. Hits are as exact as their `PickAccuracy`: triangles of primitives, generated meshes, models (loaded from their imported files) and terrain, boxes for skinned meshes and moving surface shaders, spheres of a size on screen for entities without a mesh. View models and foliage are not picked as what they show.
 
 ## Game UI (`Src/Ui/`)
 

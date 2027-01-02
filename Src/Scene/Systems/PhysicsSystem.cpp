@@ -13,6 +13,21 @@ namespace
 
 		physics.appliedPose = pose;
 	}
+
+	// whether the poses differ by more than rounding, which grows with the distance from the origin
+	bool IsMoved(const PhysicsPose& pose, const PhysicsPose& applied)
+	{
+		const DirectX::XMVECTOR position = DirectX::XMLoadFloat3(&pose.position);
+		const float scale = (std::max)({ 1.0f, std::fabs(pose.position.x), std::fabs(pose.position.y), std::fabs(pose.position.z) });
+
+		if (!DirectX::XMVector3NearEqual(position, DirectX::XMLoadFloat3(&applied.position), DirectX::XMVectorReplicate(0.00001f * scale)))
+			return true;
+
+		// a quaternion and its negation are the same rotation
+		const float dot = DirectX::XMVectorGetX(DirectX::XMVector4Dot(DirectX::XMLoadFloat4(&pose.rotation), DirectX::XMLoadFloat4(&applied.rotation)));
+
+		return std::fabs(dot) < 0.999999f;
+	}
 }
 
 void PhysicsSystem::StorePreviousPoses(Registry& registry)
@@ -52,6 +67,29 @@ void PhysicsSystem::ApplyPoses(Registry& registry, float alpha)
 
 			if (!samePosition || !sameRotation)
 				SetTransform(physics, transform, pose);
+		});
+}
+
+void PhysicsSystem::FollowTransforms(Registry& registry)
+{
+	registry.ForEach<PhysicsComponent, TransformComponent>([](Entity, PhysicsComponent& physics, const TransformComponent& transform)
+		{
+			PhysicsPose pose;
+			pose.position = transform.GetPosition();
+			DirectX::XMStoreFloat4(&pose.rotation, DirectX::XMQuaternionNormalize(transform.GetQuaternionRotation()));
+
+			if (!IsMoved(pose, physics.appliedPose))
+				return;
+
+			PhysicsBody& body = *physics.body;
+
+			body.SetPose(pose.position, pose.rotation);
+
+			if (body.GetMotionType() == PhysicsMotionType::Kinematic)
+				body.SetKinematicTarget(pose.position, pose.rotation); // replaces a target which is still pending
+
+			physics.previousPose = body.GetPose();
+			physics.appliedPose = pose;
 		});
 }
 

@@ -15,6 +15,7 @@
 #include "RendererSampleApplication.h"
 #include "LevelSampleApplication.h"
 #include "LevelSampleBuilder.h"
+#include "PickingSampleApplication.h"
 #include "World/WorldBuilder.h"
 #include "World/WorldCheck.h"
 #include "World/WorldSampleApplication.h"
@@ -192,7 +193,7 @@ static int RunSample(const char* commandLine)
 
 		std::unique_ptr<Application> app;
 
-		// the launcher starts the samples with these arguments. "-physics" starts the physics sample, as does a command line without a sample, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water, "-level" a level loaded from a file ("-build" makes the file, "-headless" and "-check" compare it without a GPU), "-playground" a character, a door, a vehicle and joints ("-demo" runs through it), "-terrain" tiles of terrain, "-ui" the interface of a game, "-ragdoll" characters which fall and get up, "-navigation" a crowd which finds its way, "-renderer" surface shaders and passes of an application, "-world" a map of regions which are loaded while it is crossed ("-build" and "-headless" make and check it without a GPU), "-upscaler-test" the checks of the upscaler on that scene. Arguments of all samples are in UpscalingArguments.h
+		// the launcher starts the samples with these arguments. "-physics" starts the physics sample, as does a command line without a sample, "-models" starts the model viewing scene, "-ecs" the entity component system sample, "-audio" the positional audio sample, "-animation" the animation sample, "-outdoor" the outdoor sample, "-particles" the particle sample, "-world-gfx" grass, decals and water, "-level" a level loaded from a file ("-build" makes the file, "-headless" and "-check" compare it without a GPU), "-playground" a character, a door, a vehicle and joints ("-demo" runs through it), "-terrain" tiles of terrain, "-ui" the interface of a game, "-ragdoll" characters which fall and get up, "-navigation" a crowd which finds its way, "-renderer" surface shaders and passes of an application, "-picking" picking and docking as an editor does them, "-world" a map of regions which are loaded while it is crossed ("-build" and "-headless" make and check it without a GPU), "-upscaler-test" the checks of the upscaler on that scene. Arguments of all samples are in UpscalingArguments.h
 		if (sampleArguments.isUpscalerTest)
 			app = std::make_unique<UpscalerTestApplication>(screenWidth, screenHeight, "Teleios Engine", commandLine, sampleArguments);
 		else if (std::string_view(commandLine).find("-models") != std::string_view::npos)
@@ -213,6 +214,8 @@ static int RunSample(const char* commandLine)
 		}
 		else if (words.find(" -navigation ") != std::string::npos)
 			app = std::make_unique<ReportingSample<NavigationSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
+		else if (words.find(" -picking ") != std::string::npos)
+			app = std::make_unique<ReportingSample<PickingSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
 		else if (words.find(" -renderer ") != std::string::npos)
 			app = std::make_unique<ReportingSample<RendererSampleApplication>>(commandLine, screenWidth, screenHeight, "Teleios Engine", commandLine);
 		else if (isLevel)

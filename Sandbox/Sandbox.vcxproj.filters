@@ -25,6 +25,7 @@
     <ClCompile Include="Src\WorldGraphicsSampleApplication.cpp" />
     <ClCompile Include="Src\TerrainSampleApplication.cpp" />
     <ClCompile Include="Src\UiSampleApplication.cpp" />
+    <ClCompile Include="Src\PickingSampleApplication.cpp" />
     <ClCompile Include="Src\RagdollSampleApplication.cpp" />
     <ClCompile Include="Src\World\WorldBuilder.cpp" />
     <ClCompile Include="Src\World\WorldCar.cpp" />
@@ -82,6 +83,7 @@
     <ClInclude Include="Src\WorldGraphicsSampleApplication.h" />
     <ClInclude Include="Src\TerrainSampleApplication.h" />
     <ClInclude Include="Src\UiSampleApplication.h" />
+    <ClInclude Include="Src\PickingSampleApplication.h" />
     <ClInclude Include="Src\RagdollSampleApplication.h" />
     <ClInclude Include="Src\World\WorldBuilder.h" />
     <ClInclude Include="Src\World\WorldCar.h" />
@@ -150,5 +152,6 @@
     <Image Include="Launcher\ecs.jpg" />
     <Image Include="Launcher\audio.jpg" />
     <Image Include="Launcher\renderer.jpg" />
+    <Image Include="Launcher\picking.jpg" />
   </ItemGroup>
 </Project>

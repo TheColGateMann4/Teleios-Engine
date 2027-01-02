@@ -18,6 +18,9 @@ public:
 
 	void ToggleCaptureInput(bool captureInput);
 
+	// of the two above and below to ImGui, by the engine before each frame
+	void ApplySettings();
+
 	void ToggleVisibility(bool newVisibility);
 
 	void ToggleDemoVisibility(bool newDemoVisibility);
@@ -28,6 +31,19 @@ public:
 
 	bool IsVisible() const;
 
+public: // docking, off unless an application asks for it. Windows stay inside of the window of the application
+	// windows can be dropped into each other and against the sides of the window
+	void SetDocking(bool isEnabled);
+	bool IsDockingEnabled() const;
+
+	// once per frame before the windows, which Application does: a space over the whole window to dock into. Its middle
+	// stays empty until something is dropped there, shows the scene and leaves it the mouse. Returns its ImGuiID,
+	// 0 without docking
+	unsigned int DrawDockSpace();
+
+	// of the last DrawDockSpace, for a first layout of an application with the dock builder of ImGui
+	unsigned int GetDockSpaceId() const;
+
 private:
 	void GetImguiCommands(Graphics& graphics, ID3D12GraphicsCommandList* pDirectCommandList);
 
@@ -35,4 +51,7 @@ private:
 	ImguiManager* m_imguiManager = nullptr;
 	bool m_isVisible = true;
 	bool m_isDemoVisible = false;
+	bool m_isInputCaptured = true;
+	bool m_isDockingEnabled = false;
+	unsigned int m_dockSpaceId = 0;
 };

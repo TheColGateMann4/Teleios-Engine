@@ -39,42 +39,84 @@ void HeadlessApplication::Step(float deltaTime)
 	Initialize();
 
 	// same order as in Application::Update
-	physics->Update(deltaTime, [this](float fixedDeltaTime)
-		{
-			scene.StorePhysicsPoses();
+	const bool isSimulating = m_isSimulating;
+	const float simulationTime = isSimulating ? deltaTime : 0.0f;
 
-			scene.RunSystems(UpdateStage::Fixed, fixedDeltaTime);
+	if (isSimulating)
+	{
+		physics->Update(deltaTime, [this](float fixedDeltaTime)
+			{
+				scene.StorePhysicsPoses();
 
-			scene.UpdateFixedCoroutines(fixedDeltaTime);
+				scene.RunSystems(UpdateStage::Fixed, fixedDeltaTime);
 
-			OnFixedUpdate(fixedDeltaTime);
+				scene.UpdateFixedCoroutines(fixedDeltaTime);
 
-			// changed terrain is under the bodies before they move
-			TerrainEditing::ApplyChanges(scene);
-		});
+				OnFixedUpdate(fixedDeltaTime);
 
-	scene.ApplyPhysicsPoses(physics->GetInterpolationAlpha());
+				// changed terrain is under the bodies before they move
+				TerrainEditing::ApplyChanges(scene);
+			});
+
+		scene.ApplyPhysicsPoses(physics->GetInterpolationAlpha());
+	}
+	else
+		TerrainEditing::ApplyChanges(scene);
 
 	jobs.UpdateMainThread(0.002f);
 
-	scene.RunSystems(UpdateStage::Normal, deltaTime);
+	if (isSimulating)
+	{
+		scene.RunSystems(UpdateStage::Normal, deltaTime);
 
-	scene.UpdateTimersAndCoroutines(deltaTime);
+		scene.UpdateTimersAndCoroutines(deltaTime);
+	}
 
 	OnUpdate(deltaTime);
 
-	scene.UpdateAnimations(deltaTime);
+	scene.UpdateAnimations(simulationTime);
 
-	scene.RunSystems(UpdateStage::Late, deltaTime);
+	if (isSimulating)
+		scene.RunSystems(UpdateStage::Late, deltaTime);
 
 	OnLateUpdate(deltaTime);
 
-	scene.UpdateEndOfFrameCoroutines();
+	if (isSimulating)
+		scene.UpdateEndOfFrameCoroutines();
+	else
+		scene.MoveBodiesToEntities();
 
 	scene.UpdateHeadless();
 
 	if (audio != nullptr)
 		scene.UpdateAudio(*audio, deltaTime);
+}
+
+void HeadlessApplication::SetSimulating(bool isSimulating)
+{
+	if (isSimulating == m_isSimulating)
+		return;
+
+	m_isSimulating = isSimulating;
+
+	if (isSimulating)
+		scene.MoveBodiesToEntities();
+
+	if (audio == nullptr)
+		return;
+
+	if (isSimulating)
+		audio->GetMasterBus().SetMuted(m_wasAudioMuted);
+	else
+	{
+		m_wasAudioMuted = audio->GetMasterBus().IsMuted();
+		audio->GetMasterBus().SetMuted(true);
+	}
+}
+
+bool HeadlessApplication::IsSimulating() const
+{
+	return m_isSimulating;
 }
 
 void HeadlessApplication::Run(float frameTime)
