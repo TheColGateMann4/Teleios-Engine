@@ -5,6 +5,8 @@
 #include "EditorGrid.h"
 #include "EditorMarks.h"
 #include "EditorRotation.h"
+#include "EditorUiCheck.h"
+#include "EditorUiWorkspace.h"
 #include "EditorViewport.h"
 
 #include "Macros/KeyMacros.h"
@@ -95,6 +97,8 @@ EditorApplication::~EditorApplication()
 	window.SetCloseHandler(nullptr);
 
 	m_check.reset();
+	m_uiCheck.reset();
+	m_uiEditor.reset();
 	m_document.reset();
 
 	// the buses are gone before the scene is
@@ -118,17 +122,39 @@ void EditorApplication::InitializeScene()
 
 	LoadProjectTypes();
 
+	EditorUiWorkspace::Services services;
+	services.window = window.GetHWnd();
+	services.defer = [this](std::function<void()> action) { Defer(std::move(action)); };
+	services.report = [this](const std::string& issue) { m_document->Report(issue); };
+	services.saved = [this](const std::filesystem::path& path)
+		{
+			if (!m_options.isCheck)
+				m_settings.AddRecent(path);
+
+			// the list of documents
+			if (!m_project.root.empty())
+				m_project = EditorProjects::Scan(m_project.root);
+		};
+
+	m_uiEditor = std::make_unique<EditorUiWorkspace>(ui, m_options.settingsFolder, std::move(services));
+
 	std::error_code error;
-	const bool isScene = !m_options.open.empty() && !std::filesystem::is_directory(m_options.open, error);
+	const bool isDocument = EditorUiWorkspace::IsUiFile(m_options.open);
+	const bool isScene = !isDocument && !m_options.open.empty() && !std::filesystem::is_directory(m_options.open, error);
 
 	const bool isOpened = isScene ? m_document->Open(m_options.open) : (m_document->New(), true);
 
 	if (isOpened && !m_options.open.empty() && !m_options.isCheck)
 		m_settings.AddRecent(m_options.open);
 
+	if (isDocument && !m_options.isUiCheck)
+		m_uiEditor->Open(m_options.open);
+
 	PrepareStart();
 
-	if (m_options.isCheck)
+	if (m_options.isUiCheck)
+		m_uiCheck = std::make_unique<EditorUiCheck>(*this, m_options.pictures, m_options.open);
+	else if (m_options.isCheck)
 		m_check = std::make_unique<EditorCheck>(*this, m_options.pictures, isScene);
 }
 
@@ -225,6 +251,16 @@ void EditorApplication::OpenPath(const std::filesystem::path& path)
 	}
 
 	const std::filesystem::path absolute = std::filesystem::absolute(path, error).lexically_normal();
+
+	// it needs nothing of the project of the scene
+	if (EditorUiWorkspace::IsUiFile(absolute))
+	{
+		m_uiEditor->Open(absolute);
+		return;
+	}
+
+	m_uiEditor->SetActive(false);
+
 	const bool isFolder = std::filesystem::is_directory(absolute, error);
 
 	if (!UseProject(absolute, isFolder))
@@ -255,7 +291,7 @@ bool EditorApplication::UseProject(const std::filesystem::path& absolute, bool i
 	if (!project.contentFolder.empty() && EditorProjects::CheckContent(project.contentFolder).empty()
 		&& !std::filesystem::equivalent(project.contentFolder, ContentPaths::GetContentFolder(), error))
 	{
-		Restart(absolute, restore);
+		m_uiEditor->RequestDiscard([this, absolute, restore]() { Restart(absolute, restore); });
 		return false;
 	}
 
@@ -300,7 +336,21 @@ void EditorApplication::Restart(const std::filesystem::path& path, const std::fi
 void EditorApplication::AskForScene()
 {
 	if (const std::optional<std::filesystem::path> path = EditorDialogs::OpenScene(window.GetHWnd(), m_project.root))
-		OpenPath(*path);
+		RequestOpen(*path);
+}
+
+void EditorApplication::RequestOpen(const std::filesystem::path& path)
+{
+	if (EditorUiWorkspace::IsUiFile(path))
+		Defer([this, path]() { OpenPath(path); });
+	else
+		RequestDiscard([this, path]() { OpenPath(path); });
+}
+
+void EditorApplication::RequestExitAsking()
+{
+	// one question after the other
+	m_uiEditor->RequestDiscard([this]() { RequestDiscard([this]() { Exit(); }); });
 }
 
 void EditorApplication::AskForFolder()
@@ -311,6 +361,7 @@ void EditorApplication::AskForFolder()
 
 void EditorApplication::NewScene()
 {
+	m_uiEditor->SetActive(false);
 	m_document->ClearIssues();
 	m_document->New();
 }
@@ -439,7 +490,7 @@ void EditorApplication::Defer(std::function<void()> action)
 
 bool EditorApplication::HandleClose()
 {
-	if (!m_document || !m_document->IsModified() || m_options.isCheck)
+	if (!m_document || (!m_document->IsModified() && !m_uiEditor->IsModified()) || m_options.isCheck)
 	{
 		if (m_autosave)
 			m_autosave->Discard();
@@ -451,7 +502,7 @@ bool EditorApplication::HandleClose()
 	if (IsIconic(window.GetHWnd()))
 		ShowWindow(window.GetHWnd(), SW_RESTORE);
 
-	RequestDiscard([this]() { Exit(); });
+	RequestExitAsking();
 
 	return false;
 }
@@ -488,35 +539,50 @@ void EditorApplication::OnUpdate(float deltaTime)
 	// Escape which takes a drag back doesn't clear the selection too
 	const bool wasDragging = m_gizmo.IsDragging();
 
+	m_uiEditor->Update(graphics.GetRenderer().GetImguiLayer().GetDockSpaceId(), window.input, deltaTime);
+
+	const bool isEditingUi = m_uiEditor->IsActive();
+	const bool isChecking = m_check || m_uiCheck;
+
 	// a check takes the input away, so that a run can't be disturbed
-	if (!m_check)
+	if (!isChecking && !isEditingUi)
 		UpdateViewport(deltaTime);
 
 	if (graphics.GetRenderer().GetImguiLayer().IsVisible())
 	{
-		if (!m_check && !wasDragging)
+		if (!isChecking && !wasDragging)
 			HandleKeys();
 
 		DrawMenu();
 		MakeLayout();
-		// marks and handles first, the menus go over them
-		if (m_showsGrid && scene.IsAlive(m_viewCamera))
-			EditorGrid::Draw(scene.GetDebugDraw(), scene.GetRegistry().Get<TransformComponent>(m_viewCamera).GetPosition());
+		if (!isEditingUi)
+		{
+			// marks and handles first, the menus go over them
+			if (m_showsGrid && scene.IsAlive(m_viewCamera))
+				EditorGrid::Draw(scene.GetDebugDraw(), scene.GetRegistry().Get<TransformComponent>(m_viewCamera).GetPosition());
 
-		DrawMarks();
+			DrawMarks();
 
-		m_treePanel.Draw(*m_document, [this]() { FocusSelection(); }, [this]() { DrawEditItems(GetMiddle()); });
-		m_inspectorPanel.Draw(*m_document, m_assets);
-		m_endpointsPanel.Draw(*m_document, [this](std::uint64_t id)
-			{
-				m_document->Select(id);
-				m_treePanel.ScrollTo(*m_document, id);
-			});
-		m_settingsPanel.Draw(*m_document);
+			m_treePanel.Draw(*m_document, [this]() { FocusSelection(); }, [this]() { DrawEditItems(GetMiddle()); });
+			m_inspectorPanel.Draw(*m_document, m_assets);
+			m_endpointsPanel.Draw(*m_document, [this](std::uint64_t id)
+				{
+					m_document->Select(id);
+					m_treePanel.ScrollTo(*m_document, id);
+				});
+			m_settingsPanel.Draw(*m_document);
+		}
+
+		m_uiEditor->Draw(m_assets);
 		DrawProject();
 		DrawIssues();
-		DrawCameraSpeed(deltaTime);
-		DrawViewportMenu();
+
+		if (!isEditingUi)
+		{
+			DrawCameraSpeed(deltaTime);
+			DrawViewportMenu();
+		}
+
 		DrawAssetPicker();
 		DrawDeleteQuestion();
 		DrawLossQuestion();
@@ -531,6 +597,9 @@ void EditorApplication::OnUpdate(float deltaTime)
 
 	if (m_check)
 		m_check->Update();
+
+	if (m_uiCheck)
+		m_uiCheck->Update();
 }
 
 DirectX::XMFLOAT2 EditorApplication::GetMiddle() const
@@ -771,6 +840,18 @@ void EditorApplication::HandleKeys()
 		|| !m_recoveries.empty() || !m_lastScene.empty())
 		return;
 
+	if (m_uiEditor->IsActive())
+	{
+		if (input.GetKey(VK_CONTROL) && input.GetKeyDown(KEY_O))
+			Defer([this]() { AskForScene(); });
+		else if (input.GetKey(VK_CONTROL) && input.GetKeyDown(KEY_N))
+			m_uiEditor->New(m_project.root);
+		else
+			m_uiEditor->HandleKeys(input);
+
+		return;
+	}
+
 	HandleEditKeys();
 
 	const bool isControl = input.GetKey(VK_CONTROL);
@@ -785,7 +866,7 @@ void EditorApplication::HandleKeys()
 	else if (isControl && input.GetKeyDown(KEY_N))
 		RequestDiscard([this]() { NewScene(); });
 	else if (isControl && input.GetKeyDown(KEY_O))
-		RequestDiscard([this]() { AskForScene(); });
+		Defer([this]() { AskForScene(); });
 	else if (!isControl && input.GetKeyDown(KEY_F))
 		FocusSelection();
 	else if (input.GetKeyDown(VK_NUMPAD1))
@@ -815,8 +896,11 @@ void EditorApplication::DrawMenu()
 		if (ImGui::MenuItem("New", "Ctrl+N"))
 			RequestDiscard([this]() { NewScene(); });
 
+		if (ImGui::MenuItem("New UI document"))
+			m_uiEditor->New(m_project.root);
+
 		if (ImGui::MenuItem("Open...", "Ctrl+O"))
-			RequestDiscard([this]() { AskForScene(); });
+			Defer([this]() { AskForScene(); });
 
 		if (ImGui::MenuItem("Open folder..."))
 			RequestDiscard([this]() { AskForFolder(); });
@@ -825,7 +909,7 @@ void EditorApplication::DrawMenu()
 		{
 			for (const std::filesystem::path& path : m_settings.GetRecent())
 				if (ImGui::MenuItem(ToText(path).c_str()))
-					RequestDiscard([this, path = path]() { OpenPath(path); });
+					RequestOpen(path);
 
 			ImGui::EndMenu();
 		}
@@ -833,20 +917,26 @@ void EditorApplication::DrawMenu()
 		ImGui::Separator();
 
 		if (ImGui::MenuItem("Save", "Ctrl+S"))
-			Defer([this]() { Save(); });
+			Defer([this]() { m_uiEditor->IsActive() ? m_uiEditor->Save() : Save(); });
 
 		if (ImGui::MenuItem("Save as...", "Ctrl+Shift+S"))
-			Defer([this]() { SaveAs({}); });
+			Defer([this]() { m_uiEditor->IsActive() ? m_uiEditor->SaveAs() : SaveAs({}); });
 
 		ImGui::Separator();
 
 		if (ImGui::MenuItem("Exit"))
-			RequestDiscard([this]() { Exit(); });
+			RequestExitAsking();
 
 		ImGui::EndMenu();
 	}
 
-	if (ImGui::BeginMenu("Edit"))
+	// a UI document has menus of its own
+	const bool isEditingUi = m_uiEditor->IsActive();
+
+	if (isEditingUi)
+		m_uiEditor->DrawMenus();
+
+	if (!isEditingUi && ImGui::BeginMenu("Edit"))
 	{
 		if (ImGui::MenuItem("Undo", "Ctrl+Z", false, m_document->GetHistory().CanUndo()))
 			Defer([this]() { m_document->Undo(); });
@@ -860,7 +950,7 @@ void EditorApplication::DrawMenu()
 		ImGui::EndMenu();
 	}
 
-	if (ImGui::BeginMenu("Create"))
+	if (!isEditingUi && ImGui::BeginMenu("Create"))
 	{
 		DrawCreateMenu(GetMiddle());
 		ImGui::EndMenu();
@@ -900,7 +990,10 @@ void EditorApplication::DrawMenu()
 		ImGui::EndMenu();
 	}
 
-	DrawGizmoBar();
+	m_uiEditor->DrawModeBar();
+
+	if (!isEditingUi)
+		DrawGizmoBar();
 
 	ImGui::EndMainMenuBar();
 }
@@ -936,6 +1029,9 @@ void EditorApplication::MakeLayout()
 		ImGui::DockBuilderDockWindow(EditorSettingsPanel::name, right);
 		ImGui::DockBuilderDockWindow(issuesName, bottom);
 		ImGui::DockBuilderDockWindow(projectName, bottom);
+		ImGui::DockBuilderDockWindow(EditorUiWorkspace::treeName, left);
+		ImGui::DockBuilderDockWindow(EditorUiWorkspace::inspectorName, right);
+		ImGui::DockBuilderDockWindow(EditorUiWorkspace::samplesName, bottom);
 		ImGui::DockBuilderFinish(dockSpace);
 	}
 
@@ -965,8 +1061,15 @@ void EditorApplication::DrawProject()
 
 				if (ImGui::Selectable(label.c_str(), path == m_document->GetPath(), ImGuiSelectableFlags_AllowDoubleClick)
 					&& ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-					RequestDiscard([this, path = path]() { OpenPath(path); });
+					RequestOpen(path);
 			}
+
+			ImGui::SeparatorText("UI documents");
+
+			for (const std::filesystem::path& path : m_project.documents)
+				if (ImGui::Selectable(ToText(path.lexically_relative(m_project.root)).c_str(), path == m_uiEditor->GetDocument().GetPath(),
+					ImGuiSelectableFlags_AllowDoubleClick) && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+					RequestOpen(path);
 		}
 	}
 
@@ -1058,6 +1161,12 @@ void EditorApplication::UpdateTitle()
 
 	if (m_document->IsModified())
 		title += L'*';
+
+	if (m_uiEditor->IsActive())
+	{
+		const std::filesystem::path& document = m_uiEditor->GetDocument().GetPath();
+		title = (document.empty() ? std::wstring(L"Untitled.rml") : document.filename().wstring()) + (m_uiEditor->IsModified() ? L"*" : L"");
+	}
 
 	if (!m_project.root.empty())
 		title += L" - " + m_project.root.filename().wstring();

@@ -12,6 +12,7 @@
 #include "Graphics/Resources/GraphicsTexture.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace
@@ -579,10 +580,19 @@ void UiGraphicsBackend::Record(Graphics& graphics, CommandList& commandList, D3D
 	native->SetGraphicsRootDescriptorTable(Root_Textures, graphics.GetDescriptorHeap().GetHandle(0).descriptorHeapGpuHandle);
 	native->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
-	const D3D12_VIEWPORT viewport = { 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f };
+	// the projection is from the layout to the viewport, which scales and places it
+	const bool hasArea = list.area.right > list.area.left && list.area.bottom > list.area.top;
+	const UiRect area = hasArea ? list.area : UiRect{ 0, 0, static_cast<int>(width), static_cast<int>(height) };
+	const float scaleX = hasArea ? static_cast<float>(area.right - area.left) / static_cast<float>(std::max(list.width, 1u)) : 1.0f;
+	const float scaleY = hasArea ? static_cast<float>(area.bottom - area.top) / static_cast<float>(std::max(list.height, 1u)) : 1.0f;
+
+	const D3D12_VIEWPORT viewport = { static_cast<float>(area.left), static_cast<float>(area.top),
+		static_cast<float>(area.right - area.left), static_cast<float>(area.bottom - area.top), 0.0f, 1.0f };
 	native->RSSetViewports(1, &viewport);
 
-	const D3D12_RECT full = { 0, 0, static_cast<LONG>(width), static_cast<LONG>(height) };
+	// nothing is drawn outside of the area
+	const D3D12_RECT full = { std::max<LONG>(area.left, 0), std::max<LONG>(area.top, 0),
+		std::min<LONG>(area.right, static_cast<LONG>(width)), std::min<LONG>(area.bottom, static_cast<LONG>(height)) };
 
 	// what is set, so that it is set only when it changes
 	int currentPipeline = -1;
@@ -598,10 +608,13 @@ void UiGraphicsBackend::Record(Graphics& graphics, CommandList& commandList, D3D
 
 		if (command.hasScissor)
 		{
-			scissor.left = std::clamp(static_cast<LONG>(command.scissor.left), 0L, full.right);
-			scissor.top = std::clamp(static_cast<LONG>(command.scissor.top), 0L, full.bottom);
-			scissor.right = std::clamp(static_cast<LONG>(command.scissor.right), scissor.left, full.right);
-			scissor.bottom = std::clamp(static_cast<LONG>(command.scissor.bottom), scissor.top, full.bottom);
+			const auto toX = [&](int x) { return hasArea ? static_cast<LONG>(std::lround(area.left + x * scaleX)) : static_cast<LONG>(x); };
+			const auto toY = [&](int y) { return hasArea ? static_cast<LONG>(std::lround(area.top + y * scaleY)) : static_cast<LONG>(y); };
+
+			scissor.left = std::clamp(toX(command.scissor.left), full.left, std::max(full.left, full.right));
+			scissor.top = std::clamp(toY(command.scissor.top), full.top, std::max(full.top, full.bottom));
+			scissor.right = std::clamp(toX(command.scissor.right), scissor.left, std::max(scissor.left, full.right));
+			scissor.bottom = std::clamp(toY(command.scissor.bottom), scissor.top, std::max(scissor.top, full.bottom));
 		}
 
 		int pipeline = command.hasClip ? Pipeline_DrawClipped : Pipeline_Draw;

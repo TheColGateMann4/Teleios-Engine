@@ -159,8 +159,11 @@ struct UiSystem::Impl : public Rml::TextInputHandler
 	std::vector<PendingFont> pendingFonts;
 	bool useSystemFonts = true;
 
-	unsigned int width = 1920;
+	unsigned int width = 1920; // of the layout
 	unsigned int height = 1080;
+	unsigned int outputWidth = 1920;
+	unsigned int outputHeight = 1080;
+	std::optional<UiView> view; // of an editor
 	float scale = 1.0f;
 	double time = 0.0;
 

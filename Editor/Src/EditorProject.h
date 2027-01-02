@@ -11,6 +11,7 @@ struct EditorProject
 	std::filesystem::path root;
 	std::vector<std::filesystem::path> scenes; // sorted
 	std::vector<std::filesystem::path> types;
+	std::vector<std::filesystem::path> documents; // of the UI (.rml), sorted
 	std::filesystem::path contentFolder; // of the imported assets, empty if there is none
 };
 

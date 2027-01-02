@@ -265,7 +265,16 @@ void UiSystem::Impl::ProcessMouse(Input& input, bool isMouseFree)
 		return;
 	}
 
-	const POINTS position = input.GetMousePosition();
+	POINTS position = input.GetMousePosition();
+
+	if (view)
+	{
+		const float x = (static_cast<float>(position.x) - view->x) / view->scale;
+		const float y = (static_cast<float>(position.y) - view->y) / view->scale;
+
+		position = { static_cast<SHORT>(std::clamp(x, -32000.0f, 32000.0f)), static_cast<SHORT>(std::clamp(y, -32000.0f, 32000.0f)) };
+	}
+
 	mousePosition = { position.x, position.y };
 	isMouseInside = true;
 
@@ -682,6 +691,22 @@ void UiSystem::RemoveImage(const std::string& name)
 
 void UiSystem::SetSize(unsigned int width, unsigned int height)
 {
+	m_impl->outputWidth = width;
+	m_impl->outputHeight = height;
+	ApplySize();
+}
+
+void UiSystem::SetView(const std::optional<UiView>& view)
+{
+	m_impl->view = view;
+	ApplySize();
+}
+
+void UiSystem::ApplySize()
+{
+	const unsigned int width = m_impl->view ? m_impl->view->width : m_impl->outputWidth;
+	const unsigned int height = m_impl->view ? m_impl->view->height : m_impl->outputHeight;
+
 	if (width == m_impl->width && height == m_impl->height)
 		return;
 
@@ -733,9 +758,13 @@ void UiSystem::ProcessInput(Input& input, bool isMouseFree, bool isKeyboardFree)
 
 	const UiRml::ActiveSystem active(&impl);
 
-	impl.ProcessMouse(input, isMouseFree);
-	impl.ProcessKeyboard(input, isKeyboardFree);
-	impl.ProcessGamepad(input);
+	const bool takesInput = !impl.view || impl.view->takesInput;
+
+	impl.ProcessMouse(input, isMouseFree && takesInput);
+	impl.ProcessKeyboard(input, isKeyboardFree && takesInput);
+
+	if (takesInput)
+		impl.ProcessGamepad(input);
 
 	impl.ThrowPendingException();
 	impl.EmitEndpoints();
@@ -778,6 +807,16 @@ void UiSystem::Update(float deltaTime)
 	impl.context->Update();
 
 	impl.renderer.Begin(impl.drawList, impl.width, impl.height);
+
+	if (impl.view)
+		impl.drawList.area =
+		{
+			static_cast<int>(std::lround(impl.view->x)),
+			static_cast<int>(std::lround(impl.view->y)),
+			static_cast<int>(std::lround(impl.view->x + static_cast<float>(impl.width) * impl.view->scale)),
+			static_cast<int>(std::lround(impl.view->y + static_cast<float>(impl.height) * impl.view->scale))
+		};
+
 	impl.context->Render();
 	impl.renderer.End();
 
@@ -896,6 +935,14 @@ bool UiSystem::GetCaret(float& x, float& y, float& lineHeight) const
 	x = m_impl->caret.x;
 	y = m_impl->caret.y;
 	lineHeight = m_impl->caretHeight;
+
+	// the candidate window belongs to the place in the window
+	if (const std::optional<UiView>& view = m_impl->view)
+	{
+		x = view->x + x * view->scale;
+		y = view->y + y * view->scale;
+		lineHeight *= view->scale;
+	}
 
 	return true;
 }

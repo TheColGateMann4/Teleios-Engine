@@ -181,6 +181,14 @@ At a start without an argument the editor offers to open the last scene. While a
 
 The layout of the panels and the recent files are in `%LOCALAPPDATA%\Teleios Editor\`, the log in `Logs\Editor.log` beside the executable.
 
+### Screens of a game (`.rml`)
+
+The same editor changes the UI documents of a game: **File > Open** takes a `.rml`, the Project panel lists those of the folder, **File > New UI document** makes one. The scene stays open behind it, the menu bar switches between **Scene** and the document, and each keeps its own undo history. Only the text which is changed is written, so comments, `{{ }}` and `data-` bindings stay. Its `.rcss` sheets are saved with it, and the editor asks when one was changed by another program.
+
+The picture is the document at the resolution of the menu bar, as a game shows it, scaled into the middle of the window. A click selects. **React** hands mouse and keys to the document instead. Elements with `position: absolute` are moved by dragging and resized at their corners and sides (arrows move by one unit, with **Shift** by 8, **Ctrl** while dragging snaps to 8), which writes `left`, `top`, `right`, `bottom`, `width` and `height` in the units they have. Others change their place among their neighbours. The **Element** panel changes text, id, classes, attributes, the endpoint and the styles: **Changes go to** says whether a style is written to the element or to a rule, and how many elements use that rule. The **Sample data** panel holds values in the place of those of the game (kept with the settings of the editor). Keys: **Ctrl+S**, **Ctrl+Z**, **Ctrl+Y**, **Ctrl+D**, **Delete**.
+
+`Editor.exe <folder or .rml> -check-ui [-pictures <folder>]` works on a copy of the documents: saves each unchanged, changes a text, a class, a rule and a position, compares what the saved files load with what was shown, undoes everything and compares the bytes.
+
 `Editor.exe -check [scene] [-pictures <folder>]` opens the scene, or makes one of its own, edits it, undoes, deletes a model, a shape, a light and a decal and brings them back. Without a scene it then also builds a small map from nothing, saves and opens it, drags each kind of handle and shows every icon, operates menus and dialogs with mouse messages posted to its window (your mouse is not used, but keep it off the window) and takes pictures of the panels, the grid and a new scene. It compares the bytes of the saves and the pictures, prints what it checked and exits with 0 if all was right. The scene itself is not written to. `-settings <folder>` changes where the settings are.
 
 ## Import assets

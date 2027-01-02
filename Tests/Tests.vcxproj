@@ -130,6 +130,12 @@
     <ClCompile Include="..\Editor\Src\EditorEndpoints.cpp" />
     <ClCompile Include="..\Editor\Src\EditorGrid.cpp" />
     <ClCompile Include="..\Editor\Src\EditorSceneSettings.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorUiDocument.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorUiEditing.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorUiLayout.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorUiPreview.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorUiValues.cpp" />
+    <ClCompile Include="Src\EditorUiTests.cpp" />
     <ClCompile Include="Src\EditorViewTests.cpp" />
     <ClCompile Include="Src\EditorComfortTests.cpp" />
     <ClCompile Include="Src\WaterTests.cpp" />

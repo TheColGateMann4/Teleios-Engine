@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -25,6 +26,18 @@ struct UiMessage
 {
 	UiMessageSeverity severity = UiMessageSeverity::Info;
 	std::string text;
+};
+
+// for editors: documents are laid out for an output of this size, and shown scaled into a part of the window.
+// Points of documents (GetElementAt, GetBounds) are pixels of that output
+struct UiView
+{
+	unsigned int width = 0;
+	unsigned int height = 0;
+	float x = 0.0f; // of the top left corner in the window
+	float y = 0.0f;
+	float scale = 1.0f; // window pixels for one of the output
+	bool takesInput = true; // else documents don't react to mouse, keys and pads
 };
 
 // the game interface, made of documents (.rml) with style sheets (.rcss). Costs nothing until it is used.
@@ -90,6 +103,9 @@ public: // scale
 	float GetScale() const;
 	// pixels per dp
 	float GetPixelRatio() const;
+	// for editors, until it is taken back with no value. SetSize keeps giving the size of the window meanwhile.
+	// What a game at the size of the view shows is drawn, only smaller or larger
+	void SetView(const std::optional<UiView>& view);
 
 public: // frame
 	// hands the input of this frame to the documents. 'isMouseFree' is false while the mouse is locked or used by the
@@ -126,6 +142,9 @@ public: // state
 
 public:
 	struct Impl;
+
+private:
+	void ApplySize();
 
 private:
 	std::unique_ptr<Impl> m_impl;

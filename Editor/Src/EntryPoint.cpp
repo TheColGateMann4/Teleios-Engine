@@ -28,7 +28,7 @@ namespace
 		return std::string(text.begin(), text.end());
 	}
 
-	// "[folder or .scene] [-check] [-pictures folder] [-settings folder] [-size 1280x720] [-restore copy]". Paths are taken from the
+	// "[folder, .scene or .rml] [-check | -check-ui] [-pictures folder] [-settings folder] [-size 1280x720] [-restore copy]". Paths are taken from the
 	// working directory the program was started in
 	Arguments ParseArguments()
 	{
@@ -44,6 +44,8 @@ namespace
 
 			if (word == L"-check")
 				arguments.options.isCheck = true;
+			else if (word == L"-check-ui")
+				arguments.options.isCheck = arguments.options.isUiCheck = true;
 			else if (word == L"-pictures" && hasValue)
 				arguments.options.pictures = std::filesystem::absolute(words[++i]);
 			else if (word == L"-settings" && hasValue)

@@ -129,10 +129,13 @@ EditorProject EditorProjects::Scan(const std::filesystem::path& root)
 			project.scenes.push_back(entry->path());
 		else if (extension == L".types")
 			project.types.push_back(entry->path());
+		else if (extension == L".rml")
+			project.documents.push_back(entry->path());
 	}
 
 	std::ranges::sort(project.scenes);
 	std::ranges::sort(project.types);
+	std::ranges::sort(project.documents);
 
 	for (const std::filesystem::path& folder : { root / "Build" / "Content", root / "Content" })
 		if (std::filesystem::exists(folder / AssetIndex::fileName, error))

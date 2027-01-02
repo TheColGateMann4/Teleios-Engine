@@ -148,6 +148,19 @@ UiElement UiElement::Query(std::string_view selector) const
 	return UiRml::WrapElement(Require(*this).QuerySelector(Rml::String(selector)));
 }
 
+std::vector<UiElement> UiElement::QueryAll(std::string_view selector) const
+{
+	Rml::ElementList found;
+	Require(*this).QuerySelectorAll(found, Rml::String(selector));
+
+	std::vector<UiElement> result;
+
+	for (Rml::Element* element : found)
+		result.push_back(UiRml::WrapElement(element));
+
+	return result;
+}
+
 UiElement UiElement::GetParent() const
 {
 	return UiRml::WrapElement(Require(*this).GetParentNode());
@@ -330,6 +343,25 @@ UiBounds UiElement::GetBounds() const
 	const Rml::Vector2f size = element.GetBox().GetSize(Rml::BoxArea::Border);
 
 	return { position.x, position.y, size.x, size.y };
+}
+
+UiBox UiElement::GetBox() const
+{
+	const Rml::Box& box = Require(*this).GetBox();
+
+	constexpr Rml::BoxEdge edges[] = { Rml::BoxEdge::Top, Rml::BoxEdge::Right, Rml::BoxEdge::Bottom, Rml::BoxEdge::Left };
+
+	UiBox result;
+	result.border = GetBounds();
+
+	for (int i = 0; i < 4; i++)
+	{
+		result.margin[i] = box.GetEdge(Rml::BoxArea::Margin, edges[i]);
+		result.borderWidth[i] = box.GetEdge(Rml::BoxArea::Border, edges[i]);
+		result.padding[i] = box.GetEdge(Rml::BoxArea::Padding, edges[i]);
+	}
+
+	return result;
 }
 
 float UiElement::GetClientHeight() const

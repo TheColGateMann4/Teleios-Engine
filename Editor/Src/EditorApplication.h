@@ -16,6 +16,8 @@
 #include <map>
 
 class EditorCheck;
+class EditorUiCheck;
+class EditorUiWorkspace;
 
 struct EditorOptions
 {
@@ -24,12 +26,14 @@ struct EditorOptions
 	bool isCheck = false; // edits, undoes, saves and compares by itself, then exits
 	std::filesystem::path pictures; // folder of the pictures of a check
 	std::filesystem::path restore; // a copy of the autosave which is opened at the start
+	bool isUiCheck = false; // the check of the UI documents instead of the one of scenes, with isCheck
 };
 
 // the program which makes the scene files of games. It does not simulate and has no code of any game
 class EditorApplication : public Application
 {
 	friend class EditorCheck;
+	friend class EditorUiCheck;
 
 public:
 	// the project has to be the one whose content ContentPaths was set to
@@ -46,6 +50,9 @@ private: // files
 	void OpenPath(const std::filesystem::path& path);
 	void AskForScene();
 	void AskForFolder();
+	// a scene is asked about before, a UI document by its own workspace
+	void RequestOpen(const std::filesystem::path& path);
+	void RequestExitAsking();
 	void NewScene();
 	// 'then' runs once it was saved. Asks first if the file would lose something
 	void Save(std::function<void()> then = {});
@@ -127,6 +134,8 @@ private:
 
 	std::unique_ptr<EditorDocument> m_document;
 	std::unique_ptr<EditorCheck> m_check;
+	std::unique_ptr<EditorUiCheck> m_uiCheck;
+	std::unique_ptr<EditorUiWorkspace> m_uiEditor; // of UI documents, the scene stays open behind it
 
 	EditorTreePanel m_treePanel;
 	EditorInspectorPanel m_inspectorPanel;

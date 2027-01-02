@@ -62,6 +62,15 @@ struct UiBounds
 	float height = 0.0f;
 };
 
+// the box of an element in pixels, edges in the order top, right, bottom, left
+struct UiBox
+{
+	UiBounds border; // the border box
+	float margin[4] = {};
+	float borderWidth[4] = {};
+	float padding[4] = {};
+};
+
 class UiElement
 {
 public:
@@ -78,6 +87,8 @@ public: // finding others
 	UiElement Find(std::string_view id) const;
 	// first match of a CSS selector, such as ".slot > img"
 	UiElement Query(std::string_view selector) const;
+	// all matches below this element
+	std::vector<UiElement> QueryAll(std::string_view selector) const;
 	UiElement GetParent() const;
 	UiElement GetChild(int index) const;
 	int GetChildCount() const;
@@ -130,6 +141,7 @@ public: // for editors, of documents loaded from UiSource::GetMarkedText
 
 	// the value which is used of a property such as "width", as far as the library tells it
 	UiStyleValue GetComputedStyle(std::string_view name) const;
+	UiBox GetBox() const;
 
 public:
 	UiElement AppendChild(std::string_view tag);

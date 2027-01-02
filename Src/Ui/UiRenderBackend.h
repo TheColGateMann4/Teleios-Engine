@@ -68,9 +68,12 @@ struct UiDrawList
 	std::vector<UiTransform> transforms;
 	unsigned int width = 0;
 	unsigned int height = 0;
+	// the part of the output which shows the layout of width and height, scaled. Empty for all of it, unscaled
+	UiRect area = {};
 
 	void Clear()
 	{
+		area = {};
 		commands.clear();
 		transforms.clear();
 	}

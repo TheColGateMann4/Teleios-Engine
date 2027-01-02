@@ -5,17 +5,37 @@
 
 namespace
 {
-	std::optional<std::filesystem::path> Show(IFileDialog* dialog, HWND owner, const std::filesystem::path& folder, DWORD addedOptions, bool hasScenes)
+	// what the files of a dialog are
+	enum class Files
+	{
+		Folder,
+		Scenes,
+		UiDocuments,
+		Both // to open
+	};
+
+	std::optional<std::filesystem::path> Show(IFileDialog* dialog, HWND owner, const std::filesystem::path& folder, DWORD addedOptions, Files files)
 	{
 		DWORD options = 0;
 		dialog->GetOptions(&options);
 		dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | addedOptions);
 
-		if (hasScenes)
+		if (files == Files::Scenes)
 		{
 			const COMDLG_FILTERSPEC filter[] = { { L"Scenes", L"*.scene" }, { L"All files", L"*.*" } };
 			dialog->SetFileTypes(2, filter);
 			dialog->SetDefaultExtension(L"scene");
+		}
+		else if (files == Files::UiDocuments)
+		{
+			const COMDLG_FILTERSPEC filter[] = { { L"UI documents", L"*.rml" }, { L"All files", L"*.*" } };
+			dialog->SetFileTypes(2, filter);
+			dialog->SetDefaultExtension(L"rml");
+		}
+		else if (files == Files::Both)
+		{
+			const COMDLG_FILTERSPEC filter[] = { { L"Scenes and UI documents", L"*.scene;*.rml" }, { L"All files", L"*.*" } };
+			dialog->SetFileTypes(2, filter);
 		}
 
 		if (!folder.empty())
@@ -39,28 +59,33 @@ namespace
 		return path;
 	}
 
-	std::optional<std::filesystem::path> ShowDialog(REFCLSID type, HWND owner, const std::filesystem::path& folder, DWORD options, bool hasScenes)
+	std::optional<std::filesystem::path> ShowDialog(REFCLSID type, HWND owner, const std::filesystem::path& folder, DWORD options, Files files)
 	{
 		Microsoft::WRL::ComPtr<IFileDialog> dialog;
 
 		if (FAILED(CoCreateInstance(type, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))))
 			return std::nullopt;
 
-		return Show(dialog.Get(), owner, folder, options, hasScenes);
+		return Show(dialog.Get(), owner, folder, options, files);
 	}
 }
 
 std::optional<std::filesystem::path> EditorDialogs::OpenScene(HWND owner, const std::filesystem::path& folder)
 {
-	return ShowDialog(CLSID_FileOpenDialog, owner, folder, FOS_FILEMUSTEXIST, true);
+	return ShowDialog(CLSID_FileOpenDialog, owner, folder, FOS_FILEMUSTEXIST, Files::Both);
 }
 
 std::optional<std::filesystem::path> EditorDialogs::SaveScene(HWND owner, const std::filesystem::path& folder)
 {
-	return ShowDialog(CLSID_FileSaveDialog, owner, folder, FOS_OVERWRITEPROMPT, true);
+	return ShowDialog(CLSID_FileSaveDialog, owner, folder, FOS_OVERWRITEPROMPT, Files::Scenes);
+}
+
+std::optional<std::filesystem::path> EditorDialogs::SaveDocument(HWND owner, const std::filesystem::path& folder)
+{
+	return ShowDialog(CLSID_FileSaveDialog, owner, folder, FOS_OVERWRITEPROMPT, Files::UiDocuments);
 }
 
 std::optional<std::filesystem::path> EditorDialogs::OpenFolder(HWND owner, const std::filesystem::path& folder)
 {
-	return ShowDialog(CLSID_FileOpenDialog, owner, folder, FOS_PICKFOLDERS, false);
+	return ShowDialog(CLSID_FileOpenDialog, owner, folder, FOS_PICKFOLDERS, Files::Folder);
 }

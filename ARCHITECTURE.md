@@ -633,6 +633,7 @@ m_streaming->Release(car); // it was driven out of its region and stays
 
 | Files | What |
 | --- | --- |
+| `EditorUi*` | UI documents (`.rml`, `.rcss`), see below. `Document`, `Editing`, `Values`, `Layout` and `Preview` have no ImGui and are tested |
 | `EditorDocument`, `EditorHistory`, `EditorCommands` | The edited scene, its file and selection, undo. No ImGui, tested without a GPU |
 | `EditorSceneSettings`, `EditorEndpoints`, `EditorGrid`, `EditorCamera`, `EditorAutosave` | Settings of the scene with undo, the list of endpoints with warnings, the ground grid, moves of the camera, copies of unsaved work. No ImGui, tested too |
 | `EditorTree`, `EditorInspection`, `EditorRotation`, `EditorViewport`, `EditorProject` | What the panels and the viewport decide. No ImGui, tested too |
@@ -652,6 +653,12 @@ m_streaming->Release(car); // it was driven out of its region and stays
 - `-check` clicks with posted messages (`ImguiLayer::SetPostedInput`): ImGui otherwise drops the position, since Windows ends its mouse tracking when the real cursor is elsewhere.
 - Tests compile the files without ImGui: list a new one in `Tests.vcxproj` too.
 
+UI documents are a second kind of document (`EditorUiWorkspace`), open behind or before the scene:
+
+- `EditorUiDocument` holds the texts of the `.rml` and of the linked `.rcss`, with one history of `UiTextEdit`s over them. `EditorUiEditing` changes them only through `UiSource` and `UiStyleSource`. Elements are named by their index in the source (valid until the next change) and by path (the selection).
+- `EditorUiPreview` loads the marked text into `Application::ui` after each change, by the file name from an added folder (as a game loads it, so asset paths stay relative), with sheet contents by `SetFileContent`, and `UiPreviewModel` in the place of the game. `UiSystem::SetView` lays it out at a chosen size and draws it scaled into the free middle (`UiDrawList::area`, used by `UiGraphicsBackend` as viewport).
+- `EditorUiCanvas` is what the mouse does there, fed with points of the layout: also the tests and `-check-ui` call it.
+
 ## Game UI (`Src/Ui/`)
 
 Menus and HUDs of a game: RmlUi documents (`.rml`, `.rcss`, sizes in `dp`). ImGui stays for tools. No RmlUi type is in a header outside of `Src/Ui/RmlUi/`.
@@ -662,7 +669,7 @@ Menus and HUDs of a game: RmlUi documents (`.rml`, `.rcss`, sizes in `dp`). ImGu
 - Scale is `output height / 1080 * UiSystem::SetScale`, without the DPI of the monitor.
 - Fonts: Segoe UI as family `ui`, with Yu Gothic UI, Malgun Gothic and Microsoft YaHei of Windows as fallbacks. A game adds its own with `LoadFont`.
 - Images are imported textures (by path), `image:<name>` for `CreateImage` (pixels) and `SetImage` (a texture or `RenderTexture`).
-- `UiPass` draws at output size with premultiplied alpha. The library is `VcpkgPorts/rmlui`, which also breaks Japanese and Chinese lines between characters.
+- `UiPass` draws at output size with premultiplied alpha. With `UiSystem::SetView` (editors) the layout has a size of its own and is drawn into a rectangle of the output. The library is `VcpkgPorts/rmlui`, which also breaks Japanese and Chinese lines between characters.
 - Not there: `box-shadow`, `filter`, `backdrop-filter`, `mask-image` and gradients (they need layers and shaders in the render interface), and sounds.
 
 For editors (tests in `UiSourceTests.cpp`):
@@ -670,6 +677,7 @@ For editors (tests in `UiSourceTests.cpp`):
 - The text of a file is changed, never written from a loaded document. `UiSource` reads an `.rml` as `BaseXMLParser` of RmlUi does (no void elements, `data-for` keeps its content as text, comments don't divide text), `UiStyleSource` an `.rcss` or the content of `<style>` as its `StyleSheetParser`. Each change returns a `UiTextEdit` for undo. Elements are named by `GetPath`, which a new sibling of the same tag before them changes.
 - Load `GetMarkedText`, never the file: its `editor-source` attributes lead from `GetElementAt` back to the source (`GetSourceNode`), rows of `data-for` to their template. Marks are indices of the text which was loaded, so reload after each change.
 - `UiPreviewModel` makes the data models with sample values; update it before loading. Lists inside of rows and lists of plain values stay empty.
+- `UiElement::QueryAll` and `GetBox` give what a rule applies to and the margins, borders and padding of an element.
 - `ReloadDocument` loads in place of a shown document and keeps scroll and focus; `SetFileContent` stands in for an unsaved file. Lines in messages and `GetComputedStyle` can be off where a tag has its attributes on several lines.
 
 ## Endpoints (`Src/System/EventHub.h`)
