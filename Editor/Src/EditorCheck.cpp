@@ -285,12 +285,9 @@ void EditorCheck::Update()
 			}
 			break;
 
-		case 24:
-			if (!m_hasScene)
-				Finish();
-			break;
-
 		default:
+			if (!m_hasScene && !UpdateAssets(m_step - 25))
+				Finish();
 			break;
 	}
 }

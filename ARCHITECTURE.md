@@ -373,7 +373,7 @@ Decals, terrain, foliage, water and particles draw without jobs. Their instance 
 - `AssetList` is the text list `Assets/AssetList.txt`: path, id, type and settings as `name=value` on one line, separated by tabs and sorted by path, so that git can merge it. An entry is one path, type and settings, so an image used as color and as data is two assets. Errors throw with the line number.
 - Every imported file is an `AssetFile`: a header with container version, type, type version, size and XXH64 of the content, then the content. It is written beside the file and renamed. **Raise the type version when the layout of a content changes**, so old files are refused.
 - `AssetIndex` lists the imported files of a content folder (`ContentPaths::GetContentFolder`, "Content/").
-- `AssetLibrary` reads that index once and is constant afterwards, so workers may use it without a lock. `Find(path, type, settings)` wants exactly these settings.
+- `AssetLibrary` reads that index once and is constant afterwards, so workers may use it without a lock. After an import, `ReopenShared` makes `GetShared` give a new one, and the old ones live on for whoever refers to them. `Find(path, type, settings)` wants exactly these settings.
 - The numbers of `AssetType` are in files. Never change them.
 - `ModelContent` is the content of an imported model (`ModelData`, structure by descriptions, vertices and keys as blocks), `TextureFile` that of a texture (format, original format, whether alpha is opaque, then a DDS) and the names of its settings. Reading checks every count and index and throws. A model with a render texture can't be written.
 - `AudioFile` is the content of an imported sound: channels, sample rate, length in frames, then the bytes of the source file unchanged. It needs no audio library.
@@ -639,6 +639,8 @@ m_streaming->Release(car); // it was driven out of its region and stays
 | `EditorSceneSettings`, `EditorEndpoints`, `EditorGrid`, `EditorCamera`, `EditorAutosave` | Settings of the scene with undo, the list of endpoints with warnings, the ground grid, moves of the camera, copies of unsaved work. No ImGui, tested too |
 | `EditorTree`, `EditorInspection`, `EditorRotation`, `EditorViewport`, `EditorProject` | What the panels and the viewport decide. No ImGui, tested too |
 | `EditorObjects`, `EditorGizmo`, `EditorGizmoTool` | New objects, copies, groups; the math of the handles and their drags. No ImGui, tested too |
+| `EditorMaterials`, `EditorAssets`, `EditorImport` | Materials with undo, what assets are used by and what a drop does, runs of `AssetImporter`. No ImGui, tested too |
+| `EditorAssetTools`, `EditorMaterialPanel`, `EditorAssetPanel`, `EditorThumbnails`, `EditorAssetCheck` | The windows of materials and assets, drag and drop, small pictures as textures of ImGui, their part of `-check` |
 | `EditorApplication`, `EditorEditing`, `EditorNavigation`, `EditorStart`, `EditorMarks`, `EditorTreePanel`, `EditorInspectorPanel`, `EditorUiScreen` (picker of the `.rml` of a UI screen), `EditorEndpointsPanel`, `EditorSettingsPanel`, `EditorDialogs`, `EditorCheck`, `EditorCheckInput` | Window, ImGui, menus and keys, the camera, questions at the start, icons and outlines, panels, dialogs, `-check` |
 
 - **Every change is an `EditorCommand`** run by `EditorDocument::Execute`, and commands refer to entities by id only. Only `EditorCommands.cpp` calls the functions of `ComponentAccess` which change something, and `EditorDocument::GetContext` gives the `SceneLoadContext` for them. Commands with the same merge key are one step (a drag).
@@ -652,6 +654,8 @@ m_streaming->Release(car); // it was driven out of its region and stays
 - **Materials which the editor added** for objects (commands with `MayAddMaterials`) are left out of a save once no entity uses them, through `SceneFile::Save`. Materials of the opened file and of other commands stay.
 - **Autosave** serializes on the main thread (`EditorDocument::Serialize`) and writes on a thread. A locked file marks the copy of a running editor.
 - `-check` clicks with posted messages (`ImguiLayer::SetPostedInput`): ImGui otherwise drops the position, since Windows ends its mouse tracking when the real cursor is elsewhere.
+- **Materials** are changed by a command of `EditorMaterials` which keeps every material and list of materials it touches before and after (`MaterialAccess::Save`), so an operation which fails half way leaves nothing behind.
+- **Imports** run `AssetImporter.exe` as a process of its own, without waiting. Afterwards `AssetLibrary::ReopenShared` takes the new files without a restart. Textures and models which are loaded already stay as they were until the editor starts again.
 - Tests compile the files without ImGui: list a new one in `Tests.vcxproj` too.
 
 UI documents are a second kind of document (`EditorUiWorkspace`), open behind or before the scene:

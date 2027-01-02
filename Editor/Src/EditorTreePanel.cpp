@@ -193,6 +193,9 @@ void EditorTreePanel::DrawRow(EditorDocument& document, const std::vector<Editor
 
 		AcceptDrop(document, row.id);
 
+		if (acceptDrop)
+			acceptDrop(row.id);
+
 		if (ImGui::BeginPopupContextItem("context"))
 		{
 			if (!document.IsSelected(row.id))

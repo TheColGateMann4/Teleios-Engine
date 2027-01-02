@@ -21,6 +21,10 @@ public:
 	// for the field of a UiDocument component
 	void SetUiScreen(EditorUiScreen uiScreen) { m_uiScreen = std::move(uiScreen); }
 
+	// drawn above the components, and instead of the control of a field for which it returns true
+	std::function<void()> drawHeader;
+	std::function<bool(const std::string& component, const EditorField& field)> drawOwnField;
+
 private:
 	struct List
 	{

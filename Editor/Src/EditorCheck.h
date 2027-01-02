@@ -8,6 +8,7 @@
 #include <functional>
 
 class EditorApplication;
+struct EditorAssetCheckState;
 
 // "Editor.exe -check": edits, undoes and saves by itself, compares the bytes of the saves and the pictures before a
 // delete and after its undo, and ends the program. One step at a time, as frames go by
@@ -40,6 +41,8 @@ private:
 	// the menu of the viewport and the picker of assets, which only show that they open
 	void ShowMenu();
 	void ShowPicker();
+	// materials, assets and imports, see EditorAssetCheck.cpp. False after its last step
+	bool UpdateAssets(unsigned int step);
 	// false once the check ended
 	void Finish();
 
@@ -71,4 +74,5 @@ private:
 	std::vector<std::byte> m_saved; // before the edits
 	std::uint64_t m_dragged = 0; // the object of the handles
 	std::deque<std::function<bool()>> m_actions; // true once one is done
+	std::shared_ptr<EditorAssetCheckState> m_assets;
 };

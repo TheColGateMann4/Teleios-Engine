@@ -121,6 +121,9 @@
     <ClCompile Include="..\Editor\Src\EditorObjects.cpp" />
     <ClCompile Include="Src\EditorEditingTests.cpp" />
     <ClCompile Include="..\Editor\Src\EditorHistory.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorAssets.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorImport.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorMaterials.cpp" />
     <ClCompile Include="..\Editor\Src\EditorInspection.cpp" />
     <ClCompile Include="..\Editor\Src\EditorProject.cpp" />
     <ClCompile Include="..\Editor\Src\EditorRotation.cpp" />
@@ -139,6 +142,7 @@
     <ClCompile Include="Src\EditorUiTests.cpp" />
     <ClCompile Include="Src\EditorViewTests.cpp" />
     <ClCompile Include="Src\EditorComfortTests.cpp" />
+    <ClCompile Include="Src\EditorAssetTests.cpp" />
     <ClCompile Include="Src\WaterTests.cpp" />
     <ClCompile Include="Src\PostProcessTests.cpp" />
     <ClCompile Include="Src\AssetPreparationTests.cpp" />

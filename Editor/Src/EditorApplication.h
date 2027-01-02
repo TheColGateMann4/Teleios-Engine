@@ -1,5 +1,6 @@
 #pragma once
 #include "Application.h"
+#include "EditorAssetTools.h"
 #include "EditorAutosave.h"
 #include "EditorCamera.h"
 #include "EditorDocument.h"
@@ -46,6 +47,8 @@ protected:
 
 private: // files
 	void LoadProjectTypes();
+	void LoadAssetList();
+	void CreateAssetTools();
 	// a scene, or a folder with a new scene. Starts the program again for a project with other assets
 	void OpenPath(const std::filesystem::path& path);
 	void AskForScene();
@@ -147,6 +150,7 @@ private:
 	std::unique_ptr<EditorAutosave> m_autosave; // none in a check
 	std::vector<EditorRecovery> m_recoveries; // asked about at the start
 	std::filesystem::path m_lastScene; // offered at the start
+	std::unique_ptr<EditorAssetTools> m_assetTools;
 
 	ScenePicker m_picker;
 	Entity m_viewCamera;

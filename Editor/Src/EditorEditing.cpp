@@ -84,6 +84,8 @@ void EditorApplication::DrawEditItems(DirectX::XMFLOAT2 point)
 	if (ImGui::MenuItem("Delete", "Del", false, isSelected))
 		Defer([this]() { Delete(); });
 
+	m_assetTools->DrawEditItems();
+
 	// the menu of the bar has one of its own
 	if (ImGui::IsWindowAppearing())
 		m_contextPoint = point;

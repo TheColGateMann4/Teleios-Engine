@@ -3,10 +3,16 @@
 #include "Macros/ErrorMacros.h"
 #include "System/ContentPaths.h"
 
+#include <atomic>
 #include <format>
+#include <mutex>
 
 namespace
 {
+	std::mutex sharedMutex;
+	std::vector<std::unique_ptr<const AssetLibrary>> openedLibraries; // the last one is the shared one
+	std::atomic<const AssetLibrary*> sharedLibrary = nullptr;
+
 	// the key of the path without "." and "..", as far as they don't lead out of it
 	std::string GetLookupKey(std::string_view path)
 	{
@@ -55,10 +61,29 @@ AssetLibrary::AssetLibrary(std::filesystem::path contentFolder)
 
 const AssetLibrary& AssetLibrary::GetShared()
 {
-	// thread safe, and tried again next time if it throws
-	static const AssetLibrary library(ContentPaths::GetContentFolder());
+	if (const AssetLibrary* library = sharedLibrary.load())
+		return *library;
 
-	return library;
+	const std::lock_guard lock(sharedMutex);
+
+	// tried again next time if it throws
+	if (sharedLibrary.load() == nullptr)
+	{
+		openedLibraries.push_back(std::make_unique<const AssetLibrary>(ContentPaths::GetContentFolder()));
+		sharedLibrary = openedLibraries.back().get();
+	}
+
+	return *sharedLibrary.load();
+}
+
+void AssetLibrary::ReopenShared()
+{
+	std::unique_ptr<const AssetLibrary> library = std::make_unique<const AssetLibrary>(ContentPaths::GetContentFolder());
+
+	const std::lock_guard lock(sharedMutex);
+
+	openedLibraries.push_back(std::move(library));
+	sharedLibrary = openedLibraries.back().get();
 }
 
 AssetId AssetLibrary::Find(std::string_view path, AssetType type, const AssetSettings& settings) const

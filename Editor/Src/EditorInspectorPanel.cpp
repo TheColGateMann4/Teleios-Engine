@@ -171,6 +171,9 @@ void EditorInspectorPanel::Draw(EditorDocument& document, std::span<const AssetI
 		{
 			DrawName(document);
 
+			if (drawHeader)
+				drawHeader();
+
 			for (const EditorComponentView& view : m_views)
 				DrawComponent(document, view, assets);
 
@@ -313,6 +316,10 @@ bool EditorInspectorPanel::DrawField(EditorDocument& document, const std::string
 
 	ImGui::SetNextItemWidth(-(removeWidth > 0.0f ? removeWidth : FLT_MIN));
 
+	const bool isOwn = drawOwnField && drawOwnField(component, field);
+
+	// its control was drawn above
+	if (!isOwn)
 	switch (field.widget)
 	{
 		case EditorWidget::Bool:
@@ -401,7 +408,7 @@ bool EditorInspectorPanel::DrawField(EditorDocument& document, const std::string
 		}
 	}
 
-	if (removeWidth > 0.0f)
+	if (removeWidth > 0.0f && !isOwn)
 	{
 		const size_t bracket = path.rfind('[');
 		const std::string parent = path.substr(0, bracket);

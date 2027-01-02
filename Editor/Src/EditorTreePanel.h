@@ -20,6 +20,9 @@ public:
 	// of a double click on a row
 	void SetOpenAction(std::function<void(std::uint64_t id)> open) { m_open = std::move(open); }
 
+	// for further things which can be dropped onto a row
+	std::function<void(std::uint64_t id)> acceptDrop;
+
 private:
 	void DrawRow(EditorDocument& document, const std::vector<EditorTree::Row>& rows, size_t index, const std::function<void()>& focusSelection,
 		const std::function<void()>& drawEditItems);

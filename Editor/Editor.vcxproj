@@ -56,6 +56,14 @@
       <PrecompiledHeader>Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Src\EditorApplication.cpp" />
+    <ClCompile Include="Src\EditorAssetCheck.cpp" />
+    <ClCompile Include="Src\EditorAssetPanel.cpp" />
+    <ClCompile Include="Src\EditorAssets.cpp" />
+    <ClCompile Include="Src\EditorAssetTools.cpp" />
+    <ClCompile Include="Src\EditorImport.cpp" />
+    <ClCompile Include="Src\EditorMaterialPanel.cpp" />
+    <ClCompile Include="Src\EditorMaterials.cpp" />
+    <ClCompile Include="Src\EditorThumbnails.cpp" />
     <ClCompile Include="Src\EditorCheck.cpp" />
     <ClCompile Include="Src\EditorCheckInput.cpp" />
     <ClCompile Include="Src\EditorCommands.cpp" />
@@ -96,6 +104,12 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Src\EditorApplication.h" />
+    <ClInclude Include="Src\EditorAssetCheck.h" />
+    <ClInclude Include="Src\EditorAssets.h" />
+    <ClInclude Include="Src\EditorAssetTools.h" />
+    <ClInclude Include="Src\EditorImport.h" />
+    <ClInclude Include="Src\EditorMaterials.h" />
+    <ClInclude Include="Src\EditorThumbnails.h" />
     <ClInclude Include="Src\EditorCheck.h" />
     <ClInclude Include="Src\EditorCommands.h" />
     <ClInclude Include="Src\EditorDialogs.h" />

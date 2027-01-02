@@ -6,7 +6,8 @@
 #include <imgui_impl_dx12.h>
 #include <imgui_impl_win32.h>
 
-constexpr unsigned int imguiDescriptorCount = 64;
+// one for each texture ImGui draws: its fonts, and pictures of an application such as the thumbnails of an editor
+constexpr unsigned int imguiDescriptorCount = 256;
 
 namespace
 {

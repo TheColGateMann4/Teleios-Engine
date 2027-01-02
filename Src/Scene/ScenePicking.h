@@ -76,6 +76,7 @@ struct PickHit
 	DirectX::XMFLOAT3 point = {};
 	std::optional<DirectX::XMFLOAT3> normal;
 	PickAccuracy accuracy = PickAccuracy::Triangle;
+	unsigned int mesh = 0; // which mesh of the entity, 0 if that isn't known, as with a box
 };
 
 struct PickOptions
@@ -98,7 +99,8 @@ public:
 	void Clear();
 
 private:
-	std::optional<RayHit> IntersectMeshes(const Scene& scene, Entity entity, const PickRay& ray, PickAccuracy& accuracy, bool& hasMesh);
+	std::optional<RayHit> IntersectMeshes(const Scene& scene, Entity entity, const PickRay& ray, PickAccuracy& accuracy, bool& hasMesh,
+		unsigned int& hitMesh);
 
 	// nullptr if it can't be loaded
 	const ModelData* GetModel(const std::string& path);

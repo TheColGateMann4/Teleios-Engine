@@ -158,6 +158,8 @@ A new scene has a sky of two colours, a sun and light from all sides. Sky, ambie
 
 A new map is made from the **Create** menu, or by a short right click in the viewport, which makes the object at the point under the mouse, standing on what is there. Models and prefabs are picked from the imported assets. The handles of the selected objects move, turn and scale them, and one drag is one step of undo. Lights, cameras, sounds and everything else without a mesh are shown by icons, the selected ones also with their range, view or shape (**View > Shapes of all** for the others). A game finds things by the names which **Endpoints** components give them.
 
+**Materials** of the scene are listed in their own panel: add, duplicate, rename, delete, and change every value with undo. Drag one onto an object for the mesh under the mouse, onto the tree for all of its meshes. Materials of models are read only until **Change it** makes one of the scene. The **Assets** panel shows what is imported: drag models, prefabs and sounds into the scene, textures onto objects. **Make a prefab of it** (Edit menu) writes `Assets\Prefabs\<name>.prefab` into the game. **Import** runs `AssetImporter` while the scene stays open, and files copied into `Assets\` of the game are offered in the panel, never imported by themselves.
+
 Saving never loses parts of a game which the editor doesn't know: components without a type and surface shaders are kept. Where something can't be kept, such as a sound whose clip is gone, the editor says what before it saves over the file.
 
 | Keys | |

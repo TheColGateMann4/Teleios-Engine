@@ -381,6 +381,7 @@ std::vector<PickHit> ScenePicker::Pick(const Scene& scene, const ScreenView& vie
 			std::optional<RayHit> nearest;
 			PickAccuracy accuracy = PickAccuracy::Triangle;
 			bool hasShape = false;
+			unsigned int mesh = 0;
 
 			if (const TerrainComponent* terrain = registry.TryGet<TerrainComponent>(entity); terrain != nullptr && terrain->tile != nullptr)
 			{
@@ -403,7 +404,7 @@ std::vector<PickHit> ScenePicker::Pick(const Scene& scene, const ScreenView& vie
 					DirectX::XMMatrixRotationY(yaw) * DirectX::XMMatrixTranslation(position.x, position.y, position.z));
 			}
 			else
-				nearest = IntersectMeshes(scene, entity, ray, accuracy, hasShape);
+				nearest = IntersectMeshes(scene, entity, ray, accuracy, hasShape, mesh);
 
 			if (!hasShape && options.markerRadius > 0.0f)
 			{
@@ -429,6 +430,7 @@ std::vector<PickHit> ScenePicker::Pick(const Scene& scene, const ScreenView& vie
 			hit.point = ToFloat3(GetPoint(ray, nearest->distance));
 			hit.normal = nearest->normal;
 			hit.accuracy = accuracy;
+			hit.mesh = mesh;
 
 			const IdComponent* id = registry.TryGet<IdComponent>(entity);
 
@@ -454,7 +456,8 @@ void ScenePicker::Clear()
 	m_models.clear();
 }
 
-std::optional<RayHit> ScenePicker::IntersectMeshes(const Scene& scene, Entity entity, const PickRay& ray, PickAccuracy& accuracy, bool& hasMesh)
+std::optional<RayHit> ScenePicker::IntersectMeshes(const Scene& scene, Entity entity, const PickRay& ray, PickAccuracy& accuracy, bool& hasMesh,
+	unsigned int& hitMesh)
 {
 	const Registry& registry = scene.GetRegistry();
 	const MeshSourceComponent* sources = registry.TryGet<MeshSourceComponent>(entity);
@@ -516,6 +519,8 @@ std::optional<RayHit> ScenePicker::IntersectMeshes(const Scene& scene, Entity en
 			if (!shown.empty() && std::ranges::find(shown, i) == shown.end())
 				continue;
 
+			const std::optional<float> before = nearest ? std::optional(nearest->distance) : std::nullopt;
+
 			if (source.type == MeshSourceType::Primitive)
 			{
 				const AudioMeshDescription triangles = PrimitiveMesh::GetAudioMesh(source.primitive, {});
@@ -554,6 +559,9 @@ std::optional<RayHit> ScenePicker::IntersectMeshes(const Scene& scene, Entity en
 			}
 			else
 				isComplete = false;
+
+			if (nearest && (!before || nearest->distance < *before))
+				hitMesh = i;
 		}
 
 		if (isComplete || nearest)

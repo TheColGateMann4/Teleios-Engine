@@ -444,6 +444,14 @@ namespace
 		return type;
 	}
 
+	// shown, but only what makes it sets it
+	ComponentType OnlyShown(ComponentType type)
+	{
+		type.apply = nullptr;
+
+		return OnlyEdited(std::move(type));
+	}
+
 	// the scene throws in its update for more
 	template<class T>
 	ComponentType Limited(ComponentType type, unsigned int maxCount)
@@ -481,7 +489,7 @@ namespace
 		Insert(table, Extended(ComponentTypes::Create<PrimitiveComponent>(), LiveMeshes::ExtendPrimitive));
 		Insert(table, Extended(ComponentTypes::Create<ViewModelComponent>(), LiveMeshes::ExtendViewModel));
 		Insert(table, ComponentTypes::Create<InstancePropertiesComponent>());
-		Insert(table, OnlyEdited(ComponentTypes::Create<PrefabComponent>()));
+		Insert(table, OnlyShown(ComponentTypes::Create<PrefabComponent>()));
 		Insert(table, Extended(ComponentTypes::Create<LodComponent>(CheckLevelsOfDetail), LiveMeshes::ExtendLevelsOfDetail));
 		Insert(table, Extended(ComponentTypes::Create<MaterialComponent>(), LiveMeshes::ExtendMaterialList));
 

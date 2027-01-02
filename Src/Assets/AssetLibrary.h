@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <map>
+#include <memory>
 #include <tuple>
 #include <unordered_map>
 
@@ -16,6 +17,10 @@ public:
 public:
 	// the library of ContentPaths::GetContentFolder(), opened when it is first used. Throws if the assets were not imported
 	static const AssetLibrary& GetShared();
+
+	// reads the index of the content folder again, after an import: GetShared gives the new library from then on. Older
+	// ones are kept until the program ends, so references to them stay good. Throws without an index, the old one stays
+	static void ReopenShared();
 
 public:
 	// no asset (an invalid id) if there is none with exactly this type and these settings.

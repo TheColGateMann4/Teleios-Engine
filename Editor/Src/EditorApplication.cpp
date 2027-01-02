@@ -102,6 +102,7 @@ EditorApplication::~EditorApplication()
 	m_check.reset();
 	m_uiCheck.reset();
 	m_uiEditor.reset();
+	m_assetTools.reset();
 	m_document.reset();
 
 	// the buses are gone before the scene is
@@ -124,6 +125,7 @@ void EditorApplication::InitializeScene()
 	m_document->SetViewCamera([this](Scene&, Entity sceneCamera) { return CreateViewCamera(sceneCamera); });
 
 	LoadProjectTypes();
+	CreateAssetTools();
 
 	EditorUiWorkspace::Services services;
 	services.window = window.GetHWnd();
@@ -188,7 +190,33 @@ AudioBus* EditorApplication::FindBus(std::string_view name)
 	return found->second.get();
 }
 
-void EditorApplication::LoadProjectTypes()
+void EditorApplication::CreateAssetTools()
+{
+	EditorAssetTools::Host host;
+	host.window = window.GetHWnd();
+	host.picker = &m_picker;
+	host.document = [this]() -> EditorDocument& { return *m_document; };
+	host.project = [this]() -> const EditorProject& { return m_project; };
+	host.assets = [this]() -> std::span<const AssetInfo> { return m_assets; };
+	host.reloadAssets = [this]()
+		{
+			if (!m_project.root.empty())
+				m_project = EditorProjects::Scan(m_project.root);
+
+			LoadAssetList();
+		};
+	host.view = [this]() { return GetScreenView(); };
+	host.create = [this](const std::string& entry, DirectX::XMFLOAT2 point, std::string asset) { Create(entry, point, std::move(asset)); };
+	host.reveal = [this](std::uint64_t id) { m_treePanel.ScrollTo(*m_document, id); };
+
+	m_assetTools = std::make_unique<EditorAssetTools>(std::move(host));
+
+	m_inspectorPanel.drawHeader = [this]() { m_assetTools->DrawInspectorHeader(); };
+	m_inspectorPanel.drawOwnField = [this](const std::string& component, const EditorField& field) { return m_assetTools->DrawField(component, field); };
+	m_treePanel.acceptDrop = [this](std::uint64_t id) { m_assetTools->AcceptTreeDrop(id); };
+}
+
+void EditorApplication::LoadAssetList()
 {
 	m_assets.clear();
 
@@ -201,6 +229,11 @@ void EditorApplication::LoadProjectTypes()
 	{
 		m_document->Report(std::format("The list of assets can't be read: {}", exception.what()));
 	}
+}
+
+void EditorApplication::LoadProjectTypes()
+{
+	LoadAssetList();
 
 	std::vector<std::string> issues;
 
@@ -558,6 +591,7 @@ void EditorApplication::OnUpdate(float deltaTime)
 		m_picker.Clear();
 		m_treePanel.Reset();
 		m_inspectorPanel.Reset();
+		m_assetTools->Reset();
 		m_markerHierarchy = 0;
 		m_framesToLook = 0;
 		m_navigation = Navigation::None;
@@ -566,6 +600,7 @@ void EditorApplication::OnUpdate(float deltaTime)
 	// after the scene was updated with what was made, so that its boxes are where it is
 	if (m_framesToLook > 0 && !m_settling && --m_framesToLook == 0)
 		LookAtNew();
+	m_assetTools->Update();
 
 	// Escape which takes a drag back doesn't clear the selection too
 	const bool wasDragging = m_gizmo.IsDragging();
@@ -602,6 +637,7 @@ void EditorApplication::OnUpdate(float deltaTime)
 					m_treePanel.ScrollTo(*m_document, id);
 				});
 			m_settingsPanel.Draw(*m_document);
+			m_assetTools->Draw();
 		}
 
 		m_uiEditor->Draw(m_assets);
@@ -1058,6 +1094,8 @@ void EditorApplication::MakeLayout()
 		ImGui::DockBuilderDockWindow(EditorEndpointsPanel::name, left);
 		ImGui::DockBuilderDockWindow(EditorInspectorPanel::name, right);
 		ImGui::DockBuilderDockWindow(EditorSettingsPanel::name, right);
+		ImGui::DockBuilderDockWindow(EditorAssetTools::materialsName, right);
+		ImGui::DockBuilderDockWindow(EditorAssetTools::assetsName, bottom);
 		ImGui::DockBuilderDockWindow(issuesName, bottom);
 		ImGui::DockBuilderDockWindow(projectName, bottom);
 		ImGui::DockBuilderDockWindow(EditorUiWorkspace::treeName, left);
