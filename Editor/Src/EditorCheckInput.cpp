@@ -108,7 +108,7 @@ void EditorCheck::Click(std::string windowName, std::string label)
 			{
 				if (state.pressed++ == 1)
 				{
-					PostMessageW(hWnd, WM_LBUTTONUP, 0, point());
+					PostMessageW(hWnd, WM_LBUTTONUP, ImguiLayer::postedMouseMark, point());
 					return false;
 				}
 
@@ -118,7 +118,7 @@ void EditorCheck::Click(std::string windowName, std::string label)
 			// where the mouse was sent in the last frame
 			if (state.frame > 1 && target != nullptr && IsHovered(*target, label.c_str()))
 			{
-				PostMessageW(hWnd, WM_LBUTTONDOWN, MK_LBUTTON, point());
+				PostMessageW(hWnd, WM_LBUTTONDOWN, MK_LBUTTON | ImguiLayer::postedMouseMark, point());
 				state.pressed = 1;
 				return false;
 			}
@@ -158,7 +158,7 @@ void EditorCheck::Click(std::string windowName, std::string label)
 				return true;
 			}
 
-			PostMessageW(hWnd, WM_MOUSEMOVE, 0, point());
+			PostMessageW(hWnd, WM_MOUSEMOVE, ImguiLayer::postedMouseMark, point());
 			return false;
 		});
 }

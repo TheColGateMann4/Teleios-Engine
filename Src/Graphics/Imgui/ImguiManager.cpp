@@ -154,6 +154,15 @@ LRESULT ImguiManager::HandleMessages(HWND hWnd, UINT msg, WPARAM wParam, LPARAM 
 	if (isInputPosted && (msg == WM_MOUSELEAVE || msg == WM_NCMOUSELEAVE))
 		return 0;
 
+	if (isInputPosted && ((msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) || msg == WM_NCMOUSEMOVE))
+	{
+		// of the real mouse
+		if (msg == WM_NCMOUSEMOVE || (wParam & ImguiLayer::postedMouseMark) == 0)
+			return 0;
+
+		wParam &= ~ImguiLayer::postedMouseMark;
+	}
+
 	return ImGui_ImplWin32_WndProcHandler(hWnd, msg, wParam, lParam);
 }
 

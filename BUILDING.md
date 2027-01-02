@@ -189,7 +189,7 @@ The picture is the document at the resolution of the menu bar, as a game shows i
 
 `Editor.exe <folder or .rml> -check-ui [-pictures <folder>]` works on a copy of the documents: saves each unchanged, changes a text, a class, a rule and a position, compares what the saved files load with what was shown, undoes everything and compares the bytes.
 
-`Editor.exe -check [scene] [-pictures <folder>]` opens the scene, or makes one of its own, edits it, undoes, deletes a model, a shape, a light and a decal and brings them back. Without a scene it then also builds a small map from nothing, saves and opens it, drags each kind of handle and shows every icon, operates menus and dialogs with mouse messages posted to its window (your mouse is not used, but keep it off the window) and takes pictures of the panels, the grid and a new scene. It compares the bytes of the saves and the pictures, prints what it checked and exits with 0 if all was right. The scene itself is not written to. `-settings <folder>` changes where the settings are.
+`Editor.exe -check [scene] [-pictures <folder>]` opens the scene, or makes one of its own, edits it, undoes, deletes a model, a shape, a light and a decal and brings them back. Without a scene it then also builds a small map from nothing, saves and opens it, drags each kind of handle and shows every icon, operates menus and dialogs with mouse messages posted to its window (your mouse is neither used nor does it disturb) and takes pictures of the panels, the grid and a new scene. It compares the bytes of the saves and the pictures, prints what it checked and exits with 0 if all was right. The scene itself is not written to. `-settings <folder>` changes where the settings are.
 
 ## Import assets
 
