@@ -38,6 +38,15 @@ namespace ComponentAccess
 	// names of the types which can be added to the entity
 	std::vector<std::string> GetAddable(const Scene& scene, Entity entity);
 
+	struct Refused
+	{
+		std::string name;
+		std::string problem; // why it can't be added to the entity
+	};
+
+	// the types which the entity doesn't have and can't get
+	std::vector<Refused> GetRefused(const Scene& scene, Entity entity);
+
 	// with its default values. The context is for those which need a system, such as reverb volumes
 	void Add(Scene& scene, Entity entity, std::string_view name, const SceneLoadContext& context = {});
 

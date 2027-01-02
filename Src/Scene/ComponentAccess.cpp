@@ -239,6 +239,18 @@ std::vector<std::string> ComponentAccess::GetAddable(const Scene& scene, Entity 
 	return result;
 }
 
+std::vector<ComponentAccess::Refused> ComponentAccess::GetRefused(const Scene& scene, Entity entity)
+{
+	std::vector<Refused> result;
+
+	for (const ComponentType& type : ComponentTypes::GetAll())
+		if (type.add && type.findAddProblem && !type.has(scene.GetRegistry(), entity))
+			if (std::string problem = type.findAddProblem(scene, entity); !problem.empty())
+				result.push_back({ type.name, std::move(problem) });
+
+	return result;
+}
+
 void ComponentAccess::Add(Scene& scene, Entity entity, std::string_view name, const SceneLoadContext& context)
 {
 	const ComponentType* type = ComponentTypes::Find(name);

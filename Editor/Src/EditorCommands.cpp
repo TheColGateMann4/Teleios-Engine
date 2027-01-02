@@ -192,7 +192,7 @@ EditorComponentCommand::Change EditorChanges::SetField(std::string component, st
 {
 	return [component = std::move(component), path = std::move(path), value = std::move(value)](EditorContext& context, Entity entity)
 		{
-			Append(context.issues, ComponentAccess::Set(context.scene, entity, component, path, value));
+			Append(context.issues, ComponentAccess::Set(context.scene, entity, component, path, value, context.load));
 		};
 }
 
@@ -209,7 +209,7 @@ EditorComponentCommand::Change EditorChanges::SetChannels(std::string component,
 				if ((mask & (1u << i)) != 0)
 					value->floats[i] = values[i];
 
-			Append(context.issues, ComponentAccess::Set(context.scene, entity, component, path, std::move(*value)));
+			Append(context.issues, ComponentAccess::Set(context.scene, entity, component, path, std::move(*value), context.load));
 		};
 }
 
@@ -220,10 +220,10 @@ EditorComponentCommand::Change EditorChanges::SetAsset(std::string component, st
 		(EditorContext& context, Entity entity)
 		{
 			if (!idPath.empty())
-				Append(context.issues, ComponentAccess::Set(context.scene, entity, component, idPath, DynamicValue::Make(id)));
+				Append(context.issues, ComponentAccess::Set(context.scene, entity, component, idPath, DynamicValue::Make(id), context.load));
 
 			if (!pathPath.empty())
-				Append(context.issues, ComponentAccess::Set(context.scene, entity, component, pathPath, DynamicValue::Make(assetPath)));
+				Append(context.issues, ComponentAccess::Set(context.scene, entity, component, pathPath, DynamicValue::Make(assetPath), context.load));
 		};
 }
 
@@ -231,7 +231,7 @@ EditorComponentCommand::Change EditorChanges::SetCount(std::string component, st
 {
 	return [component = std::move(component), path = std::move(path), count](EditorContext& context, Entity entity)
 		{
-			Append(context.issues, ComponentAccess::SetCount(context.scene, entity, component, path, count));
+			Append(context.issues, ComponentAccess::SetCount(context.scene, entity, component, path, count, context.load));
 		};
 }
 
@@ -247,7 +247,7 @@ EditorComponentCommand::Change EditorChanges::RemoveElement(std::string componen
 
 			array->elements.erase(array->elements.begin() + static_cast<std::ptrdiff_t>(index));
 
-			Append(context.issues, ComponentAccess::SetObject(context.scene, entity, component, object));
+			Append(context.issues, ComponentAccess::SetObject(context.scene, entity, component, object, context.load));
 		};
 }
 
@@ -467,7 +467,7 @@ void EditorAddComponentCommand::Undo(EditorContext& context)
 {
 	for (const std::uint64_t id : m_added)
 		if (const Entity entity = context.find(id); !entity.IsNull())
-			Try(context, [&]() { ComponentAccess::Remove(context.scene, entity, m_component); });
+			Try(context, [&]() { ComponentAccess::Remove(context.scene, entity, m_component, context.load); });
 }
 
 size_t EditorAddComponentCommand::GetSize() const
@@ -520,7 +520,7 @@ bool EditorRemoveComponentCommand::Do(EditorContext& context)
 			{
 				const auto before = save(entity);
 
-				ComponentAccess::Remove(context.scene, entity, m_component);
+				ComponentAccess::Remove(context.scene, entity, m_component, context.load);
 
 				const auto after = save(entity);
 

@@ -7,6 +7,11 @@
     <ClCompile Include="Src\EditorCommands.cpp" />
     <ClCompile Include="Src\EditorDialogs.cpp" />
     <ClCompile Include="Src\EditorDocument.cpp" />
+    <ClCompile Include="Src\EditorEditing.cpp" />
+    <ClCompile Include="Src\EditorGizmo.cpp" />
+    <ClCompile Include="Src\EditorGizmoTool.cpp" />
+    <ClCompile Include="Src\EditorMarks.cpp" />
+    <ClCompile Include="Src\EditorObjects.cpp" />
     <ClCompile Include="Src\EditorHistory.cpp" />
     <ClCompile Include="Src\EditorInspection.cpp" />
     <ClCompile Include="Src\EditorInspectorPanel.cpp" />
@@ -23,6 +28,11 @@
     <ClInclude Include="Src\EditorCommands.h" />
     <ClInclude Include="Src\EditorDialogs.h" />
     <ClInclude Include="Src\EditorDocument.h" />
+    <ClInclude Include="Src\EditorGizmo.h" />
+    <ClInclude Include="Src\EditorGizmoTool.h" />
+    <ClInclude Include="Src\EditorMarks.h" />
+    <ClInclude Include="Src\EditorObjects.h" />
+    <ClInclude Include="Src\EditorWorld.h" />
     <ClInclude Include="Src\EditorHistory.h" />
     <ClInclude Include="Src\EditorInspection.h" />
     <ClInclude Include="Src\EditorInspectorPanel.h" />

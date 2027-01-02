@@ -715,10 +715,16 @@ SceneSaveResult SceneFile::Write(const Scene& scene, Entity prefabRoot, const As
 			if (data.properties.renderTexture != nullptr)
 				tables.Add<MaterialTextureTable>(std::make_shared<const SceneMaterialTexture>(SceneMaterialTexture{ name, data.properties.renderTexture, {} }));
 
-			// its parameters may have been changed since the material was added
+			// its parameters may have been changed since the material was added. One whose shader isn't registered is
+			// drawn with the standard surface, its own is only in the data
 			if (!data.properties.surface.shader.empty())
+			{
+				const auto material = scene.m_materials.find(name);
+				const bool isMade = material != scene.m_materials.end() && !material->second->GetProperties().surface.shader.empty();
+
 				tables.Add<SurfaceMaterialTable>(std::make_shared<const SceneSurfaceMaterial>(SceneSurfaceMaterial{ name,
-					scene.m_materials.contains(name) ? scene.m_materials.at(name)->GetProperties().surface : data.properties.surface }));
+					isMade ? material->second->GetProperties().surface : data.properties.surface }));
+			}
 		}
 
 		values.Write(static_cast<std::uint32_t>(materials.size()));
@@ -1505,14 +1511,20 @@ void SceneContent::Builder::AddMaterials()
 		ApplySurfaceMaterial(m_pTables->contents, material.name, materialData);
 
 		// without Graphics the data is only kept, so that saving it again doesn't lose the shader
-		if (m_load.graphics != nullptr)
-			if (std::string issue = RemoveMissingSurfaceShader(material.name, materialData); !issue.empty())
-				m_result.issues.push_back(std::move(issue));
+		if (m_load.graphics == nullptr)
+		{
+			m_scene.AddMaterialData(material.name, std::move(materialData));
+			continue;
+		}
 
-		m_scene.AddMaterialData(material.name, materialData);
+		MaterialData drawn = materialData;
 
-		if (m_load.graphics != nullptr)
-			CreateMaterial(*m_load.graphics, m_scene, material.name, m_scene.GetMaterialData().at(material.name), m_result.issues);
+		if (std::string issue = RemoveMissingSurfaceShader(material.name, drawn); !issue.empty())
+			m_result.issues.push_back(std::move(issue));
+
+		// what keeps unknown things keeps the shader too, only the material which draws has the standard surface
+		m_scene.AddMaterialData(material.name, m_load.keepsUnknownComponents ? std::move(materialData) : drawn);
+		CreateMaterial(*m_load.graphics, m_scene, material.name, drawn, m_result.issues);
 	}
 }
 

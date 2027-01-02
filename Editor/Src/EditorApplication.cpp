@@ -2,6 +2,7 @@
 
 #include "EditorCheck.h"
 #include "EditorDialogs.h"
+#include "EditorMarks.h"
 #include "EditorRotation.h"
 #include "EditorViewport.h"
 
@@ -11,6 +12,9 @@
 #include "Scene/EntityFactory.h"
 #include "Scene/Components/AudioSourceComponent.h"
 #include "Scene/Components/CameraComponent.h"
+#include "Scene/Components/EndpointComponent.h"
+#include "Scene/Components/PhysicsComponent.h"
+#include "Scene/Components/PointLightComponent.h"
 #include "Scene/Components/HierarchyComponent.h"
 #include "Scene/Components/IdComponent.h"
 #include "Scene/Components/MeshComponent.h"
@@ -239,6 +243,7 @@ void EditorApplication::OpenPath(const std::filesystem::path& path)
 		ContentPaths::SetAssetRoot(ToText(m_project.root));
 
 		// no component of the old types may be left when they go
+		m_clipboard.Clear();
 		m_document->New();
 		m_document->ClearIssues();
 		LoadProjectTypes();
@@ -293,26 +298,109 @@ void EditorApplication::NewScene()
 	m_document->New();
 }
 
-bool EditorApplication::Save()
+void EditorApplication::Save(std::function<void()> then)
 {
-	return m_document->GetPath().empty() ? SaveAs() : m_document->Save();
+	if (m_document->GetPath().empty())
+	{
+		SaveAs(std::move(then));
+		return;
+	}
+
+	m_afterSave = std::move(then);
+	SaveTo(m_document->GetPath());
 }
 
-bool EditorApplication::SaveAs()
+void EditorApplication::SaveAs(std::function<void()> then)
 {
 	const std::filesystem::path folder = m_document->GetPath().empty() ? m_project.root : m_document->GetPath().parent_path();
-	const std::optional<std::filesystem::path> path = EditorDialogs::SaveScene(window.GetHWnd(), folder);
 
-	if (!path || !m_document->SaveAs(*path))
-		return false;
+	// a cancelled dialog keeps the scene
+	if (const std::optional<std::filesystem::path> path = EditorDialogs::SaveScene(window.GetHWnd(), folder))
+	{
+		m_afterSave = std::move(then);
+		SaveTo(*path);
+	}
+}
 
-	m_settings.AddRecent(*path);
+void EditorApplication::SaveTo(const std::filesystem::path& path)
+{
+	if (m_document->LosesOnSaveTo(path))
+	{
+		m_lossPath = path;
+		return;
+	}
+
+	const std::function<void()> then = std::exchange(m_afterSave, {});
+
+	if (!m_document->SaveAs(path))
+		return;
+
+	m_settings.AddRecent(path);
 
 	// the list of scenes
 	if (!m_project.root.empty())
 		m_project = EditorProjects::Scan(m_project.root);
 
-	return true;
+	if (then)
+		Defer(then);
+}
+
+void EditorApplication::DrawLossQuestion()
+{
+	constexpr const char* name = "Saving loses a part of the file";
+
+	if (m_lossPath && !ImGui::IsPopupOpen(name))
+		ImGui::OpenPopup(name);
+
+	if (!ImGui::BeginPopupModal(name, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+		return;
+
+	ImGui::Text("%s could not be read completely. Saving over it loses:", m_document->GetName().c_str());
+	ImGui::Spacing();
+
+	const std::vector<std::string>& losses = m_document->GetSaveLosses();
+	constexpr size_t maxShown = 16;
+
+	for (size_t i = 0; i < (std::min)(losses.size(), maxShown); i++)
+		ImGui::BulletText("%s", losses[i].c_str());
+
+	if (losses.size() > maxShown)
+		ImGui::Text("and %zu more, see Issues", losses.size() - maxShown);
+
+	ImGui::Spacing();
+
+	if (ImGui::Button("Save anyway"))
+	{
+		Defer([this, path = *m_lossPath]()
+			{
+				m_document->AcceptSaveLosses();
+				SaveTo(path);
+			});
+
+		m_lossPath.reset();
+		ImGui::CloseCurrentPopup();
+	}
+
+	ImGui::SameLine();
+
+	if (ImGui::Button("Save as..."))
+	{
+		Defer([this, then = m_afterSave]() { SaveAs(then); });
+
+		m_lossPath.reset();
+		ImGui::CloseCurrentPopup();
+	}
+
+	ImGui::SameLine();
+
+	if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape))
+	{
+		m_afterSave = {};
+		m_lossPath.reset();
+		ImGui::CloseCurrentPopup();
+	}
+
+	ImGui::EndPopup();
 }
 
 void EditorApplication::RequestDiscard(std::function<void()> action)
@@ -351,17 +439,26 @@ void EditorApplication::OnUpdate(float deltaTime)
 	// taken out, since an action may add new ones
 	const std::vector<std::function<void()>> deferred = std::exchange(m_deferred, {});
 
+	// before the actions, so that the scene was updated once since an object was made
+	Settle();
+
 	for (const std::function<void()>& action : deferred)
 		action();
 
 	if (m_document->GetLoadCount() != m_loadCount)
 	{
 		m_loadCount = m_document->GetLoadCount();
+		m_settling.reset();
+		m_choice.reset();
+		m_deleteLosses.clear();
 		m_picker.Clear();
 		m_treePanel.Reset();
 		m_inspectorPanel.Reset();
 		m_markerHierarchy = 0;
 	}
+
+	// Escape which takes a drag back doesn't clear the selection too
+	const bool wasDragging = m_gizmo.IsDragging();
 
 	// a check takes the input away, so that a run can't be disturbed
 	if (!m_check)
@@ -369,17 +466,23 @@ void EditorApplication::OnUpdate(float deltaTime)
 
 	if (graphics.GetRenderer().GetImguiLayer().IsVisible())
 	{
-		if (!m_check)
+		if (!m_check && !wasDragging)
 			HandleKeys();
 
 		DrawMenu();
 		MakeLayout();
-		m_treePanel.Draw(*m_document, [this]() { FocusSelection(); });
+		// marks and handles first, the menus go over them
+		DrawMarks();
+
+		m_treePanel.Draw(*m_document, [this]() { FocusSelection(); }, [this]() { DrawEditItems(GetMiddle()); });
 		m_inspectorPanel.Draw(*m_document, m_assets);
 		DrawProject();
 		DrawIssues();
+		DrawViewportMenu();
+		DrawAssetPicker();
+		DrawDeleteQuestion();
+		DrawLossQuestion();
 		DrawQuestion();
-		DrawMarks();
 	}
 
 	UpdateTitle();
@@ -388,35 +491,83 @@ void EditorApplication::OnUpdate(float deltaTime)
 		m_check->Update();
 }
 
+DirectX::XMFLOAT2 EditorApplication::GetMiddle() const
+{
+	return { static_cast<float>(graphics.GetWidth()) * 0.5f, static_cast<float>(graphics.GetHeight()) * 0.5f };
+}
+
+ScreenView EditorApplication::GetScreenView() const
+{
+	return ScenePicking::GetView(const_cast<Scene&>(scene).GetActiveCameraComponent(), graphics.GetWidth(), graphics.GetHeight());
+}
+
 void EditorApplication::UpdateViewport(float deltaTime)
 {
-	const bool isHeld = window.input.GetKey(VK_RBUTTON) && (m_isLooking || !window.input.IsMouseCaptured());
+	Input& input = window.input;
+
+	const POINTS mouse = input.GetMousePosition();
+	const DirectX::XMFLOAT2 point = { static_cast<float>(mouse.x), static_cast<float>(mouse.y) };
+
+	// flying starts with a press which is not on a window and not the one which takes a drag back
+	const bool isPressed = !m_gizmo.IsDragging() && input.GetKeyDown(VK_RBUTTON) && !input.IsMouseCaptured();
+	const bool isHeld = m_isLooking ? input.GetKey(VK_RBUTTON) : isPressed && input.GetKey(VK_RBUTTON);
+
+	// pressed and released within one frame
+	if (isPressed && !input.GetKey(VK_RBUTTON))
+		m_menuPoint = point;
 
 	if (isHeld != m_isLooking)
 	{
+		if (isHeld)
+		{
+			m_rightPoint = point;
+			m_rightMoved = 0.0f;
+			m_rightTime = 0.0f;
+		}
+		else if (m_rightTime < 0.3f && m_rightMoved < 5.0f)
+			m_menuPoint = m_rightPoint;
+
 		m_isLooking = isHeld;
 		SetCursorLocked(isHeld);
 	}
 
 	if (m_isLooking)
-		scene.UpdateFreeCamera(window.input, true, deltaTime);
+	{
+		const POINTS moved = input.GetMouseDelta();
+		m_rightMoved += std::abs(static_cast<float>(moved.x)) + std::abs(static_cast<float>(moved.y));
+		m_rightTime += deltaTime;
 
-	if (m_isLooking || window.input.IsMouseCaptured() || !window.input.GetKeyDown(VK_LBUTTON))
+		scene.UpdateFreeCamera(input, true, deltaTime);
+
 		return;
+	}
 
-	const ScreenView view = ScenePicking::GetView(scene.GetActiveCameraComponent(), graphics.GetWidth(), graphics.GetHeight());
+	GizmoInput gizmo;
+	gizmo.point = point;
+	gizmo.isPressed = input.GetKeyDown(VK_LBUTTON) && !input.IsMouseCaptured();
+	gizmo.isDown = input.GetKey(VK_LBUTTON);
+	gizmo.isCancelled = input.GetKeyDown(VK_ESCAPE) || input.GetKeyDown(VK_RBUTTON);
+	gizmo.isSnapping = input.GetKey(VK_CONTROL);
+	gizmo.isFree = !input.IsMouseCaptured();
+
+	UseMouse(gizmo, input.GetKey(VK_CONTROL));
+}
+
+void EditorApplication::UseMouse(const GizmoInput& input, bool isAdding)
+{
+	const ScreenView view = GetScreenView();
 
 	// the camera has no matrices before the first update of the scene
 	if (view.projection._11 == 0.0f)
 		return;
 
-	const POINTS mouse = window.input.GetMousePosition();
+	if (m_gizmo.Update(*m_document, view, input) || !input.isPressed)
+		return;
 
 	PickOptions options;
 	options.isPickable = [this](Entity entity) { return m_document->IsListed(entity); };
 
-	const std::vector<PickHit> hits = m_picker.Pick(scene, view, { static_cast<float>(mouse.x), static_cast<float>(mouse.y) }, options);
-	const bool isAdding = window.input.GetKey(VK_CONTROL);
+	const std::vector<PickHit> hits = m_picker.Pick(scene, view, input.point, options);
 
 	if (hits.empty())
 	{
@@ -463,7 +614,7 @@ void EditorApplication::DrawMarks()
 	DebugDraw& debugDraw = scene.GetDebugDraw();
 	const Registry& registry = scene.GetRegistry();
 
-	const ScreenView view = ScenePicking::GetView(scene.GetActiveCameraComponent(), graphics.GetWidth(), graphics.GetHeight());
+	const ScreenView view = GetScreenView();
 
 	if (view.projection._11 == 0.0f)
 		return;
@@ -475,8 +626,14 @@ void EditorApplication::DrawMarks()
 
 		registry.ForEach<IdComponent>([&](Entity entity, const IdComponent&)
 			{
-				if (m_markers.size() < maxMarkers && m_document->IsListed(entity) && !registry.Has<MeshComponent>(entity)
-					&& registry.Get<HierarchyComponent>(entity).children.empty())
+				if (m_markers.size() >= maxMarkers || !m_document->IsListed(entity))
+					return;
+
+				// cameras and lights have small meshes which show nothing of what they are
+				const bool isAlways = registry.Has<CameraComponent>(entity) || registry.Has<PointLightComponent>(entity);
+
+				if (isAlways || (!registry.Has<MeshComponent>(entity) && (registry.Get<HierarchyComponent>(entity).children.empty()
+					|| EditorMarks::GetIcon(registry, entity) != EditorMarks::Icon::Empty)))
 					m_markers.push_back(entity);
 			});
 
@@ -484,19 +641,50 @@ void EditorApplication::DrawMarks()
 		m_markerTree = m_document->GetTreeRevision();
 	}
 
-	const auto mark = [&](Entity entity, float pixels, DebugColor color)
-		{
-			DirectX::XMFLOAT3 position;
-			DirectX::XMStoreFloat3(&position, GetWorld(registry, entity).r[3]);
-
-			// nothing behind the camera
-			if (const float size = ScenePicking::GetWorldSize(view, position, pixels); size > 0.0f)
-				debugDraw.Sphere(position, size, { color, 0.0f, DebugDepth::AlwaysVisible });
-		};
+	// behind the windows, over the scene
+	ImDrawList& list = *ImGui::GetBackgroundDrawList();
 
 	for (const Entity entity : m_markers)
-		if (m_document->IsListed(entity))
-			mark(entity, 7.0f, { 0.3f, 0.8f, 1.0f, 0.7f });
+	{
+		if (!m_document->IsListed(entity))
+			continue;
+
+		const bool isSelected = m_document->IsSelected(registry.Get<IdComponent>(entity).id);
+
+		if (m_showsAllShapes && !isSelected)
+			EditorMarks::DrawShape(scene, entity, { 0.3f, 0.8f, 1.0f, 0.6f });
+
+		DirectX::XMFLOAT3 position;
+		DirectX::XMStoreFloat3(&position, GetWorld(registry, entity).r[3]);
+
+		const std::optional<DirectX::XMFLOAT3> screen = ScenePicking::ToScreen(view, position);
+
+		if (!m_showsIcons || !screen)
+			continue;
+
+		const ImU32 color = isSelected ? IM_COL32(255, 160, 30, 255) : IM_COL32(150, 215, 255, 255);
+
+		EditorMarks::DrawIcon(list, { screen->x, screen->y }, EditorMarks::GetIcon(registry, entity), color);
+
+		if (const EndpointComponent* component = registry.TryGet<EndpointComponent>(entity))
+		{
+			float line = screen->y - 7.0f;
+
+			for (const EntityEndpoint& endpoint : component->endpoints)
+			{
+				list.AddText(ImVec2(screen->x + 14.0f, line), color, endpoint.name.c_str());
+				line += ImGui::GetTextLineHeight();
+			}
+		}
+	}
+
+	// bodies of what has a mesh, only when all shapes are asked for
+	if (m_showsAllShapes)
+		scene.GetRegistry().ForEach<PhysicsComponent>([&](Entity entity, const PhysicsComponent&)
+			{
+				if (m_document->IsListed(entity) && registry.Has<MeshComponent>(entity))
+					EditorMarks::DrawShape(scene, entity, { 0.3f, 1.0f, 0.5f, 0.6f });
+			});
 
 	// everything below the selected ones, a model shows itself only through its parts
 	std::vector<Entity> open = m_document->GetSelectedEntities();
@@ -519,18 +707,22 @@ void EditorApplication::DrawMarks()
 
 		if (mesh != nullptr && mesh->initialized && mesh->sceneIndex < scene.GetWorldBounds().size())
 			debugDraw.BoundingBox(scene.GetWorldBounds()[mesh->sceneIndex], { color, 0.0f, DebugDepth::AlwaysVisible });
-		else if (children.empty())
-			mark(entity, 12.0f, color);
+
+		EditorMarks::DrawShape(scene, entity, color);
 	}
+
+	EditorMarks::DrawGizmo(list, m_gizmo.GetShapes(*m_document, view), m_gizmo.GetActive());
 }
 
 void EditorApplication::HandleKeys()
 {
 	Input& input = window.input;
 
-	// not while text is typed or a question is open
-	if (input.IsKeyboardCaptured() || m_isAsking || m_isLooking)
+	// not while text is typed, a question is open or something is dragged
+	if (input.IsKeyboardCaptured() || m_isAsking || m_isLooking || m_gizmo.IsDragging() || !m_deleteLosses.empty() || m_lossPath || m_choice)
 		return;
+
+	HandleEditKeys();
 
 	const bool isControl = input.GetKey(VK_CONTROL);
 	const bool isShift = input.GetKey(VK_SHIFT);
@@ -540,7 +732,7 @@ void EditorApplication::HandleKeys()
 	else if (isControl && input.GetKeyDown(KEY_Y))
 		Defer([this]() { m_document->Redo(); });
 	else if (isControl && input.GetKeyDown(KEY_S))
-		Defer([this, isShift]() { isShift ? SaveAs() : Save(); });
+		Defer([this, isShift]() { isShift ? SaveAs({}) : Save(); });
 	else if (isControl && input.GetKeyDown(KEY_N))
 		RequestDiscard([this]() { NewScene(); });
 	else if (isControl && input.GetKeyDown(KEY_O))
@@ -589,7 +781,7 @@ void EditorApplication::DrawMenu()
 			Defer([this]() { Save(); });
 
 		if (ImGui::MenuItem("Save as...", "Ctrl+Shift+S"))
-			Defer([this]() { SaveAs(); });
+			Defer([this]() { SaveAs({}); });
 
 		ImGui::Separator();
 
@@ -607,6 +799,15 @@ void EditorApplication::DrawMenu()
 		if (ImGui::MenuItem("Redo", "Ctrl+Y", false, m_document->GetHistory().CanRedo()))
 			Defer([this]() { m_document->Redo(); });
 
+		ImGui::Separator();
+		DrawEditItems(GetMiddle());
+
+		ImGui::EndMenu();
+	}
+
+	if (ImGui::BeginMenu("Create"))
+	{
+		DrawCreateMenu(GetMiddle());
 		ImGui::EndMenu();
 	}
 
@@ -615,11 +816,16 @@ void EditorApplication::DrawMenu()
 		if (ImGui::MenuItem("Look at selection", "F", false, !m_document->GetSelection().empty()))
 			FocusSelection();
 
+		ImGui::MenuItem("Icons", nullptr, &m_showsIcons);
+		ImGui::MenuItem("Shapes of all", nullptr, &m_showsAllShapes);
+
 		if (ImGui::MenuItem("Reset layout"))
 			m_isLayoutReset = true;
 
 		ImGui::EndMenu();
 	}
+
+	DrawGizmoBar();
 
 	ImGui::EndMainMenuBar();
 }
@@ -745,12 +951,8 @@ void EditorApplication::DrawQuestion()
 	if (ImGui::Button("Save"))
 	{
 		// after this frame, since saving may show a dialog
-		Defer([this, action = m_pendingAction]()
-			{
-				// a cancelled or failed save keeps the scene
-				if (Save() && action)
-					Defer(action);
-			});
+		// a cancelled or failed save keeps the scene
+		Defer([this, action = m_pendingAction]() { Save(action); });
 
 		close();
 	}

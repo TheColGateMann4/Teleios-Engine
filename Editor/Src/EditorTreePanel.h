@@ -8,7 +8,7 @@ public:
 	static constexpr const char* name = "Scene";
 
 public:
-	void Draw(EditorDocument& document, const std::function<void()>& focusSelection);
+	void Draw(EditorDocument& document, const std::function<void()>& focusSelection, const std::function<void()>& drawEditItems);
 
 	// opens what is above it and scrolls to it in the next Draw
 	void ScrollTo(EditorDocument& document, std::uint64_t id);
@@ -18,7 +18,8 @@ public:
 	void Reset();
 
 private:
-	void DrawRow(EditorDocument& document, const std::vector<EditorTree::Row>& rows, size_t index, const std::function<void()>& focusSelection);
+	void DrawRow(EditorDocument& document, const std::vector<EditorTree::Row>& rows, size_t index, const std::function<void()>& focusSelection,
+		const std::function<void()>& drawEditItems);
 	void Click(EditorDocument& document, const std::vector<EditorTree::Row>& rows, size_t index);
 	void AcceptDrop(EditorDocument& document, std::optional<std::uint64_t> parent);
 

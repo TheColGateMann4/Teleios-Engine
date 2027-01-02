@@ -112,6 +112,7 @@ void EditorInspectorPanel::Reset()
 	m_rotations.Clear();
 	m_editedKey.clear();
 	m_changes.clear();
+	m_refusedField.clear();
 }
 
 std::uint64_t EditorInspectorPanel::GetMergeKey(const std::string& component, const std::string& path) const
@@ -122,9 +123,19 @@ std::uint64_t EditorInspectorPanel::GetMergeKey(const std::string& component, co
 	return (field ^ (m_gesture * 0x9E3779B97F4A7C15ull)) | 1;
 }
 
-void EditorInspectorPanel::Change(std::function<void()> change)
+void EditorInspectorPanel::Change(std::function<void()> change, std::string field)
 {
-	m_changes.push_back(std::move(change));
+	m_changes.push_back({ std::move(change), std::move(field) });
+}
+
+void EditorInspectorPanel::DrawRefusal(const std::string& field)
+{
+	if (m_refusedField != field)
+		return;
+
+	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.45f, 0.35f, 1.0f));
+	ImGui::TextWrapped("%s", m_refusal.c_str());
+	ImGui::PopStyleColor();
 }
 
 void EditorInspectorPanel::Update(const EditorDocument& document)
@@ -137,6 +148,7 @@ void EditorInspectorPanel::Update(const EditorDocument& document)
 
 	m_views = InspectSelection(document);
 	m_addable = GetAddableComponents(document);
+	m_refusedTypes = GetRefusedComponents(document);
 	m_revision = document.GetRevision();
 	m_loadCount = document.GetLoadCount();
 }
@@ -149,6 +161,9 @@ void EditorInspectorPanel::Draw(EditorDocument& document, std::span<const AssetI
 			m_gesture++;
 
 		Update(document);
+
+		if (m_refusedSelection != document.GetSelection())
+			m_refusedField.clear();
 
 		if (document.GetSelectedEntities().empty())
 			ImGui::TextDisabled("Nothing is selected");
@@ -166,8 +181,25 @@ void EditorInspectorPanel::Draw(EditorDocument& document, std::span<const AssetI
 
 	ImGui::End();
 
-	for (const std::function<void()>& change : m_changes)
-		change();
+	for (const PendingChange& change : m_changes)
+	{
+		const size_t issues = document.GetIssues().size();
+
+		change.apply();
+
+		if (change.field.empty())
+			continue;
+
+		// what the change reported is said where it was typed, until the field takes a value
+		if (document.GetIssues().size() > issues)
+		{
+			m_refusedField = change.field;
+			m_refusal = document.GetIssues().back();
+			m_refusedSelection = document.GetSelection();
+		}
+		else if (m_refusedField == change.field)
+			m_refusedField.clear();
+	}
 
 	m_changes.clear();
 }
@@ -226,10 +258,10 @@ void EditorInspectorPanel::DrawComponent(EditorDocument& document, const EditorC
 		if (!view.component.isEditable)
 			ImGui::TextDisabled("Can't be edited here");
 
-		if (view.showsChangesAfterLoad)
+		if (!view.note.empty())
 		{
 			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-			ImGui::TextWrapped("Changes show after the scene is opened again");
+			ImGui::TextWrapped("%s", view.note.c_str());
 			ImGui::PopStyleColor();
 		}
 
@@ -288,7 +320,7 @@ bool EditorInspectorPanel::DrawField(EditorDocument& document, const std::string
 			bool value = data.value.integer != 0;
 
 			if (ImGui::Checkbox("##value", &value))
-				Change([&document, component, path, value]() { document.SetField(component, path, DynamicValue::Make(value)); });
+				Change([&document, component, path, value]() { document.SetField(component, path, DynamicValue::Make(value)); }, component + '\n' + path);
 			break;
 		}
 
@@ -297,7 +329,8 @@ bool EditorInspectorPanel::DrawField(EditorDocument& document, const std::string
 			DynamicValue value = data.value;
 
 			if (DrawInteger(data, value))
-				Change([&document, component, path, value, key = GetMergeKey(component, path)]() { document.SetField(component, path, value, key); });
+				Change([&document, component, path, value, key = GetMergeKey(component, path)]() { document.SetField(component, path, value, key); },
+					component + '\n' + path);
 			break;
 		}
 
@@ -320,7 +353,8 @@ bool EditorInspectorPanel::DrawField(EditorDocument& document, const std::string
 			{
 				for (const std::string& value : data.enumValues)
 					if (ImGui::Selectable(value.c_str(), value == data.value.text))
-						Change([&document, component, path, value]() { document.SetField(component, path, DynamicValue::MakeEnum(value)); });
+						Change([&document, component, path, value]() { document.SetField(component, path, DynamicValue::MakeEnum(value)); },
+							component + '\n' + path);
 
 				ImGui::EndCombo();
 			}
@@ -381,6 +415,8 @@ bool EditorInspectorPanel::DrawField(EditorDocument& document, const std::string
 		}
 	}
 
+	DrawRefusal(component + '\n' + path);
+
 	ImGui::PopID();
 
 	return isOpen;
@@ -402,7 +438,8 @@ void EditorInspectorPanel::DrawNumbers(EditorDocument& document, const std::stri
 		double value = data.value.number;
 
 		if (ImGui::DragScalar("##value", ImGuiDataType_Double, &value, GetSpeed(data), minimum ? &*minimum : nullptr, maximum ? &*maximum : nullptr, "%.4g", flags))
-			Change([&document, component, path, value, key = GetMergeKey(component, path)]() { document.SetField(component, path, DynamicValue::Make(value), key); });
+			Change([&document, component, path, value, key = GetMergeKey(component, path)]() { document.SetField(component, path, DynamicValue::Make(value), key); },
+				component + '\n' + path);
 
 		return;
 	}
@@ -419,7 +456,7 @@ void EditorInspectorPanel::DrawNumbers(EditorDocument& document, const std::stri
 			const DirectX::XMFLOAT4 rotation = m_rotations.Enter(id, degrees);
 
 			Change([&document, component, path, rotation, key = GetMergeKey(component, path)]()
-				{ document.SetField(component, path, DynamicValue::Make(rotation), key); });
+				{ document.SetField(component, path, DynamicValue::Make(rotation), key); }, component + '\n' + path);
 		}
 
 		return;
@@ -449,7 +486,8 @@ void EditorInspectorPanel::DrawNumbers(EditorDocument& document, const std::stri
 
 	if (data.value.kind == ValueKind::Float)
 	{
-		Change([&document, component, path, value = values.front(), key]() { document.SetField(component, path, DynamicValue::Make(value), key); });
+		Change([&document, component, path, value = values.front(), key]() { document.SetField(component, path, DynamicValue::Make(value), key); },
+			component + '\n' + path);
 		return;
 	}
 
@@ -460,7 +498,7 @@ void EditorInspectorPanel::DrawNumbers(EditorDocument& document, const std::stri
 		if (values[i] != data.value.floats[i])
 			mask |= 1u << i;
 
-	Change([&document, component, path, values, mask, key]() { document.SetChannels(component, path, values, mask, key); });
+	Change([&document, component, path, values, mask, key]() { document.SetChannels(component, path, values, mask, key); }, component + '\n' + path);
 }
 
 void EditorInspectorPanel::DrawText(EditorDocument& document, const std::string& component, const EditorField& field)
@@ -480,7 +518,8 @@ void EditorInspectorPanel::DrawText(EditorDocument& document, const std::string&
 	}
 
 	if (ImGui::IsItemDeactivatedAfterEdit())
-		Change([&document, component, path, value = m_editedText]() { document.SetField(component, path, DynamicValue::Make(value)); });
+		Change([&document, component, path, value = m_editedText]() { document.SetField(component, path, DynamicValue::Make(value)); },
+			component + '\n' + path);
 
 	if (ImGui::IsItemDeactivated())
 		m_editedKey.clear();
@@ -569,7 +608,7 @@ void EditorInspectorPanel::DrawAsset(EditorDocument& document, const std::string
 	const auto pick = [&](std::uint64_t id, const std::string& path)
 		{
 			Change([&document, component, idPath = field.assetId, pathPath = field.assetPath, id, path]()
-				{ document.SetAsset(component, idPath, pathPath, id, path); });
+				{ document.SetAsset(component, idPath, pathPath, id, path); }, component + '\n' + field.field.path);
 		};
 
 	if (ImGui::Selectable("None"))
@@ -610,6 +649,18 @@ void EditorInspectorPanel::DrawAdd(EditorDocument& document)
 	for (const std::string& component : m_addable)
 		if ((m_search.empty() || ContainsText(component, m_search)) && ImGui::Selectable(component.c_str()))
 			Change([&document, component]() { document.AddComponent(component); });
+
+	// what can't be added, with why
+	for (const ComponentAccess::Refused& refused : m_refusedTypes)
+		if (m_search.empty() || ContainsText(refused.name, m_search))
+		{
+			ImGui::BeginDisabled();
+			ImGui::Selectable(refused.name.c_str());
+			ImGui::EndDisabled();
+
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("%s", refused.problem.c_str());
+		}
 
 	ImGui::EndPopup();
 }

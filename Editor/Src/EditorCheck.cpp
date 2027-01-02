@@ -2,12 +2,14 @@
 
 #include "EditorApplication.h"
 #include "EditorInspection.h"
+#include "EditorObjects.h"
 
 #include "Scene/ComponentAccess.h"
 #include "Scene/EntityFactory.h"
 #include "Scene/Material.h"
 #include "Scene/Components/DecalComponent.h"
 #include "Scene/Components/DirectionalLightComponent.h"
+#include "Scene/Components/MaterialComponent.h"
 #include "Scene/Components/HierarchyComponent.h"
 #include "Scene/Components/IdComponent.h"
 #include "Scene/Components/MeshSourceComponent.h"
@@ -189,25 +191,301 @@ void EditorCheck::Update()
 			break;
 
 		case 10:
-		{
-			std::error_code error;
-
-			// the files of a failed check are kept to compare them
-			if (m_failed != 0)
-				Print("files in " + ToText(m_folder));
-			else if (m_pictures != m_folder)
-				std::filesystem::remove_all(m_folder, error);
-
-			Print(m_failed == 0 ? "PASSED" : std::format("FAILED, {} checks", m_failed));
-			Print("pictures in " + ToText(m_pictures));
-
-			m_application.RequestExit(m_failed == 0 ? EXIT_SUCCESS : EXIT_FAILURE);
+			if (m_hasScene)
+				Finish();
+			else
+				BuildMap();
 			break;
-		}
+
+		case 11:
+			if (!m_hasScene)
+				CheckMap();
+			break;
+
+		case 12:
+			if (!m_hasScene)
+				ShowHandles(GizmoMode::Move);
+			break;
+
+		case 13:
+			if (!m_hasScene)
+				TakePicture("handles-move.png");
+			break;
+
+		case 14:
+			if (!m_hasScene)
+			{
+				DragHandle(GizmoHandle::X);
+				ShowHandles(GizmoMode::Rotate);
+			}
+			break;
+
+		case 15:
+			if (!m_hasScene)
+				TakePicture("handles-rotate.png");
+			break;
+
+		case 16:
+			if (!m_hasScene)
+			{
+				DragHandle(GizmoHandle::Y);
+				ShowHandles(GizmoMode::Scale);
+			}
+			break;
+
+		case 17:
+			if (!m_hasScene)
+				TakePicture("handles-scale.png");
+			break;
+
+		case 18:
+			if (!m_hasScene)
+			{
+				DragHandle(GizmoHandle::Y);
+				MakeMarks();
+			}
+			break;
+
+		case 19:
+			if (!m_hasScene)
+				TakePicture("marks.png");
+			break;
+
+		case 20:
+			if (!m_hasScene)
+				ShowMenu();
+			break;
+
+		case 21:
+			if (!m_hasScene)
+			{
+				TakePicture("menu.png");
+				ShowPicker();
+			}
+			break;
+
+		case 22:
+			if (!m_hasScene)
+				TakePicture("picker.png");
+			break;
+
+		case 23:
+			if (!m_hasScene)
+				Finish();
+			break;
 
 		default:
 			break;
 	}
+}
+
+void EditorCheck::ShowMenu()
+{
+	m_application.m_showsAllShapes = false;
+	m_application.m_document->Select(m_dragged);
+	m_application.m_menuPoint = m_application.GetMiddle();
+}
+
+void EditorCheck::ShowPicker()
+{
+	m_application.m_choice = { "Model", AssetType::Model, m_application.GetMiddle() };
+	m_application.m_isChoiceNew = true;
+}
+
+void EditorCheck::Finish()
+{
+	std::error_code error;
+
+	// the files of a failed check are kept to compare them
+	if (m_failed != 0)
+		Print("files in " + ToText(m_folder));
+	else if (m_pictures != m_folder)
+		std::filesystem::remove_all(m_folder, error);
+
+	Print(m_failed == 0 ? "PASSED" : std::format("FAILED, {} checks", m_failed));
+	Print("pictures in " + ToText(m_pictures));
+
+	m_application.RequestExit(m_failed == 0 ? EXIT_SUCCESS : EXIT_FAILURE);
+}
+
+void EditorCheck::BuildMap()
+{
+	EditorDocument& document = *m_application.m_document;
+	Scene& scene = m_application.scene;
+
+	m_application.m_showsAllShapes = false;
+	document.ClearIssues();
+	document.New();
+
+	// made as the menu does it, and stood on the floor once the scene has the meshes
+	const auto create = [&](const char* name, DirectX::XMFLOAT3 point, const std::string& asset = {})
+		{
+			Expect(EditorObjects::Create(document, name, point, asset), std::format("created a {}", name));
+
+			return document.GetSelection().empty() ? 0 : document.GetSelection().front();
+		};
+
+	const auto scale = [&](std::uint64_t id, DirectX::XMFLOAT3 value)
+		{
+			EditorTransform transform;
+			transform.id = id;
+			transform.scale = value;
+			document.SetTransforms({ transform });
+		};
+
+	const std::uint64_t floor = create("Box", { 0.0f, -0.5f, 0.0f });
+	scale(floor, { 16.0f, 1.0f, 16.0f });
+	document.AddComponent("PhysicsBody");
+
+	const std::uint64_t wall = create("Box", { -4.5f, 1.0f, 2.0f });
+	scale(wall, { 0.5f, 2.0f, 6.0f });
+	document.AddComponent("PhysicsBody");
+
+	create("Model", { 1.8f, 1.2f, 1.0f }, modelPath);
+	create("Point light", { -1.5f, 0.0f, -1.0f });
+
+	create("Trigger box", { 3.5f, 0.0f, -0.5f });
+	document.AddComponent("Endpoints");
+	document.SetCount("Endpoints", "endpoints", 1);
+	document.SetField("Endpoints", "endpoints[0].name", DynamicValue::Make(std::string("goal")));
+
+	document.Rename(create("Empty", { -2.5f, 0.0f, -2.0f }), "Spawn point");
+
+	m_dragged = create("Box", { 0.0f, 0.0f, 0.0f });
+
+	// a material of a game whose surface shader the editor doesn't have
+	{
+		MaterialData material;
+		material.properties.albedo = { 0.1f, 0.4f, 0.8f };
+		material.properties.roughness = 0.5f;
+		material.properties.surface.shader = "EditorCheckUnknown";
+		material.properties.surface.parameters.push_back({ "speed", { 2.0f, 0.0f, 0.0f, 0.0f } });
+		scene.AddMaterialData("painted", material);
+		scene.AddMaterial("painted", Material::CreateColored(m_application.graphics, material.properties.albedo, 0.5f, 0.0f));
+
+		if (const Entity entity = document.Find(wall); !entity.IsNull())
+			if (MaterialComponent* component = scene.GetRegistry().TryGet<MaterialComponent>(entity))
+				component->materials.assign(component->materials.size(), "painted");
+	}
+
+	Expect(document.GetIssues().empty(), "the map was built without issues");
+
+	for (const std::string& issue : document.GetIssues())
+		Print("issue: " + issue);
+}
+
+void EditorCheck::CheckMap()
+{
+	EditorDocument& document = *m_application.m_document;
+	Scene& scene = m_application.scene;
+
+	// the menu settles what it makes, here it is the box of the handles which is looked at
+	const std::uint64_t ids[] = { m_dragged };
+	Expect(EditorObjects::Settle(document, ids, 0.0f), "the new box has its mesh");
+
+	if (const Entity box = document.Find(m_dragged); !box.IsNull())
+	{
+		const float height = scene.GetRegistry().Get<TransformComponent>(box).GetPosition().y;
+		Expect(std::fabs(height - 0.5f) < 0.01f, std::format("the box stands on the floor, its middle is at {:.3f}", height));
+	}
+
+	const std::vector<std::byte> saved = Save("map.scene");
+
+	Expect(document.Open(m_folder / "map.scene"), "opened the map");
+	Expect(document.GetSaveLosses().empty(), "nothing of it would be lost");
+
+	for (const std::string& loss : document.GetSaveLosses())
+		Print("lost: " + loss);
+
+	const auto material = scene.GetMaterialData().find("painted");
+	Expect(material != scene.GetMaterialData().end() && material->second.properties.surface.shader == "EditorCheckUnknown",
+		"the material keeps its surface shader");
+	Expect(Save("map-again.scene") == saved, "the map saves the same bytes after it was opened");
+}
+
+void EditorCheck::ShowHandles(GizmoMode mode)
+{
+	EditorDocument& document = *m_application.m_document;
+
+	m_application.m_gizmo.mode = mode;
+	document.Select(m_dragged);
+}
+
+void EditorCheck::DragHandle(GizmoHandle handle)
+{
+	EditorDocument& document = *m_application.m_document;
+	Scene& scene = m_application.scene;
+
+	const ScreenView view = m_application.GetScreenView();
+	const std::vector<GizmoShape> shapes = m_application.m_gizmo.GetShapes(document, view);
+
+	// a point where the mouse would grab the handle
+	std::optional<DirectX::XMFLOAT2> point;
+
+	for (const GizmoShape& shape : shapes)
+		for (size_t i = 1; i < shape.points.size() && !point; i++)
+			if (shape.handle == handle)
+			{
+				const DirectX::XMFLOAT2 middle = { (shape.points[i - 1].x + shape.points[i].x) * 0.5f, (shape.points[i - 1].y + shape.points[i].y) * 0.5f };
+
+				if (EditorGizmo::Hit(shapes, middle) == handle)
+					point = middle;
+			}
+
+	Expect(point.has_value(), "the handle can be grabbed");
+
+	if (!point)
+		return;
+
+	const auto read = [&]()
+		{
+			const TransformComponent& transform = scene.GetRegistry().Get<TransformComponent>(document.Find(m_dragged));
+
+			std::vector<float> values(10);
+			const DirectX::XMFLOAT3 position = transform.GetPosition();
+			const DirectX::XMFLOAT3 size = transform.GetScale();
+			DirectX::XMFLOAT4 rotation;
+			DirectX::XMStoreFloat4(&rotation, transform.GetQuaternionRotation());
+
+			return std::vector<float>{ position.x, position.y, position.z, rotation.x, rotation.y, rotation.z, rotation.w, size.x, size.y, size.z };
+		};
+
+	const std::vector<float> before = read();
+	const size_t steps = document.GetHistory().GetUndoCount();
+
+	GizmoInput input;
+	input.point = *point;
+	input.isPressed = true;
+	input.isDown = true;
+	m_application.UseMouse(input, false);
+
+	input.isPressed = false;
+	input.point = { point->x + 40.0f, point->y - 40.0f };
+	m_application.UseMouse(input, false);
+
+	input.point = { point->x + 60.0f, point->y - 60.0f };
+	m_application.UseMouse(input, false);
+
+	input.isDown = false;
+	m_application.UseMouse(input, false);
+
+	Expect(read() != before, "the drag changed the transform");
+	Expect(document.GetHistory().GetUndoCount() == steps + 1, "the drag is one step");
+}
+
+void EditorCheck::MakeMarks()
+{
+	EditorDocument& document = *m_application.m_document;
+
+	const std::pair<const char*, DirectX::XMFLOAT3> objects[] = { { "Camera", { -3.0f, 0.0f, 0.0f } }, { "Spot light", { -1.0f, 0.0f, 3.0f } },
+		{ "Sound", { 1.0f, 0.0f, -2.5f } }, { "Reverb volume", { 5.0f, 0.0f, 3.0f } }, { "Decal", { -0.8f, 0.0f, -2.0f } },
+		{ "Particle effect", { 3.0f, 0.0f, 3.0f } }, { "Water", { 3.0f, 0.0f, -3.0f } } };
+
+	for (const auto& [name, point] : objects)
+		Expect(EditorObjects::Create(document, name, point), std::format("created a {}", name));
+
+	document.ClearSelection();
+	m_application.m_showsAllShapes = true;
 }
 
 void EditorCheck::MakeScene()

@@ -152,17 +152,28 @@ The folder of a game may hold:
 - `.scene` files, listed in the Project panel. `Build`, `vcpkg_installed`, `ThirdParty` and folders starting with a dot are not searched
 - imported assets in `Build\Content\` or `Content\`. One process uses one content folder, and it needs the sky picture of the engine too: copy `Assets\Images\wooden_studio_09_4k.hdr` into the game, then run `AssetImporter.exe add Assets/Images/wooden_studio_09_4k.hdr usage=data mips=no compression=no --root <game>`. Without it the editor warns and uses its own assets. Opening a game with other assets starts the editor again
 
+A new map is made from the **Create** menu, or by a short right click in the viewport, which makes the object at the point under the mouse, standing on what is there. Models and prefabs are picked from the imported assets. The handles of the selected objects move, turn and scale them, and one drag is one step of undo. Lights, cameras, sounds and everything else without a mesh are shown by icons, the selected ones also with their range, view or shape (**View > Shapes of all** for the others). A game finds things by the names which **Endpoints** components give them.
+
+Saving never loses parts of a game which the editor doesn't know: components without a type and surface shaders are kept. Where something can't be kept, such as a sound whose clip is gone, the editor says what before it saves over the file.
+
 | Keys | |
 | --- | --- |
 | Right button held | Fly with **W A S E**, **Space** and **Ctrl** |
+| Right click | Menu of the viewport |
 | Click, **Ctrl** + click | Select, add to the selection. The first click on a model takes all of it, the next one the part |
+| **W**, **E**, **R** | Handles which move, rotate, scale |
+| **X**, **C** | Axes of the world or of the object, turn and scale around the middle or each around itself |
+| **Ctrl** while dragging | Snap to the steps of the **Snap** menu |
+| **Escape** or right button while dragging | Take the drag back |
+| **Ctrl+D**, **Delete** | Duplicate, delete |
+| **Ctrl+C**, **Ctrl+V**, **Ctrl+G** | Copy, paste (also into another scene), group |
 | **F**, **F2**, **Escape** | Look at the selection, rename, select nothing |
 | **Ctrl+Z**, **Ctrl+Y** | Undo, redo |
 | **Ctrl+N**, **Ctrl+O**, **Ctrl+S**, **Ctrl+Shift+S** | New, open, save, save as |
 
 The layout of the panels and the recent files are in `%LOCALAPPDATA%\Teleios Editor\`, the log in `Logs\Editor.log` beside the executable.
 
-`Editor.exe -check [scene] [-pictures <folder>]` opens the scene, or makes one of its own, edits it, undoes, deletes a model, a shape, a light and a decal and brings them back. It compares the bytes of the saves and the pictures, prints what it checked and exits with 0 if all was right. The scene itself is not written to. `-settings <folder>` changes where the settings are.
+`Editor.exe -check [scene] [-pictures <folder>]` opens the scene, or makes one of its own, edits it, undoes, deletes a model, a shape, a light and a decal and brings them back. Without a scene it then also builds a small map from nothing, saves and opens it, drags each kind of handle and shows every icon. It compares the bytes of the saves and the pictures, prints what it checked and exits with 0 if all was right. The scene itself is not written to. `-settings <folder>` changes where the settings are.
 
 ## Import assets
 

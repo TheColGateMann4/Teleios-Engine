@@ -122,6 +122,61 @@ namespace
 		return count;
 	}
 
+	// assets which are named by a field whose name doesn't say it
+	std::optional<AssetType> GetNamedType(std::string_view component, std::string_view path)
+	{
+		if (component == "Decal" && (path == "albedo" || path == "normal"))
+			return AssetType::Texture;
+
+		if (component == "AudioSource" && path == "clip")
+			return AssetType::Audio;
+
+		return std::nullopt;
+	}
+
+	// a field of a body or shape which means nothing for its kind, or for a body which never moves
+	bool IsUnused(std::string_view component, const std::vector<ComponentAccess::Field>& fields, const ComponentAccess::Field& field)
+	{
+		if (component != "PhysicsBody" && component != "Primitive")
+			return false;
+
+		const size_t dot = field.path.rfind('.');
+		const std::string parent = dot == std::string::npos ? std::string() : field.path.substr(0, dot + 1);
+
+		const auto getText = [&](const std::string& path) -> std::string_view
+			{
+				const auto found = std::ranges::find(fields, path, &ComponentAccess::Field::path);
+
+				return found == fields.end() ? std::string_view() : std::string_view(found->value.text);
+			};
+
+		if (component == "PhysicsBody" && parent.empty())
+			return getText("motionType") == "Static" && (field.name == "mass" || field.name == "linearDamping" || field.name == "angularDamping"
+				|| field.name == "gravityEnabled" || field.name == "lockedAxes" || field.name == "centerOfMass" || field.name == "linearVelocity"
+				|| field.name == "angularVelocity");
+
+		const bool isPrimitive = component == "Primitive";
+
+		if (!parent.starts_with(isPrimitive ? "description." : "shape."))
+			return false;
+
+		const std::string_view kind = getText(parent + (isPrimitive ? "type" : "kind"));
+
+		if (kind.empty())
+			return false;
+
+		if (field.name == "halfExtents")
+			return kind != "Box" && kind != "Pyramid" && kind != "Plane";
+
+		if (field.name == "radius")
+			return kind != "Sphere" && kind != "Capsule";
+
+		if (field.name == "height")
+			return kind != "Capsule";
+
+		return field.name == "parts" && kind != "Compound";
+	}
+
 	std::vector<EditorField> MakeFields(const std::string& component, std::vector<ComponentAccess::Field> fields)
 	{
 		std::vector<EditorField> result;
@@ -137,6 +192,12 @@ namespace
 				continue;
 
 			hiddenBelow.reset();
+
+			if (IsUnused(component, fields, field))
+			{
+				hiddenBelow = field.depth;
+				continue;
+			}
 
 			EditorField shown;
 			shown.field = field;
@@ -169,7 +230,12 @@ namespace
 			}
 			else if (shown.widget == EditorWidget::Text)
 			{
-				if (const std::optional<AssetType> asset = GetPathType(field.name))
+				std::optional<AssetType> asset = GetPathType(field.name);
+
+				if (!asset)
+					asset = GetNamedType(component, field.path);
+
+				if (asset)
 				{
 					shown.widget = EditorWidget::Asset;
 					shown.assetType = asset;
@@ -265,7 +331,8 @@ std::vector<EditorComponentView> InspectSelection(const EditorDocument& document
 	{
 		const std::string& name = view.component.name;
 
-		view.showsChangesAfterLoad = view.component.isEditable && !view.component.isRemovable && name != "Transform" && view.component.isKnown;
+		if (name == "PhysicsBody")
+			view.note = "The scale of the entity is not part of a body: its shape has sizes of its own";
 
 		if (!view.component.isEditable)
 			continue;
@@ -285,6 +352,24 @@ std::vector<EditorComponentView> InspectSelection(const EditorDocument& document
 	}
 
 	return views;
+}
+
+std::vector<ComponentAccess::Refused> GetRefusedComponents(const EditorDocument& document)
+{
+	const std::vector<std::string> addable = GetAddableComponents(document);
+	const std::vector<Entity> entities = document.GetSelectedEntities();
+
+	std::vector<ComponentAccess::Refused> result;
+
+	for (size_t i = 0; i < (std::min)(entities.size(), size_t(64)); i++)
+		for (ComponentAccess::Refused& refused : ComponentAccess::GetRefused(document.GetScene(), entities[i]))
+			if (std::ranges::find(addable, refused.name) == addable.end()
+				&& std::ranges::find(result, refused.name, &ComponentAccess::Refused::name) == result.end())
+				result.push_back(std::move(refused));
+
+	std::ranges::sort(result, {}, &ComponentAccess::Refused::name);
+
+	return result;
 }
 
 std::vector<std::string> GetAddableComponents(const EditorDocument& document)

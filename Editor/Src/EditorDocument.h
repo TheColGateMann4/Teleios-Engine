@@ -6,6 +6,15 @@
 #include <unordered_map>
 #include <unordered_set>
 
+// new values of the transform of an entity, relative to its parent
+struct EditorTransform
+{
+	std::uint64_t id = 0;
+	std::optional<DirectX::XMFLOAT3> position;
+	std::optional<DirectX::XMFLOAT4> rotation;
+	std::optional<DirectX::XMFLOAT3> scale;
+};
+
 // the scene which is edited: its file, what is selected and what can be undone. Every change goes through it, as a
 // command of the history. It draws nothing and works on a scene with or without Graphics
 class EditorDocument
@@ -29,8 +38,14 @@ public: // files
 	// into the file it came from, false without one
 	bool Save();
 
-	// writes a temporary file first and then replaces, so a failure leaves the old one. False if it failed
+	// writes a temporary file first and then replaces, so a failure leaves the old one. False if it failed, or if it
+	// is the opened file and that would lose something which was not accepted
 	bool SaveAs(const std::filesystem::path& path);
+
+	// what a save over the opened file would not keep, such as a sound whose clip is gone. Empty if it comes back as it is
+	const std::vector<std::string>& GetSaveLosses() const;
+	bool LosesOnSaveTo(const std::filesystem::path& path) const;
+	void AcceptSaveLosses();
 
 	const std::filesystem::path& GetPath() const; // empty for a scene which was never saved
 	std::string GetName() const;
@@ -75,6 +90,9 @@ public: // changes of the selected entities, each one is a step of undo
 
 	bool Rename(std::uint64_t id, std::string name);
 
+	// of any entities, not only selected ones
+	bool SetTransforms(std::vector<EditorTransform> transforms, std::uint64_t mergeKey = 0);
+
 	// null parent: they become roots. False and an issue if they can't
 	bool Reparent(std::vector<std::uint64_t> ids, std::optional<std::uint64_t> parent);
 
@@ -90,7 +108,12 @@ public: // history
 	bool Execute(std::unique_ptr<EditorCommand> command, std::uint64_t mergeKey = 0);
 	bool Undo();
 	bool Redo();
+	// undoes the last step for good, there is nothing to redo then
+	bool DiscardStep();
 	const EditorHistory& GetHistory() const;
+
+	// after a change of the scene which is part of the last step, so that panels read it again
+	void NotifyChanged();
 
 public: // change counters, for what the panels keep
 	std::uint64_t GetRevision() const; // of the scene: every change, undo and load
@@ -99,6 +122,7 @@ public: // change counters, for what the panels keep
 
 private:
 	bool ChangeSelected(const std::string& component, EditorComponentCommand::Change change, std::uint64_t mergeKey = 0);
+	void FindSaveLosses(const std::filesystem::path& path, const std::vector<std::string>& loadIssues);
 	void ClearScene();
 	void FinishNewScene();
 	EditorContext MakeContext();
@@ -113,6 +137,7 @@ private:
 
 	std::filesystem::path m_path;
 	std::vector<std::string> m_issues;
+	std::vector<std::string> m_saveLosses; // of m_path
 
 	Entity m_viewCamera;
 	std::optional<std::uint64_t> m_sceneCamera; // the active one of the saved scene

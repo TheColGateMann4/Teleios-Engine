@@ -41,8 +41,7 @@ struct EditorComponentView
 {
 	ComponentAccess::Component component;
 	std::vector<EditorField> fields; // empty if it can't be edited
-	// its fields are only read when a scene is loaded
-	bool showsChangesAfterLoad = false;
+	std::string note; // what someone who changes it should know, empty mostly
 };
 
 // the components which all selected entities have, with the values of the first one. Further entities are compared up
@@ -51,6 +50,9 @@ std::vector<EditorComponentView> InspectSelection(const EditorDocument& document
 
 // names of types which at least one selected entity doesn't have and can get
 std::vector<std::string> GetAddableComponents(const EditorDocument& document);
+
+// types which none of the selected ones without it can get, each with why
+std::vector<ComponentAccess::Refused> GetRefusedComponents(const EditorDocument& document);
 
 // by the name of the field, since descriptions have nothing else to say it with
 bool IsColorName(std::string_view name);

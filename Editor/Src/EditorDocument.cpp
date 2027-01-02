@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <format>
+#include <fstream>
 #include <unordered_set>
 
 namespace
@@ -19,6 +20,13 @@ namespace
 		const std::u8string text = path.u8string();
 
 		return std::string(text.begin(), text.end());
+	}
+
+	std::string ReadBytes(const std::filesystem::path& path)
+	{
+		std::ifstream file(path, std::ios::binary);
+
+		return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 	}
 }
 
@@ -66,6 +74,9 @@ bool EditorDocument::Open(const std::filesystem::path& path)
 	{
 		SceneLoadResult result = SceneFile::LoadFromFile(m_scene, path, m_context);
 
+		// before the camera of the viewport takes the place of the one of the file
+		FindSaveLosses(path, result.issues);
+
 		for (std::string& issue : result.issues)
 			Report(std::move(issue));
 	}
@@ -95,8 +106,71 @@ bool EditorDocument::Save()
 	return !m_path.empty() && SaveAs(m_path);
 }
 
+void EditorDocument::FindSaveLosses(const std::filesystem::path& path, const std::vector<std::string>& loadIssues)
+{
+	// written as a save would write it. The issues alone don't tell: some of what they name is kept
+	std::error_code error;
+	const std::filesystem::path temporary = std::filesystem::temp_directory_path(error)
+		/ std::format("TeleiosEditorOpen-{}-{}.scene", GetCurrentProcessId(), reinterpret_cast<std::uintptr_t>(this));
+
+	std::vector<std::string> issues;
+	bool isSame = false;
+
+	try
+	{
+		m_scene.MoveBodiesToEntities();
+		issues = SceneFile::SaveToFile(m_scene, temporary, m_context.assets).issues;
+		isSame = ReadBytes(temporary) == ReadBytes(path);
+	}
+	catch (const ErrorHandler::Exception& exception)
+	{
+		issues.push_back(exception.what());
+	}
+	catch (const std::exception& exception)
+	{
+		issues.push_back(exception.what());
+	}
+
+	std::filesystem::remove(temporary, error);
+
+	if (isSame)
+		return;
+
+	m_saveLosses = loadIssues;
+
+	for (const std::string& issue : issues)
+		m_saveLosses.push_back("Not saved: " + issue);
+
+	if (m_saveLosses.empty())
+		m_saveLosses.push_back("The file would not be written as it is, for example since an older version wrote it");
+}
+
+const std::vector<std::string>& EditorDocument::GetSaveLosses() const
+{
+	return m_saveLosses;
+}
+
+bool EditorDocument::LosesOnSaveTo(const std::filesystem::path& path) const
+{
+	std::error_code error;
+
+	return !m_saveLosses.empty() && (path == m_path || std::filesystem::equivalent(path, m_path, error));
+}
+
+void EditorDocument::AcceptSaveLosses()
+{
+	m_saveLosses.clear();
+}
+
 bool EditorDocument::SaveAs(const std::filesystem::path& path)
 {
+	if (LosesOnSaveTo(path))
+	{
+		Report(std::format("{} was not saved: it would lose a part of the file", ToText(path)));
+
+		return false;
+	}
+
 	// the file gets the camera of the scene as the active one, not the one of the viewport
 	{
 		Entity camera = m_sceneCamera ? Find(*m_sceneCamera) : Entity();
@@ -154,6 +228,7 @@ bool EditorDocument::SaveAs(const std::filesystem::path& path)
 	}
 
 	m_path = path;
+	m_saveLosses.clear();
 	m_history.MarkSaved();
 
 	return true;
@@ -329,6 +404,52 @@ bool EditorDocument::Rename(std::uint64_t id, std::string name)
 	return Execute(std::make_unique<EditorRenameCommand>(id, std::move(name)));
 }
 
+bool EditorDocument::SetTransforms(std::vector<EditorTransform> transforms, std::uint64_t mergeKey)
+{
+	std::vector<std::uint64_t> ids;
+
+	for (const EditorTransform& transform : transforms)
+		ids.push_back(transform.id);
+
+	EditorComponentCommand::Change change = [transforms = std::move(transforms)](EditorContext& context, Entity entity)
+		{
+			const auto found = std::ranges::find(transforms, GetEntityId(context.scene, entity), &EditorTransform::id);
+
+			if (found == transforms.end())
+				return;
+
+			const auto set = [&](const char* path, const DynamicValue& value)
+				{
+					for (std::string& issue : ComponentAccess::Set(context.scene, entity, "Transform", path, value, context.load))
+						context.issues.push_back(std::move(issue));
+				};
+
+			if (found->position)
+				set("position", DynamicValue::Make(*found->position));
+
+			if (found->rotation)
+				set("rotation", DynamicValue::Make(*found->rotation));
+
+			if (found->scale)
+				set("scale", DynamicValue::Make(*found->scale));
+		};
+
+	return Execute(std::make_unique<EditorComponentCommand>(std::move(ids), "Transform", std::move(change)), mergeKey);
+}
+
+bool EditorDocument::DiscardStep()
+{
+	EditorContext context = MakeContext();
+	const EditorCommand* command = m_history.Discard(context);
+
+	if (command == nullptr)
+		return false;
+
+	Changed(*command);
+
+	return true;
+}
+
 bool EditorDocument::Reparent(std::vector<std::uint64_t> ids, std::optional<std::uint64_t> parent)
 {
 	return Execute(std::make_unique<EditorReparentCommand>(std::move(ids), parent));
@@ -422,6 +543,11 @@ const EditorHistory& EditorDocument::GetHistory() const
 	return m_history;
 }
 
+void EditorDocument::NotifyChanged()
+{
+	m_revision++;
+}
+
 std::uint64_t EditorDocument::GetRevision() const
 {
 	return m_revision;
@@ -441,6 +567,7 @@ void EditorDocument::ClearScene()
 {
 	// the history holds shared objects of the scene, so it goes first
 	m_history.Clear();
+	m_saveLosses.clear();
 	m_selection.clear();
 	m_selected.clear();
 

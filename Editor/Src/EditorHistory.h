@@ -57,6 +57,9 @@ public:
 	const EditorCommand* Undo(EditorContext& context);
 	const EditorCommand* Redo(EditorContext& context);
 
+	// undoes the last step and forgets it, for a drag which is taken back
+	const EditorCommand* Discard(EditorContext& context);
+
 	bool CanUndo() const;
 	bool CanRedo() const;
 
@@ -89,6 +92,7 @@ private:
 	size_t m_byteLimit;
 	size_t m_size = 0;
 	std::vector<Step> m_steps;
+	std::unique_ptr<EditorCommand> m_discarded;
 	size_t m_position = 0; // steps which are done
 	std::uint64_t m_baseState = 0; // before the first step
 	std::uint64_t m_lastState = 0;

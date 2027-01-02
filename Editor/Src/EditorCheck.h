@@ -1,5 +1,6 @@
 #pragma once
 #include "Includes/CppIncludes.h"
+#include "EditorGizmo.h"
 #include "Ecs/Entity.h"
 
 #include <filesystem>
@@ -27,6 +28,19 @@ private:
 	void ComparePictures();
 	void ShowInterface();
 
+	// a small map from nothing, by the commands of the editor
+	void BuildMap();
+	void CheckMap();
+	void ShowHandles(GizmoMode mode);
+	// with made up mouse input through the code of the real one: a press on a handle, and a release at another point
+	void DragHandle(GizmoHandle handle);
+	void MakeMarks();
+	// the menu of the viewport and the picker of assets, which only show that they open
+	void ShowMenu();
+	void ShowPicker();
+	// false once the check ended
+	void Finish();
+
 	// into a file of the check, returns its bytes. The document keeps that path
 	std::vector<std::byte> Save(const char* name);
 
@@ -43,4 +57,5 @@ private:
 	unsigned int m_waitedFrames = 0;
 	unsigned int m_failed = 0;
 	std::vector<std::byte> m_saved; // before the edits
+	std::uint64_t m_dragged = 0; // the object of the handles
 };

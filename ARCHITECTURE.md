@@ -627,18 +627,22 @@ m_streaming->Release(car); // it was driven out of its region and stays
 
 ## Editor (`Editor/`)
 
-`Editor.exe`, an application of its own which makes scene files. It is not simulating, switches the built-in tools off and knows no code of any game. Nothing of it is in `Src/`.
+`Editor.exe`, an application of its own which makes scene files. It is not simulating, switches the built-in tools off and knows no code of any game. Nothing of it is in `Src/`; what any editor needs is in the engine (see "For editors and tools").
 
 | Files | What |
 | --- | --- |
 | `EditorDocument`, `EditorHistory`, `EditorCommands` | The edited scene, its file and selection, undo. No ImGui, tested without a GPU |
 | `EditorTree`, `EditorInspection`, `EditorRotation`, `EditorViewport`, `EditorProject` | What the panels and the viewport decide. No ImGui, tested too |
-| `EditorApplication`, `EditorTreePanel`, `EditorInspectorPanel`, `EditorDialogs`, `EditorCheck` | Window, ImGui, dialogs, `-check` |
+| `EditorObjects`, `EditorGizmo`, `EditorGizmoTool` | New objects, copies, groups; the math of the handles and their drags. No ImGui, tested too |
+| `EditorApplication`, `EditorEditing`, `EditorMarks`, `EditorTreePanel`, `EditorInspectorPanel`, `EditorDialogs`, `EditorCheck` | Window, ImGui, menus and keys, icons and outlines, dialogs, `-check` |
 
 - **Every change is an `EditorCommand`** run by `EditorDocument::Execute`, and commands refer to entities by id only. Only `EditorCommands.cpp` calls the functions of `ComponentAccess` which change something, and `EditorDocument::GetContext` gives the `SceneLoadContext` for them. Commands with the same merge key are one step (a drag).
 - **Changes of fields** are `EditorComponentCommand`: it keeps the component of each entity as bytes before and after whatever the function does. New things to place go through `EditorDocument::Create`, whose undo keeps them as a `SceneFragment`.
 - **The camera of the viewport** is an entity of the scene with `UnsavedComponent`, which `SceneFile` leaves out. The document makes the scene's camera the active one while it saves. Whatever lists entities has to ask `EditorDocument::IsListed`.
 - Panels are made again only after a change: `GetRevision`, `GetTreeRevision` and the hierarchy revision of the scene. Changes which a panel wants are run after it is drawn, loads at the start of the next frame.
+- **Nothing of a game gets lost.** The document loads with `keepsUnknownComponents`, which also keeps surface shaders which aren't registered. After `Open` it writes the scene again and compares: if the file would differ, `GetSaveLosses` is not empty and `SaveAs` refuses that file until `AcceptSaveLosses`.
+- **Handles** are shapes in window points (`EditorGizmo::GetShapes`), which are both drawn and tested against the mouse, and they take a click before picking does. A drag is one step of `SetTransforms` with a merge key of its own; cancelling discards it (`DiscardStep`). The math takes points relative to the camera first, so it holds far from the origin.
+- **A new mesh is stood on what is under it** one frame later (`EditorObjects::Settle`), when the scene has its box. It is not a step of its own.
 - Tests compile the files without ImGui: list a new one in `Tests.vcxproj` too.
 
 ## Game UI (`Src/Ui/`)

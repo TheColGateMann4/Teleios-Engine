@@ -1,6 +1,7 @@
 #include "EditorViewport.h"
 
 #include "Scene/Scene.h"
+#include "Scene/ScenePicking.h"
 #include "Scene/Components/HierarchyComponent.h"
 #include "Scene/Components/IdComponent.h"
 #include "Scene/Components/MeshComponent.h"
@@ -33,6 +34,29 @@ Entity ResolvePick(const EditorDocument& document, Entity hit)
 			return hit;
 
 	return root;
+}
+
+DirectX::XMFLOAT3 FindSurface(ScenePicker& picker, const Scene& scene, const ScreenView& view, DirectX::XMFLOAT2 point,
+	const std::function<bool(Entity)>& isPickable)
+{
+	PickOptions options;
+	options.markerRadius = 0.0f;
+	options.isPickable = isPickable;
+
+	const std::vector<PickHit> hits = picker.Pick(scene, view, point, options);
+
+	if (!hits.empty())
+		return hits.front().point;
+
+	const PickRay ray = ScenePicking::GetRay(view, point);
+
+	// the ground, unless it is seen so flatly that it would be far away
+	float distance = ray.direction.y != 0.0f ? -ray.origin.y / ray.direction.y : -1.0f;
+
+	if (distance <= 0.0f || distance > 60.0f)
+		distance = 8.0f;
+
+	return { ray.origin.x + ray.direction.x * distance, ray.origin.y + ray.direction.y * distance, ray.origin.z + ray.direction.z * distance };
 }
 
 std::optional<EditorSphere> GetBoundingSphere(const Scene& scene, std::span<const Entity> entities)

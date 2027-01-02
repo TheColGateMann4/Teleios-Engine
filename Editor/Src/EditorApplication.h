@@ -1,7 +1,9 @@
 #pragma once
 #include "Application.h"
 #include "EditorDocument.h"
+#include "EditorGizmoTool.h"
 #include "EditorInspectorPanel.h"
+#include "EditorObjects.h"
 #include "EditorProject.h"
 #include "EditorTreePanel.h"
 #include "Audio/AudioBus.h"
@@ -40,8 +42,11 @@ private: // files
 	void AskForScene();
 	void AskForFolder();
 	void NewScene();
-	bool Save();
-	bool SaveAs();
+	// 'then' runs once it was saved. Asks first if the file would lose something
+	void Save(std::function<void()> then = {});
+	void SaveAs(std::function<void()> then = {});
+	void SaveTo(const std::filesystem::path& path);
+	void DrawLossQuestion();
 	// runs the action, after asking what to do with unsaved changes
 	void RequestDiscard(std::function<void()> action);
 	// at the start of the next frame, not while a panel is drawn
@@ -54,8 +59,26 @@ private: // files
 private: // viewport
 	Entity CreateViewCamera(Entity sceneCamera);
 	void UpdateViewport(float deltaTime);
+	// what the left button does in the viewport: the handles take it first, else it picks. Also with made up input
+	void UseMouse(const GizmoInput& input, bool isAdding);
+	ScreenView GetScreenView() const;
+	DirectX::XMFLOAT2 GetMiddle() const; // of the window
 	void FocusSelection();
 	void DrawMarks();
+
+private: // editing
+	// items of a menu which makes objects, at the point of the window
+	void DrawCreateMenu(DirectX::XMFLOAT2 point);
+	void DrawEditItems(DirectX::XMFLOAT2 point);
+	void Create(const std::string& name, DirectX::XMFLOAT2 point, std::string asset = {});
+	void Settle();
+	void Delete();
+	void Paste();
+	void DrawViewportMenu();
+	void DrawAssetPicker();
+	void DrawDeleteQuestion();
+	void DrawGizmoBar();
+	void HandleEditKeys();
 
 private: // interface
 	void HandleKeys();
@@ -83,6 +106,45 @@ private:
 	Entity m_viewCamera;
 	bool m_isLooking = false;
 	std::uint64_t m_loadCount = 0; // of the last frame
+
+	EditorGizmoTool m_gizmo;
+	EditorClipboard m_clipboard;
+
+	bool m_showsIcons = true;
+	bool m_showsAllShapes = false; // not only of the selected ones
+
+	// objects which were just made and have to stand on what was under them
+	struct Settling
+	{
+		std::vector<std::uint64_t> ids;
+		float height = 0.0f;
+		unsigned int frames = 0;
+	};
+
+	std::optional<Settling> m_settling;
+
+	// a short right click opens the menu of the viewport, holding it flies
+	DirectX::XMFLOAT2 m_rightPoint = {};
+	float m_rightMoved = 0.0f;
+	float m_rightTime = 0.0f;
+	std::optional<DirectX::XMFLOAT2> m_menuPoint; // to open it at
+	DirectX::XMFLOAT2 m_contextPoint = {};
+
+	// of the model or prefab which is chosen
+	struct Choice
+	{
+		std::string name;
+		AssetType type = AssetType::Model;
+		DirectX::XMFLOAT2 point = {};
+	};
+
+	std::optional<Choice> m_choice;
+	bool m_isChoiceNew = false;
+	std::string m_choiceSearch;
+
+	std::vector<std::string> m_deleteLosses; // asked about while not empty
+	std::function<void()> m_afterSave;
+	std::optional<std::filesystem::path> m_lossPath; // the save which waits for an answer
 
 	// entities without a mesh, which are marked in the viewport
 	std::vector<Entity> m_markers;

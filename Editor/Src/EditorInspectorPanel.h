@@ -40,12 +40,16 @@ private:
 	// changes of one field while the mouse is held are one step of undo
 	std::uint64_t GetMergeKey(const std::string& component, const std::string& path) const;
 
-	// after the controls are drawn, since a change makes the views again
-	void Change(std::function<void()> change);
+	// after the controls are drawn, since a change makes the views again. With the field it is of, so that what is
+	// refused is said there
+	void Change(std::function<void()> change, std::string field = {});
+	// under the row of the field
+	void DrawRefusal(const std::string& field);
 
 private:
 	std::vector<EditorComponentView> m_views;
 	std::vector<std::string> m_addable;
+	std::vector<ComponentAccess::Refused> m_refusedTypes;
 	std::optional<std::uint64_t> m_revision;
 	std::uint64_t m_loadCount = 0;
 
@@ -58,5 +62,15 @@ private:
 	std::string m_entityName;
 	std::string m_search; // of the open picker
 
-	std::vector<std::function<void()>> m_changes;
+	struct PendingChange
+	{
+		std::function<void()> apply;
+		std::string field;
+	};
+
+	std::vector<PendingChange> m_changes;
+
+	std::string m_refusedField; // whose last change was refused
+	std::string m_refusal;
+	std::vector<std::uint64_t> m_refusedSelection;
 };

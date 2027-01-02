@@ -1,5 +1,6 @@
 #include "SceneSurfaceTable.h"
 
+#include "Assets/AssetLibrary.h"
 #include "Assets/AssetPath.h"
 #include "Graphics/Bindables/Texture.h"
 #include "Scene/Material.h"
@@ -55,14 +56,19 @@ namespace
 		type.Field("textures", &SavedSurfaceMaterial::textures);
 	}
 
-	// of a texture of the shader, which says whether the picture is imported as colour or data
-	AssetSettings GetSurfaceTextureSettings(const std::string& shader, const std::string& texture)
+	// of a texture of the shader, which says whether the picture is imported as colour or data. Without the shader it
+	// is as the picture was imported, so that saving again keeps its id
+	AssetSettings GetSurfaceTextureSettings(const std::string& shader, const std::string& texture, SceneAssets& assets, const std::string& path)
 	{
 		const SurfaceShader* surface = SurfaceShaders::Find(shader);
 		const SurfaceTexture* description = surface != nullptr ? surface->FindTexture(texture) : nullptr;
 
 		if (description != nullptr && !Texture::IsSRGBTypeTexture(description->type))
 			return { { "usage", "data" } };
+
+		if (surface == nullptr)
+			if (const AssetLibrary* library = assets.GetLibrary(); library != nullptr && !library->Find(path, AssetType::Texture).IsValid())
+				return { { "usage", "data" } };
 
 		return {};
 	}
@@ -78,7 +84,7 @@ void SurfaceMaterialTable::Write(SceneTableWriter& context, const SceneSurfaceMa
 		saved.parameters.push_back({ parameter.name, parameter.value });
 
 	for (const MaterialProperties::SurfaceTexturePath& texture : material.settings.textures)
-		saved.textures.push_back({ texture.name, context.tables.GetAssets().Save(texture.path, AssetType::Texture, GetSurfaceTextureSettings(saved.shader, texture.name)) });
+		saved.textures.push_back({ texture.name, context.tables.GetAssets().Save(texture.path, AssetType::Texture, GetSurfaceTextureSettings(saved.shader, texture.name, context.tables.GetAssets(), texture.path)) });
 
 	context.writer.Write(saved);
 }
@@ -98,7 +104,7 @@ std::shared_ptr<SceneSurfaceMaterial> SurfaceMaterialTable::Read(SceneTableReade
 	for (SavedSurfaceTexture& texture : saved.textures)
 	{
 		// a texture which isn't imported is reported when the material is made
-		const std::optional<std::string> path = context.assets.Find(texture.path, AssetType::Texture, GetSurfaceTextureSettings(result->settings.shader, texture.name));
+		const std::optional<std::string> path = context.assets.Find(texture.path, AssetType::Texture, GetSurfaceTextureSettings(result->settings.shader, texture.name, context.assets, texture.path.path));
 
 		result->settings.textures.push_back({ std::move(texture.name), path ? *path : texture.path.path });
 	}

@@ -40,7 +40,7 @@ void EditorTreePanel::Reset()
 	m_anchor.reset();
 }
 
-void EditorTreePanel::Draw(EditorDocument& document, const std::function<void()>& focusSelection)
+void EditorTreePanel::Draw(EditorDocument& document, const std::function<void()>& focusSelection, const std::function<void()>& drawEditItems)
 {
 	if (ImGui::Begin(name))
 	{
@@ -70,7 +70,7 @@ void EditorTreePanel::Draw(EditorDocument& document, const std::function<void()>
 			while (clipper.Step())
 				for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
 				{
-					DrawRow(document, rows, static_cast<size_t>(i), focusSelection);
+					DrawRow(document, rows, static_cast<size_t>(i), focusSelection, drawEditItems);
 
 					if (scrolled == static_cast<size_t>(i))
 					{
@@ -90,6 +90,12 @@ void EditorTreePanel::Draw(EditorDocument& document, const std::function<void()>
 				document.ClearSelection();
 
 			AcceptDrop(document, std::nullopt);
+
+			if (ImGui::BeginPopupContextItem("belowContext"))
+			{
+				drawEditItems();
+				ImGui::EndPopup();
+			}
 		}
 
 		ImGui::EndChild();
@@ -105,7 +111,7 @@ void EditorTreePanel::Draw(EditorDocument& document, const std::function<void()>
 }
 
 void EditorTreePanel::DrawRow(EditorDocument& document, const std::vector<EditorTree::Row>& rows, size_t index,
-	const std::function<void()>& focusSelection)
+	const std::function<void()>& focusSelection, const std::function<void()>& drawEditItems)
 {
 	const EditorTree::Row& row = rows[index];
 
@@ -211,6 +217,9 @@ void EditorTreePanel::DrawRow(EditorDocument& document, const std::vector<Editor
 				m_tree.SetOpen(row.id, true);
 				document.SetSelection(std::move(children));
 			}
+
+			ImGui::Separator();
+			drawEditItems();
 
 			ImGui::EndPopup();
 		}

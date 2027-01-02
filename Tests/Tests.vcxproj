@@ -115,6 +115,10 @@
     <ClCompile Include="Src\EditorToolTests.cpp" />
     <ClCompile Include="..\Editor\Src\EditorCommands.cpp" />
     <ClCompile Include="..\Editor\Src\EditorDocument.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorGizmo.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorGizmoTool.cpp" />
+    <ClCompile Include="..\Editor\Src\EditorObjects.cpp" />
+    <ClCompile Include="Src\EditorEditingTests.cpp" />
     <ClCompile Include="..\Editor\Src\EditorHistory.cpp" />
     <ClCompile Include="..\Editor\Src\EditorInspection.cpp" />
     <ClCompile Include="..\Editor\Src\EditorProject.cpp" />

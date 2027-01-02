@@ -83,6 +83,20 @@ const EditorCommand* EditorHistory::Redo(EditorContext& context)
 	return step.command.get();
 }
 
+const EditorCommand* EditorHistory::Discard(EditorContext& context)
+{
+	if (!CanUndo())
+		return nullptr;
+
+	Undo(context);
+
+	// kept until the next step, so that the caller can still ask it
+	m_discarded = std::move(m_steps[m_position].command);
+	DropRedo();
+
+	return m_discarded.get();
+}
+
 bool EditorHistory::CanUndo() const
 {
 	return m_position > 0;
@@ -96,6 +110,7 @@ bool EditorHistory::CanRedo() const
 void EditorHistory::Clear()
 {
 	m_steps.clear();
+	m_discarded.reset();
 	m_position = 0;
 	m_size = 0;
 	m_baseState = ++m_lastState;
