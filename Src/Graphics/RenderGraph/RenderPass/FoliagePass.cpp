@@ -7,6 +7,7 @@
 #include "Graphics/Core/RootSignature.h"
 #include "Graphics/Bindables/ParticleBuffer.h"
 
+#include "Scene/PaintedFoliageSystem.h"
 #include "Scene/Scene.h"
 #include "Scene/Components/CameraComponent.h"
 #include "Scene/Components/FoliageComponent.h"
@@ -147,6 +148,18 @@ void FoliagePass::Prepare(Graphics& graphics, CommandList* commandList, Scene& s
 			fields.push_back(foliage.field);
 			settings.push_back(foliage.settings);
 		});
+
+	// plants painted on terrain, scattered here as the ground and the maps change
+	{
+		std::vector<PaintedFoliageSystem::Field> painted;
+		PaintedFoliageSystem::Collect(scene, painted);
+
+		for (PaintedFoliageSystem::Field& field : painted)
+		{
+			fields.push_back(std::move(field.field));
+			settings.push_back(field.settings);
+		}
+	}
 
 	const bool isUploaded = std::ranges::equal(fields, m_uploaded, {}, {}, &Uploaded::field);
 

@@ -404,6 +404,66 @@ void TerrainEditing::SetHeights(Scene& scene, Entity entity, const GridRect& sam
 	Record(tile, TerrainGrid::Heights, samples);
 }
 
+void TerrainEditing::SetStoredHeights(Scene& scene, Entity entity, const GridRect& samples, std::span<const std::uint16_t> heights)
+{
+	CheckRect(samples, GetTerrain(scene, entity).tile->heightSamples, heights.size(), 1);
+
+	TerrainTileData& tile = Edit(scene, entity);
+
+	for (std::uint32_t z = 0; z < samples.depth; z++)
+		std::ranges::copy(heights.subspan(size_t{ z } * samples.width, samples.width),
+			tile.heights.begin() + static_cast<std::ptrdiff_t>(size_t{ samples.z + z } * tile.heightSamples + samples.x));
+
+	Record(tile, TerrainGrid::Heights, samples);
+}
+
+void TerrainEditing::SetTile(Scene& scene, Entity entity, std::shared_ptr<const TerrainTileData> tile)
+{
+	TerrainComponent& terrain = GetTerrain(scene, entity);
+
+	THROW_INTERNAL_ERROR_IF("Tried to give terrain no tile", tile == nullptr);
+	tile->Validate();
+
+	const TerrainTileData& old = *terrain.tile;
+
+	THROW_INTERNAL_ERROR_IF("A tile of terrain is only replaced by one of the same size, samples and heights",
+		tile->size != old.size || tile->heightSamples != old.heightSamples || tile->lowestHeight != old.lowestHeight || tile->heightRange != old.heightRange);
+
+	// a changed tile belongs to who changed it
+	if (tile->changes.GetRevision() != 0)
+	{
+		std::shared_ptr<TerrainTileData> copy = std::make_shared<TerrainTileData>(*tile);
+		copy->changes = {};
+		tile = std::move(copy);
+	}
+
+	PhysicsComponent* physics = scene.GetRegistry().TryGet<PhysicsComponent>(entity);
+	const PhysicsShape* current = physics != nullptr ? physics->description.shape.get() : nullptr;
+
+	const bool follows = current != nullptr && current->GetType() == PhysicsShapeType::HeightField
+		&& (current == terrain.collider.get() || TerrainAssets::IsShapeOf(static_cast<const PhysicsHeightFieldShape&>(*current), old));
+
+	terrain.tile = std::move(tile);
+	terrain.editable = nullptr;
+	terrain.collider = nullptr;
+	terrain.colliderRevision = 0;
+
+	if (!follows)
+		return;
+
+	// the one which all who have this tile get, so that a file holds it once as it did before a change
+	const std::shared_ptr<const PhysicsHeightFieldShape> shape = TerrainAssets::GetSharedShape(terrain.tile);
+	const std::uint32_t samples = terrain.tile->heightSamples;
+
+	physics->body->UpdateHeightField(*shape, { 0, 0, samples, samples });
+	physics->description.shape = shape;
+}
+
+float TerrainEditing::GetBrushWeight(const TerrainBrush& brush, float x, float z)
+{
+	return GetWeight(brush, x, z);
+}
+
 void TerrainEditing::SetWeights(Scene& scene, Entity entity, const GridRect& texels, std::span<const std::uint8_t> weights)
 {
 	{

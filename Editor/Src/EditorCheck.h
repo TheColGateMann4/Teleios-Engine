@@ -46,6 +46,9 @@ private:
 	// false once the check ended
 	void Finish();
 
+	// makes a landscape with the brushes and made up mouse input, undoes and compares: EditorTerrainCheck.cpp
+	void CheckTerrain();
+
 	// queued actions, one of which runs in each frame: EditorCheckInput.cpp
 	void OperateMenus();
 	void ShowPanels();

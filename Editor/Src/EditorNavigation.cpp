@@ -70,7 +70,7 @@ bool EditorApplication::UpdateNavigation(DirectX::XMFLOAT2 point)
 
 	if (m_navigation == Navigation::None)
 	{
-		if (m_isLooking || m_gizmo.IsDragging() || input.IsMouseCaptured() || !scene.IsAlive(m_viewCamera))
+		if (m_isLooking || m_gizmo.IsDragging() || m_terrain.tool.IsStroking() || input.IsMouseCaptured() || !scene.IsAlive(m_viewCamera))
 			return false;
 
 		if (input.GetKeyDown(VK_MBUTTON))

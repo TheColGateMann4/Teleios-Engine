@@ -285,8 +285,13 @@ void EditorCheck::Update()
 			}
 			break;
 
+		case 24:
+			if (!m_hasScene)
+				CheckTerrain();
+			break;
+
 		default:
-			if (!m_hasScene && !UpdateAssets(m_step - 25))
+			if (!m_hasScene && !UpdateAssets(m_step - 26))
 				Finish();
 			break;
 	}

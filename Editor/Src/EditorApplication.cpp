@@ -588,6 +588,7 @@ void EditorApplication::OnUpdate(float deltaTime)
 		m_settling.reset();
 		m_choice.reset();
 		m_deleteLosses.clear();
+		m_terrain.Reset();
 		m_picker.Clear();
 		m_treePanel.Reset();
 		m_inspectorPanel.Reset();
@@ -603,7 +604,7 @@ void EditorApplication::OnUpdate(float deltaTime)
 	m_assetTools->Update();
 
 	// Escape which takes a drag back doesn't clear the selection too
-	const bool wasDragging = m_gizmo.IsDragging();
+	const bool wasDragging = m_gizmo.IsDragging() || m_terrain.tool.IsStroking();
 
 	m_uiEditor->Update(graphics.GetRenderer().GetImguiLayer().GetDockSpaceId(), window.input, deltaTime);
 
@@ -638,6 +639,7 @@ void EditorApplication::OnUpdate(float deltaTime)
 				});
 			m_settingsPanel.Draw(*m_document);
 			m_assetTools->Draw();
+			m_terrain.Draw(*m_document, m_assets);
 		}
 
 		m_uiEditor->Draw(m_assets);
@@ -651,6 +653,7 @@ void EditorApplication::OnUpdate(float deltaTime)
 		}
 
 		DrawAssetPicker();
+		m_terrain.DrawDialog(*m_document);
 		DrawDeleteQuestion();
 		DrawLossQuestion();
 		DrawQuestion();
@@ -658,7 +661,7 @@ void EditorApplication::OnUpdate(float deltaTime)
 	}
 
 	if (m_autosave)
-		m_autosave->Update(*m_document, m_project.root, deltaTime, !m_gizmo.IsDragging() && !ImGui::IsAnyItemActive());
+		m_autosave->Update(*m_document, m_project.root, deltaTime, !m_gizmo.IsDragging() && !m_terrain.tool.IsStroking() && !ImGui::IsAnyItemActive());
 
 	UpdateTitle();
 
@@ -725,6 +728,9 @@ void EditorApplication::UpdateViewport(float deltaTime)
 
 		return;
 	}
+
+	if (UpdateBrushes(point, deltaTime))
+		return;
 
 	GizmoInput gizmo;
 	gizmo.point = point;
@@ -895,7 +901,11 @@ void EditorApplication::DrawMarks()
 		EditorMarks::DrawShape(scene, entity, color);
 	}
 
-	EditorMarks::DrawGizmo(list, m_gizmo.GetShapes(*m_document, view), m_gizmo.GetActive());
+	// the handles rest while a brush is chosen
+	if (m_terrain.tool.IsActive())
+		m_terrain.DrawRing(*m_document, debugDraw);
+	else
+		EditorMarks::DrawGizmo(list, m_gizmo.GetShapes(*m_document, view), m_gizmo.GetActive());
 }
 
 void EditorApplication::HandleKeys()
@@ -903,7 +913,7 @@ void EditorApplication::HandleKeys()
 	Input& input = window.input;
 
 	// not while text is typed, a question is open or something is dragged
-	if (input.IsKeyboardCaptured() || m_isAsking || m_isLooking || m_gizmo.IsDragging() || !m_deleteLosses.empty() || m_lossPath || m_choice
+	if (input.IsKeyboardCaptured() || m_isAsking || m_isLooking || m_gizmo.IsDragging() || m_terrain.tool.IsStroking() || m_terrain.IsAsking() || !m_deleteLosses.empty() || m_lossPath || m_choice
 		|| !m_recoveries.empty() || !m_lastScene.empty())
 		return;
 
@@ -920,6 +930,11 @@ void EditorApplication::HandleKeys()
 	}
 
 	HandleEditKeys();
+
+	if (!input.GetKey(VK_CONTROL))
+		for (unsigned int key = '1'; key <= '9'; key++)
+			if (input.GetKeyDown(key))
+				m_terrain.HandleKey(*m_document, key);
 
 	const bool isControl = input.GetKey(VK_CONTROL);
 	const bool isShift = input.GetKey(VK_SHIFT);
@@ -950,7 +965,11 @@ void EditorApplication::HandleKeys()
 		m_treePanel.StartRename(id);
 	}
 	else if (input.GetKeyDown(VK_ESCAPE) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup))
-		m_document->ClearSelection();
+	{
+		// first the brush, then the selection
+		if (!m_terrain.HandleKey(*m_document, VK_ESCAPE))
+			m_document->ClearSelection();
+	}
 }
 
 void EditorApplication::DrawMenu()
@@ -1096,6 +1115,7 @@ void EditorApplication::MakeLayout()
 		ImGui::DockBuilderDockWindow(EditorSettingsPanel::name, right);
 		ImGui::DockBuilderDockWindow(EditorAssetTools::materialsName, right);
 		ImGui::DockBuilderDockWindow(EditorAssetTools::assetsName, bottom);
+		ImGui::DockBuilderDockWindow(EditorTerrainPanel::name, right);
 		ImGui::DockBuilderDockWindow(issuesName, bottom);
 		ImGui::DockBuilderDockWindow(projectName, bottom);
 		ImGui::DockBuilderDockWindow(EditorUiWorkspace::treeName, left);

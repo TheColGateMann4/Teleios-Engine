@@ -64,6 +64,12 @@ Got an RTX card? Add `-upscaler dlss -quality performance` to any of them but ne
    <img src="Showcase/editor.jpg" width="90%" alt="The editor with a small map, its panels and the handles of a crate">
 </div>
 
+Landscapes are made there too: tiles of terrain which are raised, smoothed, cut and painted with a brush, with grass and trees painted on them.
+
+<div align="center">
+   <img src="Showcase/terrain.jpg" width="90%" alt="A small landscape made in the editor: hills with pines, a meadow with grass, a path, sand and the hole of a cellar">
+</div>
+
 
 ## 📸 Gallery
 

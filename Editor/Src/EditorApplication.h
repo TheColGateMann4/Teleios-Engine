@@ -10,6 +10,7 @@
 #include "EditorObjects.h"
 #include "EditorProject.h"
 #include "EditorSettingsPanel.h"
+#include "EditorTerrainPanel.h"
 #include "EditorTreePanel.h"
 #include "Audio/AudioBus.h"
 #include "Scene/ScenePicking.h"
@@ -89,6 +90,8 @@ private: // viewport
 	// what the left button does in the viewport: the handles take it first, else it picks. Also with made up input
 	void UseMouse(const GizmoInput& input, bool isAdding);
 	ScreenView GetScreenView() const;
+	// the brushes of terrain take the mouse instead of handles and picking, true while one is chosen
+	bool UpdateBrushes(DirectX::XMFLOAT2 point, float deltaTime);
 	DirectX::XMFLOAT2 GetMiddle() const; // of the window
 	void FocusSelection();
 	void DrawMarks();
@@ -146,6 +149,7 @@ private:
 	EditorInspectorPanel m_inspectorPanel;
 	EditorEndpointsPanel m_endpointsPanel;
 	EditorSettingsPanel m_settingsPanel;
+	EditorTerrainPanel m_terrain;
 
 	std::unique_ptr<EditorAutosave> m_autosave; // none in a check
 	std::vector<EditorRecovery> m_recoveries; // asked about at the start

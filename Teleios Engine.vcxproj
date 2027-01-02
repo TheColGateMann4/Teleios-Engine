@@ -176,6 +176,7 @@
     <ClCompile Include="Src\Terrain\TerrainAssets.cpp" />
     <ClCompile Include="Src\Terrain\TerrainEditing.cpp" />
     <ClCompile Include="Src\Terrain\TerrainFoliage.cpp" />
+    <ClCompile Include="Src\Terrain\PaintedFoliage.cpp" />
     <ClCompile Include="Src\Terrain\TerrainFile.cpp" />
     <ClCompile Include="Src\Terrain\TerrainLod.cpp" />
     <ClCompile Include="Src\Terrain\TerrainQueries.cpp" />
@@ -439,6 +440,7 @@
     <ClCompile Include="Src\Scene\Systems\ShadowViewCache.cpp" />
     <ClCompile Include="Src\Scene\Systems\LodSelection.cpp" />
     <ClCompile Include="Src\Scene\Foliage.cpp" />
+    <ClCompile Include="Src\Scene\PaintedFoliageSystem.cpp" />
     <ClCompile Include="Src\Scene\Decals.cpp" />
     <ClCompile Include="Src\Scene\Water.cpp" />
     <ClCompile Include="Src\Navigation\NavigationCrowd.cpp" />
@@ -524,6 +526,7 @@
     <ClInclude Include="Src\Terrain\TerrainAssets.h" />
     <ClInclude Include="Src\Terrain\TerrainEditing.h" />
     <ClInclude Include="Src\Terrain\TerrainFoliage.h" />
+    <ClInclude Include="Src\Terrain\PaintedFoliage.h" />
     <ClInclude Include="Src\Terrain\TerrainFile.h" />
     <ClInclude Include="Src\Terrain\TerrainLod.h" />
     <ClInclude Include="Src\Terrain\TerrainQueries.h" />
@@ -840,6 +843,7 @@
     <ClInclude Include="Src\Scene\Systems\ShadowViewCache.h" />
     <ClInclude Include="Src\Scene\Systems\LodSelection.h" />
     <ClInclude Include="Src\Scene\Foliage.h" />
+    <ClInclude Include="Src\Scene\PaintedFoliageSystem.h" />
     <ClInclude Include="Src\Scene\TerrainSettings.h" />
     <ClInclude Include="Src\Scene\Decals.h" />
     <ClInclude Include="Src\Scene\Water.h" />
@@ -907,6 +911,7 @@
     <ClInclude Include="Src\Scene\Components\ViewModelComponent.h" />
     <ClInclude Include="Src\Scene\Components\LodComponent.h" />
     <ClInclude Include="Src\Scene\Components\FoliageComponent.h" />
+    <ClInclude Include="Src\Scene\Components\PaintedFoliageComponent.h" />
     <ClInclude Include="Src\Scene\Components\TerrainComponent.h" />
     <ClInclude Include="Src\Scene\Components\DecalComponent.h" />
     <ClInclude Include="Src\Scene\Components\WaterComponent.h" />

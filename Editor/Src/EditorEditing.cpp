@@ -29,6 +29,15 @@ void EditorApplication::DrawCreateMenu(DirectX::XMFLOAT2 point)
 {
 	const std::span<const SceneObjects::Entry> entries = SceneObjects::GetEntries();
 
+	if (ImGui::MenuItem("Terrain..."))
+		Defer([this, point]()
+			{
+				const ScreenView view = GetScreenView();
+
+				if (view.projection._11 != 0.0f)
+					m_terrain.AskForTerrain(FindSurface(m_picker, scene, view, point, [this](Entity entity) { return m_document->IsListed(entity); }));
+			});
+
 	const auto draw = [&](const SceneObjects::Entry& entry)
 		{
 			const std::string name = ToText(entry.name);
@@ -63,6 +72,39 @@ void EditorApplication::DrawCreateMenu(DirectX::XMFLOAT2 point)
 
 			ImGui::EndMenu();
 		}
+}
+
+bool EditorApplication::UpdateBrushes(DirectX::XMFLOAT2 point, float deltaTime)
+{
+	Input& input = window.input;
+
+	if (!m_terrain.tool.IsActive())
+		return false;
+
+	const bool isControl = input.GetKey(VK_CONTROL);
+	const bool isShift = input.GetKey(VK_SHIFT);
+
+	if (const float wheel = input.GetMouseWheel(); wheel != 0.0f && (isControl || isShift) && !input.IsMouseCaptured())
+		m_terrain.ChangeByWheel(wheel, isControl, isShift);
+
+	const ScreenView view = GetScreenView();
+
+	// the camera has no matrices before the first update of the scene
+	if (view.projection._11 == 0.0f)
+		return true;
+
+	BrushInput brush;
+	brush.point = point;
+	brush.isPressed = input.GetKeyDown(VK_LBUTTON) && !input.IsMouseCaptured();
+	brush.isDown = input.GetKey(VK_LBUTTON);
+	brush.isCancelled = input.GetKeyDown(VK_ESCAPE) || input.GetKeyDown(VK_RBUTTON);
+	brush.isInverted = isShift;
+	brush.isFree = !input.IsMouseCaptured();
+	brush.deltaTime = deltaTime;
+
+	m_terrain.tool.Update(*m_document, view, brush);
+
+	return true;
 }
 
 void EditorApplication::DrawEditItems(DirectX::XMFLOAT2 point)

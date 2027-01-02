@@ -160,6 +160,8 @@ A new map is made from the **Create** menu, or by a short right click in the vie
 
 **Materials** of the scene are listed in their own panel: add, duplicate, rename, delete, and change every value with undo. Drag one onto an object for the mesh under the mouse, onto the tree for all of its meshes. Materials of models are read only until **Change it** makes one of the scene. The **Assets** panel shows what is imported: drag models, prefabs and sounds into the scene, textures onto objects. **Make a prefab of it** (Edit menu) writes `Assets\Prefabs\<name>.prefab` into the game. **Import** runs `AssetImporter` while the scene stays open, and files copied into `Assets\` of the game are offered in the panel, never imported by themselves.
 
+**Terrain** is made by **Create > Terrain...**: tiles of a size, resolution and height range around the point, with grass, dirt, rock and sand to paint and a static collider unless it is switched off. The **Terrain** panel has the brushes (raise and lower, smooth, flatten, hole, paint, plants), the layers with their textures and a fill by slope and height, the kinds of plants (grass, flowers, pines or an imported model, with density, size, colours, slope, height and layer limits) and tiles which are added beside, whose edges fit. A stroke is one step of undo. While a brush is chosen the handles and picking rest. Plants are saved as maps of where they grow, and scattered again from them and the ground when the scene is shown.
+
 Saving never loses parts of a game which the editor doesn't know: components without a type and surface shaders are kept. Where something can't be kept, such as a sound whose clip is gone, the editor says what before it saves over the file.
 
 | Keys | |
@@ -171,6 +173,9 @@ Saving never loses parts of a game which the editor doesn't know: components wit
 | Click, **Ctrl** + click | Select, add to the selection. The first click on a model takes all of it, the next one the part |
 | **W**, **E**, **R** | Handles which move, rotate, scale |
 | **X**, **C** | Axes of the world or of the object, turn and scale around the middle or each around itself |
+| **1** to **6** | Brush: raise, smooth, flatten, hole, paint, plants. The same key or **Escape** ends it |
+| Left button with a brush | Sculpt or paint. **Shift** lowers, closes holes, paints the first layer, erases plants. **Escape** or right button takes the stroke back |
+| **Ctrl**, **Shift**, both + wheel | Radius, strength, softness of the brush |
 | **Ctrl** while dragging | Snap to the steps of the **Snap** menu |
 | **Escape** or right button while dragging | Take the drag back |
 | **Ctrl+D**, **Delete** | Duplicate, delete |
@@ -193,7 +198,7 @@ The picture is the document at the resolution of the menu bar, as a game shows i
 
 `Editor.exe <folder or .rml> -check-ui [-pictures <folder>]` works on a copy of the documents: saves each unchanged, changes a text, a class, a rule and a position, compares what the saved files load with what was shown, undoes everything and compares the bytes.
 
-`Editor.exe -check [scene] [-pictures <folder>]` opens the scene, or makes one of its own, edits it, undoes, deletes a model, a shape, a light and a decal and brings them back. Without a scene it then also builds a small map from nothing, saves and opens it, drags each kind of handle and shows every icon, operates menus and dialogs with mouse messages posted to its window (your mouse is neither used nor does it disturb) and takes pictures of the panels, the grid and a new scene. It compares the bytes of the saves and the pictures, prints what it checked and exits with 0 if all was right. The scene itself is not written to. `-settings <folder>` changes where the settings are.
+`Editor.exe -check [scene] [-pictures <folder>]` opens the scene, or makes one of its own, edits it, undoes, deletes a model, a shape, a light and a decal and brings them back. Without a scene it then also builds a small map from nothing, saves and opens it, drags each kind of handle and shows every icon, operates menus and dialogs with mouse messages posted to its window (your mouse is neither used nor does it disturb) and takes pictures of the panels, the grid and a new scene, and makes a landscape with the brushes (sculpting, paint, a hole, plants), compares its pictures where it changed and undoes all of it. It compares the bytes of the saves and the pictures, prints what it checked and exits with 0 if all was right. The scene itself is not written to. `-settings <folder>` changes where the settings are.
 
 ## Import assets
 

@@ -19,7 +19,7 @@ Sections 5, 6 and 9 were checked against the source with upscaling (December 202
 | Changing `.rml` and `.rcss` files, previews of documents (editors) | `Src/Ui/UiSource.cpp`, `UiStyleSource.cpp`, `UiPreviewModel.cpp`, `Src/Ui/RmlUi/UiEditing.cpp` |
 | Path finding, crowds, navigation meshes | `Src/Navigation/` (mesh, crowd), `Src/Scene/Systems/NavigationSystem.cpp` (link to entities) |
 | Saving timers and coroutines | `Src/Scene/SceneActions.cpp` (registry of named actions), `SceneActionTypes.cpp` (in scene files) |
-| Terrain | `Src/Terrain/` (tiles, queries, levels of detail, `.terrain` files, colliders), `RenderPass/TerrainPass.cpp` and `Terrain*.hlsl*` (drawing), `Importer/TerrainImport.cpp` (from heightmap pictures) |
+| Terrain, painted plants | `Src/Terrain/` (tiles, queries, levels of detail, `.terrain` files, colliders, `PaintedFoliage`), `Src/Scene/PaintedFoliageSystem.cpp`, `RenderPass/TerrainPass.cpp` and `Terrain*.hlsl*` (drawing), `Importer/TerrainImport.cpp` (from heightmap pictures) |
 | Audio | `Src/Audio/` (interface), `Src/Audio/SteamAudio/` (implementation), `Src/Scene/Systems/AudioSceneSystem.cpp` (link to entities) |
 | Imported audio files | `Src/Assets/AudioFile.cpp`, `Importer/AudioImport.cpp`, `Src/Audio/SteamAudio/SteamAudioVfs.cpp` (streams) |
 | Networking | `Src/Networking/` (interface), `Src/Networking/Socket/` (implementation), `Src/Scene/Replication/` (entity sync) |
@@ -438,14 +438,20 @@ Saving and loading (`Scene/SceneTerrainTypes`):
 
 Changing at runtime (`TerrainEditing`):
 
-- `SetHeights`, `SetWeights` and `SetHoles` change a rectangle of the tile of one entity and leave its neighbours as they are. The brushes `Raise`, `Flatten`, `Smooth`, `Paint` and `SetHole` work on world positions over every tile which they touch. Tiles with the same cell size and size which line up are one grid for them, so shared edge samples stay equal, within the step of the coarser tile if bases or ranges differ. Heights are limited to what all tiles which share the sample can hold.
+- `SetHeights` (`SetStoredHeights` for stored values), `SetWeights` and `SetHoles` change a rectangle of the tile of one entity and leave its neighbours as they are. `SetTile` swaps the whole tile (other layers), and the collider follows. The brushes `Raise`, `Flatten`, `Smooth`, `Paint` and `SetHole` work on world positions over every tile which they touch. Tiles with the same cell size and size which line up are one grid for them, so shared edge samples stay equal, within the step of the coarser tile if bases or ranges differ. Heights are limited to what all tiles which share the sample can hold.
 - **The first change of a tile copies it** (`TerrainComponent::editable`), so shared and imported tiles never change. Don't keep the `tile` pointer over a change, and don't write into a tile yourself: users see changes through `TerrainTileData::changes`, a log of changed rectangles with a revision.
 - A body on the same entity which has the collider of the tile follows it: the first change gives it a height field of its own (cooked, 0.3 ms for 257 samples), later ones use `modifySamples` and `setGeometry` in `ApplyChanges`, which `Application` and `HeadlessApplication` call after `OnFixedUpdate`. Call it yourself to have queries see a change at once. Dynamic bodies at the changed area are woken. The height bounds of the PhysX field only grow. Bodies on other entities are not followed.
 - A body does not ride up with ground which jumps over it: raise by little in each step.
 - A brush of 10 m radius on 0.5 m cells costs about 0.03 ms and 0.01 ms for the collider. The first one on a tile costs 0.1 to 1 ms.
 - Settings of `TerrainSettings` are not part of scene files.
 
-Plants (`TerrainFoliage`): `Ground` answers `Foliage::Scatter` from the tiles of a scene, with rules for the layers and an optional test of the game. Fields can't change, so keep one field and entity for each square (`GetSquares`, `ScatterSquare`, the same result for the same ground) and make new ones where the ground changed. A `Ground` holds the tiles of the moment it was made. Decals follow the ground by themselves, as long as it stays inside of their box.
+Plants painted on a tile (`Terrain/PaintedFoliage`, `Scene/PaintedFoliageSystem`):
+
+- `PaintedFoliageComponent` on the entity of a tile holds an immutable `PaintedFoliage`: up to 16 `FoliagePaintKind`s (mesh, density, sizes, colours, slope, height and layer limits, draw distance) and one density map (a byte per texel, about 1 m) for each. Only these are saved (tables "foliageKinds", "paintedFoliage"), never the copies.
+- `PaintedFoliageSystem::Collect`, called by `FoliagePass`, scatters one `FoliageField` per kind and square of about 32 m, all at once for a new component, later about 16 squares a call where the map, the tile (also heights, holes and weights by its change log) or the position changed. A change of maps or kinds replaces the object: never write into it.
+- More density only adds copies, so painting doesn't move the others. `Paint` is the brush.
+
+Plants of rules (`TerrainFoliage`): `Ground` answers `Foliage::Scatter` from the tiles of a scene, with rules for the layers and an optional test of the game. Fields can't change, so keep one field and entity for each square (`GetSquares`, `ScatterSquare`, the same result for the same ground) and make new ones where the ground changed. A `Ground` holds the tiles of the moment it was made. Decals follow the ground by themselves, as long as it stays inside of their box.
 
 Drawing:
 
@@ -660,6 +666,8 @@ m_streaming->Release(car); // it was driven out of its region and stays
 | `EditorObjects`, `EditorGizmo`, `EditorGizmoTool` | New objects, copies, groups; the math of the handles and their drags. No ImGui, tested too |
 | `EditorMaterials`, `EditorAssets`, `EditorImport` | Materials with undo, what assets are used by and what a drop does, runs of `AssetImporter`. No ImGui, tested too |
 | `EditorAssetTools`, `EditorMaterialPanel`, `EditorAssetPanel`, `EditorThumbnails`, `EditorAssetCheck` | The windows of materials and assets, drag and drop, small pictures as textures of ImGui, their part of `-check` |
+| `EditorTerrain`, `EditorTerrainTool`, `EditorTerrainCommands` | Making terrain, layers and kinds of plants; brush strokes; their undo. No ImGui, tested too |
+| `EditorTerrainPanel`, `EditorTerrainCheck` | The Terrain window and dialog, the ring of the brush; the terrain part of `-check` |
 | `EditorApplication`, `EditorEditing`, `EditorNavigation`, `EditorStart`, `EditorMarks`, `EditorTreePanel`, `EditorInspectorPanel`, `EditorUiScreen` (picker of the `.rml` of a UI screen), `EditorEndpointsPanel`, `EditorSettingsPanel`, `EditorDialogs`, `EditorCheck`, `EditorCheckInput` | Window, ImGui, menus and keys, the camera, questions at the start, icons and outlines, panels, dialogs, `-check` |
 
 - **Every change is an `EditorCommand`** run by `EditorDocument::Execute`, and commands refer to entities by id only. Only `EditorCommands.cpp` calls the functions of `ComponentAccess` which change something, and `EditorDocument::GetContext` gives the `SceneLoadContext` for them. Commands with the same merge key are one step (a drag).
@@ -671,6 +679,7 @@ m_streaming->Release(car); // it was driven out of its region and stays
 - **A new mesh is stood on what is under it** one frame later (`EditorObjects::Settle`), when the scene has its box. It is not a step of its own.
 - **Settings of the scene** (environment, post process, time scale) are walked through their `TypeDescription`s; a new kind of value in them needs a case in `EditorSceneSettings.cpp`.
 - **Materials which the editor added** for objects (commands with `MayAddMaterials`) are left out of a save once no entity uses them, through `SceneFile::Save`. Materials of the opened file and of other commands stay.
+- **A brush stroke** applies dabs every 1/60 s at where the mouse was then, so it doesn't depend on the frame rate, and aims at the ground as it was before the stroke. It is changed directly and becomes an `EditorStrokeCommand` on release: per tile the XOR of the changed rectangles, packed, and the replaced density maps. The first step of an asset's tile keeps the shared tile, so undo gives the reference back.
 - **Autosave** serializes on the main thread (`EditorDocument::Serialize`) and writes on a thread. A locked file marks the copy of a running editor.
 - `-check` clicks with posted messages (`ImguiLayer::SetPostedInput`): ImGui otherwise drops the position, since Windows ends its mouse tracking when the real cursor is elsewhere.
 - **Materials** are changed by a command of `EditorMaterials` which keeps every material and list of materials it touches before and after (`MaterialAccess::Save`), so an operation which fails half way leaves nothing behind.

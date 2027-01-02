@@ -5,9 +5,11 @@
 #include <DirectXMath.h>
 
 #include <cstdint>
+#include <memory>
 #include <span>
 
 class Scene;
+struct TerrainTileData;
 
 // a round brush on the ground, which works on all tiles that it touches
 struct TerrainBrush
@@ -36,6 +38,15 @@ namespace TerrainEditing
 	void SetWeights(Scene& scene, Entity entity, const GridRect& texels, std::span<const std::uint8_t> weights);
 	// one value for each cell of the grid, anything but 0 is a hole
 	void SetHoles(Scene& scene, Entity entity, const GridRect& cells, std::span<const std::uint8_t> holes);
+
+	// as SetHeights with the stored values, which an undo brings back exactly
+	void SetStoredHeights(Scene& scene, Entity entity, const GridRect& samples, std::span<const std::uint16_t> heights);
+	// another tile of the same size, number of samples and heights, such as with other layers. A body which has the
+	// ground of the old one follows. The tile is shared, the next change copies it
+	void SetTile(Scene& scene, Entity entity, std::shared_ptr<const TerrainTileData> tile);
+
+	// 1 in the middle of the brush, 0 from the radius on. x and z of the world
+	float GetBrushWeight(const TerrainBrush& brush, float x, float z);
 
 	// brushes. Each returns the number of samples, texels or cells of all tiles which it changed
 	size_t Raise(Scene& scene, const TerrainBrush& brush, float metres); // negative lowers, at the middle of the brush

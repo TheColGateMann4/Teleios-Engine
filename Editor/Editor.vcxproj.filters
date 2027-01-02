@@ -46,6 +46,11 @@
     <ClCompile Include="Src\EditorNavigation.cpp" />
     <ClCompile Include="Src\EditorSceneSettings.cpp" />
     <ClCompile Include="Src\EditorSettingsPanel.cpp" />
+    <ClCompile Include="Src\EditorTerrain.cpp" />
+    <ClCompile Include="Src\EditorTerrainCheck.cpp" />
+    <ClCompile Include="Src\EditorTerrainCommands.cpp" />
+    <ClCompile Include="Src\EditorTerrainPanel.cpp" />
+    <ClCompile Include="Src\EditorTerrainTool.cpp" />
     <ClCompile Include="Src\EditorStart.cpp" />
     <ClCompile Include="Src\EntryPoint.cpp" />
   </ItemGroup>
@@ -89,5 +94,9 @@
     <ClInclude Include="Src\EditorGrid.h" />
     <ClInclude Include="Src\EditorSceneSettings.h" />
     <ClInclude Include="Src\EditorSettingsPanel.h" />
+    <ClInclude Include="Src\EditorTerrain.h" />
+    <ClInclude Include="Src\EditorTerrainCommands.h" />
+    <ClInclude Include="Src\EditorTerrainPanel.h" />
+    <ClInclude Include="Src\EditorTerrainTool.h" />
   </ItemGroup>
 </Project>

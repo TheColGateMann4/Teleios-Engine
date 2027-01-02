@@ -5,6 +5,7 @@
 #include "Scene/PreparationNeeds.h"
 #include "Scene/SceneAssets.h"
 #include "Scene/SceneMeshTables.h"
+#include "Scene/PaintedFoliageSystem.h"
 #include "Scene/SceneTerrainTypes.h"
 #include "Audio/AudioSystem.h"
 #include "Error/ErrorHandler.h"
@@ -950,12 +951,14 @@ std::vector<SceneTableType> CreateEngineSceneTables()
 		SceneTables::Create<AudioClipTable>(),
 		SceneTables::Create<AudioMeshTable>(),
 		SceneTables::Create<TerrainTileTable>(),
-		SceneTables::Create<HeightFieldTable>()
+		SceneTables::Create<HeightFieldTable>(),
+		SceneTables::Create<FoliageKindTable>(),
+		SceneTables::Create<PaintedFoliageTable>()
 	};
 }
 
 std::vector<ComponentType> CreateTableComponentTypes()
 {
 	return { CreateDecalType(), CreateFoliageType(), CreateRenderTargetType(), CreateAudioSourceType(), CreateAudioGeometryType(),
-		CreateTerrainComponentType() };
+		CreateTerrainComponentType(), CreatePaintedFoliageComponentType() };
 }
